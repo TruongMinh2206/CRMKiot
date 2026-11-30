@@ -2087,13 +2087,13 @@ function cmdOpen(){if(!state.user)return;state.cmdQ='';state.cmdCust=[];state.cm
   evModal(`<div class="cmdin">${ic('search')}<input id="cmdQ" placeholder="Tìm trang hoặc khách hàng (tên, SĐT, mã KH)…" autocomplete="off" spellcheck="false" aria-label="Tìm nhanh" aria-controls="cmdList"><kbd>Esc</kbd></div><div id="cmdList" role="listbox" aria-label="Kết quả"></div>`);
   $('#modalBody').classList.add('cmdbox');cmdRender();let tm;
   $('#cmdQ').oninput=e=>{state.cmdQ=e.target.value;state.cmdSel=0;if(state.cmdQ.trim().length<2)state.cmdCust=[];cmdRender();clearTimeout(tm);
-    if(state.cmdQ.trim().length>=2)tm=setTimeout(async()=>{const q=state.cmdQ;try{const r=await api('/customers/search?q='+encodeURIComponent(q.trim()));if(q===state.cmdQ){state.cmdCust=r.slice(0,8);cmdRender()}}catch(_){}},250)};
+    if(state.cmdQ.trim().length>=2&&['overview','sales','customers','debts','leads','birthdays','board','campaign','trend','journey','kpi'].some(canPage))tm=setTimeout(async()=>{const q=state.cmdQ;try{const r=await api('/customers/search?q='+encodeURIComponent(q.trim()));if(q===state.cmdQ){state.cmdCust=r.slice(0,8);cmdRender()}}catch(_){}},250)};
   $('#cmdQ').onkeydown=e=>{const it=[...document.querySelectorAll('.cmdit')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();state.cmdSel=Math.max(0,Math.min(it.length-1,state.cmdSel+(e.key==='ArrowDown'?1:-1)));cmdMark()}
     else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(it[state.cmdSel])it[state.cmdSel].click()}}}
 function cmdRender(){const n=evNoAcc(state.cmdQ),P=PAGES.filter(p=>canPage(p[0])&&(!n||evNoAcc(p[1]).includes(n))),C=state.cmdCust||[];
   $('#cmdList').innerHTML=(P.length?'<div class="cmdsec">Trang</div>'+P.map(p=>`<button class="cmdit" role="option" onclick="closeModal();location.hash='#${p[0]}'">${pgIco(p[0])}${p[1]}</button>`).join(''):'')
    +(C.length?'<div class="cmdsec">Khách hàng</div>'+C.map(c=>`<button class="cmdit" role="option" onclick="closeModal();openCustomer(${c.id})">${pgIco('customers')}<span>${esc(c.name)}</span><span class="small muted">${esc([c.code,c.contact_number,c.sale].filter(Boolean).join(' · '))}</span></button>`).join(''):'')
-   ||`<div class="cmdempty">${state.cmdQ.trim().length>=2?'Không tìm thấy trang hay khách nào':'Gõ tên trang, hoặc từ 2 ký tự tên / SĐT / mã khách'}</div>`;cmdMark()}
+   ||`<div class="cmdempty">${state.cmdQ.trim().length>=2?'Không tìm thấy trang hay khách nào':'Gõ tên trang'+(['customers','sales','overview','debts','leads','board'].some(canPage)?', hoặc từ 2 ký tự tên / SĐT / mã khách':'')}</div>`;cmdMark()}
 function cmdMark(){document.querySelectorAll('.cmdit').forEach((b,i)=>{b.setAttribute('aria-selected',String(i===state.cmdSel));if(i===state.cmdSel)b.scrollIntoView({block:'nearest'})})}
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'&&state.user){e.preventDefault();cmdOpen()}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#modal').classList.contains('open'))closeModal();else if($('#nav.open'))navSet(false)});
