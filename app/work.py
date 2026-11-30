@@ -103,12 +103,11 @@ def _vis(user, alias="w"):
 
 
 def _rights(user, it):
-    if it.get("origin") == "sheet":                                      # cập nhật trên Google Sheet
-        return {"work": False, "approve": False, "edit": False}
     me = user["username"]
     mgr = _mgr_of(user, it["dept"])
     approver = mgr or (it["assigner"] == me and it["assignee"] != me and can(user, "work_assign"))
-    return {"work": it["assignee"] == me or mgr,                       # nhận / báo hoàn thành / tạm dừng
+    return {"manage": bool(mgr),
+            "work": it["assignee"] == me or mgr,                       # nhận / báo hoàn thành / tạm dừng
             "approve": approver and (it["assignee"] != me or _see_all(user)),
             "edit": mgr or (it["assigner"] == me and it["source"] != "self") or (it["source"] == "self" and it["created_by"] == me and it["status"] in OPEN)}
 
@@ -175,6 +174,14 @@ def enrich(it, user=None, names=None, cfg=None, t=None):
 def _log(con, item_id, who, action, old=None, new=None, note=None):
     con.execute("INSERT INTO work_log(item_id,at,who,action,old,new,note) VALUES(?,?,?,?,?,?,?)",
                 (item_id, _iso(now()), who, action, old, new, note))
+
+
+def _take(con, it, who):
+    """Việc lấy từ Google Sheet mà được thao tác trên CRM → từ đó CRM giữ việc này, đồng bộ sheet không ghi đè nữa."""
+    if it.get("origin") == "sheet":
+        _log(con, it["id"], who, "Chuyển sang cập nhật trên CRM", None, None, "Từ giờ việc này theo CRM, không lấy lại từ Google Sheet")
+        return "crm"
+    return it.get("origin")
 
 
 def _code(con, dept, t):
@@ -263,7 +270,7 @@ def _sa_email():
 
 
 @router.get("")
-def items(view: str = "mine", who: str = None, dept: str = None, state: str = "active", user=Depends(current_user)):
+def items(view: str = "mine", who: str = None, dept: str = None, state: str = "active", keep: int = None, user=Depends(current_user)):
     """view=mine: việc giao cho tôi · view=team: mọi việc tôi được xem (tôi giao, phòng tôi quản lý).
     state=active: đang mở + chờ duyệt + đã kết thúc trong N ngày gần đây · review: chỉ việc chờ tôi duyệt · all."""
     gen_recurring()
@@ -278,7 +285,7 @@ def items(view: str = "mine", who: str = None, dept: str = None, state: str = "a
         if dept:
             cond, p = cond + " AND w.dept=?", p + (dept,)
     if state == "active":
-        keep = (t - timedelta(days=30 if view == "mine" else 7)).strftime("%Y-%m-%d")     # việc đã xong: cá nhân 30 ngày, cả phòng 7 ngày
+        keep = (t - timedelta(days=min(max(keep, 1), 400) if keep else 30 if view == "mine" else 7)).strftime("%Y-%m-%d")     # việc đã xong: cá nhân 30 ngày, cả phòng 7 ngày (đổi được ở ô lọc)
         cond += f" AND (w.status IN ({','.join('?' * len(OPEN + DONE[:1]))}) OR w.updated>=?)"
         p += OPEN + DONE[:1] + (keep,)
     elif state == "review":
@@ -348,10 +355,13 @@ async def save(request: Request, user=Depends(current_user)):
             if not it:
                 raise HTTPException(404, "Không có việc này")
             it = dict(it)
-            if it.get("origin") == "sheet":
-                raise HTTPException(409, "Việc lấy từ Google Sheet — sửa trên sheet, CRM tự đồng bộ")
             if not _rights(user, it)["edit"]:
                 raise HTTPException(403, "Bạn không sửa được việc này")
+            if b.get("delete") and str(it.get("auto_key") or "").startswith("gs:"):
+                # việc có gốc từ sheet: xoá hẳn thì lần đồng bộ sau sheet lại đưa về → chuyển thành Đã dừng (không tính KPI)
+                con.execute("UPDATE work_items SET status='stopped', origin='crm', updated=? WHERE id=?", (_iso(t), it["id"]))
+                _log(con, it["id"], me, "Dừng việc (xoá)", it["status"], "stopped", it["title"])
+                return {"ok": True}
             if b.get("delete"):
                 con.execute("DELETE FROM work_items WHERE id=?", (it["id"],))
                 _log(con, it["id"], me, "Xoá việc", it["status"], None, it["title"])
@@ -366,8 +376,9 @@ async def save(request: Request, user=Depends(current_user)):
                    "due_at": _due(b["due_at"], cfg) if b.get("due_at") else it["due_at"], "assignee": to,
                    "dept": P[to]["dept"] if to in P else it["dept"]}
             changes = [f"{k}: {it[k]} → {v}" for k, v in new.items() if str(it[k]) != str(v)]
-            con.execute("UPDATE work_items SET title=?,note=?,difficulty=?,hours=?,due_at=?,assignee=?,dept=?,updated=? WHERE id=?",
-                        (new["title"], new["note"], new["difficulty"], new["hours"], new["due_at"], new["assignee"], new["dept"], _iso(t), it["id"]))
+            con.execute("UPDATE work_items SET title=?,note=?,difficulty=?,hours=?,due_at=?,assignee=?,dept=?,updated=?,origin=? WHERE id=?",
+                        (new["title"], new["note"], new["difficulty"], new["hours"], new["due_at"], new["assignee"], new["dept"], _iso(t),
+                         _take(con, it, me), it["id"]))
             if changes:
                 _log(con, it["id"], me, "Sửa việc", None, None, "; ".join(changes))
             return {"ok": True, "id": it["id"]}
@@ -438,14 +449,12 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
         if not it:
             raise HTTPException(404, "Không có việc này")
         it = dict(it)
-        if it.get("origin") == "sheet":
-            raise HTTPException(409, "Việc lấy từ Google Sheet — cập nhật trên sheet, CRM tự đồng bộ")
         if not _rights(user, it)[need]:
             raise HTTPException(403, {"work": "Đây không phải việc của bạn", "approve": "Bạn không duyệt được việc này",
                                       "edit": "Bạn không dừng được việc này"}[need])
         if it["status"] not in frm:
             raise HTTPException(409, f"Việc đang ở trạng thái {STATUS.get(it['status'])}, không {label.lower()} được")
-        sets, vals = ["status=?", "updated=?"], [to, _iso(t)]
+        sets, vals = ["status=?", "updated=?", "origin=?"], [to, _iso(t), _take(con, it, me)]
         note = (b.get("note") or "").strip() or None
         if a == "accept" or (a == "done" and not it["accepted_at"]):
             sets.append("accepted_at=?"); vals.append(_iso(t))
@@ -737,6 +746,9 @@ def import_rows(dept, rows, recur_rows=None, t=None):
             old = con.execute("SELECT * FROM work_items WHERE auto_key=?", (key,)).fetchone()
             if old:
                 old = dict(old)
+                if old.get("origin") != "sheet":          # đã cập nhật trên CRM → CRM giữ, không lấy lại từ sheet
+                    res["same"] += 1
+                    continue
                 diff_cols = [k for k, v in row.items() if str(old.get(k) or "") != str(v or "")]
                 if diff_cols:
                     con.execute(f"UPDATE work_items SET {', '.join(k + '=?' for k in diff_cols)} WHERE id=?", [row[k] for k in diff_cols] + [old["id"]])

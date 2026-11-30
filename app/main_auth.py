@@ -84,6 +84,20 @@ def seed_roles():
             con.execute("INSERT OR IGNORE INTO roles(code,name,pages,scope,perms,builtin,position) VALUES(?,?,?,?,?,1,?)",
                         (code, name, json.dumps(pages), scope_, json.dumps(perms), i))
         con.execute("UPDATE roles SET pages=?, scope='all', perms=? WHERE code='admin'", (json.dumps(PAGES), json.dumps(list(PERMS))))
+        # Một lần: 2 sếp (Ban giám đốc) và trưởng phòng HCNS xem / sửa / giao / duyệt việc của nhân viên ở trang Giao việc.
+        if not con.execute("SELECT 1 FROM meta WHERE key='work_roles_v1'").fetchone():
+            add = ["task_all", "work_assign", "work_manage"]
+            r = con.execute("SELECT perms FROM roles WHERE code='bgd'").fetchone()
+            if r:
+                cur = json.loads(r["perms"] or "[]")
+                con.execute("UPDATE roles SET perms=? WHERE code='bgd'", (json.dumps(cur + [x for x in add if x not in cur]),))
+            h = con.execute("SELECT * FROM roles WHERE code='hcns'").fetchone()
+            if h and not con.execute("SELECT 1 FROM roles WHERE code='hcns_lead'").fetchone():
+                cur = json.loads(h["perms"] or "[]")
+                con.execute("INSERT INTO roles(code,name,pages,scope,perms,builtin,position) VALUES('hcns_lead','Trưởng phòng HCNS',?,?,?,0,?)",
+                            (h["pages"], h["scope"], json.dumps(cur + [x for x in add[1:] if x not in cur]), (h["position"] or 0)))
+                con.execute("UPDATE crm_users SET role='hcns_lead', dept=COALESCE(NULLIF(dept,''),'HCNS') WHERE username='hcns.ngoc' AND role='hcns'")
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('work_roles_v1','1')")
 
 
 def roles_list():
