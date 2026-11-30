@@ -108,6 +108,10 @@ def seed_roles():
             for c in codes:
                 con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(["events"]), c))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('work_roles_v2','1')")
+        # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
+        if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
+            con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('team_mai_v1','1')")
 
 
 def roles_list():

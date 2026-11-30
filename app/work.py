@@ -778,6 +778,9 @@ def import_rows(dept, rows, recur_rows=None, t=None):
             if old:
                 old = dict(old)
                 if old.get("origin") != "sheet":          # đã cập nhật trên CRM → CRM giữ, không lấy lại từ sheet
+                    ol, nl = str(old.get("link") or ""), str(row["link"] or "")
+                    if ol and nl.lower().startswith("http") and not ol.lower().startswith("http"):   # riêng link hỏng (chỉ có tên file) thì sửa lại
+                        con.execute("UPDATE work_items SET link=? WHERE id=?", (nl, old["id"]))
                     res["same"] += 1
                     continue
                 diff_cols = [k for k, v in row.items() if str(old.get(k) or "") != str(v or "")]
@@ -867,9 +870,43 @@ def sync_dept(dept, who="tự động"):
     except gsheet.ConfigError as e:
         _save_sync(dept, {"error": str(e)}, who)
         raise HTTPException(400, str(e))
+    _fill_links(sid, cfg.get("sheet_tab") or "GIAO VIỆC", rows)
     res = import_rows(dept, rows, rec)
     _save_sync(dept, res, who)
     return res
+
+
+def _col_letter(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _fill_links(sid, tab, rows):
+    """Cột "Link kết quả" trên sheet thường là chữ gắn link / chip file — values API chỉ trả tên file. Đọc thêm link thật và thay vào."""
+    from . import gsheet
+    try:
+        h, ix = _cols(rows, SHEET_HEAD, ("mã cv", "người nhận"))
+        j = ix.get("link")
+        if j is None:
+            return 0
+        L = _col_letter(j)
+        links = gsheet.read_links(sid, f"'{tab}'!{L}1:{L}{len(rows)}")
+    except Exception:
+        return 0
+    n = 0
+    for i, url in enumerate(links[:len(rows)]):
+        if url and i > h:
+            r = rows[i]
+            while len(r) <= j:
+                r.append("")
+            if not str(r[j]).strip().lower().startswith("http"):
+                r[j] = url
+                n += 1
+    return n
 
 
 def _save_sync(dept, res, who):

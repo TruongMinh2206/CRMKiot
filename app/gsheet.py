@@ -286,3 +286,33 @@ def read_values(sheet_id, rng):
             raise ConfigError(f"Không đọc được vùng {rng} — kiểm tra tên tab. ({r.text[:150]})")
         r.raise_for_status()
         return r.json().get("values", [])
+
+
+def _cell_link(v):
+    """Link gắn trong một ô: chữ có gắn link, công thức HYPERLINK, hoặc chip file / chip link."""
+    if v.get("hyperlink"):
+        return v["hyperlink"]
+    for run in v.get("textFormatRuns") or []:
+        uri = ((run.get("format") or {}).get("link") or {}).get("uri")
+        if uri:
+            return uri
+    for run in v.get("chipRuns") or []:
+        uri = (((run.get("chip") or {}).get("richLinkProperties")) or {}).get("uri")
+        if uri:
+            return uri
+    return ""
+
+
+def read_links(sheet_id, rng):
+    """Link của từng ô trong một cột (values API chỉ trả chữ hiển thị, không trả link). Trả về danh sách theo dòng; lỗi thì trả []."""
+    info = config_account()
+    base = "sheets.data.rowData.values(hyperlink,textFormatRuns.format.link.uri"
+    with _client(_token(info)) as c:
+        for fields in (base + ",chipRuns.chip.richLinkProperties.uri)", base + ")"):
+            r = c.get(f"{API}/{sheet_id}", params={"ranges": rng, "fields": fields})
+            if r.status_code == 200:
+                break
+        else:
+            return []
+        data = ((r.json().get("sheets") or [{}])[0].get("data") or [{}])[0]
+        return [_cell_link(((row.get("values") or [{}])[0]) or {}) for row in data.get("rowData") or []]
