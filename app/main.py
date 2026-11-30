@@ -14,13 +14,43 @@ from . import config, db, sync, reports, excel, backup, gsheet
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 app = FastAPI(title="KiotViet CRM", docs_url=None, redoc_url=None)
-from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
-app.add_middleware(GZipMiddleware, minimum_size=2000)   # nén dữ liệu báo cáo, trang tải nhanh hơn trên mạng chậm
 STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for)
 from . import extras, campaign, events, tools, work, rooms
+
+
+# ---------------------------------------------------------------------------
+# Nhớ tạm kết quả báo cáo 2 phút theo từng tài khoản: các báo cáo tính lại trên toàn bộ hoá đơn nên mất 1–5 giây mỗi lần,
+# trong khi dữ liệu chỉ đổi khi đồng bộ KiotViet (30 phút/lần) hoặc khi có người lưu / sửa. Mọi thao tác ghi đều xoá bộ nhớ tạm.
+# ---------------------------------------------------------------------------
+import time as _time  # noqa: E402
+from fastapi.responses import Response  # noqa: E402
+_RC, RC_TTL = {}, 120
+RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board")
+
+
+@app.middleware("http")
+async def report_cache(request: Request, call_next):
+    if request.method != "GET":
+        _RC.clear()
+        return await call_next(request)
+    p = request.url.path
+    if not p.startswith(RC_PATHS):
+        return await call_next(request)
+    key = (request.cookies.get(COOKIE) or "", p, request.url.query)
+    hit = _RC.get(key)
+    if hit and _time.time() - hit[0] < RC_TTL:
+        return Response(hit[1], media_type="application/json", headers={"X-Cache": "hit"})
+    resp = await call_next(request)
+    if resp.status_code == 200 and (resp.headers.get("content-type") or "").startswith("application/json"):
+        body = b"".join([c async for c in resp.body_iterator])
+        if len(_RC) > 300:
+            _RC.clear()
+        _RC[key] = (_time.time(), body)
+        return Response(body, media_type="application/json")
+    return resp
 app.include_router(extras.router)
 app.include_router(campaign.router)
 app.include_router(events.router)
