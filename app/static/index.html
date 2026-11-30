@@ -320,8 +320,8 @@ main a:not(.btn):not(.item){text-underline-offset:2px}
   .chip{min-height:36px;display:inline-flex;align-items:center}th,td{padding:10px 12px}}
 
 /* ===== Màu sắc + hiệu ứng: ô số có vạch màu và nổi lên khi rê chuột, trang hiện dần, biểu đồ quạt phóng lát khi rê ===== */
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-#main>*{animation:rise .38s cubic-bezier(.2,.7,.2,1) both}#main>*:nth-child(2){animation-delay:.05s}#main>*:nth-child(3){animation-delay:.1s}#main>*:nth-child(4){animation-delay:.15s}#main>*:nth-child(n+5){animation-delay:.2s}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#main>*{animation:rise .2s ease-out both}
 .tile{position:relative;overflow:hidden;--tc:var(--s1);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 7%,var(--surface)),var(--surface) 62%);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 .tile::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--tc)}
 .grid>.tile:nth-child(8n+2){--tc:var(--s3)}.grid>.tile:nth-child(8n+3){--tc:var(--s4)}.grid>.tile:nth-child(8n+4){--tc:var(--s2)}.grid>.tile:nth-child(8n+5){--tc:var(--s5)}.grid>.tile:nth-child(8n+6){--tc:var(--s7)}.grid>.tile:nth-child(8n+7){--tc:var(--s8)}.grid>.tile:nth-child(8n+8){--tc:var(--s6)}
@@ -397,14 +397,20 @@ const ICONS={
  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
  menu:'<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
+// Nhớ tạm kết quả báo cáo 3 phút: quay lại trang vừa xem thì hiện ngay, không tải lại. Lưu / sửa / đồng bộ bất kỳ thứ gì thì xoá bộ nhớ tạm.
+const API_CACHE=new Map(),API_TTL=180000,API_LIVE=/^\/(me|status|login|logout|work|tasks|events|rooms|leads|files|sync|users|roles|notes)(\/|\?|$)/;
 async function api(path,opt={}){
   const nav=state._nav;
+  if(opt.method)API_CACHE.clear();
+  else if(!API_LIVE.test(path)){const c=API_CACHE.get(path);if(c&&Date.now()-c.t<API_TTL)return structuredClone(c.d)}
   const r=await fetch('/api'+path,{headers:{'Content-Type':'application/json'},...opt,body:opt.body?JSON.stringify(opt.body):undefined});
   if(r.status===401&&path!=='/login'){state.user=null;render();throw new Error('401')}
   // người dùng đã chuyển trang trong lúc chờ: bỏ kết quả tải cũ, không để trang cũ vẽ đè lên trang mới
   if(!opt.method&&nav!==state._nav&&!document.querySelector('#modal.open'))throw new Error('stale');
   if(!r.ok){let m='Lỗi';try{m=(await r.json()).detail||m}catch{}toast(m);throw new Error(m)}
-  return r.json();
+  const d=await r.json();
+  if(!opt.method&&!API_LIVE.test(path)){if(API_CACHE.size>80)API_CACHE.clear();API_CACHE.set(path,{t:Date.now(),d:structuredClone(d)})}
+  return d;
 }
 const today=new Date();const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const state={user:null,page:'overview',from:iso(new Date(today.getFullYear(),today.getMonth(),1)),to:iso(today),sale:'',sales:[],charts:{}};
@@ -522,11 +528,13 @@ async function overview(){
     <div class="card tile"><h3>Khách có mua</h3><div class="v">${fmt(s.customers)}</div><div class="d">${delta(s.customers_prev?(s.customers-s.customers_prev)/s.customers_prev*100:null)} · tổng ${fmt(s.total_customers)} KH</div></div>
     <div class="card tile"><h3>Việc hôm nay <span class="x"><a href="#tasks">mở</a></span></h3><div class="v">${d.tasks_today??0}</div><div class="d">${d.tasks_overdue?`<span style="color:var(--bad)">${d.tasks_overdue} quá hạn</span>`:'không có việc quá hạn'}</div></div>
     <div class="card tile"><h3>Khách mới</h3><div class="v">${fmt(s.new_customers)}</div><div class="d">${delta(s.new_customers_prev?(s.new_customers-s.new_customers_prev)/s.new_customers_prev*100:null)} so kỳ trước (${fmt(s.new_customers_prev)})</div></div>
-  </div><div id="alerts"></div><div class="grid g2" style="margin-top:14px">
-    <div class="card"><h3>Doanh số theo ngày</h3><div class="chart"><canvas id="cDaily"></canvas></div></div>
+  </div><div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Doanh số theo ngày</h3><div class="chart pie"><canvas id="cDaily"></canvas></div></div>
+    <div class="card"><h3>Tỷ trọng doanh số theo sale <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart pie"><canvas id="cSale"></canvas></div></div>
+  </div><div id="alerts"></div><div style="margin-top:14px">
     <div class="card"><h3>Sinh nhật 7 ngày tới <span class="x"><a href="#birthdays">xem tất cả</a></span></h3>
       ${d.birthdays.length?`<div class="tablewrap" style="max-height:300px"><table><tr><th>Ngày</th><th>Khách</th><th>SĐT</th><th>Sale</th></tr>${d.birthdays.map(b=>`<tr><td>${b.birthday_ddmm} ${b.days_until===0?'<span class="tag good">hôm nay</span>':b.days_until===1?'<span class="tag warn">mai</span>':''}</td><td class="name"><a href="#" onclick="openCustomer(${b.id});return false">${esc(b.name)}</a></td><td>${esc((b.contact_number||'').slice(0,12))}</td><td>${esc(b.sale)}</td></tr>`).join('')}</table></div>`:'<div class="empty">Không có sinh nhật trong 7 ngày tới</div>'}</div>
-  </div><div class="card" style="margin-top:14px"><h3>Tỷ trọng doanh số theo sale <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart tall"><canvas id="cSale"></canvas></div></div>`;
+  </div>`;
   bindTopbar();
   api('/alerts').then(al=>{const el=$('#alerts');if(!el||state.page!=='overview')return;al=al.filter(a=>canPage(String(a.href||'').slice(1)));
     el.innerHTML=`<div class="card" style="margin-top:14px"><h3>Cần xử lý hôm nay <span class="x">tính đến thời điểm đồng bộ gần nhất</span></h3>${al.length?al.map(a=>`<a href="${a.href}" ${a.key==='expiry'?`onclick="state.prodTab='expiry'"`:a.key==='bdgift'?`onclick="state.bdTab='gifts';state.bdYm=''"`:''} class="task" style="text-decoration:none;color:inherit;align-items:center"><span class="tag ${a.level}" style="min-width:44px;text-align:center;font-size:13px">${fmt(a.n)}</span><div class="t"><b>${esc(a.title)}${a.amount?` · ${fmtK(a.amount)}`:''}</b><span class="small muted">${esc(a.note||'')}</span></div><span class="muted">›</span></a>`).join(''):'<div class="empty">Không có gì cần xử lý gấp.</div>'}</div>`}).catch(()=>{});
