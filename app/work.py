@@ -304,23 +304,23 @@ def my_summary(user, t=None):
         enrich(r, None, None, cfg, t)
     open_ = [r for r in rows if r["status"] in OPEN]
     doing = [r for r in open_ if r["status"] in ("doing", "revise")]
-    done_today = [r for r in rows if r["status"] in DONE and _dt(r["done_at"]).date() == today]
+    done_today = [r for r in rows if r["status"] in DONE and _dt(r["done_at"]) and _dt(r["done_at"]).date() == today]   # việc từ sheet có thể thiếu ngày hoàn thành
     wl_today = 0.0
     for r in doing:
         a, d = _dt(r["assigned_at"]), _dt(r["due_at"])
         if a and d and a.date() <= today <= d.date() and today.weekday() < 6:
-            wl_today += r["workload_day"]
+            wl_today += r["workload_day"] or 0
         elif d and d.date() < today:
-            wl_today += r["workload_day"]          # quá hạn: vẫn còn phải làm hôm nay
+            wl_today += r["workload_day"] or 0          # quá hạn: vẫn còn phải làm hôm nay
     khoan = cfg["day_hours"] if today.weekday() < 5 else cfg["sat_hours"] if today.weekday() == 5 else 0
-    h_today = sum(r["hours"] for r in done_today)
+    h_today = sum(r["hours"] or 0 for r in done_today)
     return {"due_today": sum(1 for r in open_ if r["due_state"] in ("Đến hạn hôm nay", "Sắp đến hạn")),
             "new": sum(1 for r in open_ if r["status"] == "new"), "doing": len(doing),
             "review": sum(1 for r in rows if r["status"] == "review"),
             "overdue": sum(1 for r in open_ if r["due_state"] == "Quá hạn"),
-            "workload_today": round(wl_today, 2), "workload_new": round(sum(r["hours"] for r in open_ if r["status"] == "new"), 2),
+            "workload_today": round(wl_today, 2), "workload_new": round(sum(r["hours"] or 0 for r in open_ if r["status"] == "new"), 2),
             "hours_today": round(h_today, 2), "khoan_today": khoan,
-            "level_today": round(sum(r["hours"] * r["difficulty"] for r in done_today) / h_today, 2) if h_today else None}
+            "level_today": round(sum((r["hours"] or 0) * (r["difficulty"] or 0) for r in done_today) / h_today, 2) if h_today else None}
 
 
 @router.get("/{item_id}/log")
