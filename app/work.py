@@ -215,7 +215,20 @@ def _num(v, lo, hi, msg):
 # ---------------------------------------------------------------------------
 # Việc định kỳ: tạo việc của hôm nay (và bù tối đa 7 ngày nếu chưa ai mở CRM)
 # ---------------------------------------------------------------------------
+_recur_lock = threading.Lock()
+
+
 def gen_recurring(t=None):
+    """Hai yêu cầu mở trang cùng lúc không được cùng sinh một việc: chỉ một luồng chạy, luồng kia bỏ qua."""
+    if not _recur_lock.acquire(blocking=False):
+        return 0
+    try:
+        return _gen_recurring(t)
+    finally:
+        _recur_lock.release()
+
+
+def _gen_recurring(t=None):
     t = t or now()
     today = t.date()
     active = {d["code"] for d in depts()}
@@ -238,12 +251,13 @@ def gen_recurring(t=None):
                     if not con.execute("SELECT 1 FROM work_items WHERE auto_key=?", (key,)).fetchone():
                         at = t if d == today else datetime(d.year, d.month, d.day, 7, 0)
                         due = f"{d.isoformat()}T{r['due_time'] or '23:59'}"
-                        cur = con.execute("""INSERT INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,status,
+                        cur = con.execute("""INSERT OR IGNORE INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,status,
                                              source,recur_id,auto_key,created_by,updated) VALUES(?,?,?,?,?,?,?,?,?,?,'new','recurring',?,?,?,?)""",
                                           (_code(con, r["dept"], t), r["dept"], r["title"], f"Việc định kỳ DK-{r['id']:02d}", r["assigner"], r["assignee"],
                                            r["difficulty"], r["hours"], _iso(at), due, r["id"], key, "hệ thống", _iso(t)))
-                        _log(con, cur.lastrowid, "hệ thống", "Giao việc định kỳ", None, "new")
-                        made += 1
+                        if cur.rowcount:
+                            _log(con, cur.lastrowid, "hệ thống", "Giao việc định kỳ", None, "new")
+                            made += 1
                 d += timedelta(days=1)
             con.execute("UPDATE work_recurring SET last_on=? WHERE id=?", (today.isoformat(), r["id"]))
     return made
