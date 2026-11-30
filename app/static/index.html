@@ -1494,7 +1494,7 @@ function wkStrip(s){const box=(l,v,c='',sub='')=>`<div class="wkbox ${c}"><span>
   return `<div class="wkstrip">${box('Cần xong hôm nay',s.due_today,s.due_today?'warn':'')}${box('Chưa nhận',s.new,s.new?'info':'',s.workload_new?hv(s.workload_new)+' giờ':'')}${box('Đang làm',s.doing)}${box('Chờ duyệt',s.review)}${box('Quá hạn',s.overdue,s.overdue?'bad':'')}
     ${box('Workload hôm nay',hv(s.workload_today)+' giờ',s.workload_today>s.khoan_today&&s.khoan_today?'bad':'')}${box('Đã làm hôm nay',hv(s.hours_today)+' / '+hv(s.khoan_today)+' giờ',s.khoan_today&&s.hours_today>=s.khoan_today?'good':'')}${box('Năng lực hôm nay',s.level_today==null?'–':hv(s.level_today))}</div>`}
 async function wkMine(){const path='/work?view=mine'+(state.wk.keep?'&keep='+state.wk.keep:''),r=await wkGet(path,wkMine),s=r.summary;state.wkItems=r.items;state.wkOpt={};state.wkPath=path;state.wkResp=r;
-  if($('#wkBd')&&$('.wkbar')&&$('.wkbar').contains(document.activeElement))return wkDraw();state.wkSc=wkScroll();
+  if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
   $('#wkBody').innerHTML=wkStrip(s)+`
     <p class="tkhelp">Việc mới giao → bấm <b>Nhận việc</b>. Làm xong → <b>Hoàn thành</b> (dán link kết quả) để được tính giờ KPI ngay hôm đó. Sếp giao miệng → <b>＋ Tự tạo việc</b>.</p>`+`<div class="row wkbar">${wkTools(r.items)}</div>${WK_LEGEND}<div id="wkBd"></div>`;wkDraw()}
 function wkDeptBar(withAll){const M=state.wkMeta,S=state.wk;if(!M.me.all)return '';const D=M.depts.filter(d=>d.active);
@@ -1505,7 +1505,7 @@ async function wkSync(code){const r=await api('/work/sync',{method:'POST',body:{
   toast(`Đã đồng bộ: ${r.created} việc mới, ${r.updated} việc cập nhật${un.length?` · ${un.length} tên chưa khớp tài khoản`:''}`);work()}
 async function wkTeam(){const M=state.wkMeta,S=state.wk;const dsel=M.me.all?(S.tdept||''):M.me.dept;
   const path='/work?view=team&who='+encodeURIComponent(S.who||'')+'&dept='+encodeURIComponent(M.me.all?dsel:'')+(S.keep?'&keep='+S.keep:''),r=await wkGet(path,wkTeam);state.wkItems=r.items;state.wkOpt={who:1,dept:M.me.all&&!dsel};state.wkPath=path;state.wkResp=r;
-  if($('#wkBd')&&$('.wkbar')&&$('.wkbar').contains(document.activeElement))return wkDraw();state.wkSc=wkScroll();
+  if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
   const ppl=M.people.filter(p=>M.me.all?(dsel?p.dept===dsel:M.depts.some(d=>d.active&&d.code===p.dept)):p.dept===M.me.dept);
   $('#wkBody').innerHTML=wkDeptBar(1)+(r.summary?`<div class="tkh2" style="margin:0 0 8px">Tổng quan của ${esc(r.summary_name||'')}</div>`+wkStrip(r.summary):'')+`<div class="row wkbar"><select class="f" aria-label="Lọc theo người" onchange="state.wk.who=this.value;wkTeam()"><option value="">Tất cả mọi người</option>${ppl.map(p=>`<option value="${esc(p.username)}" ${S.who===p.username?'selected':''}>${esc(p.name)}${M.me.all?' · '+esc(wkDept(p.dept)):''}</option>`).join('')}</select>${wkTools(r.items)}${wkSyncInfo(dsel||M.me.dept)}</div>${WK_LEGEND}<div id="wkBd"></div>`;wkDraw()}
 
