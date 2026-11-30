@@ -646,8 +646,8 @@ def name_map():
         return {}
 
 
-def match_name(raw, P, M=None):
-    """Tên trong sheet → tên đăng nhập (None = chưa khớp)."""
+def match_name(raw, P, M=None, dept=None):
+    """Tên trong sheet → tên đăng nhập (None = chưa khớp). Trùng tên nhiều người thì lấy người của đúng phòng."""
     n = _norm(raw)
     if not n:
         return None
@@ -658,6 +658,8 @@ def match_name(raw, P, M=None):
     if len(exact) == 1:
         return exact[0]["username"]
     tail = [p for p in P if len(n) >= 3 and _norm(p["name"]).endswith(n)]
+    if len(tail) > 1 and dept:
+        tail = [p for p in tail if (p.get("dept") or "").upper() == dept.upper()]
     return tail[0]["username"] if len(tail) == 1 else None
 
 
@@ -695,7 +697,8 @@ def import_rows(dept, rows, recur_rows=None, t=None):
     M = name_map()
     h, ix = _cols(rows, SHEET_HEAD, ("mã cv", "người nhận"))
     g = lambda r, k: (str(r[ix[k]]).strip() if ix.get(k) is not None and ix[k] < len(r) else "")
-    res = {"created": 0, "updated": 0, "same": 0, "skipped": 0, "unmatched": {}, "recurring": 0}
+    res = {"created": 0, "updated": 0, "same": 0, "skipped": 0, "unmatched": {}, "recurring": 0, "removed": 0}
+    seen, first = set(), None
     with db.cursor() as con:
         for r in rows[h + 1:]:
             code, title, st = g(r, "code"), g(r, "title"), SHEET_STATUS.get(g(r, "status").upper())
@@ -704,7 +707,7 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                     res["skipped"] += 1
                 continue
             taker_raw, giver_raw = g(r, "taker"), g(r, "giver")
-            taker = match_name(taker_raw, P, M)
+            taker = match_name(taker_raw, P, M, dept)
             giver = match_name(giver_raw, P, M) or giver_raw
             if not taker:
                 if taker_raw:
@@ -728,6 +731,9 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                    "origin": "sheet", "created_by": "Google Sheet",
                    "updated": max([x for x in (assigned, acc, done) if x] or [_iso(t)])}
             key = f"gs:{dept}:{code}|{assigned or ''}"
+            seen.add(key)
+            if row["assigned_at"] and (first is None or row["assigned_at"] < first):
+                first = row["assigned_at"]
             old = con.execute("SELECT * FROM work_items WHERE auto_key=?", (key,)).fetchone()
             if old:
                 old = dict(old)
@@ -741,6 +747,17 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                 cols = list(row) + ["auto_key"]
                 con.execute(f"INSERT INTO work_items({','.join(cols)}) VALUES({','.join('?' * len(cols))})", [row[k] for k in row] + [key])
                 res["created"] += 1
+        # Việc CRM đã lấy trước đây nhưng sheet không còn (bị xoá, đổi mã, giao lại): bỏ để không đếm trùng.
+        # Chỉ dọn trong khoảng thời gian sheet còn giữ, và chỉ khi đọc được gần đủ sheet (tránh xoá nhầm khi đọc thiếu).
+        olds = con.execute("SELECT id, auto_key, assigned_at FROM work_items WHERE origin='sheet' AND auto_key LIKE ?", (f"gs:{dept}:%",)).fetchall()
+        if first and len(seen) >= 20 and len(seen) >= 0.6 * len(olds):
+            gone = [o["id"] for o in olds if o["auto_key"] not in seen and (o["assigned_at"] or "9") >= first]
+            for i in range(0, len(gone), 400):
+                part = gone[i:i + 400]
+                q = ",".join("?" * len(part))
+                con.execute(f"DELETE FROM work_log WHERE item_id IN ({q})", part)
+                con.execute(f"DELETE FROM work_items WHERE id IN ({q})", part)
+            res["removed"] = len(gone)
         if recur_rows:
             res["recurring"] = _import_recurring(con, dept, recur_rows, P, M, res, t)
     return res

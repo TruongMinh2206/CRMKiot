@@ -613,6 +613,11 @@ def start_scheduler():
                     sync_all()
             except Exception:
                 log.exception("scheduled sync failed")
+            try:                                    # việc từ Google Sheet giao việc: tự lấy về dù không ai mở trang
+                from . import work
+                work.autosync()
+            except Exception:
+                log.exception("work sheet sync failed")
             time.sleep(max(5, config.SYNC_INTERVAL_MIN) * 60)
 
     t = threading.Thread(target=loop, daemon=True, name="kiot-sync")
