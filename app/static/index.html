@@ -307,8 +307,7 @@ table{font-size:13px}th{background:var(--surface);color:var(--muted);font-weight
 /* ===== Một hệ thống (áp phần "one system" của taste-skill cho màn hình làm việc): 3 cỡ bo góc, thang chữ 12–24,
    giao diện trung tính + một màu nhấn, không tím, nút và thẻ có phản hồi khi rê / bấm, vùng bấm đủ lớn trên điện thoại ===== */
 :root{--r-sm:6px;--r-md:8px;--r-lg:12px}
-.pgi{color:var(--muted);background:color-mix(in srgb,var(--text) 6%,transparent)}
-nav a.item.active .pgi,.topbar .pgi,.pgi.big{color:var(--brand);background:var(--brand-2)}
+.pgi{transition:transform .15s ease}nav a.item:hover .pgi{transform:scale(1.14)}
 .btn{box-shadow:none;transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .08s ease}
 .btn:not(.primary):not(.danger):hover{border-color:color-mix(in srgb,var(--text) 24%,transparent)}
 .btn:not(:disabled):active,.chip:active{transform:translateY(1px)}
@@ -319,6 +318,21 @@ nav a.item.active .pgi,.topbar .pgi,.pgi.big{color:var(--brand);background:var(-
 main a:not(.btn):not(.item){text-underline-offset:2px}
 @media (max-width:760px){.btn{min-height:40px;padding:8px 14px}.btn.small{min-height:34px;padding:5px 11px}.btn.icon{min-height:36px;width:36px;padding:0}
   .chip{min-height:36px;display:inline-flex;align-items:center}th,td{padding:10px 12px}}
+
+/* ===== Màu sắc + hiệu ứng: ô số có vạch màu và nổi lên khi rê chuột, trang hiện dần, biểu đồ quạt phóng lát khi rê ===== */
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#main>*{animation:rise .38s cubic-bezier(.2,.7,.2,1) both}#main>*:nth-child(2){animation-delay:.05s}#main>*:nth-child(3){animation-delay:.1s}#main>*:nth-child(4){animation-delay:.15s}#main>*:nth-child(n+5){animation-delay:.2s}
+.tile{position:relative;overflow:hidden;--tc:var(--s1);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 7%,var(--surface)),var(--surface) 62%);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.tile::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--tc)}
+.grid>.tile:nth-child(8n+2){--tc:var(--s3)}.grid>.tile:nth-child(8n+3){--tc:var(--s4)}.grid>.tile:nth-child(8n+4){--tc:var(--s2)}.grid>.tile:nth-child(8n+5){--tc:var(--s5)}.grid>.tile:nth-child(8n+6){--tc:var(--s7)}.grid>.tile:nth-child(8n+7){--tc:var(--s8)}.grid>.tile:nth-child(8n+8){--tc:var(--s6)}
+.tile:hover{transform:translateY(-3px) scale(1.02);border-color:color-mix(in srgb,var(--tc) 45%,var(--border));box-shadow:0 12px 26px color-mix(in srgb,var(--tc) 20%,transparent);z-index:1}
+.card{transition:box-shadow .18s ease,border-color .18s ease}
+main .card:not(.tile):hover{box-shadow:0 8px 22px rgba(16,17,19,.07)}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary{box-shadow:0 4px 12px color-mix(in srgb,var(--brand) 28%,transparent)}.btn.primary:hover{transform:translateY(-1px)}
+.tag{transition:transform .12s ease}tr:hover .tag{transform:scale(1.05)}
+nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
+.chart.pie{height:300px}
 </style>
 </head>
 <body>
@@ -401,6 +415,15 @@ function chart(id,cfg){if(cfg.options&&cfg.options.indexAxis==='y'){cfg.options.
   cfg.options.plugins=Object.assign({legend:{display:false}},cfg.options.plugins||{});
   cfg.options.interaction=cfg.options.interaction||{mode:'index',intersect:false};
   state.charts[id]=new Chart(el,cfg)}
+const PAL=['--s1','--s2','--s3','--s4','--s5','--s7','--s8','--s6'];
+// Biểu đồ quạt: lấy 8 phần lớn nhất, còn lại gộp "Khác"; rê chuột vào lát nào thì lát đó phóng ra
+function pieChart(id,labels,data,tip){const all=labels.map((l,i)=>({l,v:Math.max(0,+data[i]||0),i})).filter(r=>r.v>0).sort((a,b)=>b.v-a.v);
+  const top=all.slice(0,8),rest=all.slice(8);if(rest.length)top.push({l:'Khác ('+rest.length+')',v:rest.reduce((a,r)=>a+r.v,0),i:-1});const tot=top.reduce((a,r)=>a+r.v,0)||1;
+  chart(id,{type:'doughnut',data:{labels:top.map(r=>r.l),datasets:[{data:top.map(r=>r.v),backgroundColor:top.map((r,k)=>r.i<0?css('--muted'):css(PAL[k%PAL.length])),borderColor:css('--surface'),borderWidth:2,hoverOffset:18,hoverBorderWidth:0}]},
+    options:{cutout:'56%',layout:{padding:16},interaction:{mode:'nearest',intersect:true},animation:{animateRotate:true,animateScale:true,duration:700},
+      plugins:{legend:{display:true,position:innerWidth<760?'bottom':'right',labels:{usePointStyle:true,boxWidth:9,boxHeight:9,padding:12,
+        generateLabels:c=>c.data.labels.map((l,i)=>({text:(l.length>24?l.slice(0,23)+'…':l)+'  '+Math.round(top[i].v/tot*100)+'%',fillStyle:c.data.datasets[0].backgroundColor[i],strokeStyle:'transparent',fontColor:css('--text-2'),pointStyle:'circle',hidden:!c.getDataVisibility(i),index:i}))}},
+        tooltip:{callbacks:{label:c=>' '+(tip&&top[c.dataIndex].i>=0?tip(top[c.dataIndex].i):fmt(c.raw))+' · '+Math.round(c.raw/tot*100)+'%'}}}}})}
 const gridOpt=(money=true,horiz=false)=>horiz?{indexAxis:'y',scales:{y:{grid:{display:false}},x:{beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>money?fmtK(v):v}}}}:{scales:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>money?fmtK(v):v}}}};
 
 // ============================================================================
@@ -503,15 +526,14 @@ async function overview(){
     <div class="card"><h3>Doanh số theo ngày</h3><div class="chart"><canvas id="cDaily"></canvas></div></div>
     <div class="card"><h3>Sinh nhật 7 ngày tới <span class="x"><a href="#birthdays">xem tất cả</a></span></h3>
       ${d.birthdays.length?`<div class="tablewrap" style="max-height:300px"><table><tr><th>Ngày</th><th>Khách</th><th>SĐT</th><th>Sale</th></tr>${d.birthdays.map(b=>`<tr><td>${b.birthday_ddmm} ${b.days_until===0?'<span class="tag good">hôm nay</span>':b.days_until===1?'<span class="tag warn">mai</span>':''}</td><td class="name"><a href="#" onclick="openCustomer(${b.id});return false">${esc(b.name)}</a></td><td>${esc((b.contact_number||'').slice(0,12))}</td><td>${esc(b.sale)}</td></tr>`).join('')}</table></div>`:'<div class="empty">Không có sinh nhật trong 7 ngày tới</div>'}</div>
-  </div><div class="card" style="margin-top:14px"><h3>Top 12 sale theo doanh số <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart tall"><canvas id="cSale"></canvas></div></div>`;
+  </div><div class="card" style="margin-top:14px"><h3>Tỷ trọng doanh số theo sale <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart tall"><canvas id="cSale"></canvas></div></div>`;
   bindTopbar();
   api('/alerts').then(al=>{const el=$('#alerts');if(!el||state.page!=='overview')return;al=al.filter(a=>canPage(String(a.href||'').slice(1)));
     el.innerHTML=`<div class="card" style="margin-top:14px"><h3>Cần xử lý hôm nay <span class="x">tính đến thời điểm đồng bộ gần nhất</span></h3>${al.length?al.map(a=>`<a href="${a.href}" ${a.key==='expiry'?`onclick="state.prodTab='expiry'"`:a.key==='bdgift'?`onclick="state.bdTab='gifts';state.bdYm=''"`:''} class="task" style="text-decoration:none;color:inherit;align-items:center"><span class="tag ${a.level}" style="min-width:44px;text-align:center;font-size:13px">${fmt(a.n)}</span><div class="t"><b>${esc(a.title)}${a.amount?` · ${fmtK(a.amount)}`:''}</b><span class="small muted">${esc(a.note||'')}</span></div><span class="muted">›</span></a>`).join(''):'<div class="empty">Không có gì cần xử lý gấp.</div>'}</div>`}).catch(()=>{});
   chart('cDaily',{type:'bar',data:{labels:s.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[{data:s.daily.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},
     options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+s.daily[c.dataIndex].n+' HĐ'}}}})});
   const sr=(await api('/report/sales?'+qs())).filter(r=>r.revenue>0).slice(0,12);
-  chart('cSale',{type:'bar',data:{labels:sr.map(r=>r.sale),datasets:[{label:'Doanh số',data:sr.map(r=>r.revenue),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'left'}]},
-    options:Object.assign(gridOpt(true,true),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+sr[c.dataIndex].buying_customers+' KH có mua'}}}})});
+  pieChart('cSale',sr.map(r=>r.sale),sr.map(r=>r.revenue),i=>fmt(sr[i].revenue)+' đ · '+sr[i].buying_customers+' KH có mua');
 }
 
 async function sales(){
@@ -922,6 +944,8 @@ async function exclusive(){
   `<div class="grid g4">${tile(N,'var(--good)')}${tile(O,'var(--s3)')}
     <div class="card tile"><h3>Tổng hàng độc quyền</h3><div class="v">${fmtK(T.rev)}</div><div class="d"><b>${fmt(T.qty)}</b> sản phẩm · ĐQ mới chiếm ${pc(T.new_rev,T.rev)} doanh thu</div></div>
     <div class="card tile"><h3>Kỳ xem</h3><div class="v" style="font-size:18px">${dmy(d.from)} – ${dmy(d.to)}</div><div class="d">hoá đơn hoàn thành trên KiotViet · chưa trừ hàng trả</div></div></div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Tỷ trọng doanh thu theo thương hiệu</h3><div class="chart pie"><canvas id="exP1"></canvas></div></div>
+   <div class="card"><h3>Tỷ trọng doanh thu theo team</h3><div class="chart pie"><canvas id="exP2"></canvas></div></div></div>
   <div class="card" style="margin-top:14px"><h3>1. Tổng kết theo tháng</h3><div class="tablewrap"><table><thead><tr><th>Tháng</th>${head}</tr></thead><tbody>
     ${d.months.map(r=>`<tr><td><b>${ymL(r.ym)}</b></td>${cells(r)}</tr>`).join('')||'<tr><td colspan="7" class="empty">Không có dữ liệu</td></tr>'}
     ${d.months.length>1?`<tr style="background:var(--surface2,rgba(0,0,0,.04))"><td><b>TỔNG</b></td>${cells(T)}</tr>`:''}</tbody></table></div></div>
@@ -937,6 +961,8 @@ async function exclusive(){
     (state.exFold[i]?'':t.sales.map(s=>`<tr><td style="padding-left:28px">${esc(s.sale)}</td>${cells(s)}<td class="r muted">${pc(s.rev,T.rev)}</td><td class="r muted">${z(s.boss_rev)}</td></tr>`).join(''))).join('')+
     (d.teams.length?`<tr><td><b>TỔNG CỘNG</b></td>${cells(T)}<td class="r">100%</td><td class="r muted">${z(d.teams.reduce((a,t)=>a+t.boss_rev,0))}</td></tr>`:'<tr><td colspan="9" class="empty">Không có dữ liệu</td></tr>')};
   window._exDraw=drawT;drawT();
+  pieChart('exP1',d.brands.map(b=>b.brand+' ('+(b.group==='excl_new'?'mới':'cũ')+')'),d.brands.map(b=>b.rev),i=>fmt(d.brands[i].rev)+' đ · '+fmt(d.brands[i].qty)+' sp');
+  pieChart('exP2',d.teams.map(t=>'Team '+t.team),d.teams.map(t=>t.rev),i=>fmt(d.teams[i].rev)+' đ · '+fmt(d.teams[i].qty)+' sp');
   const draw=()=>{$('#tb').innerHTML=d.products.map(p=>`<tr><td class="muted">${esc(p.code)}</td><td class="name">${esc(p.name)}</td><td><span class="tag ${p.group==='excl_new'?'good':'info'}">${p.group_label}</span></td><td>${esc(p.brand)}</td><td class="r"><b>${fmt(p.qty)}</b></td><td class="r">${fmt(p.price)}</td><td class="r">${fmt(p.rev)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Không có dữ liệu</td></tr>'};
   draw();sortable('#t',draw);
 }
@@ -1225,13 +1251,13 @@ async function journey(){
   ${hasOrders?`<div class="card" style="margin-top:14px"><h3>Đơn đặt hàng (kỳ này)</h3><div class="funnel"><div><b>${fmt(O.total)}</b>Đơn tạo</div><div><b style="color:var(--warn)">${fmt(O.pending)}</b>Đang xử lý</div><div><b style="color:var(--good)">${fmt(O.done)}</b>Hoàn thành ${O.completion_rate!=null?'('+O.completion_rate+'%)':''}</div><div><b style="color:var(--bad)">${fmt(O.cancelled)}</b>Đã hủy</div><div><b>${j.lead_hours!=null?j.lead_hours+' giờ':'–'}</b>TB từ đặt → xuất HĐ</div></div></div>`:''}
   <div class="card" style="margin-top:14px"><h3>Đơn đặt hàng đang kẹt (chưa hoàn thành, mọi thời điểm) <span class="x">${j.stuck.length} đơn</span></h3><div class="tablewrap" style="max-height:360px"><table id="t"><thead><tr><th>Mã đơn</th><th>Ngày</th><th class="r">Số ngày</th><th>Khách</th><th>Sale</th><th>Trạng thái</th><th>Giao hàng</th><th class="r">Giá trị</th></tr></thead><tbody>${j.stuck.map(r=>`<tr><td>${esc(r.code)}</td><td>${dmy(r.purchase_date)}</td><td class="r"><span class="tag ${r.age_days>7?'bad':r.age_days>3?'warn':''}">${r.age_days}</span></td><td class="name">${esc(r.customer_name||'')}</td><td>${esc(r.sold_by_name||'')}</td><td>${esc(r.status)}</td><td>${esc(r.delivery_status_value||'')}</td><td class="r">${fmt(r.total)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có đơn kẹt 🎉</td></tr>'}</tbody></table></div><p class="small muted">Phiếu tạm cũ chưa xử lý nên hủy hoặc hoàn tất trên KiotViet để không làm nhiễu báo cáo.</p></div>`;
   bindTopbar('journey');sortable('#t');sortable('#ts');
-  const pie=(id,rows)=>chart(id,{type:'doughnut',data:{labels:rows.map(r=>r.label),datasets:[{data:rows.map(r=>r.n),backgroundColor:[css('--s3'),css('--s8'),css('--s4'),css('--s1')],borderWidth:2,borderColor:css('--surface')}]},options:{interaction:{mode:'nearest'},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>' '+c.raw+' · '+fmt(rows[c.dataIndex].total)+' đ'}}}}});
+  const pie=(id,rows)=>chart(id,{type:'doughnut',data:{labels:rows.map(r=>r.label),datasets:[{data:rows.map(r=>r.n),backgroundColor:[css('--s3'),css('--s8'),css('--s4'),css('--s1')],borderWidth:2,borderColor:css('--surface'),hoverOffset:18}]},options:{layout:{padding:16},interaction:{mode:'nearest'},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>' '+c.raw+' · '+fmt(rows[c.dataIndex].total)+' đ'}}}}});
   pie('c2',j.invoices);
   const hours=Array.from({length:24},(_,h)=>(j.by_hour.find(x=>x.h===h)||{n:0}).n);
   chart('c4',{type:'bar',data:{labels:hours.map((_,h)=>h+'h'),datasets:[{data:hours,backgroundColor:css('--s1'),borderRadius:3,borderSkipped:'bottom'}]},options:gridOpt(false)});
   const dow=[1,2,3,4,5,6,0].map(d=>j.by_dow.find(x=>x.d===d)||{d,n:0,total:0});
-  chart('c5',{type:'bar',data:{labels:dow.map(x=>DOW[x.d]),datasets:[{data:dow.map(x=>x.total),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+dow[c.dataIndex].n+' HĐ'}}}})});
-  chart('c6',{type:'bar',data:{labels:j.by_branch.map(r=>r.branch),datasets:[{data:j.by_branch.map(r=>r.total),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'left'}]},options:gridOpt(true,true)});
+  pieChart('c5',dow.map(x=>DOW[x.d]),dow.map(x=>x.total),i=>fmt(dow[i].total)+' đ · '+dow[i].n+' HĐ');
+  pieChart('c6',j.by_branch.map(r=>r.branch),j.by_branch.map(r=>r.total),i=>fmt(j.by_branch[i].total)+' đ');
 }
 
 async function birthdays(){
