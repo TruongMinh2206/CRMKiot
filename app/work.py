@@ -324,6 +324,11 @@ def items(view: str = "mine", who: str = None, dept: str = None, state: str = "a
     res = {"items": out}
     if view == "mine":
         res["summary"] = my_summary(user, t)
+    elif who:                                  # quản lý xem việc của một người: kèm các ô tổng (workload, quá hạn…) của người đó
+        p = next((x for x in people() if x["username"] == who), None)
+        if p and _mgr_of(user, p["dept"]):
+            res["summary"] = my_summary({"username": who, "dept": p["dept"]}, t)
+            res["summary_name"] = p["name"]
     return res
 
 
