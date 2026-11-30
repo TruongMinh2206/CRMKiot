@@ -517,7 +517,12 @@ async function boot(){state.page=location.hash.slice(1)||'overview';try{state.sa
 // ============================================================================
 // Pages
 // ============================================================================
-async function loadPage(){const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;m.innerHTML='<div class="empty">Đang tải…</div>';
+// Tải sẵn các trang hay mở trong lúc rảnh, để bấm sang là hiện ngay
+let _warmed='';
+function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!state.user)return;_warmed=key;
+  const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
+  (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
+async function loadPage(){setTimeout(warm,1500);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;m.innerHTML='<div class="empty">Đang tải…</div>';
   try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
