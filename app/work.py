@@ -68,8 +68,20 @@ def _cfg(dept):
     return next((d["cfg"] for d in depts(False) if d["code"] == dept), dict(DEFAULT_CFG))
 
 
+_people_cache = [0.0, None]
+
+
 def people():
-    """Tài khoản đang mở kèm quyền giao việc / quản lý (đọc lại quyền mỗi lần)."""
+    """Tài khoản đang mở kèm quyền giao việc / quản lý. Nhớ 20 giây: mỗi lần mở trang gọi hàm này vài lần, mỗi lần đọc quyền của mọi tài khoản."""
+    import time
+    if _people_cache[1] is not None and time.time() - _people_cache[0] < 20:
+        return [dict(p) for p in _people_cache[1]]
+    out = _people()
+    _people_cache[0], _people_cache[1] = time.time(), out
+    return [dict(p) for p in out]
+
+
+def _people():
     out = []
     for u in db.rows("SELECT username FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY display_name"):
         r = resolve(u["username"])
