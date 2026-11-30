@@ -32,9 +32,9 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events", "leads", "campaign", "trend", "products"], "all", ["export"]),
+    ("mkt", "Marketing", ["events"], "all", ["export"]),
     ("kho", "Kho / Thu mua", ["events", "products", "journey"], "all", ["export"]),
-    ("hcns", "Hành chính – Nhân sự", ["events", "kpi", "board"], "all", ["export"]),
+    ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export"]),
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "hcns": "HCNS"}
@@ -47,6 +47,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
+CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "trend", "journey", "kpi")
 PBKDF2_ROUNDS = 120_000
 
 
@@ -98,6 +99,15 @@ def seed_roles():
                             (h["pages"], h["scope"], json.dumps(cur + [x for x in add[1:] if x not in cur]), (h["position"] or 0)))
                 con.execute("UPDATE crm_users SET role='hcns_lead', dept=COALESCE(NULLIF(dept,''),'HCNS') WHERE username='hcns.ngoc' AND role='hcns'")
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('work_roles_v1','1')")
+        # Một lần: HCNS và Marketing chỉ còn Công việc, Giao việc & KPI, Sự kiện, Công cụ ngoại vi
+        # (ba trang Công việc / Giao việc / Công cụ ai cũng có; bỏ Tổng quan, Bảng doanh số, KPI sale, Thưởng chiến dịch, báo cáo bán hàng).
+        if not con.execute("SELECT 1 FROM meta WHERE key='work_roles_v2'").fetchone():
+            codes = {"hcns", "hcns_lead", "mkt"}
+            codes |= {r["role"] for r in con.execute("""SELECT DISTINCT role FROM crm_users WHERE UPPER(COALESCE(dept,'')) IN ('HCNS','MKT')
+                                                        AND role NOT IN ('admin','bgd','accountant','lead','sale','kho')""")}
+            for c in codes:
+                con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(["events"]), c))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('work_roles_v2','1')")
 
 
 def roles_list():
@@ -165,6 +175,8 @@ def pages_for(path):
         return {EXPORT_PAGES.get(path[len("/api/export/"):].split("/")[0], "settings")}
     if path in ("/api/tasks", "/api/work", "/api/rooms") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/")):
         return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names)
+    if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
+        return set(CUSTOMER_PAGES)
     for prefix, pages in API_PAGES:
         if path == prefix or path.startswith(prefix + "/"):
             return set(pages.split())
