@@ -346,6 +346,14 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .wklegend i{width:14px;height:14px;border-radius:4px;border:1px solid var(--border);display:inline-block}
 .wklegend i.wk-over{background:var(--bad-2);border-color:var(--bad)}.wklegend i.wk-today{background:color-mix(in srgb,var(--s4) 22%,var(--surface));border-color:var(--s4)}.wklegend i.wk-revise{background:color-mix(in srgb,var(--s2) 20%,var(--surface));border-color:var(--s2)}
 .wklegend i.wk-paused{background:color-mix(in srgb,var(--muted) 22%,var(--surface));border:1px dashed var(--muted)}.wklegend i.wk-off{background:var(--surface-2)}.wklegend i.wk-late{box-shadow:inset 4px 0 0 var(--bad)}
+
+/* Việc định kỳ: mỗi chu kỳ một màu — hằng ngày xanh dương, hằng tuần xanh lá, hằng tháng cam */
+.wkc-d{--cy:var(--s1)}.wkc-w{--cy:var(--s3)}.wkc-m{--cy:var(--s2)}
+.tk.wkrc{background:color-mix(in srgb,var(--cy) 8%,var(--surface));box-shadow:inset 4px 0 0 var(--cy)}.tk.wkrc:hover{background:color-mix(in srgb,var(--cy) 15%,var(--surface))}
+.tk.wkrc>.wkcyt{background:var(--cy);color:#fff;min-width:86px}.tk.wkrc-off{opacity:.6}
+.wkcyf{margin-bottom:10px}.wkcyc{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;border-color:color-mix(in srgb,var(--cy) 55%,var(--border));background:color-mix(in srgb,var(--cy) 9%,var(--surface))}
+.wkcyc i{width:9px;height:9px;border-radius:50%;background:var(--cy)}.wkcyc.on{background:var(--cy);border-color:var(--cy);color:#fff}.wkcyc.on i{background:#fff}
+.wkcyf .chip{display:inline-flex;align-items:center;font:inherit;font-size:13px}
 </style>
 </head>
 <body>
@@ -1598,9 +1606,13 @@ async function wkCfgSave(){const b={code:$('#wcCode').value.trim(),name:$('#wcNa
   if(!b.code)return evErr('wcCode','Nhập mã phòng');await api('/work/depts',{method:'POST',body:b});closeModal();toast('Đã lưu cài đặt');work()}
 
 // Việc định kỳ
-async function wkRecur(){const L=state.wkRecurs=await api('/work/recurring');const cy=r=>r.cycle==='weekly'?'Hằng tuần · '+WK_DAYS[r.weekday||0]:r.cycle==='monthly'?'Hằng tháng · ngày '+r.monthday:'Hằng ngày (T2–T7)';
-  $('#wkBody').innerHTML=`<div class="row" style="margin-bottom:10px"><p class="tkhelp" style="margin:0;flex:1">Mẫu việc lặp lại: CRM tự giao đúng ngày (họp tuần, báo cáo ngày, kiểm tra vệ sinh…). Chủ nhật không sinh việc hằng ngày.</p><button class="btn primary" onclick="wkRForm(0)">＋ Việc định kỳ</button></div>`+
-  (L.length?`<div class="tklist">${L.map(r=>`<div class="tk" ${r.can_edit?`onclick="wkRForm(${r.id})"`:''}><span class="tag ${r.active?'good':''}">${r.active?'Bật':'Tắt'}</span><div class="tkb"><div class="tkt">${esc(r.title)}</div><div class="tkm">DK-${String(r.id).padStart(2,'0')} · ${esc(r.assignee_name)} · giao bởi ${esc(r.assigner_name)} · ${WK_LV[r.difficulty].slice(0,2)} · ${hv(r.hours)} giờ</div></div><div class="tkr"><span class="tkdue">${cy(r)} · hạn ${esc(r.due_time)}</span></div></div>`).join('')}</div>`:'<div class="card empty">Chưa có việc định kỳ.</div>')}
+const WK_CY={daily:['Hằng ngày','wkc-d'],weekly:['Hằng tuần','wkc-w'],monthly:['Hằng tháng','wkc-m']};
+async function wkRecur(){const L=state.wkRecurs=await api('/work/recurring');const S=state.wk;
+  const det=r=>r.cycle==='weekly'?WK_DAYS[r.weekday||0]:r.cycle==='monthly'?(r.monthday>=31?'ngày cuối tháng':'ngày '+r.monthday):'T2–T7';
+  const n=k=>L.filter(r=>r.cycle===k).length,F=S.rcy||'',V=L.filter(r=>!F||r.cycle===F);
+  $('#wkBody').innerHTML=`<div class="row" style="margin-bottom:10px"><p class="tkhelp" style="margin:0;flex:1">Mẫu việc lặp lại: CRM tự giao đúng ngày (họp tuần, báo cáo ngày, kiểm tra vệ sinh…). Chủ nhật không sinh việc hằng ngày.</p><button class="btn primary" onclick="wkRForm(0)">＋ Việc định kỳ</button></div>
+  <div class="chips wkcyf" role="group" aria-label="Lọc theo chu kỳ"><button class="chip ${!F?'on':''}" onclick="state.wk.rcy='';wkRecur()">Tất cả<span class="tkn">${L.length}</span></button>${Object.entries(WK_CY).map(([k,[l,c]])=>`<button class="chip wkcyc ${c} ${F===k?'on':''}" onclick="state.wk.rcy='${k}';wkRecur()"><i></i>${l}<span class="tkn">${n(k)}</span></button>`).join('')}</div>`+
+  (V.length?`<div class="tklist">${V.map(r=>{const C=WK_CY[r.cycle]||WK_CY.daily;return `<div class="tk wkrc ${C[1]} ${r.active?'':'wkrc-off'}" ${r.can_edit?`onclick="wkRForm(${r.id})"`:''}><span class="tag wkcyt">${C[0]}</span><div class="tkb"><div class="tkt">${esc(r.title)}</div><div class="tkm">DK-${String(r.id).padStart(2,'0')} · ${esc(r.assignee_name)} · giao bởi ${esc(r.assigner_name)} · ${WK_LV[r.difficulty].slice(0,2)} · ${hv(r.hours)} giờ</div></div><div class="tkr"><span class="tkdue">${det(r)} · hạn ${esc(r.due_time)}</span></div><span class="tag ${r.active?'good':''}">${r.active?'Bật':'Tắt'}</span></div>`}).join('')}</div>`:'<div class="card empty">Chưa có việc định kỳ.</div>')}
 function wkRForm(id){const M=state.wkMeta,r=id?state.wkRecurs.find(x=>x.id===id):{title:'',assignee:'',assigner:M.me.username,difficulty:2,hours:0.5,cycle:'daily',weekday:0,monthday:1,due_time:'23:59',active:1};
   const act=M.depts.filter(d=>d.active).map(d=>d.code),can=M.people.filter(p=>act.includes(p.dept)&&(M.me.all||p.dept===M.me.dept));
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${id?'Sửa':'Thêm'} việc định kỳ</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
