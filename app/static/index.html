@@ -435,6 +435,39 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .aiq{font-size:11.5px;color:var(--muted);padding:0 12px 8px}
 @media (max-width:760px){.aifab{bottom:12px;right:12px;padding:10px 13px}.aifab .lbl{display:none}.aip{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}}
 @media print{.aifab,.aip{display:none}}
+
+/* ===== Điện thoại: bộ lọc gọn, bảng cuộn ngang, cửa sổ gần toàn màn hình ===== */
+@media (max-width:760px){
+  main{padding:14px 12px 90px}
+  .topbar{gap:8px;margin-bottom:12px;padding-bottom:10px}
+  .topbar h1{font-size:17px;min-width:0;width:100%}
+  .filters{width:100%;gap:6px}
+  .filters .f,.filters select,.filters .btn{max-width:100%}
+  .filters>input[type=date]{flex:1 1 calc(50% - 20px);min-width:0;width:auto}
+  .filters>.muted{flex:0 0 auto}
+  #quick,.wkdepts,.wkcyf,.tkchips,.wklegend{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-left:-12px;margin-right:-12px;padding:2px 12px;width:calc(100% + 24px)}
+  #quick::-webkit-scrollbar,.wkdepts::-webkit-scrollbar,.wkcyf::-webkit-scrollbar,.tkchips::-webkit-scrollbar,.wklegend::-webkit-scrollbar{display:none}
+  #quick .chip,.wkdepts .chip,.wkcyf .chip,.tkchips .chip,.wklegend>span{flex:0 0 auto;white-space:nowrap}
+  #quick{order:-1}
+  .mselp{position:fixed;left:12px;right:12px;top:72px;width:auto;max-width:none;max-height:72vh;overflow:auto}
+  #wkQ{min-width:0!important;flex:1 1 100%}
+  .wkdate{display:flex;align-items:center;gap:6px;flex:1 1 calc(50% - 6px);min-width:0}
+  .wkdate input{flex:1;min-width:0}
+  :not(.tablewrap)>table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tablewrap{max-height:none}
+  th,td{padding-left:8px;padding-right:8px}
+  .funnel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .funnel div{padding:10px 6px;font-size:12.5px}
+  .funnel b{font-size:17px}
+  .modal{padding:8px 0 0;align-items:flex-start}
+  .modal .card{width:100%!important;min-height:calc(100dvh - 8px);border-radius:16px 16px 0 0;padding:16px 14px 28px}
+  .modal .row{flex-wrap:wrap}
+  .card{padding-left:14px;padding-right:14px}
+  main input.f,main select.f,main input,main select{max-width:100%}
+  .kv>*{min-width:0;overflow-wrap:anywhere}
+  .grid>*,.g2>*,.g3>*,.g4>*{min-width:0}
+}
+@media (max-width:380px){.g4{grid-template-columns:1fr}.funnel{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
