@@ -352,7 +352,8 @@ def my_summary(user, t=None):
             wl_today += r["workload_day"] or 0          # quá hạn: vẫn còn phải làm hôm nay
     khoan = cfg["day_hours"] if today.weekday() < 5 else cfg["sat_hours"] if today.weekday() == 5 else 0
     h_today = sum(r["hours"] or 0 for r in done_today)
-    return {"due_today": sum(1 for r in open_ if r["due_state"] in ("Đến hạn hôm nay", "Sắp đến hạn")),
+    return {"due_today": sum(1 for r in open_ if r["due_state"] == "Đến hạn hôm nay"),
+            "due_tomorrow": sum(1 for r in open_ if r["due_state"] == "Sắp đến hạn"),
             "new": sum(1 for r in open_ if r["status"] == "new"), "doing": len(doing),
             "review": sum(1 for r in rows if r["status"] == "review"),
             "overdue": sum(1 for r in open_ if r["due_state"] == "Quá hạn"),
