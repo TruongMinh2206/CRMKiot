@@ -483,6 +483,13 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 @media (max-width:760px){.wklegend>label{flex:0 0 auto;white-space:nowrap}}
 .wkcard.wk-soon{background:color-mix(in srgb,var(--s4) 8%,var(--surface));border-color:color-mix(in srgb,var(--s4) 55%,var(--border));box-shadow:inset 4px 0 0 color-mix(in srgb,var(--s4) 45%,transparent)}
 .wklegend i.wk-soon{background:color-mix(in srgb,var(--s4) 8%,var(--surface));border:1px dashed var(--s4)}
+.aifb{display:flex;gap:6px;align-items:center;margin-top:8px}
+.aifbb{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:2px 9px;cursor:pointer;font-size:14px;line-height:1.4;opacity:.75}
+.aifbb:hover{opacity:1;border-color:var(--brand)}
+.aifbw input{flex:1;min-width:0;font-size:13.5px}
+.aibad{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:10px;padding:8px}
+.aibadi{padding:8px 10px;border-radius:8px;background:var(--bad-2)}
+.aibadi.done{background:var(--surface-2);opacity:.7}
 </style>
 </head>
 <body>
@@ -2333,15 +2340,25 @@ const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summ
 function aiDraw(){const m=$('#aiM');if(!m)return;const st=AI.st||{};
   $('#aiUse').textContent=st.admin?'':`· ${st.used||0}/${st.limit||0} câu hôm nay`;
   m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em tra được doanh số, khách, công nợ, hàng hoá, hàng độc quyền, KPI… từ dữ liệu CRM và KiotViet.</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${AI_SUG.map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
-    AI.msgs.map(x=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}</div>`).join('')+
+    AI.msgs.map((x,i)=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}${x.id?aiFb(x,i):''}</div>`).join('')+
     (AI.busy?'<div class="aimsg a"><span class="aidots"><span></span><span></span><span></span></span> Đang tra số liệu…</div>':'');
-  m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
+  m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,+b.dataset.fb));m.querySelectorAll('.aifbs').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,-1,b.parentElement.querySelector('input').value));m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
 async function aiSend(q){const t=$('#aiT');q=(q||t.value).trim();if(!q||AI.busy)return;t.value='';t.style.height='auto';
   const history=AI.msgs.filter(x=>!x.err).slice(-6).map(x=>({role:x.role,text:x.text}));AI.msgs.push({role:'user',text:q});AI.busy=true;aiDraw();
   try{const r=await fetch('/api/ai/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,history})});const d=await r.json().catch(()=>({}));
-    if(!r.ok)AI.msgs.push({role:'assistant',text:d.detail||'Lỗi',err:1});else{AI.msgs.push({role:'assistant',text:d.answer,tools:d.tools});AI.st.used=d.used;AI.st.limit=d.limit}}
+    if(!r.ok)AI.msgs.push({role:'assistant',text:d.detail||'Lỗi',err:1});else{AI.msgs.push({role:'assistant',text:d.answer,tools:d.tools,id:d.id});AI.st.used=d.used;AI.st.limit=d.limit}}
   catch(e){AI.msgs.push({role:'assistant',text:'Không kết nối được máy chủ',err:1})}
   AI.busy=false;aiDraw();$('#aiT').focus()}
+
+function aiFb(x,i){if(x.rated===1)return '<div class="aifb small muted">👍 Cảm ơn, đã ghi nhận</div>';
+  if(x.rated===-1&&x.sent)return '<div class="aifb small muted">👎 Đã gửi góp ý cho quản trị</div>';
+  if(x.rated===-1)return `<div class="aifb aifbw"><input class="f" placeholder="Sai ở đâu? Đúng ra phải thế nào… (không bắt buộc)" maxlength="500"><button class="btn small aifbs" data-i="${i}">Gửi</button></div>`;
+  return `<div class="aifb"><button class="aifbb" data-i="${i}" data-fb="1" title="Trả lời đúng / hữu ích">👍</button><button class="aifbb" data-i="${i}" data-fb="-1" title="Trả lời sai / chưa đúng ý">👎</button></div>`}
+async function aiRate(i,v,note){const x=AI.msgs[i];if(!x||!x.id)return;
+  if(v===-1&&note===undefined){x.rated=-1;aiDraw();const inp=document.querySelector('.aifbw input');if(inp){inp.focus();inp.onkeydown=e=>{if(e.key==='Enter')aiRate(i,-1,inp.value)}}
+    try{await fetch('/api/ai/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,rating:-1})})}catch(e){}return}
+  try{await fetch('/api/ai/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,rating:v,note:note||''})})}catch(e){}
+  x.rated=v;if(v===-1)x.sent=1;aiDraw()}
 async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{},st);const su=st.setup||{};let models=[];try{models=await api('/ai/models')}catch(e){}
   const mo=su.month||{};
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Cài đặt trợ lý số liệu</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
@@ -2349,11 +2366,17 @@ async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{}
   <label class="small">Khoá API ${su.key?`<span class="muted">(đang dùng khoá ${esc(su.key)})</span>`:''}<input class="f" id="aiK" type="password" autocomplete="off" placeholder="${su.key?'Để trống nếu giữ khoá cũ':'sk-ant-…'}" style="width:100%"></label>
   <div class="row" style="gap:12px;margin-top:10px;flex-wrap:wrap"><label class="small" style="flex:1;min-width:200px">Model<select class="f" id="aiMo" style="width:100%">${(models.length?models:[{id:su.model,name:su.model}]).map(m=>`<option value="${esc(m.id)}" ${m.id===su.model?'selected':''}>${esc(m.name)}${m.name!==m.id?' · '+esc(m.id):''}</option>`).join('')}</select></label>
   <label class="small">Số câu / người / ngày<input class="f" id="aiL" type="number" min="1" max="500" value="${su.limit||30}" style="width:110px"></label></div>
+  <div class="small" style="margin:14px 0 6px"><b>Kiến thức cho trợ lý</b> <span class="muted">— quy tắc riêng của công ty, viết tiếng Việt thường, mỗi dòng một ý. Trợ lý áp dụng ngay cho mọi câu hỏi sau khi lưu.</span></div>
+  <textarea class="f" id="aiR" rows="7" maxlength="8000" style="width:100%;font:inherit" placeholder="VD:&#10;- Khách tên bắt đầu bằng &quot;NHÂN VIÊN&quot; là mua nội bộ, không tính doanh số sale.&#10;- Hỏi &quot;team Linh&quot; mà không nói rõ thì hỏi lại Linh Lớn hay Linh Bé.&#10;- Tuần tính từ thứ 2 đến Chủ nhật.">${esc(su.rules||'')}</textarea>
+  ${(su.bad||[]).length?`<div class="small" style="margin:14px 0 6px"><b>Câu trả lời bị chê 👎</b> <span class="muted">— đọc góp ý, viết thành quy tắc rồi bấm "Đã xử lý"</span></div>
+  <div class="aibad">${su.bad.map(r=>`<div class="aibadi${r.fixed?' done':''}" data-id="${r.id}"><div class="small muted">${esc(r.at.slice(5,16).replace('T',' '))} · ${esc(r.username)}${r.fixed?' · đã xử lý':''}</div><div><b>Hỏi:</b> ${esc(r.question)}</div><div class="small"><b>Trả lời:</b> ${esc((r.answer||'').slice(0,260))}${(r.answer||'').length>260?'…':''}</div>${r.feedback?`<div class="small" style="color:var(--bad-ink)"><b>Góp ý:</b> ${esc(r.feedback)}</div>`:''}<div class="row" style="gap:6px;margin-top:6px">${r.feedback?`<button class="btn small" data-add="${esc(r.feedback)}">+ Thêm góp ý vào kiến thức</button>`:''}${r.fixed?'':`<button class="btn small" data-fix="${r.id}">Đã xử lý</button>`}</div></div>`).join('')}</div>`:''}
   <div class="small" style="margin:14px 0 6px"><b>Tài khoản được dùng</b> <span class="muted">(quản trị luôn dùng được)</span></div>
   <div style="max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px">${(su.people||[]).map(p=>`<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="aiU" value="${esc(p.username)}" ${(su.users||[]).includes(p.username)?'checked':''}>${esc(p.name)} <span class="muted">${esc(p.username)}</span></label>`).join('')}</div>
   <p class="small muted" style="margin:10px 0">Tháng này: ${fmt(mo.n||0)} câu hỏi · ${fmt(mo.i||0)} token vào · ${fmt(mo.o||0)} token ra.</p>
   <div class="row" style="gap:8px"><button class="btn primary" id="aiSave">Lưu</button><button class="btn" id="aiLog">Xem lịch sử hỏi</button>${su.key?'<button class="btn" id="aiDel" style="margin-left:auto">Gỡ khoá</button>':''}</div><div id="aiLogBox"></div>`);
-  $('#aiSave').onclick=async()=>{const body={model:$('#aiMo').value,limit:+$('#aiL').value||30,users:[...document.querySelectorAll('.aiU:checked')].map(x=>x.value)};const k=$('#aiK').value.trim();if(k)body.key=k;
+  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const t=$('#aiR');t.value=(t.value.trim()?t.value.replace(/\s+$/,'')+'\n':'')+'- '+b.dataset.add;t.focus();t.scrollTop=t.scrollHeight;toast('Đã thêm vào ô kiến thức — sửa lại câu chữ nếu cần rồi bấm Lưu')});
+  document.querySelectorAll('[data-fix]').forEach(b=>b.onclick=async()=>{await api('/ai/setup',{method:'POST',body:{fixed:+b.dataset.fix}});const it=b.closest('.aibadi');it.classList.add('done');b.remove()});
+  $('#aiSave').onclick=async()=>{const body={rules:$('#aiR').value,model:$('#aiMo').value,limit:+$('#aiL').value||30,users:[...document.querySelectorAll('.aiU:checked')].map(x=>x.value)};const k=$('#aiK').value.trim();if(k)body.key=k;
     $('#aiSave').disabled=true;try{const r=await api('/ai/setup',{method:'POST',body});AI.st=Object.assign(AI.st,r);toast('Đã lưu cài đặt trợ lý');closeModal();aiDraw()}catch(e){$('#aiSave').disabled=false}};
   const dl=$('#aiDel');if(dl)dl.onclick=async()=>{if(!confirm('Gỡ khoá API? Trợ lý sẽ ngừng trả lời.'))return;const r=await api('/ai/setup',{method:'POST',body:{remove_key:1}});AI.st=Object.assign(AI.st,r);closeModal();aiDraw()};
   $('#aiLog').onclick=async()=>{const L=await api('/ai/log?limit=100');$('#aiLogBox').innerHTML=`<div class="tablewrap" style="margin-top:12px;max-height:320px;overflow:auto"><table><thead><tr><th>Lúc</th><th>Ai</th><th>Câu hỏi</th><th>Trả lời</th><th>Token</th></tr></thead><tbody>${L.map(r=>`<tr><td class="small">${esc(r.at.slice(5,16).replace('T',' '))}</td><td class="small">${esc(r.username)}</td><td class="small">${esc(r.question)}</td><td class="small" style="max-width:280px">${esc((r.answer||'').slice(0,200))}${r.ok?'':' ⚠'}</td><td class="small">${fmt((r.in_tok||0)+(r.out_tok||0))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có câu hỏi</td></tr>'}</tbody></table></div>`}}
