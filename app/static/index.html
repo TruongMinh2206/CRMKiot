@@ -382,6 +382,9 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
   .app.navmin .navsearch{width:36px;height:34px;padding:0;justify-content:center;margin:0 0 6px}
   .app.navmin nav a.item{width:36px;height:34px;padding:0;justify-content:center}.app.navmin nav a.item.active{box-shadow:inset 0 -2px 0 var(--brand)}
 }
+
+.wkrsw{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin-bottom:10px;border:1px solid var(--warn);background:var(--warn-2);border-radius:var(--r-md);font-size:13px}
+.wkrsw>span:first-of-type{flex:1;min-width:240px}.wkrsw.on{border-color:var(--good);background:var(--good-2)}.wkrsw>.ic{flex:none}
 </style>
 </head>
 <body>
@@ -1673,8 +1676,14 @@ async function wkRecur(){const L=state.wkRecurs=await wkGet('/work/recurring',wk
   const det=r=>r.cycle==='weekly'?WK_DAYS[r.weekday||0]:r.cycle==='monthly'?(r.monthday>=31?'ngày cuối tháng':'ngày '+r.monthday):'T2–T7';
   const n=k=>L.filter(r=>r.cycle===k).length,F=S.rcy||'',V=L.filter(r=>!F||r.cycle===F);
   $('#wkBody').innerHTML=`<div class="row" style="margin-bottom:10px"><p class="tkhelp" style="margin:0;flex:1">Mẫu việc lặp lại: CRM tự giao đúng ngày (họp tuần, báo cáo ngày, kiểm tra vệ sinh…). Chủ nhật không sinh việc hằng ngày.</p><button class="btn primary" onclick="wkRForm(0)">＋ Việc định kỳ</button></div>
+  ${state.wkMeta.depts.filter(d=>d.active&&(state.wkMeta.me.all||(state.wkMeta.me.manage&&d.code===state.wkMeta.me.dept))&&L.some(r=>r.dept===d.code)).map(d=>d.recur_from
+    ?`<div class="wkrsw on">${ic('check')}<span><b>${esc(d.name)}:</b> CRM tự giao việc định kỳ từ ${dmy(d.recur_from)} — đến ngày là việc tự vào bảng của từng người. Việc định kỳ do Google Sheet sinh ra từ ngày đó không lấy về nữa.</span><button class="btn small" onclick="$('#wkSwOff_${d.code}').hidden=false">Trả lại cho sheet</button>
+        <span id="wkSwOff_${d.code}" class="evconfirm" hidden>Tắt mọi mẫu trên CRM, sheet giao lại? <button class="btn small danger" onclick="evRun(this,()=>wkRSwitch('${d.code}',0))">Tắt</button><button class="btn small" onclick="this.parentElement.hidden=true">Không</button></span></div>`
+    :`<div class="wkrsw">${ic('clock')}<span><b>${esc(d.name)}:</b> việc định kỳ đang do Google Sheet tự giao, các mẫu dưới đây đang <b>tắt</b> trên CRM.</span><button class="btn small primary" onclick="evRun(this,()=>wkRSwitch('${d.code}',1))">Chuyển sang CRM tự giao</button></div>`).join('')}
   <div class="chips wkcyf" role="group" aria-label="Lọc theo chu kỳ"><button class="chip ${!F?'on':''}" onclick="state.wk.rcy='';wkRecur()">Tất cả<span class="tkn">${L.length}</span></button>${Object.entries(WK_CY).map(([k,[l,c]])=>`<button class="chip wkcyc ${c} ${F===k?'on':''}" onclick="state.wk.rcy='${k}';wkRecur()"><i></i>${l}<span class="tkn">${n(k)}</span></button>`).join('')}</div>`+
   (V.length?`<div class="tklist">${V.map(r=>{const C=WK_CY[r.cycle]||WK_CY.daily;return `<div class="tk wkrc ${C[1]} ${r.active?'':'wkrc-off'}" ${r.can_edit?`onclick="wkRForm(${r.id})"`:''}><span class="tag wkcyt">${C[0]}</span><div class="tkb"><div class="tkt">${esc(r.title)}</div><div class="tkm">DK-${String(r.id).padStart(2,'0')} · ${esc(r.assignee_name)} · giao bởi ${esc(r.assigner_name)} · ${WK_LV[r.difficulty].slice(0,2)} · ${hv(r.hours)} giờ</div></div><div class="tkr"><span class="tkdue">${det(r)} · hạn ${esc(r.due_time)}</span></div><span class="tag ${r.active?'good':''}">${r.active?'Bật':'Tắt'}</span></div>`}).join('')}</div>`:'<div class="card empty">Chưa có việc định kỳ.</div>')}
+async function wkRSwitch(dept,on){const r=await api('/work/recurring/switch',{method:'POST',body:{dept,on:!!on}});state.wkMeta=null;WKC.clear();
+  toast(on?`CRM tự giao việc định kỳ từ ${dmy(r.from)} · ${r.active} mẫu đang bật${r.made?` · vừa giao ${r.made} việc`:''}`:'Đã trả việc định kỳ lại cho Google Sheet');work()}
 function wkRForm(id){const M=state.wkMeta,r=id?state.wkRecurs.find(x=>x.id===id):{title:'',assignee:'',assigner:M.me.username,difficulty:2,hours:0.5,cycle:'daily',weekday:0,monthday:1,due_time:'23:59',active:1};
   const act=M.depts.filter(d=>d.active).map(d=>d.code),can=M.people.filter(p=>act.includes(p.dept)&&(M.me.all||p.dept===M.me.dept));
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${id?'Sửa':'Thêm'} việc định kỳ</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
