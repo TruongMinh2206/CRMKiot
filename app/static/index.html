@@ -468,6 +468,14 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
   .grid>*,.g2>*,.g3>*,.g4>*{min-width:0}
 }
 @media (max-width:380px){.g4{grid-template-columns:1fr}.funnel{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.wkcolsel{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 8px}
+.wkcolsel label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none;padding:3px 9px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
+.wkcolsel label:has(input:not(:checked)){opacity:.55;background:var(--surface-2)}
+.wkcolsel i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.wkcolsel input{margin:0}
+@media (max-width:760px){.wkcolsel{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-12px;margin-right:-12px;padding:2px 12px}.wkcolsel label{flex:0 0 auto;white-space:nowrap}.wkboard{grid-template-columns:1fr!important}}
+@media (min-width:761px){.wkwide .evcolb{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));align-content:start}.wkwide .evcolb>.btn,.wkwide .evcolb>.wkempty{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -1584,7 +1592,10 @@ function wkCard(it,opt={}){const c=it.can,drag=c.work||c.approve;
   return `<div class="evcard wkcard ${tone}" data-id="${it.id}" ${drag?'draggable="true"':''} tabindex="0" role="button" aria-label="${esc(it.title)}" title="${esc(tip)}" onclick="wkOpen(${it.id})" onkeydown="if(event.key==='Enter')wkOpen(${it.id})">
     <div class="wkmain"><div class="wkct">${esc(it.title)}</div>
     <div class="wkcm">${st}${who}<span class="wklv">${WK_LV[it.difficulty]?WK_LV[it.difficulty].slice(0,2):''} · ${hv(it.hours)}g</span>${wkDue(it)}</div></div>${btn?`<span class="wkbt">${btn}</span>`:''}</div>`}
-function wkBoard(items,opt){return `<div class="evboard wkboard">${WK_COLS.map(([k,l,c,fl])=>{let L=items.filter(i=>fl(i.status));if(k==='done')L=L.sort((a,b)=>(b.done_at||b.updated||'').localeCompare(a.done_at||a.updated||''));const lim=k==='review'&&state.wk.sel?1e9:(state.wk.lim||60),more=L.length-lim;const ap=k==='review'?L.filter(i=>i.can.approve):[],S=state.wk.sel;
+function wkHidden(){if(!state.wkHide){let a=[];try{a=JSON.parse(localStorage.getItem('crm-wkhide')||'[]')}catch(e){}state.wkHide=new Set(a)}return state.wkHide}
+function wkColToggle(k,on){const H=wkHidden();if(on)H.delete(k);else{if(WK_COLS.filter(c=>!H.has(c[0])).length<=1){toast('Phải để lại ít nhất 1 cột');wkDraw();return}H.add(k)}try{localStorage.setItem('crm-wkhide',JSON.stringify([...H]))}catch(e){}wkDraw()}
+function wkBoard(items,opt){const H=wkHidden(),V=WK_COLS.filter(c=>!H.has(c[0]));
+  return `<div class="wkcolsel small" role="group" aria-label="Chọn cột hiển thị"><span class="muted">Hiện cột:</span>${WK_COLS.map(([k,l,c,fl])=>`<label><input type="checkbox" ${H.has(k)?'':'checked'} onchange="wkColToggle('${k}',this.checked)"><i style="background:${c}"></i>${l} <span class="muted">${items.filter(i=>fl(i.status)).length}</span></label>`).join('')}</div><div class="evboard wkboard${V.length<=2?' wkwide':''}" style="grid-template-columns:repeat(${V.length},minmax(220px,1fr))">${V.map(([k,l,c,fl])=>{let L=items.filter(i=>fl(i.status));if(k==='done')L=L.sort((a,b)=>(b.done_at||b.updated||'').localeCompare(a.done_at||a.updated||''));const lim=k==='review'&&state.wk.sel?1e9:(state.wk.lim||60),more=L.length-lim;const ap=k==='review'?L.filter(i=>i.can.approve):[],S=state.wk.sel;
   const bulk=k!=='review'||!ap.length?'':S?`<div class="wkbulk"><b>Bỏ tick việc chưa muốn duyệt</b><div class="row" style="gap:6px"><button class="btn small primary" ${ap.filter(i=>S.has(i.id)).length?'':'disabled'} onclick="evRun(this,wkBulk)">Duyệt ${ap.filter(i=>S.has(i.id)).length} việc đã tick</button><button class="btn small" onclick="wkSelAll(${ap.every(i=>S.has(i.id))?0:1})">${ap.every(i=>S.has(i.id))?'Bỏ tick hết':'Tick hết'}</button><button class="btn small" onclick="state.wk.sel=null;wkDraw()">Huỷ</button></div></div>`
     :`<div class="wkbulk"><button class="btn small" onclick="wkSelAll(1)">${ic('check')} Duyệt tất cả (${ap.length})</button></div>`;
   return `<div class="evcol" data-drop="wk" data-key="${k}"><div class="evcolh"><i style="background:${c}"></i>${l}<span>${L.length}</span></div>${bulk}<div class="evcolb">${L.slice(0,lim).map(i=>wkCard(i,opt)).join('')||'<div class="small muted wkempty">Trống</div>'}${more>0?`<button class="btn small" style="width:100%" onclick="state.wk.lim=(state.wk.lim||60)+100;wkDraw()">Xem thêm ${Math.min(100,more)} / còn ${more} việc</button>`:''}</div></div>`}).join('')}</div>`}
