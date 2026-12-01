@@ -364,6 +364,10 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .wkstrip{gap:6px;margin-bottom:8px}.wkbox{padding:6px 10px}.wkbox b{font-size:16px}
 #wkBody .tkhelp{display:none}.wkbar{margin-bottom:6px;gap:6px}.wklegend{margin:0 0 6px}
 @media (max-width:760px){.wkbt .btn.small{min-height:30px;padding:3px 10px}}
+
+.wkbulk{padding:0 8px 6px;display:flex;flex-direction:column;gap:5px;font-size:12px}.wkbulk>b{color:var(--brand);font-weight:600}
+.wkcard.wkpick{cursor:pointer}.wkcard.wkpick input{width:17px;height:17px;flex:none;accent-color:var(--brand);cursor:pointer}
+.wkcard.wkpick.on{border-color:var(--brand);background:var(--brand-2)}.wkcard.wkpick:not(.on){opacity:.6}
 </style>
 </head>
 <body>
@@ -1461,11 +1465,17 @@ function wkCard(it,opt={}){const c=it.can,drag=c.work||c.approve;
   const tone=it.due_state==='Quá hạn'?'wk-over':it.status==='paused'?'wk-paused':it.status==='revise'?'wk-revise':['rejected','stopped'].includes(it.status)?'wk-off':it.due_state==='Đến hạn hôm nay'?'wk-today':it.due_state==='Trễ hạn'?'wk-late':'';
   const who=opt.who?`<span class="wkwho">${esc((it.assignee_name||'').trim().split(/\s+/).slice(-2).join(' '))}</span>`:'';
   const tip=`${it.code} · ${it.source==='self'?'tự tạo':it.source==='recurring'?'định kỳ':'giao bởi '+(it.assigner_name||'')}${it.status==='revise'&&it.reason?' · Cần sửa: '+it.reason:''}`;
+  const sel=state.wk.sel,pick=sel&&it.status==='review'&&c.approve;
+  if(pick)return `<label class="evcard wkcard wkpick ${sel.has(it.id)?'on':''} ${tone}" data-id="${it.id}" title="${esc(tip)}"><input type="checkbox" ${sel.has(it.id)?'checked':''} onchange="wkSel(${it.id},this.checked)" aria-label="Chọn duyệt: ${esc(it.title)}">
+    <div class="wkmain"><div class="wkct">${esc(it.title)}</div><div class="wkcm">${st}${who}<span class="wklv">${WK_LV[it.difficulty]?WK_LV[it.difficulty].slice(0,2):''} · ${hv(it.hours)}g</span>${wkDue(it)}</div></div>
+    <button class="btn small" type="button" title="Xem chi tiết" onclick="event.preventDefault();event.stopPropagation();wkOpen(${it.id})">Xem</button></label>`;
   return `<div class="evcard wkcard ${tone}" data-id="${it.id}" ${drag?'draggable="true"':''} tabindex="0" role="button" aria-label="${esc(it.title)}" title="${esc(tip)}" onclick="wkOpen(${it.id})" onkeydown="if(event.key==='Enter')wkOpen(${it.id})">
     <div class="wkmain"><div class="wkct">${esc(it.title)}</div>
     <div class="wkcm">${st}${who}<span class="wklv">${WK_LV[it.difficulty]?WK_LV[it.difficulty].slice(0,2):''} · ${hv(it.hours)}g</span>${wkDue(it)}</div></div>${btn?`<span class="wkbt">${btn}</span>`:''}</div>`}
-function wkBoard(items,opt){return `<div class="evboard wkboard">${WK_COLS.map(([k,l,c,fl])=>{let L=items.filter(i=>fl(i.status));if(k==='done')L=L.sort((a,b)=>(b.done_at||b.updated||'').localeCompare(a.done_at||a.updated||''));const lim=state.wk.lim||60,more=L.length-lim;
-  return `<div class="evcol" data-drop="wk" data-key="${k}"><div class="evcolh"><i style="background:${c}"></i>${l}<span>${L.length}</span></div><div class="evcolb">${L.slice(0,lim).map(i=>wkCard(i,opt)).join('')||'<div class="small muted wkempty">Trống</div>'}${more>0?`<button class="btn small" style="width:100%" onclick="state.wk.lim=(state.wk.lim||60)+100;wkDraw()">Xem thêm ${Math.min(100,more)} / còn ${more} việc</button>`:''}</div></div>`}).join('')}</div>`}
+function wkBoard(items,opt){return `<div class="evboard wkboard">${WK_COLS.map(([k,l,c,fl])=>{let L=items.filter(i=>fl(i.status));if(k==='done')L=L.sort((a,b)=>(b.done_at||b.updated||'').localeCompare(a.done_at||a.updated||''));const lim=k==='review'&&state.wk.sel?1e9:(state.wk.lim||60),more=L.length-lim;const ap=k==='review'?L.filter(i=>i.can.approve):[],S=state.wk.sel;
+  const bulk=k!=='review'||!ap.length?'':S?`<div class="wkbulk"><b>Bỏ tick việc chưa muốn duyệt</b><div class="row" style="gap:6px"><button class="btn small primary" ${ap.filter(i=>S.has(i.id)).length?'':'disabled'} onclick="evRun(this,wkBulk)">Duyệt ${ap.filter(i=>S.has(i.id)).length} việc đã tick</button><button class="btn small" onclick="wkSelAll(${ap.every(i=>S.has(i.id))?0:1})">${ap.every(i=>S.has(i.id))?'Bỏ tick hết':'Tick hết'}</button><button class="btn small" onclick="state.wk.sel=null;wkDraw()">Huỷ</button></div></div>`
+    :`<div class="wkbulk"><button class="btn small" onclick="wkSelAll(1)">${ic('check')} Duyệt tất cả (${ap.length})</button></div>`;
+  return `<div class="evcol" data-drop="wk" data-key="${k}"><div class="evcolh"><i style="background:${c}"></i>${l}<span>${L.length}</span></div>${bulk}<div class="evcolb">${L.slice(0,lim).map(i=>wkCard(i,opt)).join('')||'<div class="small muted wkempty">Trống</div>'}${more>0?`<button class="btn small" style="width:100%" onclick="state.wk.lim=(state.wk.lim||60)+100;wkDraw()">Xem thêm ${Math.min(100,more)} / còn ${more} việc</button>`:''}</div></div>`}).join('')}</div>`}
 const WK_FL0={q:'',due:'',st:'',lv:'',giver:'',src:'',from:'',to:'',sort:'due'};
 function wkFilter(items){const F=state.wk.fl||(state.wk.fl={...WK_FL0}),q=(F.q||'').trim().toLowerCase(),d10=i=>(i.due_at||'').slice(0,10);
   const t=new Date(),wk=new Date(t);wk.setDate(t.getDate()+(7-((t.getDay()+6)%7)-1));const today=iso(t),wend=iso(wk);
@@ -1531,6 +1541,13 @@ function wkReason(id,a){const it=state.wkItems.find(x=>x.id===id);
   <label class="lb">Lý do <span class="req" aria-hidden="true">*</span><textarea class="f" id="wkWhy" rows="3" placeholder="${a==='revise'?'Cần sửa gì để duyệt được':'Vì sao không duyệt'}"></textarea></label>
   ${a==='revise'?'<p class="small muted">Mỗi lần cần sửa trừ 10% điểm thực tế (không trừ KPI giờ).</p>':''}
   <button class="btn ${a==='revise'?'primary':'danger'}" onclick="evRun(this,()=>{const w=$('#wkWhy').value.trim();if(!w)return evErr('wkWhy','Ghi lý do');return wkAct(${id},'${a}',{reason:w})})">${a==='revise'?'Trả về cần sửa':'Không duyệt'}</button>`);$('#modalBody').style.width='min(520px,100%)'}
+// Duyệt hàng loạt: bấm "Duyệt tất cả" → mọi việc chờ duyệt (theo bộ lọc đang chọn) được tick sẵn, bỏ tick việc chưa muốn duyệt rồi bấm Duyệt
+function wkSelAll(on){const L=wkFilter(state.wkItems).filter(i=>i.status==='review'&&i.can.approve);state.wk.sel=new Set(on?L.map(i=>i.id):[]);wkDraw()}
+function wkSel(id,on){const S=state.wk.sel;if(!S)return;on?S.add(id):S.delete(id);wkDraw()}
+async function wkBulk(){const S=state.wk.sel;if(!S||!S.size)return;const ids=[...S],old=new Map();
+  state.wkItems.forEach(i=>{if(S.has(i.id)&&i.status==='review'){old.set(i.id,i.status);i.status='approved'}});state.wk.sel=null;wkDraw();
+  let r;try{r=await api('/work/bulk',{method:'POST',body:{ids}})}catch(e){state.wkItems.forEach(i=>{if(old.has(i.id))i.status=old.get(i.id)});wkDraw();throw e}
+  wkKeep();toast(`Đã duyệt ${r.approved} việc`+(r.skipped?` · ${r.skipped} việc không duyệt được`:''));work()}
 function wkKeep(){for(const k of [...WKC.keys()])if(k!==state.wkPath){WKC.delete(k);WKT.delete(k)}if(state.wkPath&&state.wkResp){WKC.set(state.wkPath,JSON.stringify(state.wkResp));WKT.set(state.wkPath,0)}}
 async function wkAct(id,action,extra={}){const it=(state.wkItems||[]).find(x=>x.id===id),old=it&&it.status,to={accept:'doing',done:'review',pause:'paused',resume:'doing',approve:'approved',revise:'revise',reject:'rejected',stop:'stopped'}[action];
   if(it&&to){it.status=to;if(extra.reason)it.reason=extra.reason;if(extra.link)it.link=extra.link;closeModal();wkDraw()}      // đổi ngay trên màn hình, máy chủ lưu sau
