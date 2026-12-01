@@ -566,11 +566,19 @@ def kpi_rows(dept, d1, d2, t=None, only=None):
                 "points_std": round(sum(r["points_std"] for r in appr), 2), "points_real": round(sum(r["points_real"] or 0 for r in appr), 2)}
 
     staff = [p for p in allm if not p["manager"]]
-    staff_avg = sum(calc(p["username"])["hours_done"] for p in staff) / len(staff) if staff else 0
+    staff_names = {p["username"] for p in staff}
+
+    def given(mgr):
+        """Giờ nhân viên đã làm xong trong kỳ của các việc do quản lý này giao, chia đều cho số nhân viên (khớp cách bảng Google Sheet đang tính)."""
+        if not staff:
+            return 0
+        return sum(r["hours"] or 0 for r in rows if r["assigner"] == mgr and r["assignee"] in staff_names
+                   and r["status"] in DONE and r["done_at"] and s1 <= r["done_at"] < s2) / len(staff)
+
     out = []
     for p in members:
         c = calc(p["username"])
-        c["mgr_hours"] = round(staff_avg * cfg["manager_pct"] / 100, 2) if p["manager"] else 0
+        c["mgr_hours"] = round(given(p["username"]) * cfg["manager_pct"] / 100, 2) if p["manager"] else 0
         total = c["hours_done"] + c["mgr_hours"]
         c["kpi_pct"] = round(total / khoan * 100 + 1e-9, 1) if khoan else None   # làm tròn như Google Sheet (0,05 lên)
         c["rank"] = None if c["kpi_pct"] is None else "A" if c["kpi_pct"] >= 85 else "B" if c["kpi_pct"] >= 65 else "C" if c["kpi_pct"] >= 50 else "D"
