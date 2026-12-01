@@ -467,6 +467,29 @@ ACTIONS = {"accept": ("work", ("new",), "doing", "Nhận việc"),
            "stop": ("edit", OPEN + ("review",), "stopped", "Dừng việc")}
 
 
+@router.post("/bulk")
+async def bulk(request: Request, user=Depends(current_user)):
+    """Duyệt nhiều việc một lần: {ids: [...]} — chỉ duyệt việc đang Chờ duyệt mà người này có quyền duyệt, việc khác bỏ qua."""
+    b = await request.json()
+    ids = [int(x) for x in (b.get("ids") or []) if str(x).isdigit()][:500]
+    if not ids:
+        raise HTTPException(400, "Chưa chọn việc nào")
+    me, t = user["username"], now()
+    done, skipped = [], []
+    with db.cursor() as con:
+        for i in ids:
+            it = con.execute("SELECT * FROM work_items WHERE id=?", (i,)).fetchone()
+            it = dict(it) if it else None
+            if not it or it["status"] != "review" or not _rights(user, it)["approve"]:
+                skipped.append(i)
+                continue
+            con.execute("UPDATE work_items SET status='approved', approved_at=?, good=0, updated=?, origin=? WHERE id=?",
+                        (_iso(t), _iso(t), _take(con, it, me), i))
+            _log(con, i, me, "Duyệt (duyệt hàng loạt)", "review", "approved")
+            done.append(i)
+    return {"ok": True, "approved": len(done), "skipped": len(skipped), "ids": done}
+
+
 @router.post("/{item_id}/act")
 async def act(item_id: int, request: Request, user=Depends(current_user)):
     b = await request.json()
