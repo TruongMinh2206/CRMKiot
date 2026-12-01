@@ -1637,7 +1637,7 @@ async function wkKpi(){const M=state.wkMeta,S=state.wk,[f,e]=wkPeriod();
   <details class="wkhow"><summary>Cách tính</summary><ul>
     <li><b>Giờ đã làm</b> = tổng thời lượng chuẩn của việc đã báo hoàn thành trong kỳ (chờ duyệt + đã duyệt), tính theo ngày báo hoàn thành.</li>
     <li><b>KPI năng suất</b> = giờ đã làm ÷ giờ khoán. Xếp loại A ≥ 85% · B ≥ 65% · C ≥ 50% · D &lt; 50%. Không trừ vì trễ hạn hay phải sửa.</li>
-    <li><b>Quản lý</b> được cộng ${hv(c.manager_pct)}% × giờ đã làm trung bình của nhân viên trong phòng.</li>
+    <li><b>Quản lý</b> được cộng ${hv(c.manager_pct)}% × giờ nhân viên đã làm xong của các việc <b>do quản lý đó giao</b>, tính trung bình trên mỗi nhân viên (giống bảng Google Sheet).</li>
     <li><b>Việc đã duyệt, % đúng hạn, năng lực, điểm</b> chỉ tính việc ĐÃ DUYỆT. Năng lực = Σ(giờ × độ khó) ÷ Σ giờ (L1–L5).</li>
     <li><b>Điểm thực tế</b> = độ khó × giờ × hệ số hạn (đúng hạn ${hv(c.late[0])} · trễ ≤ 1 ngày ${hv(c.late[1])} · trễ hơn ${hv(c.late[2])}) × (1 − ${hv(c.revise_pct)}% mỗi lần sửa) × (1 + ${hv(c.bonus_pct)}% nếu hoàn thành tốt).</li></ul></details>`}
 function wkCfg(code){const d=state.wkMeta.depts.find(x=>x.code===code)||{code:'',name:'',prefix:'',active:1,cfg:{}},c=d.cfg;
@@ -1645,7 +1645,7 @@ function wkCfg(code){const d=state.wkMeta.depts.find(x=>x.code===code)||{code:''
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Cài đặt giao việc – ${esc(d.name||'phòng mới')}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   <div class="evgrid" style="margin-top:12px"><label class="lb">Mã phòng (khớp Phòng ban của tài khoản)<input class="f" id="wcCode" value="${esc(d.code)}" ${d.code?'readonly':''}></label><label class="lb">Tên<input class="f" id="wcName" value="${esc(d.name)}"></label>
   <label class="lb">Tiền tố mã việc<input class="f" id="wcPre" value="${esc(d.prefix)}"></label><label class="lb evcheck" style="justify-content:flex-end"><span><input type="checkbox" id="wcOn" ${d.active?'checked':''}> Bật giao việc cho phòng này</span></label>
-  ${n('wcDay','Giờ khoán T2–T6',c.day_hours)}${n('wcSat','Giờ khoán thứ 7',c.sat_hours)}${n('wcMgr','Quản lý cộng (% giờ TB nhân viên)',c.manager_pct)}${n('wcBonus','Hoàn thành tốt cộng (%)',c.bonus_pct)}${n('wcRev','Mỗi lần sửa trừ (%)',c.revise_pct)}
+  ${n('wcDay','Giờ khoán T2–T6',c.day_hours)}${n('wcSat','Giờ khoán thứ 7',c.sat_hours)}${n('wcMgr','Quản lý cộng (% giờ việc đã giao, TB mỗi nhân viên)',c.manager_pct)}${n('wcBonus','Hoàn thành tốt cộng (%)',c.bonus_pct)}${n('wcRev','Mỗi lần sửa trừ (%)',c.revise_pct)}
   <label class="lb" style="grid-column:1/-1">Google Sheet giao việc đang dùng song song <span class="muted">(link file; để trống nếu không có)</span><input class="f" id="wcSheet" value="${esc(c.sheet_id?'https://docs.google.com/spreadsheets/d/'+c.sheet_id+'/edit':'')}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
   <label class="lb">Tab giao việc<input class="f" id="wcTab" value="${esc(c.sheet_tab||'GIAO VIỆC')}"></label><label class="lb">Tab việc định kỳ<input class="f" id="wcRec" value="${esc(c.recur_tab||'')}" placeholder="VIỆC ĐỊNH KỲ"></label>
   <p class="small muted" style="grid-column:1/-1;margin:-4px 0 8px">Chia sẻ file cho <b>${esc(state.wkMeta.sa_email||'(chưa khai báo service account ở Cài đặt → Google Sheet)')}</b> quyền <b>Người xem</b>. CRM tự đồng bộ 30 phút một lần khi có người mở trang; việc lấy từ sheet chỉ xem trên CRM. Mẫu việc định kỳ lấy về ở trạng thái Tắt.</p>
