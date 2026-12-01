@@ -390,6 +390,17 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .rmbk.rmbk-s{flex-direction:row;align-items:center;gap:6px;padding:0 6px;line-height:1}.rmbk.rmbk-s b{flex:0 1 auto;min-width:0}.rmbk.rmbk-s span{flex:1 1 0;min-width:0}
 .rmday{background-image:linear-gradient(to bottom,var(--border) 1px,transparent 1px);background-size:100% 44px;background-position:0 -1px}
 .rmtimes span:last-child{transform:translateY(-100%)}
+
+/* Cảm nghĩ video hằng tuần */
+.cnbar{gap:8px;margin:0 0 10px;flex-wrap:wrap}.cntopic{margin-bottom:10px;display:flex;flex-direction:column;gap:4px;border-left:4px solid var(--s5)}.cnth{display:flex;gap:8px;align-items:center}.cntt{font-weight:500}
+.cntopic a{overflow-wrap:anywhere}.cnmiss{padding:8px 12px;margin-bottom:10px;border:1px solid var(--warn);background:var(--warn-2);border-radius:var(--r-md);line-height:1.9}
+.cnmap{display:inline-flex;align-items:center;gap:6px;margin:0 10px 0 4px}.cnmap select{min-height:26px;padding:2px 6px}
+.cnwrite{margin-bottom:10px}.cnwrite textarea{width:100%;margin-top:6px;resize:vertical}
+.cnlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
+.cnpost{border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 3px 0 0 var(--s1)}
+.cnpost.mine{box-shadow:inset 3px 0 0 var(--s3);background:color-mix(in srgb,var(--s3) 6%,var(--surface))}
+.cnph{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cnph .btn{margin-left:auto}.cnpt{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.cnsteps{padding-left:20px;line-height:1.6;display:flex;flex-direction:column;gap:10px;margin:12px 0}
 </style>
 </head>
 <body>
@@ -1955,7 +1966,7 @@ async function tasks(){
   tkDraw()}
 function tkDraw(){
   const K=window._tk,S=state.tk,open=K.open,od=open.filter(t=>t.overdue),td=open.filter(t=>t.today&&!t.overdue),up=open.filter(t=>!t.overdue&&!t.today);
-  const tabs=[['open','Việc cần làm',open.length],['sug','Gợi ý từ hệ thống',K.sug.length],['done','Đã xong',null]];
+  const tabs=[['open','Việc cần làm',open.length],['sug','Gợi ý từ hệ thống',K.sug.length],['done','Đã xong',null],['cn','Cảm nghĩ',null]];
   let body='';
   if(S.tab==='open'){
     const fl=[['all','Tất cả',open.length,''],['od','Quá hạn',od.length,'bad'],['td','Hôm nay',td.length,'warn'],['up','Sắp tới',up.length,'']];
@@ -1973,18 +1984,49 @@ function tkDraw(){
       ${l.slice(0,lim).map(x=>`<div class="sgi"><div class="tkb"><div class="tkt"><a href="#" onclick="openCustomer(${x.customer_id});return false">${esc(x.customer_name)}</a> <span class="muted small">${esc(tkPhone(x.phone)||'')}</span></div><div class="tkm">${esc(x.reason)}${state.user.scope!=='own'?' · '+esc(x.sale):''}</div></div>${tkAct(`addSug(${JSON.stringify(x.auto_key).replace(/"/g,'&quot;')})`,0,'+ Thêm việc')}</div>`).join('')}
       ${l.length>lim?`<button class="tkmore" onclick="tkMore('s${k}')">Xem thêm ${l.length-lim} khách</button>`:''}</div>`}).join('')
       :'<div class="card empty"><h3 style="justify-content:center">Chưa có gợi ý mới</h3><p>Gợi ý tự cập nhật theo dữ liệu bán hàng.</p></div>');
-  }else body='<div class="card" id="tkHist"><div class="empty">Đang tải…</div></div>';
+  }else if(S.tab==='cn')body='<div id="cnBody"><div class="empty">Đang tải…</div></div>';
+  else body='<div class="card" id="tkHist"><div class="empty">Đang tải…</div></div>';
   const P=window._tkP,who=P.people.length>1?`<select id="tkWho" class="f" aria-label="Xem việc của" onchange="state.tkWho=this.value;tasks()"><option value="" ${state.tkWho===''?'selected':''}>${P.all?'Tất cả mọi người':'Cả team'}</option><option value="${esc(P.me)}" ${state.tkWho===P.me?'selected':''}>Việc của tôi</option>${P.people.filter(p=>p.value!==P.me).map(p=>`<option value="${esc(p.value)}" ${state.tkWho===p.value?'selected':''}>${esc(p.label)}</option>`).join('')}</select>`:'';
   $('#main').innerHTML=topbar('Công việc',{dates:false,sale:false,extra:who+'<button class="btn primary" onclick="newTask()">＋ Thêm việc</button>'})+
     `<p class="tkhelp">Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.</p>
     <div class="tktabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="tkTab('${k}')">${l}${n==null?'':`<span class="tkn">${n}</span>`}</button>`).join('')}</div>${body}`;
-  bindTopbar();if(S.tab==='done')tkHist()}
+  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad()}
 function tkRow(t){const d=tkDays(t.due_date),lbl=d<0?`Trễ ${-d} ngày`:d===0?'Hôm nay':d===1?'Ngày mai':dmy(t.due_date),cls=d<0?'bad':d===0?'warn':'',ph=tkPhone(t.contact_number||t.lead_phone);
   return `<div class="tk" onclick="taskModal(${t.id})"><button class="tkchk" aria-label="Hoàn thành: ${esc(t.title)}" onclick="event.stopPropagation();taskModal(${t.id})"></button>
     <div class="tkb"><div class="tkt">${esc(t.title)}</div><div class="tkm">${tkWho(t)}${ph?` · <a href="tel:${ph}" onclick="event.stopPropagation()">${ph}</a>`:''}${state.tkWho!==window._tkP.me&&t.assigned_to?' · '+esc(tkName(t.assigned_to)):''}</div></div>
     <div class="tkr"><span class="tag">${esc(TK_TYPE[t.type]||t.type)}</span><span class="tkdue ${cls}">${lbl}</span></div></div>`}
 const tkName=v=>((window._tkP.people.find(p=>p.value===v))||{label:v}).label;
 function tkTab(k){state.tk.tab=k;tkDraw()}
+// ----- Cảm nghĩ video hằng tuần: sale @nhắc bot trong nhóm Zalo → tự vào đây; cũng viết thẳng tại đây được -----
+const cnWk=w=>`Tuần ${+w.week.slice(6)} · ${dmy(w.from).slice(0,5)}–${dmy(w.to).slice(0,5)}`;
+async function cnLoad(){const S=state.cn||(state.cn={week:''});const d=state.cnData=await api('/camnghi'+(S.week?'?week='+S.week:''));const el=$('#cnBody');if(!el)return;const me=d.me,su=d.setup;
+  const post=p=>`<div class="cnpost ${p.mine?'mine':''}"><div class="cnph"><b>${esc(p.name)}</b>${p.matched?'':'<span class="tag warn" title="Chưa ghép với tài khoản CRM">chưa ghép tên</span>'}<span class="muted small">${dhm(p.at)} · ${p.src==='zalo'?'từ Zalo':'viết trên CRM'}</span>${p.can_delete?`<button class="btn small icon" title="Xoá" aria-label="Xoá cảm nghĩ này" onclick="cnDel(${p.id})">${ic('x')}</button>`:''}</div><div class="cnpt">${esc(p.text)}</div></div>`;
+  el.innerHTML=`<div class="row cnbar"><select class="f" aria-label="Chọn tuần" onchange="state.cn.week=this.value;cnLoad()">${d.weeks.map(w=>`<option value="${w.week}" ${w.week===d.week?'selected':''}>${cnWk(w)}</option>`).join('')}</select>
+      <span class="tag ${d.count.total&&d.count.done>=d.count.total?'good':'info'}">${d.count.done} / ${d.count.total} sale đã viết</span>
+      ${me.manage?`<button class="btn small" onclick="cnTopic()">${ic('pencil')} ${d.topic?'Sửa video tuần':'Đặt video tuần'}</button>`:''}${me.admin?`<button class="btn small" style="margin-left:auto" onclick="cnSetup()">${ic('settings')} Kết nối bot Zalo</button>`:''}</div>
+    <div class="card cntopic">${d.topic?`<div class="cnth">${ic('calendar')}<b>Video ${cnWk({week:d.week,from:d.from,to:d.to}).toLowerCase()}</b></div>${d.topic.title?`<div class="cntt">${esc(d.topic.title)}</div>`:''}${d.topic.url?`<a href="${esc(d.topic.url)}" target="_blank" rel="noopener">${esc(d.topic.url)}</a>`:''}<div class="small muted">${d.topic.by?esc(d.topic.by)+' · ':''}${dhm(d.topic.at)}</div>`
+      :`<span class="muted">Chưa có video cho tuần này. Trong nhóm Zalo, người gửi video gõ <b>@${esc((su&&su.bot_name)||'bot')}</b> kèm link video là CRM tự ghi nhận; hoặc quản lý bấm “Đặt video tuần”.</span>`}</div>
+    ${me.manage&&d.missing&&d.missing.length?`<div class="cnmiss small"><b>Chưa viết (${d.missing.length}):</b> ${d.missing.map(esc).join(', ')}</div>`:''}
+    ${me.manage&&d.unmatched&&d.unmatched.length?`<div class="cnmiss small"><b>Tên Zalo chưa ghép tài khoản CRM:</b> ${d.unmatched.map(u=>`<span class="cnmap">${esc(u.zalo_name||u.zalo_id)} <select class="f" aria-label="Ghép ${esc(u.zalo_name||'')} với tài khoản" onchange="cnMap('${esc(u.zalo_id)}',this.value)"><option value="">— là ai? —</option>${d.people.map(p=>`<option value="${esc(p.username)}">${esc(p.name)}</option>`).join('')}</select></span>`).join('')}</div>`:''}
+    ${d.current?`<div class="card cnwrite"><label class="lb" style="margin:0">${me.done?'Viết thêm cảm nghĩ':'Viết cảm nghĩ của bạn'} <span class="muted small">(hoặc gõ @bot kèm cảm nghĩ trong nhóm Zalo)</span><textarea class="f" id="cnText" rows="3" placeholder="Bạn rút ra điều gì từ video tuần này?"></textarea></label><div class="row" style="margin-top:8px"><button class="btn primary" onclick="evRun(this,cnSend)">Gửi cảm nghĩ</button></div></div>`:''}
+    <div class="cnlist">${d.posts.length?d.posts.slice().reverse().map(post).join(''):'<div class="card empty">Tuần này chưa ai viết cảm nghĩ.</div>'}</div>`}
+async function cnSend(){const t=$('#cnText').value.trim();if(t.length<2)return evErr('cnText','Viết cảm nghĩ trước khi gửi');await api('/camnghi',{method:'POST',body:{text:t}});toast('Đã gửi cảm nghĩ');cnLoad()}
+async function cnDel(id){if(!confirm('Xoá cảm nghĩ này?'))return;await api('/camnghi',{method:'POST',body:{delete:id}});cnLoad()}
+async function cnMap(zalo_id,username){if(!username)return;await api('/camnghi',{method:'POST',body:{map:{zalo_id,username}}});toast('Đã ghép tên');cnLoad()}
+function cnTopic(){const d=state.cnData,t=d.topic||{};evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Video ${cnWk({week:d.week,from:d.from,to:d.to}).toLowerCase()}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  <label class="lb" style="margin-top:10px">Tên / nội dung video<input class="f" id="cnTT" value="${esc(t.title||'')}" placeholder="VD: 5 câu hỏi khai thác nhu cầu khách"></label>
+  <label class="lb">Link video<input class="f" id="cnTU" type="url" inputmode="url" value="${esc(t.url||'')}" placeholder="https://vt.tiktok.com/…"></label>
+  <button class="btn primary" onclick="evRun(this,async()=>{await api('/camnghi',{method:'POST',body:{week:'${d.week}',topic:{title:$('#cnTT').value,url:$('#cnTU').value}}});closeModal();cnLoad()})">Lưu</button>`);$('#modalBody').style.width='min(520px,100%)'}
+function cnSetup(){const su=state.cnData.setup||{};const last=su.last;evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Kết nối bot Zalo cho mục Cảm nghĩ</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  <ol class="cnsteps"><li>Trong Zalo, mở OA <b>Zalo Bot Manager</b> → tạo bot mới (ví dụ đặt tên <b>camnghi</b>) → Zalo gửi lại <b>token</b>.</li>
+   <li>Dán token vào ô dưới rồi bấm <b>Lưu token</b>. ${su.has_token?`<span class="tag good">Đã có token${su.bot_name?' · bot “'+esc(su.bot_name)+'”':''}</span>`:'<span class="tag warn">Chưa có token</span>'}
+     <div class="row" style="margin-top:6px"><input class="f" id="cnTok" type="password" autocomplete="off" placeholder="Token bot" style="flex:1;min-width:200px"><button class="btn" onclick="evRun(this,async()=>{const r=await api('/camnghi/setup',{method:'POST',body:{action:'token',token:$('#cnTok').value}});toast('Đã lưu token · bot '+(r.bot_name||''));closeModal();await cnLoad();cnSetup()})">Lưu token</button></div></li>
+   <li>Bấm <b>Bật nhận tin</b> để Zalo gửi tin của bot về CRM. ${su.hook_on?'<span class="tag good">Đang bật</span>':'<span class="tag warn">Đang tắt</span>'}
+     <div class="row" style="margin-top:6px"><button class="btn primary" ${su.has_token?'':'disabled'} onclick="evRun(this,async()=>{await api('/camnghi/setup',{method:'POST',body:{action:'on'}});toast('Đã bật nhận tin');closeModal();await cnLoad();cnSetup()})">Bật nhận tin</button>${su.hook_on?`<button class="btn" onclick="evRun(this,async()=>{await api('/camnghi/setup',{method:'POST',body:{action:'off'}});closeModal();await cnLoad();cnSetup()})">Tắt</button>`:''}</div></li>
+   <li>Thêm bot vào nhóm Zalo của sale. Trong nhóm, gõ <b>@tên bot</b> rồi viết cảm nghĩ → vài giây sau hiện ở đây. Gõ <b>@tên bot</b> kèm link TikTok → thành video của tuần.</li></ol>
+  <p class="small muted">${su.chat_locked?`CRM đang chỉ nhận tin từ nhóm đầu tiên đã @nhắc bot. <a href="#" onclick="evRun(null,async()=>{await api('/camnghi/setup',{method:'POST',body:{action:'unlock'}});toast('Đã bỏ khoá nhóm');closeModal();cnLoad()});return false">Đổi sang nhóm khác</a>`:'Nhóm đầu tiên @nhắc bot sẽ được ghi nhận là nhóm cảm nghĩ.'}
+   ${last?`<br>Tin gần nhất bot chuyển về: ${dhm(last.at)} — ${esc(({note:'đã ghi cảm nghĩ',topic:'đã ghi video tuần',dup:'tin trùng',no_mention:'bỏ qua (không @nhắc bot)',other_chat:'bỏ qua (nhóm khác)',empty:'bỏ qua (không có chữ)',bot:'tin của bot',none:'không phải tin nhắn'})[last.result]||last.result)}`:'<br>Chưa nhận được tin nào từ bot.'}</p>
+  <p class="small muted">Lưu ý: bot Zalo chỉ thấy tin nào <b>@nhắc tên bot</b> (hoặc trả lời tin của bot). Tin thường trong nhóm, ảnh và tin thoại bot không đọc được.</p>`);$('#modalBody').style.width='min(600px,100%)'}
 function tkF(k){state.tk.f=k;tkDraw()}
 function tkMore(k){state.tk.more[k]=1;tkDraw()}
 async function tkHist(){const h=await api('/tasks?status=done&sale='+window._tk.q),el=$('#tkHist');if(!el)return;
