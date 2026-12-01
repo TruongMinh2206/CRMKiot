@@ -2317,9 +2317,9 @@ const AI_SUG=['Doanh số tháng này của từng team?','Top 10 khách mua nhi
 async function aiMount(){if(!state.user){aiUnmount();return}
   if(AI.who!==state.user.username){aiUnmount();AI.who=state.user.username;AI.msgs=[];try{const r=await fetch('/api/ai');AI.st=r.ok?await r.json():null}catch(e){AI.st=null}}
   if(!AI.st||!AI.st.allowed||document.getElementById('aiFab'))return;
-  const b=document.createElement('button');b.id='aiFab';b.className='aifab';b.innerHTML=`${ic('sparkle')}<span class="lbl">LB Assistant</span>`;b.title='Hỏi số liệu CRM / KiotViet';b.onclick=aiOpen;document.body.appendChild(b);
-  const p=document.createElement('section');p.id='aiP';p.className='aip';p.hidden=true;p.setAttribute('aria-label','LB Assistant');
-  p.innerHTML=`<div class="aih">${ic('sparkle')}<b>LB Assistant <span class="x" id="aiUse"></span></b>${AI.st.admin?`<button id="aiCfg" title="Cài đặt trợ lý">${ic('settings')}</button>`:''}<button id="aiNew" title="Cuộc hỏi mới">${ic('plus')}</button><button id="aiX" title="Đóng" aria-label="Đóng">${ic('x')}</button></div>
+  const b=document.createElement('button');b.id='aiFab';b.className='aifab';b.innerHTML=`${ic('sparkle')}<span class="lbl">Trợ lý ảo LB</span>`;b.title='Hỏi số liệu CRM / KiotViet';b.onclick=aiOpen;document.body.appendChild(b);
+  const p=document.createElement('section');p.id='aiP';p.className='aip';p.hidden=true;p.setAttribute('aria-label','Trợ lý ảo LB');
+  p.innerHTML=`<div class="aih">${ic('sparkle')}<b>Trợ lý ảo LB <span class="x" id="aiUse"></span></b>${AI.st.admin?`<button id="aiCfg" title="Cài đặt trợ lý">${ic('settings')}</button>`:''}<button id="aiNew" title="Cuộc hỏi mới">${ic('plus')}</button><button id="aiX" title="Đóng" aria-label="Đóng">${ic('x')}</button></div>
     <div class="aim" id="aiM" aria-live="polite"></div><div class="aif"><textarea id="aiT" rows="1" placeholder="Hỏi về doanh số, khách, công nợ, hàng hoá…"></textarea><button id="aiS">Gửi</button></div><div class="aiq">Số liệu lấy trực tiếp từ CRM. Kiểm tra lại trước khi dùng cho quyết định quan trọng.</div>`;
   document.body.appendChild(p);
   $('#aiX').onclick=()=>{p.hidden=true;b.hidden=false};$('#aiNew').onclick=()=>{AI.msgs=[];aiDraw()};$('#aiS').onclick=()=>aiSend();
@@ -2339,7 +2339,7 @@ function aiMd(t){const lines=esc(t).split('\n');let h='',i=0;const inl=x=>x.repl
 const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc',work_tasks:'Giao việc'};
 function aiDraw(){const m=$('#aiM');if(!m)return;const st=AI.st||{};
   $('#aiUse').textContent=st.admin?'':`· ${st.used||0}/${st.limit||0} câu hôm nay`;
-  m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em là <b>LB Assistant</b>. Em tra được doanh số, khách, công nợ, hàng hoá, hàng độc quyền, KPI… từ dữ liệu CRM và KiotViet.</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${AI_SUG.map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
+  m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em là <b>trợ lý ảo LB</b>. Em tra được doanh số, khách, công nợ, hàng hoá, hàng độc quyền, KPI… từ dữ liệu CRM và KiotViet.</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${AI_SUG.map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
     AI.msgs.map((x,i)=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}${x.id?aiFb(x,i):''}</div>`).join('')+
     (AI.busy?'<div class="aimsg a"><span class="aidots"><span></span><span></span><span></span></span> Đang tra số liệu…</div>':'');
   m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,+b.dataset.fb));m.querySelectorAll('.aifbs').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,-1,b.parentElement.querySelector('input').value));m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
@@ -2361,7 +2361,7 @@ async function aiRate(i,v,note){const x=AI.msgs[i];if(!x||!x.id)return;
   x.rated=v;if(v===-1)x.sent=1;aiDraw()}
 async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{},st);const su=st.setup||{};let models=[];try{models=await api('/ai/models')}catch(e){}
   const mo=su.month||{};
-  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Cài đặt LB Assistant</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Cài đặt trợ lý ảo LB</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   <p class="small muted" style="margin:8px 0 14px">Trợ lý dùng Claude API của Anthropic. Tạo khoá tại console.anthropic.com → API Keys, nạp tiền trả trước và đặt giới hạn chi tiêu tháng ở đó. Khoá lưu trên máy chủ CRM, không hiện lại trên giao diện.</p>
   <label class="small">Khoá API ${su.key?`<span class="muted">(đang dùng khoá ${esc(su.key)})</span>`:''}<input class="f" id="aiK" type="password" autocomplete="off" placeholder="${su.key?'Để trống nếu giữ khoá cũ':'sk-ant-…'}" style="width:100%"></label>
   <div class="row" style="gap:12px;margin-top:10px;flex-wrap:wrap"><label class="small" style="flex:1;min-width:200px">Model<select class="f" id="aiMo" style="width:100%">${(models.length?models:[{id:su.model,name:su.model}]).map(m=>`<option value="${esc(m.id)}" ${m.id===su.model?'selected':''}>${esc(m.name)}${m.name!==m.id?' · '+esc(m.id):''}</option>`).join('')}</select></label>
