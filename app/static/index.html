@@ -368,6 +368,20 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .wkbulk{padding:0 8px 6px;display:flex;flex-direction:column;gap:5px;font-size:12px}.wkbulk>b{color:var(--brand);font-weight:600}
 .wkcard.wkpick{cursor:pointer}.wkcard.wkpick input{width:17px;height:17px;flex:none;accent-color:var(--brand);cursor:pointer}
 .wkcard.wkpick.on{border-color:var(--brand);background:var(--brand-2)}.wkcard.wkpick:not(.on){opacity:.6}
+
+/* Thu gọn menu trái (máy tính): chỉ còn hàng icon, nội dung rộng ra */
+.navfold{display:none}
+@media (min-width:761px){
+  .app{transition:grid-template-columns .18s ease}
+  .navfold{display:inline-grid;place-items:center;width:24px;height:24px;flex:none;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:var(--muted);cursor:pointer;padding:0;transition:background-color .15s ease,color .15s ease}
+  .navfold:hover{background:var(--surface-2);color:var(--text)}.navfold .ic{width:14px;height:14px;transform:rotate(180deg);transition:transform .18s ease}
+  .app.navmin{grid-template-columns:56px 1fr}.app.navmin .navfold .ic{transform:none}
+  .app.navmin nav{padding:14px 8px;align-items:center;overflow-x:hidden}
+  .app.navmin nav .lbl,.app.navmin .navsec,.app.navmin .navsearch kbd,.app.navmin nav .sync,.app.navmin nav .user{display:none}
+  .app.navmin .navhead{flex-direction:column;gap:8px;margin-bottom:8px}.app.navmin .navhead .logo{padding:0}
+  .app.navmin .navsearch{width:36px;height:34px;padding:0;justify-content:center;margin:0 0 6px}
+  .app.navmin nav a.item{width:36px;height:34px;padding:0;justify-content:center}.app.navmin nav a.item.active{box-shadow:inset 0 -2px 0 var(--brand)}
+}
 </style>
 </head>
 <body>
@@ -478,7 +492,7 @@ const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số',
 const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts'],['Công việc','tasks work events campaign'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',events:'#f76b15',campaign:'#d6409f',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
-const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''}>${pgIco(k)}${p[1]}</a>`};
+const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
   return out+pages.filter(p=>!done.has(p[0])).map(p=>navLink(p[0])).join('')}
@@ -494,17 +508,20 @@ function render(){
     $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});state.user=null;render()};return}
   if(!canPage(state.page)){state.page=pages[0][0];history.replaceState(null,'','#'+state.page)}
   const cur=pages.find(p=>p[0]===state.page)||pages[0];
-  root.innerHTML=`<div class="app"><header class="appbar"><button class="btn navbtn" id="navBtn" aria-label="Mở menu" aria-expanded="false" aria-controls="nav">${ic('menu')}</button>
+  let navMin=false;try{navMin=localStorage.getItem('crm-navmin')==='1'}catch(e){}
+  root.innerHTML=`<div class="app${navMin?' navmin':''}"><header class="appbar"><button class="btn navbtn" id="navBtn" aria-label="Mở menu" aria-expanded="false" aria-controls="nav">${ic('menu')}</button>
     <div class="logo"><span class="mark">LB</span>LB Global</div><span class="appbar-page">${pgIco(cur[0])}${cur[1]}</span></header>
     <div class="navscrim" id="navScrim" hidden></div>
-    <nav id="nav" aria-label="Menu chính"><div class="navhead"><div class="logo"><span class="mark">LB</span>LB Global <small>CRM</small></div><button class="btn navbtn" id="navClose" aria-label="Đóng menu">${ic('x')}</button></div>
-    <button class="navsearch" id="navSearch" aria-label="Tìm nhanh (Ctrl + K)">${ic('search')}Tìm nhanh<kbd>Ctrl K</kbd></button>
+    <nav id="nav" aria-label="Menu chính"><div class="navhead"><div class="logo"><span class="mark">LB</span><span class="lbl">LB Global <small>CRM</small></span></div><button class="btn navbtn" id="navClose" aria-label="Đóng menu">${ic('x')}</button><button class="navfold" id="navFold" aria-label="Thu gọn / mở rộng menu" title="Thu gọn / mở rộng menu" aria-pressed="${navMin}">${ic('chevron')}</button></div>
+    <button class="navsearch" id="navSearch" aria-label="Tìm nhanh (Ctrl + K)">${ic('search')}<span class="lbl">Tìm nhanh</span><kbd>Ctrl K</kbd></button>
     ${navItems(pages)}
     <div class="spacer"></div><div class="sync" id="syncbar"></div>
     <div class="user">${esc(state.user.display_name)} · ${esc(state.user.role_name||state.user.role)}<br>${state.user.env?'':'<a href="#" id="chpw">Đổi mật khẩu</a> · '}<a href="#" id="logout">Đăng xuất</a></div></nav>
     <main id="main"></main></div>`;
   $('#logout').onclick=async e=>{e.preventDefault();await api('/logout',{method:'POST'});state.user=null;render()};
   $('#navSearch').onclick=()=>{navSet(false,false);cmdOpen()};
+  $('#navFold').onclick=()=>{const on=!document.querySelector('.app').classList.contains('navmin');document.querySelector('.app').classList.toggle('navmin',on);$('#navFold').setAttribute('aria-pressed',on);try{localStorage.setItem('crm-navmin',on?'1':'0')}catch(e){}
+    setTimeout(()=>window.dispatchEvent(new Event('resize')),220)};
   const cp=$('#chpw');if(cp)cp.onclick=e=>{e.preventDefault();navSet(false,false);pwForm()};
   $('#navBtn').onclick=()=>navSet(true);$('#navClose').onclick=()=>navSet(false);$('#navScrim').onclick=()=>navSet(false);
   document.querySelectorAll('#nav a.item').forEach(a=>a.addEventListener('click',()=>navSet(false,false)));navSet(false,false);
