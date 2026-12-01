@@ -256,6 +256,8 @@ def init():
             con.execute("ALTER TABLE customers ADD COLUMN is_boss INTEGER DEFAULT 0")
         if "boss_no_kpi" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN boss_no_kpi INTEGER DEFAULT 0")
+        if "sheet_on" not in [r[1] for r in con.execute("PRAGMA table_info(work_recurring)")]:
+            con.execute("ALTER TABLE work_recurring ADD COLUMN sheet_on INTEGER DEFAULT 1")   # cột "Bật" của mẫu bên Google Sheet
         dcols = [r[1] for r in con.execute("PRAGMA table_info(invoice_details)")]
         if "trade_mark" not in dcols:
             con.execute("ALTER TABLE invoice_details ADD COLUMN trade_mark TEXT")

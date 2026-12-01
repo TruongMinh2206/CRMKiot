@@ -284,7 +284,7 @@ def meta(user=Depends(current_user)):
     return {"me": {"username": user["username"], "name": user["display_name"], "dept": user.get("dept") or "",
                    "assign": can(user, "work_assign"), "manage": can(user, "work_manage"), "all": _see_all(user),
                    "admin": user.get("role") == "admin"},
-            "depts": [dict(d, sync=last_sync(d["code"])) for d in depts(False)], "people": P, "status": STATUS, "cycles": CYCLES,
+            "depts": [dict(d, sync=last_sync(d["code"]), recur_from=recur_from(d["code"])) for d in depts(False)], "people": P, "status": STATUS, "cycles": CYCLES,
             "sa_email": _sa_email()}
 
 
@@ -652,6 +652,43 @@ async def recurring_save(request: Request, user=Depends(current_user)):
         return {"ok": True, "id": cur.lastrowid}
 
 
+def recur_from(dept):
+    """Ngày CRM bắt đầu tự giao việc định kỳ cho phòng ('' = sheet vẫn đang giao)."""
+    return db.get_meta(f"work_recur_from_{dept}") or ""
+
+
+@router.post("/recurring/switch")
+async def recurring_switch(request: Request, user=Depends(current_user)):
+    """Bật: CRM tự giao việc định kỳ của phòng (thay cho Google Sheet). Tắt: trả lại cho sheet."""
+    b = await request.json()
+    dept = (b.get("dept") or "").upper()
+    if not _mgr_of(user, dept):
+        raise HTTPException(403, "Chỉ quản lý phòng")
+    t = now()
+    today = t.date()
+    if not b.get("on"):
+        with db.cursor() as con:
+            con.execute("UPDATE work_recurring SET active=0 WHERE dept=?", (dept,))
+        db.set_meta(f"work_recur_from_{dept}", "")
+        return {"ok": True, "on": False}
+    synced = None
+    if _sheet_id(_cfg(dept).get("sheet_id")):
+        try:
+            synced = sync_dept(dept, user["display_name"])       # lấy đủ mẫu và việc mới nhất của sheet trước khi chuyển
+        except HTTPException as e:
+            synced = {"error": str(e.detail)}
+    with db.cursor() as con:
+        has_today = con.execute("""SELECT 1 FROM work_items WHERE auto_key LIKE ? AND source='recurring'
+                                   AND substr(assigned_at,1,10)=? LIMIT 1""", (f"gs:{dept}:%", today.isoformat())).fetchone()
+        start = today + timedelta(days=1) if has_today else today      # hôm nay sheet đã giao rồi thì CRM giao từ mai
+        con.execute("UPDATE work_recurring SET active=CASE WHEN COALESCE(sheet_on,1)=1 THEN 1 ELSE 0 END, last_on=? WHERE dept=?",
+                    ((start - timedelta(days=1)).isoformat(), dept))
+        n = con.execute("SELECT COUNT(*) n FROM work_recurring WHERE dept=? AND active=1", (dept,)).fetchone()["n"]
+    db.set_meta(f"work_recur_from_{dept}", start.isoformat())
+    made = gen_recurring()
+    return {"ok": True, "on": True, "from": start.isoformat(), "active": n, "made": made, "sync": synced}
+
+
 @router.post("/depts")
 async def depts_save(request: Request, user=Depends(current_user)):
     if user.get("role") != "admin":
@@ -762,6 +799,7 @@ def import_rows(dept, rows, recur_rows=None, t=None):
     g = lambda r, k: (str(r[ix[k]]).strip() if ix.get(k) is not None and ix[k] < len(r) else "")
     res = {"created": 0, "updated": 0, "same": 0, "skipped": 0, "unmatched": {}, "recurring": 0, "removed": 0}
     seen, first = set(), None
+    rf = recur_from(dept)
     with db.cursor() as con:
         for r in rows[h + 1:]:
             code, title, st = g(r, "code"), g(r, "title"), SHEET_STATUS.get(g(r, "status").upper())
@@ -794,6 +832,10 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                    "origin": "sheet", "created_by": "Google Sheet",
                    "updated": max([x for x in (assigned, acc, done) if x] or [_iso(t)])}
             key = f"gs:{dept}:{code}|{assigned or ''}"
+            if rf and row["source"] == "recurring" and (assigned or "")[:10] >= rf:
+                seen.add(key)                 # CRM đã tự giao việc định kỳ từ ngày này: không lấy việc định kỳ do sheet sinh ra (tránh trùng)
+                res["skipped_recur"] = res.get("skipped_recur", 0) + 1
+                continue
             seen.add(key)
             if row["assigned_at"] and (first is None or row["assigned_at"] < first):
                 first = row["assigned_at"]
@@ -827,7 +869,7 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                 con.execute(f"DELETE FROM work_log WHERE item_id IN ({q})", part)
                 con.execute(f"DELETE FROM work_items WHERE id IN ({q})", part)
             res["removed"] = len(gone)
-        if recur_rows:
+        if recur_rows and not rf:             # đã chuyển việc định kỳ sang CRM thì mẫu do quản lý sửa trên CRM, không lấy lại từ sheet
             res["recurring"] = _import_recurring(con, dept, recur_rows, P, M, res, t)
     return res
 
@@ -845,11 +887,12 @@ def _import_recurring(con, dept, rows, P, M, res, t):
         code, title = g(r, "code"), g(r, "title")
         if not code or not title:
             continue
-        taker = match_name(g(r, "taker"), P, M)
+        taker = match_name(g(r, "taker"), P, M, dept)
         if not taker:
             if g(r, "taker"):
                 res["unmatched"].setdefault(g(r, "taker"), 0)
             continue
+        on = 0 if g(r, "on").strip().lower() in ("false", "0", "tắt", "không", "no", "x") else 1
         cyc = {"hằng ngày": "daily", "hằng tuần": "weekly", "hằng tháng": "monthly"}.get(g(r, "cycle").lower())
         if not cyc:
             continue
@@ -861,11 +904,11 @@ def _import_recurring(con, dept, rows, P, M, res, t):
         ext = f"gs:{dept}:{code}|{_norm(g(r, 'taker'))}|{title}"      # mã mẫu bên sheet bị dùng lại cho nhiều việc
         old = con.execute("SELECT id FROM work_recurring WHERE ext=?", (ext,)).fetchone()
         if old:
-            con.execute("UPDATE work_recurring SET dept=?,title=?,assigner=?,assignee=?,difficulty=?,hours=?,cycle=?,weekday=?,monthday=?,due_time=? WHERE id=?",
-                        vals + (old["id"],))
+            con.execute("UPDATE work_recurring SET dept=?,title=?,assigner=?,assignee=?,difficulty=?,hours=?,cycle=?,weekday=?,monthday=?,due_time=?,sheet_on=? WHERE id=?",
+                        vals + (on, old["id"]))
         else:
-            con.execute("""INSERT INTO work_recurring(dept,title,assigner,assignee,difficulty,hours,cycle,weekday,monthday,due_time,active,last_on,created,ext)
-                           VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?)""", vals + (t.date().isoformat(), _iso(t), ext))
+            con.execute("""INSERT INTO work_recurring(dept,title,assigner,assignee,difficulty,hours,cycle,weekday,monthday,due_time,active,last_on,created,ext,sheet_on)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)""", vals + (t.date().isoformat(), _iso(t), ext, on))
             n += 1
     return n
 

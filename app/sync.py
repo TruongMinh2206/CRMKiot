@@ -615,6 +615,7 @@ def start_scheduler():
                 log.exception("scheduled sync failed")
             try:                                    # việc từ Google Sheet giao việc: tự lấy về dù không ai mở trang
                 from . import work
+                work.gen_recurring()                # việc định kỳ: đến ngày là tự giao, không cần ai mở trang
                 work.autosync()
             except Exception:
                 log.exception("work sheet sync failed")
