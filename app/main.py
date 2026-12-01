@@ -693,11 +693,11 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
     elif report == "exclusive":
         d = reports.exclusive(f, t, s, kind or "all")
         Q = [("new_qty", "SL độc quyền mới"), ("new_rev", "DT độc quyền mới", M), ("old_qty", "SL độc quyền cũ"),
-             ("old_rev", "DT độc quyền cũ", M), ("qty", "Tổng SL"), ("rev", "Tổng doanh thu", M)]
+             ("old_rev", "DT độc quyền cũ", M), ("qty", "Tổng SL"), ("rev", "Tổng doanh thu", M),
+             ("ret_qty", "SL hàng trả (chỉ xem)"), ("ret_rev", "Tiền hàng trả (chỉ xem)", M), ("can_n", "Số đơn huỷ (chỉ xem)"), ("can_rev", "Tiền đơn huỷ (chỉ xem)", M)]
+        X = [("ret_qty", "SL hàng trả (chỉ xem)"), ("ret_rev", "Tiền hàng trả (chỉ xem)", M), ("can_n", "Số đơn huỷ (chỉ xem)"), ("can_rev", "Tiền đơn huỷ (chỉ xem)", M)]
         sheets.append(("Tong hop", [("label", "Nhóm hàng"), ("products", "Số mã có bán"), ("customers", "Số khách mua"), ("qty", "Số lượng"),
-                        ("rev", "Doanh thu", M), ("ret_qty", "SL trả lại"), ("ret_rev", "Tiền hàng trả", M)],
-                       d["groups"] + [{"label": "TỔNG", "qty": d["total"]["qty"], "rev": d["total"]["rev"],
-                                       "ret_qty": sum(g["ret_qty"] for g in d["groups"]), "ret_rev": sum(g["ret_rev"] for g in d["groups"])}]))
+                        ("rev", "Doanh thu", M)] + X, d["groups"] + [dict(d["total"], label="TỔNG")]))
         sheets.append(("Theo thang", [("ym", "Tháng")] + Q, d["months"]))
         rows = []
         for T in d["teams"]:
@@ -712,9 +712,11 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
                     rows.append(dict(S["by_month"][ym], team=S["team"], sale=S["sale"], ym=ym))
         sheets.append(("Sale theo thang", [("ym", "Tháng"), ("team", "Team"), ("sale", "Sale")] + Q, rows))
         sheets.append(("Theo thuong hieu", [("group_label", "Nhóm hàng"), ("brand", "Thương hiệu"), ("products", "Số mã"), ("qty", "Số lượng"),
-                        ("rev", "Doanh thu", M)], d["brands"]))
+                        ("rev", "Doanh thu", M)] + X, d["brands"]))
         sheets.append(("Theo ma hang", [("code", "Mã hàng"), ("name", "Tên hàng"), ("group_label", "Nhóm hàng"), ("brand", "Thương hiệu"),
-                        ("qty", "Số lượng"), ("price", "Giá bán TB", M), ("rev", "Doanh thu", M), ("invoices", "Số dòng HĐ")], d["products"]))
+                        ("qty", "Số lượng"), ("price", "Giá bán TB", M), ("rev", "Doanh thu", M), ("invoices", "Số dòng HĐ")] + X, d["products"]))
+        sheets.append(("Don huy", [("code", "Mã HĐ huỷ"), ("date", "Ngày"), ("customer", "Khách"), ("sale", "Sale"), ("qty", "SL hàng ĐQ"),
+                        ("rev", "Tiền hàng ĐQ", M), ("replaced_by", "Đơn sửa thay thế")], d["cancelled"]))
     elif report == "expiry":
         d = reports.stock_watch()
         band = {k: v["label"] for k, v in d["bands"].items()}

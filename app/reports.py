@@ -1,4 +1,5 @@
 """Các báo cáo CRM tính từ SQLite. Tất cả hàm nhận (from_date, to_date, sale=None) dạng 'YYYY-MM-DD'."""
+import re
 from datetime import date, datetime, timedelta
 from . import db, config
 
@@ -1052,6 +1053,8 @@ def excl_brand(name):
 
 
 def exclusive(from_d, to_d, sale=None, boss="all"):
+    """Doanh thu = mọi hoá đơn HOÀN THÀNH trong kỳ (kể cả đơn sửa .01), KHÔNG trừ hàng trả.
+    Hàng trả và đơn huỷ chỉ hiện thêm cột để xem, không cộng / trừ vào doanh thu."""
     f, t = from_d + " 00:00:00", to_d + " 23:59:59"
     cm = cat_map()
     marks = [k for k, v in cm.items() if v in EXCL_LABEL]
@@ -1063,23 +1066,33 @@ def exclusive(from_d, to_d, sale=None, boss="all"):
     bf = {"sale": " AND COALESCE(c.is_boss,0)=0", "boss": " AND COALESCE(c.is_boss,0)=1"}.get(boss, "")
     rows = db.rows(f"""SELECT substr(i.purchase_date,1,7) ym, {CUST_EXPR} s, {tm} tm, d.product_id pid,
             MAX(COALESCE(p.code, d.product_code)) code, MAX(COALESCE(p.name, d.product_name)) name,
-            SUM(d.quantity) qty, SUM(d.sub_total) rev, COUNT(DISTINCT i.customer_id) nc, COUNT(DISTINCT i.id) ni,
+            SUM(d.quantity) qty, SUM(d.sub_total) rev, COUNT(DISTINCT i.id) ni,
             SUM(CASE WHEN COALESCE(c.is_boss,0)=1 THEN d.sub_total ELSE 0 END) boss_rev
         FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
         LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
         WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND {tm} IN ({ph}) {sf} {bf}
         GROUP BY 1,2,3,4""", (f, t) + tuple(marks) + sp)
-    rtm = "COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '')"
-    rets = db.rows(f"""SELECT {rtm} tm, SUM(d.quantity) qty, SUM(d.sub_total) rev FROM return_details d
-        JOIN returns r ON r.id=d.return_id LEFT JOIN customers c ON c.id=r.customer_id LEFT JOIN products p ON p.id=d.product_id
-        WHERE r.return_date BETWEEN ? AND ? AND {rtm} IN ({ph}) {sf} {bf} GROUP BY 1""", (f, t) + tuple(marks) + sp)
+    rets = db.rows(f"""SELECT substr(r.return_date,1,7) ym, {CUST_EXPR} s, {tm} tm, d.product_id pid,
+            MAX(COALESCE(p.code, d.product_code)) code, MAX(COALESCE(p.name, d.product_name)) name,
+            SUM(d.quantity) qty, SUM(d.sub_total) rev
+        FROM return_details d JOIN returns r ON r.id=d.return_id LEFT JOIN customers c ON c.id=r.customer_id
+        LEFT JOIN products p ON p.id=d.product_id
+        WHERE r.return_date BETWEEN ? AND ? AND {tm} IN ({ph}) {sf} {bf} GROUP BY 1,2,3,4""", (f, t) + tuple(marks) + sp)
+    cans = db.rows(f"""SELECT i.id iid, i.code inv, i.purchase_date d, i.customer_name cust, substr(i.purchase_date,1,7) ym, {CUST_EXPR} s,
+            {tm} tm, d.product_id pid, MAX(COALESCE(p.code, d.product_code)) code, MAX(COALESCE(p.name, d.product_name)) name,
+            SUM(d.quantity) qty, SUM(d.sub_total) rev
+        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+        LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
+        WHERE i.status = 2 AND i.purchase_date BETWEEN ? AND ? AND {tm} IN ({ph}) {sf} {bf}
+        GROUP BY i.id, d.product_id""", (f, t) + tuple(marks) + sp)
     custs = db.rows(f"""SELECT {tm} tm, COUNT(DISTINCT i.customer_id) n FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
         LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
         WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND {tm} IN ({ph}) {sf} {bf} GROUP BY 1""", (f, t) + tuple(marks) + sp)
     team_of = {r["sale"]: r["team"] for r in db.rows("SELECT sale, team FROM teams")}
 
     def blank():
-        return {"new_qty": 0, "new_rev": 0, "old_qty": 0, "old_rev": 0, "qty": 0, "rev": 0}
+        return {"new_qty": 0, "new_rev": 0, "old_qty": 0, "old_rev": 0, "qty": 0, "rev": 0,
+                "ret_qty": 0, "ret_rev": 0, "can_rev": 0, "can_n": 0, "_can": set()}
 
     def add(o, g, q, v):
         k = "new" if g == "excl_new" else "old"
@@ -1088,57 +1101,112 @@ def exclusive(from_d, to_d, sale=None, boss="all"):
         o["qty"] += q
         o["rev"] += v
 
-    groups = {k: {"key": k, "label": l, "qty": 0, "rev": 0, "codes": set(), "customers": 0, "ret_qty": 0, "ret_rev": 0}
-              for k, l in EXCL_LABEL.items()}
+    def add_ret(o, q, v):
+        o["ret_qty"] += q
+        o["ret_rev"] += v
+
+    def add_can(o, iid, v):
+        o["can_rev"] += v
+        o["_can"].add(iid)
+
+    groups = {k: dict(blank(), key=k, label=l, codes=set(), customers=0) for k, l in EXCL_LABEL.items()}
     months, brands, prods, sales = {}, {}, {}, {}
+
+    def month(ym):
+        return months.setdefault(ym, dict(blank(), ym=ym))
+
+    def brand(g, name, pid):
+        b = excl_brand(name)
+        B = brands.setdefault((g, b), dict(blank(), group=g, group_label=EXCL_LABEL[g], brand=b, codes=set()))
+        return B
+
+    def prod(g, r):
+        return prods.setdefault(r["pid"], dict(blank(), code=r["code"], name=r["name"], group=g, group_label=EXCL_LABEL[g],
+                                               brand=excl_brand(r["name"]), invoices=0))
+
+    def person(s):
+        return sales.setdefault(s, dict(blank(), sale=s, team=team_of.get(s) or "Chưa xếp team", boss_rev=0, by_month={}))
+
     for r in rows:
         g, q, v = cm[r["tm"]], r["qty"] or 0, r["rev"] or 0
         G = groups[g]
-        G["qty"] += q
-        G["rev"] += v
+        add(G, g, q, v)
         G["codes"].add(r["pid"])
-        add(months.setdefault(r["ym"], dict(blank(), ym=r["ym"])), g, q, v)
-        b = excl_brand(r["name"])
-        B = brands.setdefault((g, b), {"group": g, "group_label": EXCL_LABEL[g], "brand": b, "qty": 0, "rev": 0, "codes": set()})
-        B["qty"] += q
-        B["rev"] += v
+        add(month(r["ym"]), g, q, v)
+        B = brand(g, r["name"], r["pid"])
+        add(B, g, q, v)
         B["codes"].add(r["pid"])
-        P = prods.setdefault(r["pid"], {"code": r["code"], "name": r["name"], "group": g, "group_label": EXCL_LABEL[g],
-                                        "brand": b, "qty": 0, "rev": 0, "invoices": 0})
-        P["qty"] += q
-        P["rev"] += v
+        P = prod(g, r)
+        add(P, g, q, v)
         P["invoices"] += r["ni"]
-        S = sales.setdefault(r["s"], dict(blank(), sale=r["s"], team=team_of.get(r["s"]) or "Chưa xếp team", boss_rev=0, by_month={}))
+        S = person(r["s"])
         add(S, g, q, v)
         S["boss_rev"] += r["boss_rev"] or 0
         add(S["by_month"].setdefault(r["ym"], blank()), g, q, v)
     for r in rets:
-        G = groups[cm[r["tm"]]]
-        G["ret_qty"] += r["qty"] or 0
-        G["ret_rev"] += r["rev"] or 0
+        g, q, v = cm[r["tm"]], r["qty"] or 0, r["rev"] or 0
+        S = person(r["s"])
+        for o in (groups[g], month(r["ym"]), brand(g, r["name"], r["pid"]), prod(g, r), S, S["by_month"].setdefault(r["ym"], blank())):
+            add_ret(o, q, v)
+    # đơn huỷ: có đơn sửa thay thế (cùng mã gốc, đuôi .01 .02 … lớn hơn) hay không
+    base = lambda c: re.sub(r"\.\d+$", "", c or "")
+    suf = lambda c: int(c.rsplit(".", 1)[1]) if re.search(r"\.\d+$", c or "") else 0
+    later = {}
+    bases = sorted({base(r["inv"]) for r in cans})
+    for i in range(0, len(bases), 400):
+        part = bases[i:i + 400]
+        for x in db.rows(f"SELECT code, status FROM invoices WHERE {' OR '.join(['code=? OR code LIKE ?'] * len(part))}",
+                         tuple(v for b in part for v in (b, b + ".%"))):
+            later.setdefault(base(x["code"]), []).append(x)
+    clist = {}
+    for r in cans:
+        g, q, v = cm[r["tm"]], r["qty"] or 0, r["rev"] or 0
+        S = person(r["s"])
+        for o in (groups[g], month(r["ym"]), brand(g, r["name"], r["pid"]), prod(g, r), S, S["by_month"].setdefault(r["ym"], blank())):
+            add_can(o, r["iid"], v)
+        C = clist.get(r["iid"])
+        if not C:
+            rep = sorted((x for x in later.get(base(r["inv"]), []) if suf(x["code"]) > suf(r["inv"])),
+                         key=lambda x: (x["status"] != 1, -suf(x["code"])))
+            C = clist[r["iid"]] = {"code": r["inv"], "date": r["d"], "customer": r["cust"], "sale": r["s"],
+                                   "qty": 0, "rev": 0, "replaced_by": rep[0]["code"] if rep else ""}
+        C["qty"] += q
+        C["rev"] += v
     for r in custs:
         groups[cm[r["tm"]]]["customers"] += r["n"]
-    for G in groups.values():
-        G["products"] = len(G.pop("codes"))
-    for B in brands.values():
-        B["products"] = len(B.pop("codes"))
-    for P in prods.values():
-        P["price"] = round(P["rev"] / P["qty"]) if P["qty"] else 0
     teams = {}
     for S in sales.values():
         T = teams.setdefault(S["team"], dict(blank(), team=S["team"], boss_rev=0, sales=[]))
-        for k in blank():
+        for k in ("new_qty", "new_rev", "old_qty", "old_rev", "qty", "rev", "ret_qty", "ret_rev", "can_rev", "boss_rev"):
             T[k] += S[k]
-        T["boss_rev"] += S["boss_rev"]
+        T["_can"] |= S["_can"]
         T["sales"].append(S)
+    total = blank()
+    for G in groups.values():
+        for k in ("new_qty", "new_rev", "old_qty", "old_rev", "qty", "rev", "ret_qty", "ret_rev", "can_rev"):
+            total[k] += G[k]
+        total["_can"] |= G["_can"]
+
+    def done(o):
+        o["can_n"] = len(o.pop("_can", set()))
+        if "codes" in o:
+            o["products"] = len(o.pop("codes"))
+        for m in (o.get("by_month") or {}).values():
+            done(m)
+        return o
+
+    for coll in (groups.values(), months.values(), brands.values(), prods.values(), sales.values(), teams.values()):
+        for o in coll:
+            done(o)
+    done(total)
+    for P in prods.values():
+        P["price"] = round(P["rev"] / P["qty"]) if P["qty"] else 0
     for T in teams.values():
         T["sales"].sort(key=lambda s: -s["rev"])
-    total = blank()
-    for g, G in groups.items():
-        add(total, g, G["qty"], G["rev"])
+    cl = sorted(clist.values(), key=lambda c: c["date"] or "")
     return {"from": from_d, "to": to_d, "groups": [groups["excl_new"], groups["excl_old"]], "total": total,
             "months": [months[k] for k in sorted(months)],
             "brands": sorted(brands.values(), key=lambda b: (b["group"], -b["rev"])),
             "products": sorted(prods.values(), key=lambda p: (p["group"], -p["rev"])),
             "teams": sorted(teams.values(), key=lambda x: (x["team"] in ("Chưa xếp team", "Khác", "Kế toán"), -x["rev"])),
-            "marks": marks}
+            "cancelled": cl, "cancelled_replaced": sum(1 for c in cl if c["replaced_by"]), "marks": marks}
