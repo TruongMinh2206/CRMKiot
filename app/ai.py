@@ -397,7 +397,10 @@ Quy tắc dữ liệu:
 def _system():
     today = date.today()
     staff = "\n".join(f"- {p['name']} | {p['username']} | {p['dept']}" for p in work.people())
-    return [{"type": "text", "text": GUIDE + "\n\nCác team sale:\n" + _teams() + "\n\nNhân sự (tên | tài khoản | phòng):\n" + staff + "\n\nCấu trúc CSDL (bảng(cột)):\n" + _schema(),
+    rules = (db.get_meta("ai_rules") or "").strip()
+    rb = ("\n\nKIẾN THỨC VÀ QUY TẮC RIÊNG CỦA CÔNG TY (do quản trị viết; ưu tiên cao hơn các quy tắc chung ở trên, "
+          "luôn áp dụng khi liên quan):\n" + rules[:8000]) if rules else ""
+    return [{"type": "text", "text": GUIDE + rb + "\n\nCác team sale:\n" + _teams() + "\n\nNhân sự (tên | tài khoản | phòng):\n" + staff + "\n\nCấu trúc CSDL (bảng(cột)):\n" + _schema(),
              "cache_control": {"type": "ephemeral"}},
             {"type": "text", "text": f"Hôm nay: {today.isoformat()} ({['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'][today.weekday()]})."}]
 
@@ -458,7 +461,9 @@ def status(user=Depends(current_user)):
     out = {"allowed": True, "ready": bool(db.get_meta("ai_key")), "used": _today_used(user["username"]), "limit": lim,
            "admin": is_admin(user)}
     if is_admin(user):
-        out["setup"] = {"model": db.get_meta("ai_model") or "claude-haiku-4-5", "users": _users(), "limit": lim,
+        out["setup"] = {"rules": db.get_meta("ai_rules") or "",
+                        "bad": db.rows("SELECT id, at, username, question, answer, feedback, fixed FROM ai_log WHERE rating=-1 ORDER BY fixed, id DESC LIMIT 50"),
+                        "model": db.get_meta("ai_model") or "claude-haiku-4-5", "users": _users(), "limit": lim,
                         "key": ("…" + db.get_meta("ai_key")[-4:]) if db.get_meta("ai_key") else "",
                         "people": [{"username": u["username"], "name": u["display_name"], "role": u["role"]}
                                    for u in db.rows("SELECT username, display_name, role FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY display_name")],
@@ -484,12 +489,13 @@ async def ask_ep(request: Request, user=Depends(current_user)):
     except HTTPException as e:
         text, used, model, tin, tout, ms, ok = str(e.detail), [], db.get_meta("ai_model") or "", 0, 0, 0, 0
     with db.cursor() as con:
-        con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (datetime.now().isoformat(timespec="seconds"), user["username"], q, text,
-                     json.dumps(used, ensure_ascii=False), model, tin, tout, ms, ok))
+        cur = con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                          (datetime.now().isoformat(timespec="seconds"), user["username"], q, text,
+                           json.dumps(used, ensure_ascii=False), model, tin, tout, ms, ok))
+        lid = cur.lastrowid
     if not ok:
         raise HTTPException(502, text)
-    return {"answer": text, "tools": [u["tool"] for u in used], "used": _today_used(user["username"]), "limit": lim}
+    return {"id": lid, "answer": text, "tools": [u["tool"] for u in used], "used": _today_used(user["username"]), "limit": lim}
 
 
 @router.post("/setup")
@@ -513,9 +519,28 @@ async def setup(request: Request, user=Depends(current_user)):
         db.set_meta("ai_users", json.dumps([str(x) for x in b["users"]]))
     if b.get("limit"):
         db.set_meta("ai_limit", str(max(1, min(int(b["limit"]), 500))))
+    if "rules" in b:
+        db.set_meta("ai_rules", str(b["rules"] or "")[:8000])
+    if b.get("fixed"):
+        with db.cursor() as con:
+            con.execute("UPDATE ai_log SET fixed=1 WHERE id=?", (int(b["fixed"]),))
     if b.get("remove_key"):
         db.set_meta("ai_key", "")
     return status(user)
+
+
+@router.post("/feedback")
+async def feedback(request: Request, user=Depends(current_user)):
+    _need(user)
+    b = await request.json()
+    r = db.one("SELECT username FROM ai_log WHERE id=?", (int(b.get("id") or 0),))
+    if not r or (r["username"] != user["username"] and not is_admin(user)):
+        raise HTTPException(404, "Không thấy câu trả lời này")
+    rating = 1 if int(b.get("rating") or 0) > 0 else -1
+    with db.cursor() as con:
+        con.execute("UPDATE ai_log SET rating=?, feedback=?, fixed=0 WHERE id=?",
+                    (rating, str(b.get("note") or "").strip()[:1000] or None, int(b["id"])))
+    return {"ok": True}
 
 
 @router.get("/models")
@@ -536,7 +561,7 @@ def log(username: str = None, limit: int = 100, user=Depends(current_user)):
     else:
         _need(user)
         w, p = "WHERE username=?", (user["username"],)
-    return db.rows(f"SELECT id, at, username, question, answer, tools, model, in_tok, out_tok, ms, ok FROM ai_log {w} ORDER BY id DESC LIMIT ?",
+    return db.rows(f"SELECT id, at, username, question, answer, tools, model, in_tok, out_tok, ms, ok, rating, feedback FROM ai_log {w} ORDER BY id DESC LIMIT ?",
                    p + (max(1, min(limit, 500)),))
 
 
