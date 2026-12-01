@@ -481,6 +481,8 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .wklegend input{margin:0}
 .wklegend i.wk-norm{background:var(--surface)}
 @media (max-width:760px){.wklegend>label{flex:0 0 auto;white-space:nowrap}}
+.wkcard.wk-soon{background:color-mix(in srgb,var(--s4) 8%,var(--surface));border-color:color-mix(in srgb,var(--s4) 55%,var(--border));box-shadow:inset 4px 0 0 color-mix(in srgb,var(--s4) 45%,transparent)}
+.wklegend i.wk-soon{background:color-mix(in srgb,var(--s4) 8%,var(--surface));border:1px dashed var(--s4)}
 </style>
 </head>
 <body>
@@ -1619,8 +1621,8 @@ function wkTools(items){const F=state.wk.fl||(state.wk.fl={...WK_FL0}),n=items.f
     <label class="small muted wkdate">Hạn từ <input class="f" type="date" value="${F.from}" onchange="state.wk.fl.from=this.value;wkDraw()"></label><label class="small muted wkdate">đến <input class="f" type="date" value="${F.to}" onchange="state.wk.fl.to=this.value;wkDraw()"></label>
     ${sel('sort','Sắp xếp',[['due','Xếp: hạn gần nhất'],['new','Xếp: mới giao nhất'],['hard','Xếp: khó nhất'],['long','Xếp: nhiều giờ nhất'],['who','Xếp: theo người làm']])}
     <button class="btn small" onclick="state.wk.fl={...WK_FL0};state.wk.lim=60;${state.wk.tab==='mine'?'wkMine':'wkTeam'}()">Xoá lọc</button><span class="small muted" id="wkCnt"></span>`}
-function wkToneOf(it){return it.due_state==='Quá hạn'?'wk-over':it.status==='paused'?'wk-paused':it.status==='revise'?'wk-revise':['rejected','stopped'].includes(it.status)?'wk-off':it.due_state==='Đến hạn hôm nay'?'wk-today':it.due_state==='Trễ hạn'?'wk-late':'wk-norm'}
-const WK_TONES=[['wk-over','Quá hạn'],['wk-today','Đến hạn hôm nay'],['wk-revise','Cần sửa'],['wk-paused','Tạm dừng'],['wk-off','Đã dừng / không duyệt'],['wk-late','Xong trễ hạn'],['wk-norm','Việc bình thường']];
+function wkToneOf(it){return it.due_state==='Quá hạn'?'wk-over':it.status==='paused'?'wk-paused':it.status==='revise'?'wk-revise':['rejected','stopped'].includes(it.status)?'wk-off':it.due_state==='Đến hạn hôm nay'?'wk-today':it.due_state==='Sắp đến hạn'?'wk-soon':it.due_state==='Trễ hạn'?'wk-late':'wk-norm'}
+const WK_TONES=[['wk-over','Quá hạn'],['wk-today','Đến hạn hôm nay'],['wk-soon','Hạn ngày mai'],['wk-revise','Cần sửa'],['wk-paused','Tạm dừng'],['wk-off','Đã dừng / không duyệt'],['wk-late','Xong trễ hạn'],['wk-norm','Việc bình thường']];
 function wkToneHidden(){if(!state.wkToneH){let a=[];try{a=JSON.parse(localStorage.getItem('crm-wktone')||'[]')}catch(e){}state.wkToneH=new Set(a)}return state.wkToneH}
 function wkToneToggle(k,on){const H=wkToneHidden();on?H.delete(k):H.add(k);try{localStorage.setItem('crm-wktone',JSON.stringify([...H]))}catch(e){}wkDraw()}
 function wkLegend(){const H=wkToneHidden();return `<div class="wklegend small muted" role="group" aria-label="Lọc theo màu thẻ">${WK_TONES.map(([k,l])=>`<label title="Bỏ tick để ẩn các việc ${esc(l.toLowerCase())}"><input type="checkbox" ${H.has(k)?'':'checked'} onchange="wkToneToggle('${k}',this.checked)"><i class="${k}"></i>${l}</label>`).join('')}<span class="wkhint">Kéo thẻ sang cột khác để nhận việc, báo hoàn thành hoặc duyệt.</span></div>`}
@@ -1638,7 +1640,7 @@ function wkDnD(){let dragId=null;
   document.querySelectorAll('.wkboard .evcol').forEach(col=>{col.addEventListener('dragover',x=>{x.preventDefault();col.classList.add('over')});col.addEventListener('dragleave',x=>{if(!col.contains(x.relatedTarget))col.classList.remove('over')});
     col.addEventListener('drop',x=>{x.preventDefault();col.classList.remove('over');const id=dragId||+x.dataTransfer.getData('text/plain');dragId=null;if(id)wkMove(id,col.dataset.key)})})}
 function wkStrip(s){const box=(l,v,c='',sub='')=>`<div class="wkbox ${c}"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
-  return `<div class="wkstrip">${box('Cần xong hôm nay',s.due_today,s.due_today?'warn':'')}${box('Chưa nhận',s.new,s.new?'info':'',s.workload_new?hv(s.workload_new)+' giờ':'')}${box('Đang làm',s.doing)}${box('Chờ duyệt',s.review)}${box('Quá hạn',s.overdue,s.overdue?'bad':'')}
+  return `<div class="wkstrip">${box('Cần xong hôm nay',s.due_today,s.due_today?'warn':'',s.due_tomorrow?'mai thêm '+s.due_tomorrow+' việc':'')}${box('Chưa nhận',s.new,s.new?'info':'',s.workload_new?hv(s.workload_new)+' giờ':'')}${box('Đang làm',s.doing)}${box('Chờ duyệt',s.review)}${box('Quá hạn',s.overdue,s.overdue?'bad':'')}
     ${box('Workload hôm nay',hv(s.workload_today)+' giờ',s.workload_today>s.khoan_today&&s.khoan_today?'bad':'')}${box('Đã làm hôm nay',hv(s.hours_today)+' / '+hv(s.khoan_today)+' giờ',s.khoan_today&&s.hours_today>=s.khoan_today?'good':'')}${box('Năng lực hôm nay',s.level_today==null?'–':hv(s.level_today))}</div>`}
 async function wkMine(){const path='/work?view=mine'+(state.wk.keep?'&keep='+state.wk.keep:''),r=await wkGet(path,wkMine),s=r.summary;state.wkItems=r.items;state.wkOpt={};state.wkPath=path;state.wkResp=r;
   if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
