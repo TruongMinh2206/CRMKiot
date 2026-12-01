@@ -385,6 +385,11 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 
 .wkrsw{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin-bottom:10px;border:1px solid var(--warn);background:var(--warn-2);border-radius:var(--r-md);font-size:13px}
 .wkrsw>span:first-of-type{flex:1;min-width:240px}.wkrsw.on{border-color:var(--good);background:var(--good-2)}.wkrsw>.ic{flex:none}
+
+/* Lịch phòng họp: cuộc họp ngắn (dưới ~45 phút) hiện một dòng để không bị cắt chữ; vạch giờ đều nhau khi thu phóng trình duyệt */
+.rmbk.rmbk-s{flex-direction:row;align-items:center;gap:6px;padding:0 6px;line-height:1}.rmbk.rmbk-s b{flex:0 1 auto;min-width:0}.rmbk.rmbk-s span{flex:1 1 0;min-width:0}
+.rmday{background-image:linear-gradient(to bottom,var(--border) 1px,transparent 1px);background-size:100% 44px;background-position:0 -1px}
+.rmtimes span:last-child{transform:translateY(-100%)}
 </style>
 </head>
 <body>
@@ -1716,7 +1721,7 @@ function rmDraw(D){const d=state.rmData,S=state.rm,R=d.rooms.filter(r=>r.active)
   const B=d.bookings.filter(b=>!S.room||b.room_id===+S.room);
   const day=x=>B.filter(b=>b.start_at.slice(0,10)===x);
   const block=([b,k,n])=>{const s=Math.max(rmMin(b.start_at),RM_H0*60),e=Math.min(rmMin(b.end_at),RM_H1*60),c=rmRoom(b.room_id).color;if(e<=s)return '';
-    return `<button class="rmbk${b.mine?' mine':''}" style="--c:${c};top:${(s-RM_H0*60)/60*RM_PX}px;height:${Math.max(20,(e-s)/60*RM_PX-2)}px;left:calc(${k}*100%/${n} + 2px);width:calc(100%/${n} - 4px)" onclick="event.stopPropagation();rmOpen(${b.id})" title="${esc(b.title)} · ${b.start_at.slice(11)}–${b.end_at.slice(11)} · ${esc(rmRoom(b.room_id).name)} · ${esc(b.booked_name)}"><b>${esc(b.title)}</b><span>${b.start_at.slice(11)}–${b.end_at.slice(11)}${S.room?'':' · '+esc(rmRoom(b.room_id).name)}</span></button>`};
+    return `<button class="rmbk${b.mine?' mine':''}${(e-s)/60*RM_PX<36?' rmbk-s':''}" style="--c:${c};top:${(s-RM_H0*60)/60*RM_PX}px;height:${Math.max(20,(e-s)/60*RM_PX-2)}px;left:calc(${k}*100%/${n} + 2px);width:calc(100%/${n} - 4px)" onclick="event.stopPropagation();rmOpen(${b.id})" title="${esc(b.title)} · ${b.start_at.slice(11)}–${b.end_at.slice(11)} · ${esc(rmRoom(b.room_id).name)} · ${esc(b.booked_name)}"><b>${esc(b.title)}</b><span>${b.start_at.slice(11)}–${b.end_at.slice(11)}${S.room?'':' · '+esc(rmRoom(b.room_id).name)}</span></button>`};
   const hours=[...Array(RM_H1-RM_H0+1)].map((_,i)=>RM_H0+i);
   $('#main').innerHTML=`<div class="toolbar"><button class="btn" onclick="tools()">${ic('back')} Tất cả công cụ</button><b class="toolname">${esc((state.rmTool||{}).name||'Đặt lịch phòng họp')}</b>
       ${d.admin?`<button class="btn" onclick="rmRooms()">${ic('settings')} Quản lý phòng</button>`:''}<button class="btn primary" onclick="rmForm(0)">＋ Đặt phòng</button></div>
