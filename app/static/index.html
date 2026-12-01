@@ -1505,16 +1505,11 @@ function wkFilter(items){const F=state.wk.fl||(state.wk.fl={...WK_FL0}),q=(F.q||
   L.sort((a,b)=>F.sort==='new'?(b.assigned_at||'').localeCompare(a.assigned_at||''):key(a).localeCompare(key(b)));return L}
 function wkTools(items){const F=state.wk.fl||(state.wk.fl={...WK_FL0}),n=items.filter(i=>i.due_state==='Quá hạn').length;
   const sel=(k,label,opts)=>`<select class="f" aria-label="${label}" onchange="state.wk.fl.${k}=this.value;wkDraw()">${opts.map(([v,l])=>`<option value="${esc(v)}" ${F[k]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
-  const givers=[...new Map(items.filter(i=>i.assigner).map(i=>[i.assigner,i.assigner_name||i.assigner])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   return `<input class="f" id="wkQ" placeholder="Tìm tên việc / mã / ghi chú" value="${esc(F.q)}" oninput="state.wk.fl.q=this.value;wkDraw()" style="min-width:210px">
     ${sel('due','Lọc theo hạn',[['','Mọi hạn'],['late','Quá hạn ('+n+')'],['today','Đến hạn hôm nay'],['soon','Hôm nay + ngày mai'],['week','Đến hạn trong tuần này'],['donelate','Đã xong nhưng trễ hạn'],['ontime','Đã xong đúng hạn']])}
     ${sel('st','Lọc theo trạng thái',[['','Mọi trạng thái'],...Object.entries(WK_ST).map(([k,v])=>[k,v[0]])])}
-    ${sel('lv','Lọc theo độ khó',[['','Mọi độ khó'],...[1,2,3,4,5].map(n=>[String(n),WK_LV[n]])])}
-    ${sel('giver','Lọc theo người giao',[['','Mọi người giao'],...givers])}
-    ${sel('src','Lọc theo nguồn việc',[['','Mọi nguồn việc'],['assign','Được giao'],['self','Tự tạo'],['recurring','Định kỳ']])}
     <label class="small muted wkdate">Hạn từ <input class="f" type="date" value="${F.from}" onchange="state.wk.fl.from=this.value;wkDraw()"></label><label class="small muted wkdate">đến <input class="f" type="date" value="${F.to}" onchange="state.wk.fl.to=this.value;wkDraw()"></label>
     ${sel('sort','Sắp xếp',[['due','Xếp: hạn gần nhất'],['new','Xếp: mới giao nhất'],['hard','Xếp: khó nhất'],['long','Xếp: nhiều giờ nhất'],['who','Xếp: theo người làm']])}
-    <select class="f" aria-label="Việc đã xong hiển thị" onchange="state.wk.keep=this.value;${state.wk.tab==='mine'?'wkMine':'wkTeam'}()">${[['','Đã xong: mặc định'],['7','Đã xong: 7 ngày'],['30','Đã xong: 30 ngày'],['90','Đã xong: 90 ngày'],['400','Đã xong: tất cả']].map(([v,l])=>`<option value="${v}" ${(state.wk.keep||'')===v?'selected':''}>${l}</option>`).join('')}</select>
     <button class="btn small" onclick="state.wk.fl={...WK_FL0};state.wk.lim=60;${state.wk.tab==='mine'?'wkMine':'wkTeam'}()">Xoá lọc</button><span class="small muted" id="wkCnt"></span>`}
 const WK_LEGEND=`<div class="wklegend small muted"><span><i class="wk-over"></i>Quá hạn</span><span><i class="wk-today"></i>Đến hạn hôm nay</span><span><i class="wk-revise"></i>Cần sửa</span><span><i class="wk-paused"></i>Tạm dừng</span><span><i class="wk-off"></i>Đã dừng / không duyệt</span><span><i class="wk-late"></i>Xong trễ hạn</span><span class="wkhint">Kéo thẻ sang cột khác để nhận việc, báo hoàn thành hoặc duyệt.</span></div>`;
 function wkDraw(){const el=$('#wkBd');if(!el)return;const L=wkFilter(state.wkItems),sc=state.wkSc||wkScroll();state.wkSc=null;el.innerHTML=wkBoard(L,state.wkOpt||{});wkDnD();wkScroll(sc);const c=$('#wkCnt');if(c)c.textContent=L.length===state.wkItems.length?`${L.length} việc`:`${L.length} / ${state.wkItems.length} việc`}
