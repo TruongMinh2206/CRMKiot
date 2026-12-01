@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for)
-from . import extras, campaign, events, tools, work, rooms, camnghi
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai
 
 
 # ---------------------------------------------------------------------------
@@ -60,6 +60,7 @@ app.include_router(tools.router)
 app.include_router(work.router)
 app.include_router(rooms.router)
 app.include_router(camnghi.router)
+app.include_router(ai.router)
 
 
 def sale_scope(user, sale):
@@ -113,7 +114,7 @@ def logout():
 
 @app.get("/api/me")
 def me(user=Depends(current_user)):
-    return user
+    return {**user, "ai": ai.allowed(user)}
 
 
 @app.post("/api/me/password")
@@ -763,6 +764,7 @@ def startup():
     db.init()
     backup.restore()
     seed_roles()
+    ai.init()
     tools.seed()
     work.seed()
     rooms.seed()

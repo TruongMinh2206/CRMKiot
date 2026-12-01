@@ -226,6 +226,10 @@ CREATE TABLE IF NOT EXISTS cn_posts (
 );
 CREATE INDEX IF NOT EXISTS ix_cn_week ON cn_posts(week);
 CREATE TABLE IF NOT EXISTS cn_people (zalo_id TEXT PRIMARY KEY, zalo_name TEXT, username TEXT);
+-- Trợ lý hỏi đáp số liệu (app/ai.py): lịch sử câu hỏi
+CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, username TEXT, question TEXT, answer TEXT,
+  tools TEXT, model TEXT, in_tok INTEGER, out_tok INTEGER, ms INTEGER, ok INTEGER);
+CREATE INDEX IF NOT EXISTS ix_ai_log ON ai_log(username, at);
 """
 
 
