@@ -2329,7 +2329,7 @@ function aiMd(t){const lines=esc(t).split('\n');let h='',i=0;const inl=x=>x.repl
     if(/^#{1,4}\s/.test(l)){h+='<h4>'+inl(l.replace(/^#+\s/,''))+'</h4>';i++;continue}
     if(l.trim())h+='<p>'+inl(l)+'</p>';i++}
   return h}
-const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc'};
+const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc',work_tasks:'Giao việc'};
 function aiDraw(){const m=$('#aiM');if(!m)return;const st=AI.st||{};
   $('#aiUse').textContent=st.admin?'':`· ${st.used||0}/${st.limit||0} câu hôm nay`;
   m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em tra được doanh số, khách, công nợ, hàng hoá, hàng độc quyền, KPI… từ dữ liệu CRM và KiotViet.</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${AI_SUG.map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
