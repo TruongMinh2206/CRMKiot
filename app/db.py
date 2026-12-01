@@ -219,6 +219,13 @@ CREATE TABLE IF NOT EXISTS birthday_gifts (
   budget REAL DEFAULT 0, spent REAL DEFAULT 0, vat INTEGER DEFAULT 0, photo TEXT, invoice_link TEXT, note TEXT,
   updated TEXT, updated_by TEXT, UNIQUE(customer_id, year)
 );
+-- Cảm nghĩ video hằng tuần (bot Zalo trong nhóm sale đẩy về, hoặc viết thẳng trên CRM). kind: note = cảm nghĩ, topic = video của tuần
+CREATE TABLE IF NOT EXISTS cn_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, msg_id TEXT UNIQUE, chat_id TEXT, zalo_id TEXT, zalo_name TEXT, username TEXT,
+  text TEXT, at TEXT, week TEXT, kind TEXT DEFAULT 'note', url TEXT, src TEXT DEFAULT 'zalo'
+);
+CREATE INDEX IF NOT EXISTS ix_cn_week ON cn_posts(week);
+CREATE TABLE IF NOT EXISTS cn_people (zalo_id TEXT PRIMARY KEY, zalo_name TEXT, username TEXT);
 """
 
 
