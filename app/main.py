@@ -189,6 +189,46 @@ def run_sync(full: bool = False, user=Depends(current_user)):
     return {"ok": True, "message": "Đã bắt đầu đồng bộ"}
 
 
+@app.get("/api/kiot/tsprobe")
+def ts_probe(user=Depends(current_user)):
+    """Thử xem token Public API có đọc được dữ liệu chấm công KiotViet không (chỉ trả mã trạng thái + số dòng)."""
+    if not is_admin(user):
+        raise HTTPException(403)
+    import httpx
+    from .kiot import KiotClient
+    kc = KiotClient()
+    tok = kc.token()
+    base = "https://api-timesheet-booking.kiotviet.vn"
+    out = {}
+    for name, path in (("employees", "/employees/multiple-branch?WithDeleted=false&BranchIds=110199"),
+                       ("shifts", "/shifts/multiple-branch/orderby-from-to?BranchIds=110199&IncludeDeleted=false"),
+                       ("clockings", "/clockings/get-clocking-multiple-branch-for-calendar?GetAllModes=false"
+                                     "&StartTime=2026-11-23%2000:00:00&EndTime=2026-11-29%2023:59:59&BranchId=110199"
+                                     "&BranchIds=110199&isCheckEmployeeLimitRead=false&ClockingStatusExtension=1,2,3,4,5&IsFlexible=false")):
+        for hv in ("plain", "retailer"):
+            h = {"Authorization": f"Bearer {tok}"}
+            if hv == "retailer":
+                h.update({"Retailer": kc.retailer, "retailer": kc.retailer})
+            try:
+                r = httpx.get(base + path, headers=h, timeout=30)
+                info = {"status": r.status_code}
+                try:
+                    j = r.json()
+                    d = j.get("result", j.get("data", j)) if isinstance(j, dict) else j
+                    if isinstance(d, dict):
+                        d = d.get("data", d.get("items", d))
+                    info["rows"] = len(d) if isinstance(d, list) else None
+                    info["keys"] = list(j.keys())[:10] if isinstance(j, dict) else None
+                    if isinstance(d, list) and d and isinstance(d[0], dict):
+                        info["fields"] = list(d[0].keys())[:40]
+                except Exception:
+                    info["text"] = r.text[:200]
+            except Exception as e:
+                info = {"error": str(e)[:200]}
+            out[f"{name}/{hv}"] = info
+    return out
+
+
 @app.get("/api/sales")
 def sales(user=Depends(current_user)):
     allnames = reports.sales_list()
