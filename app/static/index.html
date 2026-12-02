@@ -496,6 +496,14 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .aiact.done{border-color:var(--good)}.aiact.done .aiacth{color:var(--good)}
 .aiact.error{border-color:var(--bad)}.aiact.error .aiacth{color:var(--bad)}.aiactm{margin-top:6px}
 .aiact.cancelled{opacity:.6;border-color:var(--border)}.aiact.cancelled .aiacth{color:var(--muted)}
+#liveBox{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:70;display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 24px));pointer-events:none}
+.livet{pointer-events:auto;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);box-shadow:0 8px 24px rgba(16,17,19,.16);font-size:14px;animation:livein .25s ease-out;transition:opacity .4s,transform .4s}
+.livet div{flex:1;min-width:0}.livet small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.livet button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:18px;line-height:1;padding:0 2px}
+.livet.out{opacity:0;transform:translateY(-8px)}
+.livedot{width:8px;height:8px;border-radius:50%;background:var(--s3);margin-top:6px;flex:0 0 auto;box-shadow:0 0 0 4px color-mix(in srgb,var(--s3) 22%,transparent)}
+@keyframes livein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media print{#liveBox{display:none}}
 </style>
 </head>
 <body>
@@ -614,7 +622,7 @@ function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   return out+pages.filter(p=>!done.has(p[0])).map(p=>navLink(p[0])).join('')}
 function render(){
   const root=$('#root');
-  if(!state.user){aiUnmount();root.innerHTML=`<div class="login"><div class="card"><div class="logo"><span class="mark">LB</span>LB Global <small>CRM</small></div>
+  if(!state.user){aiUnmount();liveStop();root.innerHTML=`<div class="login"><div class="card"><div class="logo"><span class="mark">LB</span>LB Global <small>CRM</small></div>
     <label>Tên đăng nhập<input id="u" autocomplete="username"></label><label>Mật khẩu<input id="p" type="password" autocomplete="current-password"></label>
     <div class="err" id="lerr"></div><button class="btn primary" style="width:100%" id="lbtn">Đăng nhập</button></div></div>`;
     const go=async()=>{try{state.user=await api('/login',{method:'POST',body:{username:$('#u').value,password:$('#p').value}});boot()}catch(e){$('#lerr').textContent=e.message&&e.message!=='401'&&e.message!=='Lỗi'?e.message:'Sai tài khoản hoặc mật khẩu'}};
@@ -641,7 +649,7 @@ function render(){
   const cp=$('#chpw');if(cp)cp.onclick=e=>{e.preventDefault();navSet(false,false);pwForm()};
   $('#navBtn').onclick=()=>navSet(true);$('#navClose').onclick=()=>navSet(false);$('#navScrim').onclick=()=>navSet(false);
   document.querySelectorAll('#nav a.item').forEach(a=>a.addEventListener('click',()=>navSet(false,false)));navSet(false,false);
-  loadPage();refreshSync();aiMount();
+  loadPage();refreshSync();aiMount();liveStart();
 }
 // Menu hamburger chỉ dùng trên điện thoại. Khi đóng, menu "trơ" (không tab tới được); khi mở, focus vào mục đang xem
 const navMob=matchMedia('(max-width:760px)');
@@ -690,7 +698,7 @@ let _warmed='';
 function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!state.user)return;_warmed=key;
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
-async function loadPage(){setTimeout(warm,1500);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;m.innerHTML='<div class="empty">Đang tải…</div>';
+async function loadPage(){setTimeout(warm,1500);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
   try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
@@ -1835,7 +1843,7 @@ const rmWeekOf=d=>{const a=new Date(d+'T00:00'),k=(a.getDay()+6)%7;a.setDate(a.g
 const rmRoom=id=>(state.rmData.rooms.find(r=>r.id===id))||{name:'?',color:'#6b6d72'};
 const INTERNAL_TOOLS={'crm:phong-hop':t=>roomsPage(t)};
 
-async function roomsPage(t){if(t)state.rmTool=t;state.rm=state.rm||{day:iso(new Date()),room:''};await rmLoad()}
+async function roomsPage(t){if(t)state.rmTool=t;state._rmOn=state._nav;state.rm=state.rm||{day:iso(new Date()),room:''};await rmLoad()}
 async function rmLoad(){const D=rmWeekOf(state.rm.day);state.rmData=await api(`/rooms?from_d=${D[0]}&to_d=${D[6]}`);rmDraw(D)}
 function rmWeek(n){const S=state.rm;if(!n)S.day=iso(new Date());else{const a=new Date(S.day+'T00:00');a.setDate(a.getDate()+7*n);S.day=iso(a)}rmLoad()}
 function rmLanes(L){const ends=[];return L.map(b=>{const s=rmMin(b.start_at);let k=ends.findIndex(e=>e<=s);if(k<0){k=ends.length;ends.push(0)}ends[k]=rmMin(b.end_at);return [b,k]}).map((x,_,all)=>[...x,ends.length])}
@@ -2399,6 +2407,41 @@ async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{}
     $('#aiSave').disabled=true;try{const r=await api('/ai/setup',{method:'POST',body});AI.st=Object.assign(AI.st,r);toast('Đã lưu cài đặt trợ lý');closeModal();aiDraw()}catch(e){$('#aiSave').disabled=false}};
   const dl=$('#aiDel');if(dl)dl.onclick=async()=>{if(!confirm('Gỡ khoá API? Trợ lý sẽ ngừng trả lời.'))return;const r=await api('/ai/setup',{method:'POST',body:{remove_key:1}});AI.st=Object.assign(AI.st,r);closeModal();aiDraw()};
   $('#aiLog').onclick=async()=>{const L=await api('/ai/log?limit=100');$('#aiLogBox').innerHTML=`<div class="tablewrap" style="margin-top:12px;max-height:320px;overflow:auto"><table><thead><tr><th>Lúc</th><th>Ai</th><th>Câu hỏi</th><th>Trả lời</th><th>Token</th></tr></thead><tbody>${L.map(r=>`<tr><td class="small">${esc(r.at.slice(5,16).replace('T',' '))}</td><td class="small">${esc(r.username)}</td><td class="small">${esc(r.question)}</td><td class="small" style="max-width:280px">${esc((r.answer||'').slice(0,200))}${r.ok?'':' ⚠'}</td><td class="small">${fmt((r.in_tok||0)+(r.out_tok||0))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có câu hỏi</td></tr>'}</tbody></table></div>`}}
+
+// ============================================================================
+// Cập nhật tức thì: máy chủ đẩy sự kiện khi có người thao tác → xoá nhớ tạm, tự tải lại phần đang xem, báo nhỏ
+// ============================================================================
+const LIVE={es:null,seq:0,who:'',poll:null,fails:0,t:null,last:0};
+const LIVE_PAGES={rooms:['tools'],work:['work'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
+  events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
+  birthdays:['birthdays'],settings:['settings'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
+function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
+  if(!window.EventSource)return livePoll();
+  const es=new EventSource('/api/live'+(LIVE.seq?'?since='+LIVE.seq:''));LIVE.es=es;
+  es.addEventListener('hello',e=>{LIVE.fails=0;const d=JSON.parse(e.data);if(!LIVE.seq)LIVE.seq=d.seq});
+  es.addEventListener('reset',e=>{LIVE.seq=JSON.parse(e.data).seq;liveApply({area:'settings'},true)});
+  es.onmessage=e=>{try{liveEvent(JSON.parse(e.data))}catch(x){}};
+  es.onerror=()=>{LIVE.fails++;if(LIVE.fails>=4&&LIVE.es){LIVE.es.close();LIVE.es=null;livePoll()}}}
+function livePoll(){clearInterval(LIVE.poll);const tick=async()=>{try{const r=await fetch('/api/live/poll?since='+LIVE.seq);if(r.status===401)return liveStop();const d=await r.json();
+    if(d.reset&&LIVE.seq)liveApply({area:'settings'},true);LIVE.seq=d.seq;(d.events||[]).forEach(liveEvent);
+    if(LIVE.fails&&window.EventSource&&!LIVE.es&&Date.now()-LIVE.last>120000){LIVE.last=Date.now();LIVE.fails=0;clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who='';liveStart()}}catch(e){}};
+  LIVE.poll=setInterval(tick,30000);tick()}
+function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)return;LIVE.seq=ev.seq;
+  const mine=state.user&&ev.who===state.user.username,me=state.user&&state.user.username;
+  if(!mine&&ev.text&&(ev.target===me||(LIVE_PAGES[ev.area]||[]).includes(state.page)||ev.area==='rooms'))liveToast(ev);
+  liveApply(ev,!mine)}
+function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();WKC.clear()}catch(e){}
+  if(ev.area==='kiot'&&typeof refreshSync==='function')refreshSync();
+  if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,700)}
+async function liveRefresh(){const a=document.activeElement,busy=document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select')&&!a.closest('#aiP'))||document.querySelector('.dragging');
+  if(busy){clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,4000);return}
+  if(state.page==='tools'&&document.querySelector('#main iframe'))return;const y=scrollY;try{if(state.page==='tools'&&state._rmOn===state._nav){await rmLoad()}
+    else{state._soft=true;await loadPage()}}catch(e){}finally{state._soft=false}requestAnimationFrame(()=>scrollTo(0,y))}
+function liveToast(ev){let box=document.getElementById('liveBox');if(!box){box=document.createElement('div');box.id='liveBox';box.setAttribute('aria-live','polite');document.body.appendChild(box)}
+  const el=document.createElement('div');el.className='livet';el.innerHTML=`<span class="livedot"></span><div>${esc(ev.text)}<small>${esc((ev.at||'').slice(11,16))}</small></div><button aria-label="Đóng">×</button>`;
+  el.querySelector('button').onclick=()=>el.remove();box.prepend(el);while(box.children.length>4)box.lastChild.remove();setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),400)},9000)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state.user&&!LIVE.es&&!LIVE.poll){LIVE.who='';liveStart()}});
 </script>
 </body>
 </html>
