@@ -1,0 +1,137 @@
+"""Cập nhật tức thì giữa các tài khoản (Server-Sent Events).
+
+Mỗi thao tác ghi thành công (POST /api/...) sinh một "sự kiện" {khu vực, ai làm, nội dung}. Trình duyệt nào đang mở CRM
+giữ kết nối GET /api/live và nhận ngay sự kiện của những khu vực mình được xem → xoá dữ liệu nhớ tạm, tự tải lại phần đang
+xem, và (nếu có nội dung) hiện thông báo nhỏ. Mất kết nối thì trình duyệt hỏi GET /api/live/poll?since=… mỗi 30 giây.
+
+Chỉ chạy trong một tiến trình (uvicorn một worker trên Render) nên giữ sự kiện trong bộ nhớ là đủ.
+"""
+import asyncio
+import json
+import threading
+import time
+from collections import deque
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import StreamingResponse
+
+from .main_auth import current_user
+
+router = APIRouter(prefix="/api/live")
+_events = deque(maxlen=300)
+_subs = set()
+_seq = [int(time.time())]          # bắt đầu theo thời gian để trình duyệt nhận ra máy chủ vừa khởi động lại
+_lock = threading.Lock()
+_loop = [None]
+_hooks = []
+
+# khu vực → các trang được báo (người không có trang nào trong đó thì không nhận). None = mọi người.
+AREA_PAGES = {
+    "rooms": None, "work": None, "tools": None, "settings": None, "kiot": None,
+    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"},
+    "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
+    "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
+    "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"},
+}
+PATH_AREA = (("/api/rooms", "rooms"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"),
+             ("/api/leads", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
+             ("/api/debts", "debts"), ("/api/kpi", "kpi"), ("/api/report/birthdays", "birthdays"), ("/api/birthday", "birthdays"),
+             ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"))
+SKIP = ("/api/login", "/api/logout", "/api/me", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export")
+
+
+def area_of(path):
+    if path.startswith(SKIP):
+        return None
+    for p, a in PATH_AREA:
+        if path.startswith(p):
+            return a
+    return "settings"
+
+
+def on_emit(fn):
+    _hooks.append(fn)
+
+
+def bind_loop():
+    try:
+        _loop[0] = asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+
+
+def emit(area, who=None, who_name=None, text=None, target=None, data=None):
+    """Gọi được từ mọi luồng (kể cả luồng đồng bộ KiotViet)."""
+    with _lock:
+        _seq[0] += 1
+        ev = {"seq": _seq[0], "area": area, "who": who, "name": who_name, "text": text, "target": target,
+              "at": datetime.now().isoformat(timespec="seconds"), "data": data}
+        _events.append(ev)
+    for fn in _hooks:
+        try:
+            fn(ev)
+        except Exception:
+            pass
+    loop = _loop[0]
+    if loop:
+        for q in list(_subs):
+            try:
+                loop.call_soon_threadsafe(q.put_nowait, ev)
+            except Exception:
+                pass
+    return ev
+
+
+def _visible(ev, user):
+    if ev.get("target") and ev["target"] == user.get("username"):
+        return True
+    need = AREA_PAGES.get(ev["area"])
+    if need is None:
+        return True
+    return user.get("role") == "admin" or bool(need & set(user.get("pages") or []))
+
+
+def _since(user, since):
+    return [e for e in list(_events) if e["seq"] > since and _visible(e, user)]
+
+
+@router.get("/poll")
+def poll(since: int = 0, user=Depends(current_user)):
+    cur = _seq[0]
+    if since and since < (_events[0]["seq"] - 1 if _events else cur):
+        return {"seq": cur, "reset": True, "events": []}     # đã quá xa / máy chủ khởi động lại → tải lại toàn bộ
+    return {"seq": cur, "events": _since(user, since) if since else []}
+
+
+@router.get("")
+async def stream(request: Request, since: int = 0, user=Depends(current_user)):
+    bind_loop()
+    q = asyncio.Queue()
+    _subs.add(q)
+
+    async def gen():
+        try:
+            cur = _seq[0]
+            yield f"retry: 5000\nevent: hello\ndata: {json.dumps({'seq': cur})}\n\n"
+            if since:
+                if _events and since < _events[0]["seq"] - 1:
+                    yield f"event: reset\ndata: {json.dumps({'seq': cur})}\n\n"
+                else:
+                    for e in _since(user, since):
+                        yield f"id: {e['seq']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    e = await asyncio.wait_for(q.get(), timeout=20)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                if _visible(e, user):
+                    yield f"id: {e['seq']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n"
+        finally:
+            _subs.discard(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})

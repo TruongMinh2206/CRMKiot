@@ -335,6 +335,11 @@ def sync_all(full=False):
                          counts["customers"], counts["products"], counts["invoices"], counts["orders"]))
         state.update(running=False, progress="")
         _lock.release()
+    try:
+        from . import live
+        live.emit("kiot", data=counts)
+    except Exception:
+        pass
     return {"ok": bool(ok), "message": msg, **counts}
 
 

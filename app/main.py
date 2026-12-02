@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for)
-from . import extras, campaign, events, tools, work, rooms, camnghi, ai
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live
 
 
 # ---------------------------------------------------------------------------
@@ -61,6 +61,7 @@ app.include_router(work.router)
 app.include_router(rooms.router)
 app.include_router(camnghi.router)
 app.include_router(ai.router)
+app.include_router(live.router)
 
 
 def sale_scope(user, sale):
@@ -765,6 +766,8 @@ def startup():
     backup.restore()
     seed_roles()
     ai.init()
+    live.bind_loop()
+    live.on_emit(lambda ev: _RC.clear() if ev['area'] in ('kiot', 'settings', 'customers', 'debts', 'kpi') else None)
     tools.seed()
     work.seed()
     rooms.seed()
@@ -796,4 +799,13 @@ async def backup_after_write(request: Request, call_next):
     if request.method == "POST" and resp.status_code < 400 and request.url.path.startswith("/api/") \
             and not request.url.path.startswith(("/api/login", "/api/logout", "/api/sync")):
         backup.save()
+    if request.method == "POST" and resp.status_code < 400 and request.url.path.startswith("/api/"):
+        area = live.area_of(request.url.path)
+        if area:
+            try:
+                u = getattr(request.state, "user", None) or {}
+                info = getattr(request.state, "live", None) or {}
+                live.emit(area, u.get("username"), u.get("display_name"), info.get("text"), info.get("target"))
+            except Exception:
+                pass
     return resp

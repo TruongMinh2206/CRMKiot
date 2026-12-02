@@ -442,6 +442,8 @@ async def save(request: Request, user=Depends(current_user)):
                           (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, _iso(t), due, status,
                            _iso(t) if self_made else None, "self" if self_made else "assign", me, _iso(t)))
         _log(con, cur.lastrowid, me, "Tự tạo việc" if self_made else "Giao việc", None, status, f"Độ khó {diff}, {hours:g} giờ, hạn {due.replace('T', ' ')}")
+        if not self_made:
+            request.state.live = {"text": f"{user['display_name']} giao việc cho {P[to]['name']}: {title} (hạn {due[8:10]}/{due[5:7]} {due[11:16]})", "target": to}
         return {"ok": True, "id": cur.lastrowid}
 
 
@@ -488,6 +490,8 @@ async def bulk(request: Request, user=Depends(current_user)):
                         (_iso(t), _iso(t), _take(con, it, me), i))
             _log(con, i, me, "Duyệt (duyệt hàng loạt)", "review", "approved")
             done.append(i)
+    if done:
+        request.state.live = {"text": f"{user['display_name']} duyệt {len(done)} việc"}
     return {"ok": True, "approved": len(done), "skipped": len(skipped), "ids": done}
 
 
@@ -530,6 +534,8 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
                 sets += ["revisions=COALESCE(revisions,0)+1", "done_at=NULL", "approved_at=NULL", "good=0"]
         con.execute(f"UPDATE work_items SET {', '.join(sets)} WHERE id=?", vals + [item_id])
         _log(con, item_id, me, label, it["status"], to, note or (b.get("link") if a == "done" else None))
+    tgt = it["assignee"] if me != it["assignee"] else (it["assigner"] if a == "done" and it["assigner"] != me else None)
+    request.state.live = {"text": f"{user['display_name']}: {label.lower()} việc {it['code']} — {it['title']}", "target": tgt}
     return {"ok": True, "status": to}
 
 
