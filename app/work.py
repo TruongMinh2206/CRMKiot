@@ -120,7 +120,7 @@ def _rights(user, it):
     approver = mgr or (it["assigner"] == me and it["assignee"] != me and can(user, "work_assign"))
     return {"manage": bool(mgr),
             "work": it["assignee"] == me or mgr,                       # nhận / báo hoàn thành / tạm dừng
-            "approve": approver and (it["assignee"] != me or _see_all(user)),
+            "approve": approver and (it["assignee"] != me or bool(mgr)),   # quản lý phòng (vd. trưởng phòng HCNS) tự duyệt được việc của mình
             "edit": mgr or (it["assigner"] == me and it["source"] != "self") or (it["source"] == "self" and it["created_by"] == me and it["status"] in OPEN)}
 
 
