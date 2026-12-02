@@ -12,7 +12,10 @@ sheet "BẢNG TÍNH THƯỞNG CHIẾN DỊCH". Cách tính bám theo sheet đó:
 * Hoá đơn sửa (mã có đuôi .01, .02…) chỉ tính một lần — bản gốc đã bị huỷ trên
   KiotViet — và lấy ngày của hoá đơn gốc để xét có nằm trong chương trình không.
 """
+import json
+import logging
 import re
+import threading
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -20,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from . import db
 from .main_auth import current_user, is_mgr, is_admin, allowed, team_names
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 TICKET_AMOUNT = 269_000_000
@@ -301,6 +305,73 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
             "rows": rows}
 
 
+def fill_stt(con=None):
+    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào)."""
+    own = con is None
+    if own:
+        cm = db.cursor()
+        con = cm.__enter__()
+    try:
+        top = con.execute("SELECT COALESCE(MAX(stt),0) FROM campaign_entries").fetchone()[0] or 0
+        for r in con.execute("""SELECT grp, MIN(id) i FROM campaign_entries GROUP BY grp
+                                HAVING MAX(COALESCE(stt,0))=0 ORDER BY i""").fetchall():
+            top += 1
+            con.execute("UPDATE campaign_entries SET stt=? WHERE grp=?", (top, r["grp"]))
+        for r in con.execute("""SELECT grp, MAX(stt) s FROM campaign_entries GROUP BY grp
+                                HAVING SUM(CASE WHEN COALESCE(stt,0)=0 THEN 1 ELSE 0 END)>0""").fetchall():
+            con.execute("UPDATE campaign_entries SET stt=? WHERE grp=? AND COALESCE(stt,0)=0", (r["s"], r["grp"]))
+    finally:
+        if own:
+            cm.__exit__(None, None, None)
+
+
+# Thêm / sửa / xoá khách chương trình → tự đổ lại file Google Sheet thưởng chiến dịch (gộp các thay đổi trong ~15 giây)
+_auto = {"timer": None, "by": "", "lock": threading.Lock()}
+
+
+def schedule_export(by=""):
+    from . import campaign_export
+    if not campaign_export.sheet_id():
+        return False
+    with _auto["lock"]:
+        _auto["by"] = by
+        if _auto["timer"]:
+            _auto["timer"].cancel()
+        t = threading.Timer(15, _run_export)
+        t.daemon = True
+        _auto["timer"] = t
+        t.start()
+    db.set_meta("campaign_auto", json.dumps({"state": "pending", "at": datetime.now().isoformat(timespec="seconds"), "by": by}, ensure_ascii=False))
+    return True
+
+
+def _run_export():
+    from . import campaign_export
+    by = _auto["by"]
+    try:
+        r = campaign_export.run(None, True, by=by)
+        st = {"state": "ok", "tabs": len(r.get("tabs") or []) if isinstance(r, dict) else None}
+    except Exception as e:  # noqa
+        log.exception("tự đổ thưởng chiến dịch thất bại")
+        st = {"state": "error", "error": str(e)[:300]}
+    st.update(at=datetime.now().isoformat(timespec="seconds"), by=by)
+    db.set_meta("campaign_auto", json.dumps(st, ensure_ascii=False))
+    try:
+        from . import live
+        live.emit("campaign", text=("Đã tự cập nhật file Google Sheet thưởng chiến dịch" if st["state"] == "ok"
+                                    else "Tự cập nhật file thưởng chiến dịch bị lỗi: " + st.get("error", "")))
+    except Exception:
+        pass
+
+
+@router.get("/campaign/auto")
+def campaign_auto(user=Depends(current_user)):
+    try:
+        return json.loads(db.get_meta("campaign_auto") or "{}")
+    except Exception:
+        return {}
+
+
 @router.post("/campaign/entry")
 async def campaign_entry(request: Request, user=Depends(current_user)):
     if not is_mgr(user):
@@ -309,7 +380,7 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
     with db.cursor() as con:
         if b.get("delete") and b.get("id"):
             con.execute("DELETE FROM campaign_entries WHERE id=?", (b["id"],))
-            return {"ok": True}
+            return {"ok": True, "sheet": schedule_export(user["display_name"])}
         if b.get("program") not in PROGRAMS:
             raise HTTPException(400, "Chưa chọn chương trình")
         code = (b.get("customer_code") or "").strip()
@@ -331,8 +402,12 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
         if b.get("id"):
             con.execute(f"UPDATE campaign_entries SET {','.join(c + '=?' for c in cols)} WHERE id=?", vals + [b["id"]])
         else:
+            if not vals[1]:                      # chưa nhập số thứ tự: theo nhóm sẵn có, hoặc số tiếp theo
+                g = con.execute("SELECT MAX(stt) FROM campaign_entries WHERE grp=?", (vals[0],)).fetchone()[0]
+                vals[1] = g or (con.execute("SELECT COALESCE(MAX(stt),0) FROM campaign_entries").fetchone()[0] or 0) + 1
             con.execute(f"INSERT INTO campaign_entries({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
-    return {"ok": True}
+        fill_stt(con)
+    return {"ok": True, "sheet": schedule_export(user["display_name"])}
 
 
 @router.post("/campaign/import")

@@ -767,6 +767,10 @@ def startup():
     seed_roles()
     ai.init()
     live.bind_loop()
+    try:
+        campaign.fill_stt()
+    except Exception:
+        logging.exception('fill_stt')
     live.on_emit(lambda ev: _RC.clear() if ev['area'] in ('kiot', 'settings', 'customers', 'debts', 'kpi') else None)
     tools.seed()
     work.seed()
