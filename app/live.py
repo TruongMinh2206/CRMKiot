@@ -11,7 +11,6 @@ import json
 import threading
 import time
 from collections import deque
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
@@ -41,6 +40,11 @@ PATH_AREA = (("/api/rooms", "rooms"), ("/api/work", "work"), ("/api/tasks", "tas
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export")
 
 
+def _now():
+    from .work import now          # giờ Việt Nam (máy chủ Render chạy giờ UTC)
+    return now().isoformat(timespec="seconds")
+
+
 def area_of(path):
     if path.startswith(SKIP):
         return None
@@ -66,7 +70,7 @@ def emit(area, who=None, who_name=None, text=None, target=None, data=None):
     with _lock:
         _seq[0] += 1
         ev = {"seq": _seq[0], "area": area, "who": who, "name": who_name, "text": text, "target": target,
-              "at": datetime.now().isoformat(timespec="seconds"), "data": data}
+              "at": _now(), "data": data}
         _events.append(ev)
     for fn in _hooks:
         try:
