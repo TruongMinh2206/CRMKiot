@@ -28,13 +28,20 @@ def _my_sale(user):
 # ===========================================================================
 # KPI
 # ===========================================================================
+def kpi_sales():
+    """Những người được đặt / xếp hạng KPI: tên sale của các tài khoản Sale và Trưởng nhóm sale đang mở."""
+    return sorted({r["sale_name"] for r in db.rows("""SELECT sale_name FROM crm_users WHERE COALESCE(active,1)=1
+        AND role IN ('sale','lead') AND COALESCE(sale_name,'')<>''""")})
+
+
 def kpi_report(ym):
     first = date.fromisoformat(ym + "-01")
     last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
     to_d = min(last, date.today()) if first <= date.today() else first
     actual = {r["sale"]: r for r in reports.customers_by_sale(first.isoformat(), to_d.isoformat())}
     targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
-    sales = set(actual) | set(targets)
+    only = set(kpi_sales())
+    sales = only or (set(actual) | set(targets))
     days_total = (last - first).days + 1
     days_passed = max(1, min(days_total, (date.today() - first).days + 1)) if first <= date.today() else 0
     out = []
@@ -55,7 +62,7 @@ def kpi_report(ym):
     out.sort(key=lambda r: (-(r["revenue_pct"] or -1), -r["revenue"]))
     for i, r in enumerate(out, 1):
         r["rank"] = i
-    return {"ym": ym, "days_total": days_total, "days_passed": days_passed, "rows": out,
+    return {"ym": ym, "days_total": days_total, "days_passed": days_passed, "rows": out, "sales": sorted(sales),
             "time_pct": round(days_passed / days_total * 100) if days_total else 0}
 
 
@@ -73,9 +80,10 @@ async def kpi_set(request: Request, user=Depends(current_user)):
         raise HTTPException(403)
     b = await request.json()
     rows = b.get("rows") or [b]
+    only = set(kpi_sales())
     with db.cursor() as con:
         for r in rows:
-            if not r.get("sale") or not r.get("ym"):
+            if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only):
                 continue
             con.execute("""INSERT INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target) VALUES(?,?,?,?,?)
                 ON CONFLICT(sale,ym) DO UPDATE SET revenue_target=excluded.revenue_target,
