@@ -490,6 +490,12 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .aibad{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:10px;padding:8px}
 .aibadi{padding:8px 10px;border-radius:8px;background:var(--bad-2)}
 .aibadi.done{background:var(--surface-2);opacity:.7}
+.aiact{margin-top:10px;padding:10px 12px;border:1px solid var(--brand);border-radius:10px;background:var(--surface)}
+.aiact b{display:block;margin-bottom:2px}.aiact .small{color:var(--text-2)}
+.aiacth{font-size:12px;font-weight:600;color:var(--brand);margin-bottom:4px;text-transform:uppercase;letter-spacing:.02em}
+.aiact.done{border-color:var(--good)}.aiact.done .aiacth{color:var(--good)}
+.aiact.error{border-color:var(--bad)}.aiact.error .aiacth{color:var(--bad)}.aiactm{margin-top:6px}
+.aiact.cancelled{opacity:.6;border-color:var(--border)}.aiact.cancelled .aiacth{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -2313,14 +2319,14 @@ api('/status').then(s=>state.churn=s.churn_days).catch(()=>{});
 // Trợ lý số liệu (Claude) — chỉ tài khoản được quản trị cho phép
 // ============================================================================
 const AI={st:null,msgs:[],busy:false,who:''};
-const AI_SUG=['Doanh số tháng này của từng team?','Top 10 khách mua nhiều nhất tháng này','Hàng độc quyền mới tháng trước bán được bao nhiêu?','Khách nào nợ quá hạn nhiều nhất?','So sánh doanh số tuần này với tuần trước'];
+const AI_SUG=['Đặt phòng họp 14h chiều nay','Doanh số tháng này của từng team?','Top 10 khách mua nhiều nhất tháng này','Hàng độc quyền mới tháng trước bán được bao nhiêu?','Khách nào nợ quá hạn nhiều nhất?','So sánh doanh số tuần này với tuần trước'];
 async function aiMount(){if(!state.user){aiUnmount();return}
   if(AI.who!==state.user.username){aiUnmount();AI.who=state.user.username;AI.msgs=[];try{const r=await fetch('/api/ai');AI.st=r.ok?await r.json():null}catch(e){AI.st=null}}
   if(!AI.st||!AI.st.allowed||document.getElementById('aiFab'))return;
   const b=document.createElement('button');b.id='aiFab';b.className='aifab';b.innerHTML=`${ic('sparkle')}<span class="lbl">Trợ lý ảo LB</span>`;b.title='Hỏi số liệu CRM / KiotViet';b.onclick=aiOpen;document.body.appendChild(b);
   const p=document.createElement('section');p.id='aiP';p.className='aip';p.hidden=true;p.setAttribute('aria-label','Trợ lý ảo LB');
   p.innerHTML=`<div class="aih">${ic('sparkle')}<b>Trợ lý ảo LB <span class="x" id="aiUse"></span></b>${AI.st.admin?`<button id="aiCfg" title="Cài đặt trợ lý">${ic('settings')}</button>`:''}<button id="aiNew" title="Cuộc hỏi mới">${ic('plus')}</button><button id="aiX" title="Đóng" aria-label="Đóng">${ic('x')}</button></div>
-    <div class="aim" id="aiM" aria-live="polite"></div><div class="aif"><textarea id="aiT" rows="1" placeholder="Hỏi về doanh số, khách, công nợ, hàng hoá…"></textarea><button id="aiS">Gửi</button></div><div class="aiq">Số liệu lấy trực tiếp từ CRM. Kiểm tra lại trước khi dùng cho quyết định quan trọng.</div>`;
+    <div class="aim" id="aiM" aria-live="polite"></div><div class="aif"><textarea id="aiT" rows="1" placeholder="Hỏi số liệu, hoặc nhờ đặt phòng, giao việc…"></textarea><button id="aiS">Gửi</button></div><div class="aiq">Số liệu lấy trực tiếp từ CRM. Kiểm tra lại trước khi dùng cho quyết định quan trọng.</div>`;
   document.body.appendChild(p);
   $('#aiX').onclick=()=>{p.hidden=true;b.hidden=false};$('#aiNew').onclick=()=>{AI.msgs=[];aiDraw()};$('#aiS').onclick=()=>aiSend();
   const t=$('#aiT');t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiSend()}if(e.key==='Escape'){p.hidden=true;b.hidden=false;b.focus()}};t.oninput=()=>{t.style.height='auto';t.style.height=Math.min(120,t.scrollHeight)+'px'};
@@ -2336,20 +2342,33 @@ function aiMd(t){const lines=esc(t).split('\n');let h='',i=0;const inl=x=>x.repl
     if(/^#{1,4}\s/.test(l)){h+='<h4>'+inl(l.replace(/^#+\s/,''))+'</h4>';i++;continue}
     if(l.trim())h+='<p>'+inl(l)+'</p>';i++}
   return h}
-const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc',work_tasks:'Giao việc'};
+const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc',work_tasks:'Giao việc',rooms_schedule:'Lịch phòng họp',book_room:'Đặt phòng',cancel_room:'Huỷ phòng',assign_work:'Giao việc',update_work:'Cập nhật việc',create_customer_task:'Việc chăm sóc khách',add_customer_note:'Ghi chú khách',add_lead:'Khách tiềm năng'};
 function aiDraw(){const m=$('#aiM');if(!m)return;const st=AI.st||{};
   $('#aiUse').textContent=st.admin?'':`· ${st.used||0}/${st.limit||0} câu hôm nay`;
-  m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em là <b>trợ lý ảo LB</b>. Em tra được doanh số, khách, công nợ, hàng hoá, hàng độc quyền, KPI… từ dữ liệu CRM và KiotViet.</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${AI_SUG.map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
-    AI.msgs.map((x,i)=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}${x.id?aiFb(x,i):''}</div>`).join('')+
+  m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em là <b>trợ lý ảo LB</b>. Em tra được doanh số, khách, công nợ, hàng hoá, KPI… và làm giúp: đặt phòng họp, giao việc, nhận / báo xong / duyệt việc, tạo việc chăm sóc khách, ghi chú khách, thêm khách tiềm năng (anh/chị bấm Xác nhận thì em mới làm).</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${AI_SUG.map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
+    AI.msgs.map((x,i)=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}${(x.actions||[]).map((a,j)=>aiActCard(a,i,j)).join('')}${x.id?aiFb(x,i):''}</div>`).join('')+
     (AI.busy?'<div class="aimsg a"><span class="aidots"><span></span><span></span><span></span></span> Đang tra số liệu…</div>':'');
-  m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,+b.dataset.fb));m.querySelectorAll('.aifbs').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,-1,b.parentElement.querySelector('input').value));m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
+  m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>aiAct(+b.dataset.i,+b.dataset.j,b.dataset.act==='1',b));m.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,+b.dataset.fb));m.querySelectorAll('.aifbs').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,-1,b.parentElement.querySelector('input').value));m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
 async function aiSend(q){const t=$('#aiT');q=(q||t.value).trim();if(!q||AI.busy)return;t.value='';t.style.height='auto';
   const history=AI.msgs.filter(x=>!x.err).slice(-6).map(x=>({role:x.role,text:x.text}));AI.msgs.push({role:'user',text:q});AI.busy=true;aiDraw();
   try{const r=await fetch('/api/ai/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,history})});const d=await r.json().catch(()=>({}));
-    if(!r.ok)AI.msgs.push({role:'assistant',text:d.detail||'Lỗi',err:1});else{AI.msgs.push({role:'assistant',text:d.answer,tools:d.tools,id:d.id});AI.st.used=d.used;AI.st.limit=d.limit}}
+    if(!r.ok)AI.msgs.push({role:'assistant',text:d.detail||'Lỗi',err:1});else{AI.msgs.push({role:'assistant',text:d.answer,tools:d.tools,id:d.id,actions:d.actions||[]});AI.st.used=d.used;AI.st.limit=d.limit}}
   catch(e){AI.msgs.push({role:'assistant',text:'Không kết nối được máy chủ',err:1})}
   AI.busy=false;aiDraw();$('#aiT').focus()}
 
+
+function aiActCard(a,i,j){const st=a.status,L=a.lines||[];
+  const head={pending:'Chờ anh/chị xác nhận',done:'✓ Đã thực hiện',partial:'Đã thực hiện một phần',cancelled:'Đã huỷ',error:'✕ Không thực hiện được'}[st]||st;
+  return `<div class="aiact ${st}"><div class="aiacth">${esc(head)}</div><b>${esc(L[0]||'')}</b>${L.slice(1).map(l=>`<div class="small">${esc(l)}</div>`).join('')}
+    ${a.message&&['error','partial'].includes(st)?`<div class="small aiactm">${esc(a.message)}</div>`:''}
+    ${st==='pending'?`<div class="row" style="gap:6px;margin-top:8px"><button class="btn small primary" data-act="1" data-i="${i}" data-j="${j}">Xác nhận</button><button class="btn small" data-act="0" data-i="${i}" data-j="${j}">Huỷ</button></div>`:''}</div>`}
+async function aiAct(i,j,ok,btn){const a=((AI.msgs[i]||{}).actions||[])[j];if(!a||a.status!=='pending')return;
+  btn.closest('.aiact').querySelectorAll('button').forEach(b=>b.disabled=true);btn.textContent=ok?'Đang thực hiện…':'Đang huỷ…';
+  try{const r=await fetch('/api/ai/action/'+a.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ok})});const d=await r.json().catch(()=>({}));
+    if(r.ok){a.status=d.status;a.message=d.message}else{a.status='error';a.message=d.detail||'Lỗi'}}
+  catch(e){a.status='error';a.message='Không kết nối được máy chủ'}
+  if(ok&&a.status!=='error'){API_CACHE.clear();try{WKT.clear()}catch(e){}if(['work','tasks','leads','tools','customers'].includes(state.page))setTimeout(loadPage,300)}
+  aiDraw()}
 function aiFb(x,i){if(x.rated===1)return '<div class="aifb small muted">👍 Cảm ơn, đã ghi nhận</div>';
   if(x.rated===-1&&x.sent)return '<div class="aifb small muted">👎 Đã gửi góp ý cho quản trị</div>';
   if(x.rated===-1)return `<div class="aifb aifbw"><input class="f" placeholder="Sai ở đâu? Đúng ra phải thế nào… (không bắt buộc)" maxlength="500"><button class="btn small aifbs" data-i="${i}">Gửi</button></div>`;
