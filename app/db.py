@@ -230,6 +230,9 @@ CREATE TABLE IF NOT EXISTS cn_people (zalo_id TEXT PRIMARY KEY, zalo_name TEXT, 
 CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, username TEXT, question TEXT, answer TEXT,
   tools TEXT, model TEXT, in_tok INTEGER, out_tok INTEGER, ms INTEGER, ok INTEGER);
 CREATE INDEX IF NOT EXISTS ix_ai_log ON ai_log(username, at);
+-- Thao tác trợ lý soạn sẵn, chờ người dùng bấm Xác nhận (app/ai_act.py)
+CREATE TABLE IF NOT EXISTS ai_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, tool TEXT, summary TEXT, method TEXT, path TEXT,
+  body TEXT, status TEXT DEFAULT 'pending', result TEXT, created TEXT, done_at TEXT);
 """
 
 
