@@ -504,6 +504,34 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .livedot{width:8px;height:8px;border-radius:50%;background:var(--s3);margin-top:6px;flex:0 0 auto;box-shadow:0 0 0 4px color-mix(in srgb,var(--s3) 22%,transparent)}
 @keyframes livein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @media print{#liveBox{display:none}}
+/* Bảng công */
+.tsmnav{gap:8px;align-items:center}.tsmnav b{min-width:120px;text-align:center}
+.tstiles .tile.tswarn .v{color:var(--warn-ink)}.tstiles .tile.tsbad .d{color:var(--bad-ink)}
+.tslegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 10px;align-items:center}.tslegend span{display:inline-flex;gap:6px;align-items:center}
+.tslegend i{display:inline-grid;place-items:center;min-width:16px;height:16px;border-radius:4px;font-style:normal;font-size:11px;font-weight:700;padding:0 3px}
+.ts-good{--tb:var(--good-2);--tc:var(--good-ink)}.ts-late{--tb:#f1e8fb;--tc:#7a3fb5}.ts-warn{--tb:var(--warn-2);--tc:var(--warn-ink)}.ts-bad{--tb:var(--bad-2);--tc:var(--bad-ink)}
+.ts-info{--tb:var(--brand-2);--tc:var(--brand)}.ts-hol{--tb:#fde7ef;--tc:#b0225a}.ts-mute{--tb:var(--surface-2);--tc:var(--text-2)}.ts-off{--tb:transparent;--tc:var(--muted)}.ts-fut{--tb:var(--surface);--tc:var(--text-2)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ts-late{--tb:#2e2440;--tc:#c4a3ef}:root:not([data-theme=light]) .ts-hol{--tb:#3a2230;--tc:#f08ab5}}
+:root[data-theme=dark] .ts-late{--tb:#2e2440;--tc:#c4a3ef}:root[data-theme=dark] .ts-hol{--tb:#3a2230;--tc:#f08ab5}
+.tslegend i{background:var(--tb);color:var(--tc);border:1px solid color-mix(in srgb,var(--tc) 30%,transparent)}
+.tscal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.tsh{font-size:13px;font-weight:600;color:var(--muted);text-align:center;padding:2px 0}
+.tsc{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;min-height:104px;padding:7px 8px;border-radius:var(--r-sm,8px);border:1px solid var(--border);background:var(--tb,var(--surface));color:var(--text);font:inherit;cursor:pointer;min-width:0}
+.tsc:hover{border-color:var(--tc,var(--brand))}.tsc.tsblank{visibility:hidden}.tsc.tstoday{outline:2px solid var(--brand);outline-offset:-1px}
+.tsc.ts-off{background:var(--surface-2);opacity:.75}.tsd{display:flex;gap:6px;align-items:baseline;width:100%}.tsd b{font-size:15px}.tsdw{font-size:12px;color:var(--muted)}
+.tsdot{width:6px;height:6px;border-radius:50%;background:var(--brand);margin-left:auto}
+.tssh{font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.tstm{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.tslb{font-size:12.5px;font-weight:600;color:var(--tc,var(--text-2))}.tssub{font-size:12px;color:var(--tc,var(--muted))}
+.tscode{display:none}.tsset td:first-child input.f{min-width:140px}
+.tsrq{padding:7px 0;border-bottom:1px solid var(--border)}.tsrq:last-child{border:0}
+.tsact{white-space:nowrap}.tsact .btn+.btn{margin-left:6px}
+.tsg{font-size:13px;border-collapse:separate;border-spacing:0}.tsg th,.tsg td{padding:4px 3px;text-align:center}.tsg th span{font-weight:400;color:var(--muted);font-size:11.5px}
+.tsg th.tscn,.tsg th.tstd{color:var(--brand)}.tsg .tsn{position:sticky;left:0;background:var(--surface);text-align:left;white-space:nowrap;padding-right:10px;z-index:1}
+.tsg td.tsx{min-width:26px;cursor:pointer;font-weight:700;background:var(--tb);color:var(--tc);border:1px solid var(--surface)}.tsg td.tsx:hover{outline:2px solid var(--brand);outline-offset:-2px}
+.tsg td.r,.tsg th.r{text-align:right;white-space:nowrap;padding-left:8px}
+.tsppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px;max-height:300px;overflow:auto;padding:4px 0}
+.tshol{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.tsset table input.f{width:100%;min-width:0}.tsol{margin:6px 0 10px 18px;line-height:1.7}
+@media (max-width:760px){.tscal{gap:3px}.tsc{min-height:58px;padding:4px 3px}.tssh,.tssub,.tslb,.tsdw,.tsdot,.tssep{display:none}.tstm{display:flex;flex-direction:column;font-size:11.5px;line-height:1.25;font-weight:600}.tscode{display:block;font-weight:700;color:var(--tc);font-size:13px}.tsd b{font-size:13px}}
 </style>
 </head>
 <body>
@@ -611,10 +639,10 @@ const gridOpt=(money=true,horiz=false)=>horiz?{indexAxis:'y',scales:{y:{grid:{di
 const isAdmin=()=>state.user.role==='admin';
 const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
-const canPage=k=>k==='tools'||k==='work'||(state.user.pages||[]).includes(k);   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['events','Sự kiện','calendar'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts'],['Công việc','tasks work events campaign'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',events:'#f76b15',campaign:'#d6409f',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const canPage=k=>k==='tools'||k==='work'||k==='timesheet'||(state.user.pages||[]).includes(k);   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
+const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['events','Sự kiện','calendar'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts'],['Công việc','tasks work timesheet events campaign'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',events:'#f76b15',campaign:'#d6409f',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
@@ -699,7 +727,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work,timesheet}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -1483,7 +1511,7 @@ async function accountsDraw(){const el=$('#acct');if(!el)return;const d=await ap
   <div class="card" style="margin-bottom:14px"><h3>Phân quyền theo nhóm <span class="x">tích trang mỗi nhóm được xem · Cài đặt luôn chỉ dành cho Quản trị</span></h3>${rolesMatrix(d)}</div>`;
   let tm;$('#uQ').oninput=x=>{clearTimeout(tm);tm=setTimeout(()=>{state.acctQ=x.target.value;accountsDraw().then(()=>{const i=$('#uQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)})},250)};
   $('#uRole').onchange=x=>{state.acctRole=x.target.value;accountsDraw()}}
-function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
+function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work','timesheet'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
   const cb=(r,t,k,on,lbl)=>`<td class="rmc"><input type="checkbox" class="rm" data-c="${r.code}" data-t="${t}" data-k="${k}" ${on?'checked':''} ${r.code==='admin'?'disabled':''} aria-label="${esc(r.name)}: ${esc(lbl)}"></td>`;
   const head=`<tr><th>Trang / quyền</th>${R.map(r=>`<th class="rmc">${r.code==='admin'?esc(r.name):`<input class="f rmName" data-c="${r.code}" value="${esc(r.name)}" aria-label="Tên nhóm quyền">`}<div class="small muted" style="font-weight:400">${r.users} tài khoản${r.builtin?'':` · <a href="#" onclick="roleDel('${r.code}');return false">xoá nhóm</a>`}</div></th>`).join('')}</tr>`;
   const pages=P.map(([k,l,i])=>`<tr><td><span class="rml">${ic(i)} ${l}</span></td>${R.map(r=>cb(r,'p',k,r.code==='admin'||r.pages.includes(k),l)).join('')}</tr>`).join('');
@@ -2409,10 +2437,177 @@ async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{}
   $('#aiLog').onclick=async()=>{const L=await api('/ai/log?limit=100');$('#aiLogBox').innerHTML=`<div class="tablewrap" style="margin-top:12px;max-height:320px;overflow:auto"><table><thead><tr><th>Lúc</th><th>Ai</th><th>Câu hỏi</th><th>Trả lời</th><th>Token</th></tr></thead><tbody>${L.map(r=>`<tr><td class="small">${esc(r.at.slice(5,16).replace('T',' '))}</td><td class="small">${esc(r.username)}</td><td class="small">${esc(r.question)}</td><td class="small" style="max-width:280px">${esc((r.answer||'').slice(0,200))}${r.ok?'':' ⚠'}</td><td class="small">${fmt((r.in_tok||0)+(r.out_tok||0))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có câu hỏi</td></tr>'}</tbody></table></div>`}}
 
 // ============================================================================
+// Bảng công & lịch làm việc — mỗi người xem của mình; phòng HCNS quản lý (sửa công, duyệt đơn, nhập file chấm công)
+// ============================================================================
+const TS_TONE={ok:'good',late:'late',missing:'warn',none:'bad',absent:'bad',leave:'info',unpaid:'mute',trip:'info',holiday:'hol',off:'off',future:'fut',today:'fut',extra:'good'};
+const TS_CODE=o=>({ok:'✓',late:'M',missing:'!',none:'—',absent:'KP',leave:o.kind==='P2'?'P½':'P',unpaid:'KL',trip:'CT',holiday:'L',off:'',future:'·',today:'·',extra:'+'}[o.state]??'');
+const TS_ST=[['ok','Đúng giờ'],['late','Đi muộn / về sớm'],['missing','Chấm công thiếu'],['none','Chưa chấm công'],['leave','Nghỉ phép / công tác'],['holiday','Nghỉ lễ']];
+const tsMin=m=>m>=60?`${Math.floor(m/60)}g${m%60?String(m%60).padStart(2,'0'):''}`:`${m}p`;
+const tsNum=x=>String(Math.round(x*10)/10).replace('.',',');
+const tsMonthAdd=(m,n)=>{const d=new Date(m+'-01T00:00');d.setMonth(d.getMonth()+n);return iso(d).slice(0,7)};
+async function timesheet(){const S=state.ts=state.ts||{month:iso(new Date()).slice(0,7),tab:'me',person:null};
+  const d=await api(`/ts?month=${S.month}${S.person?'&person='+S.person:''}`);state.tsData=d;
+  if(!d.mgr&&S.tab!=='req')S.tab='me';
+  const tabs=[['me',d.mgr&&S.person&&d.person&&(!d.me||d.person.id!==d.me.id)?'Bảng công: '+d.person.name:'Của tôi'],['req','Đơn từ',d.mgr?d.pending:null]].concat(d.mgr?[['grid','Cả công ty'],['import','Nhập file chấm công'],['setup','Cài đặt']]:[]);
+  const mnav=['me','grid'].includes(S.tab)?`<div class="row tsmnav"><button class="btn small icon" onclick="tsMonth(-1)" aria-label="Tháng trước">‹</button><b>Tháng ${S.month.slice(5)}/${S.month.slice(0,4)}</b><button class="btn small icon" onclick="tsMonth(1)" aria-label="Tháng sau">›</button>${S.month!==d.today.slice(0,7)?'<button class="btn small" onclick="tsMonth(0)">Tháng này</button>':''}</div>`:'';
+  $('#main').innerHTML=topbar('Bảng công',{dates:false,sale:false,extra:mnav})+
+    `<div class="tktabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.ts.tab='${k}';timesheet()">${esc(l)}${n?`<span class="tkn warn">${n}</span>`:''}</button>`).join('')}</div><div id="tsBody"></div>`;
+  bindTopbar();
+  await ({me:tsMe,req:tsReq,grid:tsGrid,import:tsImport,setup:tsSetup}[S.tab]||tsMe)(d)}
+function tsMonth(n){const S=state.ts;S.month=n?tsMonthAdd(S.month,n):iso(new Date()).slice(0,7);timesheet()}
+function tsTiles(t,ly){const tile=(h,v,s,cls='')=>`<div class="card tile ${cls}"><h3>${h}</h3><div class="v">${v}</div><div class="d">${s}</div></div>`;
+  return `<div class="grid g4 g5 tstiles">${tile('Công thực tế',tsNum(t.work),`/ ${t.planned} ngày theo lịch${t.trip?` · ${t.trip} ngày công tác`:''}`)}
+    ${tile('Nghỉ phép',tsNum(t.leave),ly?`Cả năm đã dùng ${tsNum(ly.used)}/${tsNum(ly.quota)} ngày`:'',t.unpaid||t.absent?'':'')}
+    ${tile('Đi muộn',t.late_n?`${t.late_n} lần`:'0',t.late?`tổng ${tsMin(t.late)}`:'không đi muộn',t.late_n?'tswarn':'')}
+    ${tile('Về sớm',t.early_n?`${t.early_n} lần`:'0',t.early?`tổng ${tsMin(t.early)}`:'không về sớm',t.early_n?'tswarn':'')}
+    ${tile('Làm thêm',t.ot?tsMin(t.ot):'0',`Thiếu chấm công ${t.missing} · chưa chấm ${t.none}${t.unpaid?` · không lương ${t.unpaid}`:''}${t.absent?` · không phép ${t.absent}`:''}`,t.missing||t.none?'tsbad':'')}</div>`}
+async function tsMe(d){const b=$('#tsBody'),S=state.ts;
+  const pick=d.mgr&&d.people&&d.people.length?`<select class="f" style="max-width:260px" onchange="state.ts.person=+this.value||null;timesheet()" aria-label="Xem bảng công của"><option value="">${d.me?'Của tôi ('+esc(d.me.name)+')':'— Chọn nhân sự —'}</option>${d.people.filter(p=>p.active&&(!d.me||p.id!==d.me.id)).map(p=>`<option value="${p.id}" ${d.person&&d.person.id===p.id&&(!d.me||p.id!==d.me.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`:'';
+  if(!d.person){b.innerHTML=`<div class="toolbar">${pick}</div><div class="card empty">${d.mgr?'Anh/chị chưa có trong bảng công. Chọn một nhân sự để xem, hoặc vào tab <b>Cài đặt</b> để thêm nhân sự.':'Anh/chị chưa có trong bảng công — nhờ phòng HCNS thêm vào nhé.'}</div>`;return}
+  const own=d.me&&d.person.id===d.me.id,first=new Date(d.month+'-01T00:00'),pad=(first.getDay()+6)%7;
+  const cell=o=>{const tone=TS_TONE[o.state]||'',sh=o.shift,tm=o.cin||o.cout?`<span>${o.cin||'--:--'}</span><span class="tssep"> – </span><span>${o.cout||'--:--'}</span>`:'';
+    const sub=[o.late?`Muộn ${tsMin(o.late)}`:'',o.early?`Sớm ${tsMin(o.early)}`:'',o.ot>=15?`Làm thêm ${tsMin(o.ot)}`:''].filter(Boolean).join(' · ');
+    return `<button class="tsc ts-${tone}${o.d===d.today?' tstoday':''}" onclick="tsDay('${o.d}')" title="${esc(o.label)}${o.note?' · '+esc(o.note):''}"><span class="tsd"><b>${+o.d.slice(8)}</b><span class="tsdw">${o.dow}</span>${o.edited&&d.mgr?'<i class="tsdot" title="Đã chỉnh tay / nhập file"></i>':''}</span>
+      ${sh?`<span class="tssh" title="${esc(sh.name)}">Ca ${sh.start}–${sh.end}</span>`:''}${tm?'':`<span class="tscode">${TS_CODE(o)}</span>`}${tm?`<span class="tstm">${tm}</span>`:''}<span class="tslb">${esc(o.holiday&&o.state==='holiday'?o.holiday:o.label)}</span>${sub?`<span class="tssub">${sub}</span>`:''}${o.excuse?'<span class="tssub">Đã xin phép</span>':''}</button>`};
+  const RS={pending:['warn','Chờ duyệt'],approved:['good','Đã duyệt'],rejected:['bad','Không duyệt'],cancelled:['','Đã huỷ']};
+  b.innerHTML=`<div class="toolbar">${pick}<span style="flex:1"></span>${own||d.mgr?`<button class="btn primary" onclick="tsReqForm()">＋ Gửi đơn</button>`:''}</div>
+    ${tsTiles(d.total,d.leave_year)}
+    <div class="tslegend small">${TS_ST.map(([k,l])=>`<span><i class="ts-${TS_TONE[k]}"></i>${l}</span>`).join('')}</div>
+    <div class="tscal"><div class="tsh">T2</div><div class="tsh">T3</div><div class="tsh">T4</div><div class="tsh">T5</div><div class="tsh">T6</div><div class="tsh">T7</div><div class="tsh">CN</div>
+      ${'<div class="tsc tsblank" aria-hidden="true"></div>'.repeat(pad)}${d.days.map(cell).join('')}</div>
+    ${d.requests.length?`<div class="card" style="margin-top:14px"><h3>Đơn từ trong tháng</h3>${d.requests.map(r=>`<div class="tsrq"><span class="tag ${RS[r.status][0]}">${RS[r.status][1]}</span> <b>${esc(d.req_kinds[r.kind]||r.kind)}</b> ${dmy(r.d1).slice(0,5)}${r.d2&&r.d2!==r.d1?' – '+dmy(r.d2).slice(0,5):''}${r.t1||r.t2?` · ${r.t1||''}${r.t2?' – '+r.t2:''}`:''} <span class="muted">· ${esc(r.reason)}</span>${r.decide_note?` <span class="muted small">(${esc(r.decided_name||'')}: ${esc(r.decide_note)})</span>`:''}</div>`).join('')}</div>`:''}`}
+function tsDay(ds){const d=state.tsData,o=d.days.find(x=>x.d===ds);if(!o)return;const own=d.me&&d.person.id===d.me.id;
+  const kv=(k,v)=>v?`<b>${k}</b><span>${v}</span>`:'';
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(d.person.name)} · ${o.dow} ${dmy(o.d)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="kv" style="margin:12px 0">${kv('Ca',o.shift?`${esc(o.shift.name)} ${o.shift.start}–${o.shift.end}`:'Không xếp ca')}${kv('Giờ vào / ra',o.cin||o.cout?`${o.cin||'--:--'} – ${o.cout||'--:--'}`:'')}${kv('Trạng thái',`<span class="tag ${TS_TONE[o.state]==='good'?'good':TS_TONE[o.state]==='bad'?'bad':TS_TONE[o.state]==='warn'||o.state==='late'?'warn':''}">${esc(o.label)}</span>`)}
+      ${kv('Đi muộn',o.late?tsMin(o.late):'')}${kv('Về sớm',o.early?tsMin(o.early):'')}${kv('Làm thêm',o.ot?`${tsMin(o.ot)}${o.ot_before||o.ot_after?` (trước ca ${tsMin(o.ot_before)}, sau ca ${tsMin(o.ot_after)})`:''}`:'')}${kv('Công',tsNum(o.work))}${kv('Ghi chú',esc(o.note))}${kv('Ngày lễ',esc(o.holiday||''))}</div>
+    ${d.mgr?tsEditForm(d.person.id,o,d):''}
+    ${own||d.mgr?`<div class="row" style="margin-top:10px"><button class="btn" onclick="tsReqForm('${o.d}')">＋ Gửi đơn cho ngày này</button></div>`:''}`);
+  $('#modalBody').style.width='min(560px,100%)'}
+function tsEditForm(pid,o,d){const sh=(d.shifts||[]);
+  return `<h3 style="margin:6px 0 8px">Sửa ngày công (HCNS)</h3><div class="evgrid">
+    <label class="lb">Giờ vào<input class="f" type="time" id="tsI" value="${o.cin||''}"></label><label class="lb">Giờ ra<input class="f" type="time" id="tsO" value="${o.cout||''}"></label>
+    <label class="lb">Ca<select class="f" id="tsS"><option value="">Theo lịch mặc định</option>${sh.map(s=>`<option value="${s.id}" ${o.shift&&o.edited&&o.shift.id===s.id?'selected':''}>${esc(s.name)} ${s.start}–${s.end}</option>`).join('')}</select></label>
+    <label class="lb">Loại ngày<select class="f" id="tsK"><option value="">Đi làm bình thường</option>${Object.entries(d.kinds).map(([k,l])=>`<option value="${k}" ${o.kind===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
+    <div class="row small" style="gap:14px;margin:2px 0 8px"><label><input type="checkbox" id="tsXl" ${o.excuse.includes('late')?'checked':''}> Đi muộn có phép</label><label><input type="checkbox" id="tsXe" ${o.excuse.includes('early')?'checked':''}> Về sớm có phép</label></div>
+    <label class="lb">Ghi chú<input class="f" id="tsN" value="${esc(o.note)}"></label>
+    <div class="row"><button class="btn primary" onclick="evRun(this,()=>tsSaveDay(${pid},'${o.d}'))">Lưu</button></div>`}
+async function tsSaveDay(pid,ds){const ex=[$('#tsXl').checked?'late':'',$('#tsXe').checked?'early':''].filter(Boolean).join(',');
+  await api('/ts/day',{method:'POST',body:{person_id:pid,d:ds,cin:$('#tsI').value,cout:$('#tsO').value,shift_id:$('#tsS').value||null,kind:$('#tsK').value,note:$('#tsN').value,excuse:ex}});
+  closeModal();toast('Đã lưu ngày công');timesheet()}
+function tsReqForm(day){const d=state.tsData,K=d.req_kinds,t=day||d.today;
+  const who=d.mgr&&d.person&&(!d.me||d.person.id!==d.me.id)?d.person:null;
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Gửi đơn${who?' cho '+esc(who.name):''}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="chips" id="tsRk" style="margin:12px 0">${Object.entries(K).map(([k,l],i)=>`<button type="button" class="chip${i?'':' on'}" data-k="${k}" onclick="tsRk('${k}')">${l}</button>`).join('')}</div>
+    <div class="evgrid"><label class="lb"><span id="tsL1">Từ ngày</span><input class="f" type="date" id="tsD1" value="${t}"></label><label class="lb" id="tsW2">Đến ngày<input class="f" type="date" id="tsD2" value="${t}"></label>
+      <label class="lb" id="tsWt1" hidden><span id="tsLt1">Giờ vào</span><input class="f" type="time" id="tsT1"></label><label class="lb" id="tsWt2" hidden><span id="tsLt2">Giờ ra</span><input class="f" type="time" id="tsT2"></label></div>
+    <label class="lb">Lý do <span class="req" aria-hidden="true">*</span><input class="f" id="tsR" placeholder="VD: việc gia đình, đi gặp khách ở Hải Phòng…"></label>
+    <div id="tsRErr" class="ferr" role="alert"></div>
+    <div class="row"><button class="btn primary" onclick="evRun(this,()=>tsReqSend(${who?who.id:0}))">Gửi đơn</button><span class="small muted">Phòng HCNS duyệt xong, bảng công tự cập nhật.</span></div>`);
+  $('#modalBody').style.width='min(560px,100%)';tsRk('P')}
+function tsRk(k){state.tsRk=k;document.querySelectorAll('#tsRk .chip').forEach(c=>c.classList.toggle('on',c.dataset.k===k));
+  const range=['P','KL','CT'].includes(k),sh=(id,on)=>{const e=$(id);e.hidden=!on;e.style.display=on?'':'none'};sh('#tsW2',range);$('#tsL1').textContent=range?'Từ ngày':'Ngày';
+  sh('#tsWt1',['LATE','FIX'].includes(k));sh('#tsWt2',['EARLY','FIX'].includes(k));
+  $('#tsLt1').textContent=k==='LATE'?'Dự kiến đến lúc':'Giờ vào';$('#tsLt2').textContent=k==='EARLY'?'Về lúc':'Giờ ra'}
+async function tsReqSend(pid){const k=state.tsRk,b={kind:k,d1:$('#tsD1').value,d2:$('#tsW2').hidden?'':$('#tsD2').value,t1:$('#tsWt1').hidden?'':$('#tsT1').value,t2:$('#tsWt2').hidden?'':$('#tsT2').value,reason:$('#tsR').value.trim()};
+  if(pid)b.person_id=pid;if(!b.reason)return evErr('tsR','Ghi lý do');
+  try{await api('/ts/request',{method:'POST',body:b});closeModal();toast('Đã gửi đơn — chờ HCNS duyệt');timesheet()}catch(e){$('#tsRErr').textContent=e.message}}
+async function tsReq(d){const S=state.ts;S.rqf=S.rqf||(d.mgr?'pending':'');
+  const L=await api(`/ts/requests?status=${S.rqf}`);const RS={pending:['warn','Chờ duyệt'],approved:['good','Đã duyệt'],rejected:['bad','Không duyệt'],cancelled:['','Đã huỷ']};
+  $('#tsBody').innerHTML=`<div class="toolbar"><div class="chips">${[['pending','Chờ duyệt'],['approved','Đã duyệt'],['rejected','Không duyệt'],['','Tất cả']].map(([k,l])=>`<span class="chip${S.rqf===k?' on':''}" onclick="state.ts.rqf='${k}';timesheet()">${l}</span>`).join('')}</div><span style="flex:1"></span>${d.me||d.mgr?'<button class="btn primary" onclick="tsReqForm()">＋ Gửi đơn</button>':''}</div>
+    <div class="card"><div class="tablewrap"><table><thead><tr>${d.mgr?'<th>Nhân sự</th>':''}<th>Loại</th><th>Ngày</th><th>Giờ</th><th>Lý do</th><th>Gửi lúc</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+    ${L.map(r=>`<tr>${d.mgr?`<td><b>${esc(r.person_name)}</b></td>`:''}<td>${esc(d.req_kinds[r.kind]||r.kind)}</td><td>${dmy(r.d1).slice(0,5)}${r.d2&&r.d2!==r.d1?' – '+dmy(r.d2).slice(0,5):''}</td><td>${r.t1||''}${r.t2?' – '+r.t2:''}</td>
+      <td class="small" style="max-width:280px">${esc(r.reason)}</td><td class="small">${dmy(r.created).slice(0,5)} ${(r.created||'').slice(11,16)}</td>
+      <td><span class="tag ${RS[r.status][0]}">${RS[r.status][1]}</span>${r.decided_name?`<div class="small muted">${esc(r.decided_name)}${r.decide_note?': '+esc(r.decide_note):''}</div>`:''}</td>
+      <td class="tsact">${r.status==='pending'&&d.mgr?`<button class="btn small primary" onclick="tsAct(${r.id},'approve',this)">Duyệt</button><button class="btn small" onclick="tsAct(${r.id},'reject',this)">Không duyệt</button>`:''}${r.status==='pending'&&!d.mgr?`<button class="btn small" onclick="tsAct(${r.id},'cancel',this)">Huỷ đơn</button>`:''}</td></tr>`).join('')||`<tr><td colspan="8" class="muted">Không có đơn nào.</td></tr>`}</tbody></table></div></div>`}
+async function tsAct(id,a,btn){let note='';if(a==='reject'){note=prompt('Lý do không duyệt (có thể để trống):','');if(note===null)return}
+  if(a==='cancel'&&!confirm('Huỷ đơn này?'))return;await evRun(btn,async()=>{await api(`/ts/request/${id}`,{method:'POST',body:{action:a,note}});toast(a==='approve'?'Đã duyệt — bảng công đã cập nhật':a==='reject'?'Đã từ chối':'Đã huỷ đơn');timesheet()})}
+async function tsGrid(){const S=state.ts,g=await api(`/ts/grid?month=${S.month}`);state.tsGrid=g;const today=state.tsData.today;
+  const days=g.people.length?g.people[0].days:[];
+  $('#tsBody').innerHTML=`<div class="toolbar"><input class="f" id="tsQ" placeholder="Tìm nhân sự" style="max-width:220px" oninput="document.querySelectorAll('#tsG tbody tr').forEach(r=>r.hidden=!!this.value&&!r.dataset.n.includes(this.value.toLowerCase()))">
+      <span style="flex:1"></span><button class="btn" onclick="tsBulk()">Đặt hàng loạt</button><button class="btn" onclick="tsCsv()">⬇ Tải CSV</button></div>
+    <div class="tslegend small">${[['✓','Đúng giờ','good'],['M','Muộn / sớm','late'],['!','Thiếu chấm công','warn'],['—','Chưa chấm công','bad'],['P','Nghỉ phép','info'],['CT','Công tác','info'],['KL','Không lương','mute'],['L','Lễ','hol']].map(([c,l,t])=>`<span><i class="ts-${t}">${c}</i>${l}</span>`).join('')}<span class="muted">Bấm vào ô để xem / sửa.</span></div>
+    ${g.people.length?`<div class="card tsgw"><div class="tablewrap"><table class="tsg" id="tsG"><thead><tr><th class="tsn">Nhân sự</th>${days.map(o=>`<th class="${o.dow==='CN'?'tscn':''}${o.d===today?' tstd':''}">${+o.d.slice(8)}<br><span>${o.dow}</span></th>`).join('')}
+      <th class="r">Công</th><th class="r">Phép</th><th class="r">Muộn</th><th class="r">Sớm</th><th class="r">Làm thêm</th><th class="r">Thiếu</th></tr></thead><tbody>
+      ${g.people.map((p,i)=>`<tr data-n="${esc(p.name.toLowerCase())}"><td class="tsn"><a href="#" onclick="state.ts.person=${p.id};state.ts.tab='me';timesheet();return false">${esc(p.name)}</a></td>
+        ${p.days.map((o,j)=>`<td class="tsx ts-${TS_TONE[o.state]||''}" onclick="tsCell(${i},${j})" title="${o.dow} ${dmy(o.d).slice(0,5)} · ${esc(o.label)}${o.cin||o.cout?` · ${o.cin||'--'}–${o.cout||'--'}`:''}">${TS_CODE(o)}</td>`).join('')}
+        <td class="r"><b>${tsNum(p.total.work)}</b>/${p.total.planned}</td><td class="r">${p.total.leave?tsNum(p.total.leave):''}</td><td class="r">${p.total.late_n?`${p.total.late_n}<span class="muted small"> · ${tsMin(p.total.late)}</span>`:''}</td>
+        <td class="r">${p.total.early_n?`${p.total.early_n}<span class="muted small"> · ${tsMin(p.total.early)}</span>`:''}</td><td class="r">${p.total.ot?tsMin(p.total.ot):''}</td><td class="r">${p.total.missing+p.total.none||''}</td></tr>`).join('')}</tbody></table></div></div>`
+    :'<div class="card empty">Chưa có nhân sự nào trong bảng công — vào tab <b>Cài đặt</b> để thêm.</div>'}`}
+function tsCell(i,j){const g=state.tsGrid,p=g.people[i],o=p.days[j];state.tsData=Object.assign({},state.tsData,{person:{id:p.id,name:p.name},days:p.days,shifts:g.shifts.filter(s=>s.active)});tsDay(o.d)}
+function tsCsv(){const g=state.tsGrid;if(!g||!g.people.length)return;const days=g.people[0].days;
+  const rows=[['Nhân sự',...days.map(o=>o.d.slice(8)+'/'+o.d.slice(5,7)),'Công','Ngày theo lịch','Phép','Đi muộn (lần)','Đi muộn (phút)','Về sớm (lần)','Về sớm (phút)','Làm thêm (phút)','Thiếu / chưa chấm']]
+    .concat(g.people.map(p=>[p.name,...p.days.map(o=>o.cin||o.cout?`${o.cin||''}-${o.cout||''}${o.kind?' '+o.kind:''}`:TS_CODE(o).replace('·','')),p.total.work,p.total.planned,p.total.leave,p.total.late_n,p.total.late,p.total.early_n,p.total.early,p.total.ot,p.total.missing+p.total.none]));
+  const csv='﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`bang-cong-${g.month}.csv`;a.click()}
+function tsBulk(){const g=state.tsGrid,m=state.ts.month;
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Đặt hàng loạt</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <p class="small muted">Dùng cho ngày nghỉ chung, đổi ca cả tháng, công tác cả nhóm… Ngày lễ cả công ty thì thêm ở tab Cài đặt.</p>
+    <div class="evgrid"><label class="lb">Từ ngày<input class="f" type="date" id="tbD1" value="${m}-01"></label><label class="lb">Đến ngày<input class="f" type="date" id="tbD2" value="${m}-01"></label>
+      <label class="lb">Loại ngày<select class="f" id="tbK"><option value="">Giữ nguyên</option><option value="-">Đi làm bình thường (xoá loại ngày)</option>${Object.entries(state.tsData.kinds).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+      <label class="lb">Ca<select class="f" id="tbS"><option value="keep">Giữ nguyên</option><option value="">Theo lịch mặc định</option>${g.shifts.filter(s=>s.active).map(s=>`<option value="${s.id}">${esc(s.name)} ${s.start}–${s.end}</option>`).join('')}</select></label></div>
+    <label class="small"><input type="checkbox" id="tbW" checked> Chỉ áp vào ngày làm việc của từng người (bỏ qua CN / ngày nghỉ)</label>
+    <div class="row" style="margin:10px 0 4px"><b style="flex:1">Nhân sự</b><label class="small"><input type="checkbox" onchange="document.querySelectorAll('.tbP').forEach(x=>x.checked=this.checked)"> Chọn tất cả</label></div>
+    <div class="tsppl">${g.people.map(p=>`<label><input type="checkbox" class="tbP" value="${p.id}"> ${esc(p.name)}</label>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,tsBulkSave)">Áp dụng</button></div>`)}
+async function tsBulkSave(){const b={d1:$('#tbD1').value,d2:$('#tbD2').value,kind:$('#tbK').value,only_workdays:$('#tbW').checked,people:[...document.querySelectorAll('.tbP:checked')].map(x=>+x.value)};
+  if($('#tbS').value!=='keep')b.shift_id=$('#tbS').value||null;if(!b.people.length)return toast('Chọn ít nhất một người');if(!b.kind&&!('shift_id' in b))return toast('Chọn loại ngày hoặc ca');
+  const r=await api('/ts/bulk',{method:'POST',body:b});closeModal();toast(`Đã cập nhật ${r.n} ngày công`);timesheet()}
+async function tsImport(){$('#tsBody').innerHTML=`<div class="card"><h3>Nhập file chấm công</h3>
+    <ol class="small tsol"><li>Trên KiotViet: <b>Nhân viên → Bảng chấm công</b>, chọn tuần / tháng, bấm nút <b>⋯</b> (góc phải) → <b>Chi tiết chấm công</b> để tải file Excel.</li>
+      <li>Chọn file đó ở dưới, bấm <b>Xem trước</b> để kiểm tra tên nhân sự khớp chưa, rồi bấm <b>Lưu vào bảng công</b>.</li>
+      <li>Tên nào chưa khớp: vào tab <b>Cài đặt</b>, ô “Tên trên KiotViet” của người đó, gõ đúng tên như trong file.</li></ol>
+    <p class="small muted">Nhập lại cùng khoảng ngày thì giờ vào / ra được ghi đè; loại ngày (phép, công tác…) và ghi chú giữ nguyên.</p>
+    <div class="row"><input type="file" id="tsF" accept=".xlsx,.csv"><button class="btn" onclick="evRun(this,()=>tsUp(true))">Xem trước</button><button class="btn primary" id="tsUpOk" disabled onclick="evRun(this,()=>tsUp(false))">Lưu vào bảng công</button></div>
+    <div id="tsUpR" style="margin-top:12px"></div></div>`}
+async function tsUp(dry){const f=$('#tsF').files[0];if(!f)return toast('Chọn file trước');if(f.size>8e6)return toast('File quá lớn');
+  const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+  const el=$('#tsUpR');try{const r=await api('/ts/import',{method:'POST',body:{name:f.name,data,dry}});
+    el.innerHTML=`<div class="kv"><b>Cách đọc</b><span>${esc(r.how)}</span><b>Khoảng ngày</b><span>${r.from?dmy(r.from)+' → '+dmy(r.to):'—'}</span><b>Khớp được</b><span>${r.people} người · ${r.days} ngày công (${r.rows} dòng trong file)</span>
+      ${r.unmatched.length?`<b class="wkwarn">Chưa khớp tên</b><span>${r.unmatched.map(([n,c])=>`${esc(n)} <span class="muted">(${c})</span>`).join(', ')}</span>`:''}</div>
+      ${r.sample.length?`<div class="small muted" style="margin-top:8px">Ví dụ: ${r.sample.map(s=>`${esc(s.name)} ${dmy(s.d).slice(0,5)} ${s.cin||'--'}–${s.cout||'--'}`).join(' · ')}</div>`:''}
+      ${r.saved?'<p><b class="rmfree">Đã lưu vào bảng công.</b></p>':''}`;
+    $('#tsUpOk').disabled=!!r.saved||!r.days;if(r.saved)toast('Đã nhập file chấm công')}catch(e){el.innerHTML=`<div class="ferr">${esc(e.message)}</div>`}}
+async function tsSetup(){const s=await api('/ts/setup');state.tsSet=s;const SH=s.shifts,WD=['T2','T3','T4','T5','T6','T7','CN'];
+  $('#tsBody').innerHTML=`<div class="grid g2 tsset"><div class="card"><h3>Ca làm việc</h3><table><thead><tr><th>Tên ca</th><th>Bắt đầu</th><th>Kết thúc</th><th>Dùng</th><th></th></tr></thead><tbody>
+      ${SH.map(x=>`<tr><td><input class="f" id="shN${x.id}" value="${esc(x.name)}"></td><td><input class="f" type="time" id="shS${x.id}" value="${x.start}"></td><td><input class="f" type="time" id="shE${x.id}" value="${x.end}"></td><td><input type="checkbox" id="shA${x.id}" ${x.active?'checked':''}></td><td><button class="btn small" onclick="evRun(this,()=>tsShift(${x.id}))">Lưu</button></td></tr>`).join('')}
+      <tr><td><input class="f" id="shN0" placeholder="VD: Ca sáng"></td><td><input class="f" type="time" id="shS0"></td><td><input class="f" type="time" id="shE0"></td><td></td><td><button class="btn small primary" onclick="evRun(this,()=>tsShift(0))">Thêm</button></td></tr></tbody></table>
+      <div class="row" style="margin-top:12px"><label class="small">Cho phép đi muộn <input class="f" type="number" id="tsGr" min="0" max="60" value="${s.grace}" style="width:70px"> phút không tính muộn</label><button class="btn small" onclick="evRun(this,async()=>{await api('/ts/settings',{method:'POST',body:{grace:+$('#tsGr').value}});toast('Đã lưu')})">Lưu</button></div></div>
+    <div class="card"><h3>Ngày lễ / nghỉ chung</h3><div class="row"><input class="f" type="date" id="hoD"><input class="f" type="date" id="hoD2" title="Đến ngày (nếu nghỉ nhiều ngày)"><input class="f" id="hoN" placeholder="VD: Tết Dương lịch"><button class="btn small primary" onclick="evRun(this,tsHol)">Thêm</button></div>
+      <div class="tshol">${s.holidays.map(h=>`<span class="tag">${dmy(h.d)} · ${esc(h.name)} <a href="#" onclick="tsHolDel('${h.d}');return false" aria-label="Xoá">✕</a></span>`).join('')||'<span class="muted small">Chưa có ngày lễ nào.</span>'}</div></div></div>
+    <div class="card" style="margin-top:14px"><div class="row"><h3 style="flex:1;margin:0">Nhân sự trong bảng công (${s.people.length})</h3>${s.users.length?`<button class="btn" onclick="tsAddUsers()">＋ Thêm từ tài khoản CRM (${s.users.length})</button>`:''}<button class="btn" onclick="tsPerson(0)">＋ Thêm người (không có tài khoản)</button></div>
+      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Họ tên</th><th>Tài khoản CRM</th><th>Phòng</th><th>Ca mặc định</th><th>Ngày làm</th><th>Tên trên KiotViet</th><th class="r">Phép/năm</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      ${s.people.map(p=>`<tr class="${p.active?'':'muted'}"><td><b>${esc(p.name)}</b></td><td class="small">${esc(p.username||'—')}</td><td class="small">${esc(p.dept||'')}</td><td class="small">${esc((SH.find(x=>x.id===p.shift_id)||{}).name||'—')}</td>
+        <td class="small">${[...(p.workdays||'')].map(c=>WD[+c-1]).join(' ')}</td><td class="small">${esc(p.kiot_name||'')}</td><td class="r">${tsNum(p.leave_quota||12)}</td><td>${p.active?'<span class="tag good">Đang làm</span>':'<span class="tag">Đã nghỉ</span>'}</td><td><button class="btn small" onclick="tsPerson(${p.id})">Sửa</button></td></tr>`).join('')||'<tr><td colspan="9" class="muted">Chưa có ai.</td></tr>'}</tbody></table></div></div>`}
+async function tsShift(id){await api('/ts/shift',{method:'POST',body:{id:id||undefined,name:$('#shN'+id).value,start:$('#shS'+id).value,end:$('#shE'+id).value,active:id?$('#shA'+id).checked:1}});toast('Đã lưu ca');timesheet()}
+async function tsHol(){const d=$('#hoD').value;if(!d)return toast('Chọn ngày');await api('/ts/holiday',{method:'POST',body:{d,d2:$('#hoD2').value||d,name:$('#hoN').value}});toast('Đã thêm ngày lễ');timesheet()}
+async function tsHolDel(d){if(!confirm('Xoá ngày lễ '+dmy(d)+'?'))return;await api('/ts/holiday',{method:'POST',body:{d,remove:1}});timesheet()}
+function tsAddUsers(){const s=state.tsSet;evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Thêm từ tài khoản CRM</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <p class="small muted">Người được thêm dùng ca “${esc((s.shifts.find(x=>x.active)||{}).name||'—')}”, làm T2–T7; sửa riêng từng người sau.</p>
+    <label class="small"><input type="checkbox" onchange="document.querySelectorAll('.tuU').forEach(x=>x.checked=this.checked)"> Chọn tất cả</label>
+    <div class="tsppl">${s.users.map(u=>`<label><input type="checkbox" class="tuU" value="${esc(u.username)}"> ${esc(u.display_name||u.username)} <span class="muted small">${esc(u.dept||u.role||'')}</span></label>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,async()=>{const L=[...document.querySelectorAll('.tuU:checked')].map(x=>x.value);if(!L.length)return toast('Chưa chọn ai');const r=await api('/ts/people/add_users',{method:'POST',body:{usernames:L}});closeModal();toast('Đã thêm '+r.n+' người');timesheet()})">Thêm</button></div>`)}
+function tsPerson(id){const s=state.tsSet,p=id?s.people.find(x=>x.id===id):{name:'',workdays:'123456',active:1,leave_quota:12,shift_id:(s.shifts.find(x=>x.active)||{}).id},WD=['T2','T3','T4','T5','T6','T7','CN'];
+  const accs=s.users.concat(p.username?[{username:p.username,display_name:p.name}]:[]);
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${id?'Sửa '+esc(p.name):'Thêm nhân sự'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="evgrid" style="margin-top:12px"><label class="lb">Họ tên<input class="f" id="tpN" value="${esc(p.name)}"></label>
+      <label class="lb">Tài khoản CRM (để người đó tự xem)<select class="f" id="tpU"><option value="">— Không có —</option>${accs.map(u=>`<option value="${esc(u.username)}" ${u.username===p.username?'selected':''}>${esc(u.display_name||u.username)} (${esc(u.username)})</option>`).join('')}</select></label>
+      <label class="lb">Phòng<input class="f" id="tpD" value="${esc(p.dept||'')}" placeholder="HCNS, SALE, KHO…"></label>
+      <label class="lb">Ca mặc định<select class="f" id="tpS"><option value="">— Không xếp ca —</option>${s.shifts.filter(x=>x.active||x.id===p.shift_id).map(x=>`<option value="${x.id}" ${x.id===p.shift_id?'selected':''}>${esc(x.name)} ${x.start}–${x.end}</option>`).join('')}</select></label>
+      <label class="lb">Tên trên KiotViet (nếu khác)<input class="f" id="tpK" value="${esc(p.kiot_name||'')}" placeholder="VD: Bùi Thị Hương Giang"></label>
+      <label class="lb">Số ngày phép / năm<input class="f" type="number" step="0.5" id="tpQ" value="${p.leave_quota||12}"></label></div>
+    <div class="lb">Ngày làm trong tuần</div><div class="row small" style="gap:12px">${WD.map((w,i)=>`<label><input type="checkbox" class="tpW" value="${i+1}" ${(p.workdays||'').includes(String(i+1))?'checked':''}> ${w}</label>`).join('')}</div>
+    <label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="tpA" ${p.active?'checked':''}> Đang làm việc (bỏ tích khi nghỉ việc — dữ liệu cũ vẫn giữ)</label>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,()=>tsPersonSave(${id||0}))">Lưu</button></div>`)}
+async function tsPersonSave(id){const b={id:id||undefined,name:$('#tpN').value.trim(),username:$('#tpU').value,dept:$('#tpD').value,shift_id:$('#tpS').value||null,kiot_name:$('#tpK').value,leave_quota:+$('#tpQ').value||12,
+  workdays:[...document.querySelectorAll('.tpW:checked')].map(x=>x.value).join(''),active:$('#tpA').checked};if(!b.name)return evErr('tpN','Nhập họ tên');
+  await api('/ts/people',{method:'POST',body:b});closeModal();toast('Đã lưu');timesheet()}
+
+// ============================================================================
 // Cập nhật tức thì: máy chủ đẩy sự kiện khi có người thao tác → xoá nhớ tạm, tự tải lại phần đang xem, báo nhỏ
 // ============================================================================
 const LIVE={es:null,seq:0,who:'',poll:null,fails:0,t:null,last:0};
-const LIVE_PAGES={rooms:['tools'],work:['work'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
+const LIVE_PAGES={rooms:['tools'],work:['work'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
   birthdays:['birthdays'],settings:['settings'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
