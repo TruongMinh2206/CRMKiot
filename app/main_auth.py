@@ -184,7 +184,7 @@ def pages_for(path):
     """Các trang được phép gọi API này (None = API dùng chung, không chặn theo trang)."""
     if path.startswith("/api/export/"):
         return {EXPORT_PAGES.get(path[len("/api/export/"):].split("/")[0], "settings")}
-    if path in ("/api/tasks", "/api/work", "/api/rooms") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/")):
+    if path in ("/api/tasks", "/api/work", "/api/rooms", "/api/ts") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/", "/api/ts/")):
         return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names)
     if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
         return set(CUSTOMER_PAGES)

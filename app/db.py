@@ -175,6 +175,26 @@ CREATE TABLE IF NOT EXISTS room_bookings (
 );
 CREATE INDEX IF NOT EXISTS ix_room_bookings ON room_bookings(room_id, start_at);
 
+-- Bảng công & lịch làm việc (app/timesheet.py)
+CREATE TABLE IF NOT EXISTS ts_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start TEXT, end TEXT, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS ts_people (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, username TEXT, dept TEXT, shift_id INTEGER,
+  workdays TEXT DEFAULT '123456',  -- thứ làm việc: 1 = T2 … 7 = CN
+  active INTEGER DEFAULT 1, position INTEGER DEFAULT 0, kiot_name TEXT, leave_quota REAL DEFAULT 12
+);
+CREATE TABLE IF NOT EXISTS ts_days (
+  person_id INTEGER, d TEXT, shift_id INTEGER, cin TEXT, cout TEXT,
+  kind TEXT,                       -- '' | P | P2 | KL | KP | CT | L | OFF
+  note TEXT, excuse TEXT, source TEXT, updated_by TEXT, updated TEXT,
+  PRIMARY KEY (person_id, d)
+);
+CREATE TABLE IF NOT EXISTS ts_holidays (d TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE IF NOT EXISTS ts_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER, kind TEXT, d1 TEXT, d2 TEXT, t1 TEXT, t2 TEXT, reason TEXT,
+  status TEXT DEFAULT 'pending',   -- pending | approved | rejected | cancelled
+  created_by TEXT, created TEXT, decided_by TEXT, decided_name TEXT, decided_at TEXT, decide_note TEXT
+);
+
 -- Giao việc nội bộ & KPI theo giờ (app/work.py)
 CREATE TABLE IF NOT EXISTS work_depts (code TEXT PRIMARY KEY, name TEXT, prefix TEXT, active INTEGER DEFAULT 1, cfg TEXT);
 CREATE TABLE IF NOT EXISTS work_items (

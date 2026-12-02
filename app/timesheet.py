@@ -1,0 +1,663 @@
+"""Bảng công & lịch làm việc (phòng HCNS quản lý).
+
+- Mỗi người xem lịch ca, giờ vào / ra, đi muộn / về sớm, làm thêm, ngày nghỉ và tổng công của chính mình; gửi đơn
+  (nghỉ phép, nghỉ nửa ngày, nghỉ không lương, công tác, xin đi muộn / về sớm, quên chấm công).
+- HCNS (và Ban giám đốc, Quản trị) xem bảng công cả công ty, sửa từng ô, duyệt đơn, nhập file chấm công xuất từ
+  KiotViet (Nhân viên → Bảng chấm công → ⋯ → Chi tiết chấm công), quản lý ca làm, danh sách nhân sự và ngày lễ.
+
+Ngày không có dòng trong ts_days được tính theo ca mặc định + ngày làm trong tuần của từng người.
+"""
+import base64
+import calendar
+import csv
+import io
+import re
+import unicodedata
+from datetime import date, datetime, time, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from . import db
+from .main_auth import current_user, is_admin
+from .work import now
+
+router = APIRouter(prefix="/api/ts")
+
+KINDS = {"P": "Nghỉ phép", "P2": "Nghỉ nửa ngày (phép)", "KL": "Nghỉ không lương", "KP": "Nghỉ không phép",
+         "CT": "Công tác", "L": "Nghỉ lễ", "OFF": "Ngày nghỉ (không xếp ca)"}
+REQ_KINDS = {"P": "Nghỉ phép", "P2": "Nghỉ nửa ngày", "KL": "Nghỉ không lương", "CT": "Công tác",
+             "LATE": "Xin đi muộn", "EARLY": "Xin về sớm", "FIX": "Quên chấm công"}
+DOW = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+
+
+def seed():
+    with db.cursor() as con:
+        if not con.execute("SELECT COUNT(*) FROM ts_shifts").fetchone()[0]:
+            con.execute("INSERT INTO ts_shifts(name,start,end,active) VALUES('Ca Hành Chính','08:00','17:30',1)")
+
+
+def mgr(user):
+    return is_admin(user) or user.get("role") in ("bgd", "hcns", "hcns_lead") or (user.get("dept") or "").upper() == "HCNS"
+
+
+def _need_mgr(user):
+    if not mgr(user):
+        raise HTTPException(403, "Chỉ phòng HCNS / Ban giám đốc được thao tác")
+
+
+def _norm(s):
+    s = unicodedata.normalize("NFD", str(s or "")).replace("đ", "d").replace("Đ", "D")
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn").lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _hm(s, label="giờ"):
+    s = (s or "").strip()
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d{1,2})[:hH.](\d{2})", s)
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        raise HTTPException(400, f"{label} chưa đúng (dạng 08:05)")
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def _min(s):
+    return int(s[:2]) * 60 + int(s[3:5]) if s else None
+
+
+def _month(month):
+    t = now().date()
+    try:
+        y, m = (int(x) for x in (month or "").split("-")[:2])
+        d1 = date(y, m, 1)
+    except ValueError:
+        d1 = t.replace(day=1)
+    return d1, d1.replace(day=calendar.monthrange(d1.year, d1.month)[1])
+
+
+def _person_of(user):
+    return db.one("SELECT * FROM ts_people WHERE username=? AND active=1", (user["username"],))
+
+
+def _ctx(d1, d2, pids=None):
+    shifts = {s["id"]: s for s in db.rows("SELECT * FROM ts_shifts")}
+    hol = {h["d"]: h["name"] for h in db.rows("SELECT * FROM ts_holidays WHERE d BETWEEN ? AND ?", (d1.isoformat(), d2.isoformat()))}
+    q = "SELECT * FROM ts_days WHERE d BETWEEN ? AND ?"
+    p = [d1.isoformat(), d2.isoformat()]
+    if pids is not None:
+        q += f" AND person_id IN ({','.join('?' * len(pids)) or 'NULL'})"
+        p += list(pids)
+    days = {(r["person_id"], r["d"]): r for r in db.rows(q, p)}
+    grace = int(db.get_meta("ts_grace", "0") or 0)
+    return shifts, hol, days, grace
+
+
+def calc(person, d, row, shifts, hol, grace, today):
+    """Một ngày của một người → trạng thái, công, phút đi muộn / về sớm / làm thêm."""
+    row = row or {}
+    ds = d.isoformat()
+    kind = row.get("kind") or ""
+    sid = row.get("shift_id") or person.get("shift_id")
+    work_day = str(d.isoweekday()) in (person.get("workdays") or "123456")
+    scheduled = bool(sid) and (bool(row.get("shift_id")) or (work_day and ds not in hol)) and kind != "OFF"
+    sh = shifts.get(sid) if scheduled else None
+    cin, cout = row.get("cin"), row.get("cout")
+    ex = row.get("excuse") or ""
+    o = {"d": ds, "dow": DOW[d.weekday()], "kind": kind, "cin": cin, "cout": cout, "note": row.get("note") or "",
+         "excuse": ex, "shift": ({"id": sh["id"], "name": sh["name"], "start": sh["start"], "end": sh["end"]} if sh else None),
+         "holiday": hol.get(ds), "work": 0.0, "leave": 0.0, "late": 0, "early": 0, "ot": 0, "ot_before": 0, "ot_after": 0,
+         "state": "", "label": "", "edited": bool(row)}
+    if cin and cout and sh:
+        s, e, a, b = _min(sh["start"]), _min(sh["end"]), _min(cin), _min(cout)
+        late, early = max(0, a - s - grace), max(0, e - b)
+        o["late"] = 0 if "late" in ex else late
+        o["early"] = 0 if "early" in ex else early
+        o["ot_before"], o["ot_after"] = max(0, s - a), max(0, b - e)
+        o["ot"] = o["ot_before"] + o["ot_after"]
+        o["work"] = 1.0 if (min(b, e) - max(a, s)) >= (e - s) / 2 else 0.5
+    elif cin and cout:                                   # làm ngoài ca (ngày nghỉ / chưa xếp ca)
+        o["work"] = 1.0
+        o["ot"] = max(0, _min(cout) - _min(cin))
+    if kind == "P":
+        o.update(leave=1.0, work=0.0, state="leave", label="Nghỉ phép")
+    elif kind == "P2":
+        o.update(leave=0.5, work=min(o["work"], 0.5) if cin or cout else 0.0, state="leave", label="Nghỉ nửa ngày")
+        o["late"] = o["early"] = 0
+    elif kind == "KL":
+        o.update(state="unpaid", label="Nghỉ không lương", work=0.0)
+    elif kind == "KP":
+        o.update(state="absent", label="Nghỉ không phép", work=0.0)
+    elif kind == "CT":
+        o.update(state="trip", label="Công tác", work=1.0, late=0, early=0)
+    elif kind == "L" or (o["holiday"] and not (cin or cout)):
+        o.update(state="holiday", label=o["holiday"] or "Nghỉ lễ", work=0.0)
+    elif cin and cout:
+        bad = o["late"] or o["early"]
+        o["state"] = "late" if bad else "ok"
+        o["label"] = ", ".join(x for x in (f"Đi muộn {o['late']}p" if o["late"] else "", f"Về sớm {o['early']}p" if o["early"] else "") if x) or "Đúng giờ"
+        if not sh:
+            o.update(state="extra", label="Làm ngày nghỉ")
+    elif cin or cout:
+        o.update(state="missing", label="Chấm công thiếu" if d < today else "Đang làm")
+        if d == today and cin and sh:
+            o["late"] = 0 if "late" in ex else max(0, _min(cin) - _min(sh["start"]) - grace)
+    elif not sh:
+        o.update(state="off", label="Nghỉ")
+    elif d > today:
+        o.update(state="future", label=sh["name"])
+    elif d == today:
+        o.update(state="today", label="Chưa chấm công")
+    else:
+        o.update(state="none", label="Chưa chấm công")
+    return o
+
+
+def _sum(days):
+    t = {"work": 0.0, "leave": 0.0, "late_n": 0, "late": 0, "early_n": 0, "early": 0, "ot": 0, "missing": 0, "none": 0,
+         "unpaid": 0, "absent": 0, "trip": 0, "holiday": 0, "planned": 0}
+    for o in days:
+        t["work"] += o["work"]
+        t["leave"] += o["leave"]
+        t["ot"] += o["ot"]
+        if o["late"]:
+            t["late_n"] += 1
+            t["late"] += o["late"]
+        if o["early"]:
+            t["early_n"] += 1
+            t["early"] += o["early"]
+        for k in ("missing", "none", "unpaid", "absent", "trip", "holiday"):
+            if o["state"] == k:
+                t[k] += 1
+        if o["shift"] and o["state"] not in ("holiday",):
+            t["planned"] += 1
+    return t
+
+
+def _leave_year(pid, year):
+    r = db.one("SELECT SUM(CASE kind WHEN 'P' THEN 1 WHEN 'P2' THEN 0.5 ELSE 0 END) n FROM ts_days WHERE person_id=? AND d LIKE ?",
+               (pid, f"{year}-%"))
+    return (r or {}).get("n") or 0
+
+
+def person_month(person, d1, d2):
+    shifts, hol, rows, grace = _ctx(d1, d2, [person["id"]])
+    today = now().date()
+    out = []
+    d = d1
+    while d <= d2:
+        out.append(calc(person, d, rows.get((person["id"], d.isoformat())), shifts, hol, grace, today))
+        d += timedelta(days=1)
+    return out
+
+
+@router.get("")
+def view(month: str = None, person: int = None, user=Depends(current_user)):
+    d1, d2 = _month(month)
+    me = _person_of(user)
+    p = me
+    if person and (not me or person != me["id"]):
+        _need_mgr(user)
+        p = db.one("SELECT * FROM ts_people WHERE id=?", (person,))
+    res = {"mgr": mgr(user), "month": d1.isoformat()[:7], "me": me, "person": p, "today": now().date().isoformat(),
+           "kinds": KINDS, "req_kinds": REQ_KINDS}
+    if mgr(user):
+        res["people"] = db.rows("SELECT id,name,username,active FROM ts_people ORDER BY active DESC, position, name")
+        res["pending"] = db.one("SELECT COUNT(*) n FROM ts_requests WHERE status='pending'")["n"]
+    if not p:
+        return res
+    days = person_month(p, d1, d2)
+    res["days"] = days
+    res["total"] = _sum(days)
+    res["leave_year"] = {"used": _leave_year(p["id"], d1.year), "quota": p.get("leave_quota") or 12}
+    res["requests"] = db.rows("""SELECT * FROM ts_requests WHERE person_id=? AND d1<=? AND COALESCE(d2,d1)>=? ORDER BY d1""",
+                              (p["id"], d2.isoformat(), d1.isoformat()))
+    res["shifts"] = db.rows("SELECT * FROM ts_shifts WHERE active=1 ORDER BY start")
+    return res
+
+
+@router.get("/grid")
+def grid(month: str = None, user=Depends(current_user)):
+    _need_mgr(user)
+    d1, d2 = _month(month)
+    people = db.rows("SELECT * FROM ts_people WHERE active=1 ORDER BY position, name")
+    shifts, hol, rows, grace = _ctx(d1, d2)
+    today = now().date()
+    out = []
+    for p in people:
+        days = []
+        d = d1
+        while d <= d2:
+            days.append(calc(p, d, rows.get((p["id"], d.isoformat())), shifts, hol, grace, today))
+            d += timedelta(days=1)
+        out.append({"id": p["id"], "name": p["name"], "username": p["username"], "days": days, "total": _sum(days)})
+    return {"month": d1.isoformat()[:7], "people": out, "holidays": hol,
+            "shifts": db.rows("SELECT * FROM ts_shifts ORDER BY active DESC, start"), "kinds": KINDS,
+            "pending": db.one("SELECT COUNT(*) n FROM ts_requests WHERE status='pending'")["n"]}
+
+
+def _upsert(con, pid, d, by, **f):
+    cur = con.execute("SELECT * FROM ts_days WHERE person_id=? AND d=?", (pid, d)).fetchone()
+    cur = dict(cur) if cur else {"person_id": pid, "d": d}
+    cur.update(f)
+    cur["updated_by"], cur["updated"] = by, now().isoformat(timespec="seconds")
+    if not any(cur.get(k) for k in ("shift_id", "cin", "cout", "kind", "note", "excuse")):
+        con.execute("DELETE FROM ts_days WHERE person_id=? AND d=?", (pid, d))
+        return
+    con.execute("""INSERT INTO ts_days(person_id,d,shift_id,cin,cout,kind,note,excuse,source,updated_by,updated)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(person_id,d) DO UPDATE SET shift_id=excluded.shift_id, cin=excluded.cin,
+                   cout=excluded.cout, kind=excluded.kind, note=excluded.note, excuse=excluded.excuse, source=excluded.source,
+                   updated_by=excluded.updated_by, updated=excluded.updated""",
+                (pid, d, cur.get("shift_id"), cur.get("cin"), cur.get("cout"), cur.get("kind") or "", cur.get("note") or "",
+                 cur.get("excuse") or "", cur.get("source") or "hand", by, cur["updated"]))
+
+
+def _date(s, label="Ngày"):
+    try:
+        return date.fromisoformat((s or "")[:10])
+    except ValueError:
+        raise HTTPException(400, f"{label} chưa đúng")
+
+
+@router.post("/day")
+async def set_day(request: Request, user=Depends(current_user)):
+    _need_mgr(user)
+    b = await request.json()
+    pid = int(b.get("person_id") or 0)
+    p = db.one("SELECT * FROM ts_people WHERE id=?", (pid,))
+    if not p:
+        raise HTTPException(404, "Không thấy nhân sự")
+    d = _date(b.get("d")).isoformat()
+    kind = b.get("kind") or ""
+    if kind and kind not in KINDS:
+        raise HTTPException(400, "Loại ngày không hợp lệ")
+    with db.cursor() as con:
+        _upsert(con, pid, d, user["username"], shift_id=int(b["shift_id"]) if b.get("shift_id") else None,
+                cin=_hm(b.get("cin"), "Giờ vào"), cout=_hm(b.get("cout"), "Giờ ra"), kind=kind,
+                note=(b.get("note") or "").strip()[:300], excuse=b.get("excuse") or "", source="hand")
+    request.state.live = {"text": f"{user['display_name']} sửa bảng công {p['name']} ngày {d[8:10]}/{d[5:7]}", "target": p["username"]}
+    return {"ok": True}
+
+
+@router.post("/bulk")
+async def bulk(request: Request, user=Depends(current_user)):
+    """Đặt cùng một loại ngày / ca cho nhiều người trong một khoảng ngày (vd. nghỉ lễ, đổi ca cả tháng)."""
+    _need_mgr(user)
+    b = await request.json()
+    d1, d2 = _date(b.get("d1"), "Từ ngày"), _date(b.get("d2") or b.get("d1"), "Đến ngày")
+    if d2 < d1 or (d2 - d1).days > 62:
+        raise HTTPException(400, "Khoảng ngày không hợp lệ (tối đa 2 tháng)")
+    ids = [int(x) for x in (b.get("people") or [])]
+    if not ids:
+        raise HTTPException(400, "Chưa chọn nhân sự")
+    kind = b.get("kind") or ""
+    sid = int(b["shift_id"]) if b.get("shift_id") else None
+    only_work = bool(b.get("only_workdays"))
+    n = 0
+    with db.cursor() as con:
+        people = {r["id"]: dict(r) for r in con.execute(f"SELECT * FROM ts_people WHERE id IN ({','.join('?' * len(ids))})", ids)}
+        for pid, p in people.items():
+            d = d1
+            while d <= d2:
+                if not only_work or str(d.isoweekday()) in (p.get("workdays") or "123456"):
+                    f = {"kind": kind if kind != "-" else ""}
+                    if "shift_id" in b:
+                        f["shift_id"] = sid
+                    _upsert(con, pid, d.isoformat(), user["username"], **f)
+                    n += 1
+                d += timedelta(days=1)
+    request.state.live = {"text": f"{user['display_name']} cập nhật bảng công ({n} ngày)"}
+    return {"ok": True, "n": n}
+
+
+# ---------------------------------------------------------------------------
+# Nhân sự, ca làm, ngày lễ
+# ---------------------------------------------------------------------------
+@router.get("/setup")
+def setup(user=Depends(current_user)):
+    _need_mgr(user)
+    return {"people": db.rows("SELECT * FROM ts_people ORDER BY active DESC, position, name"),
+            "shifts": db.rows("SELECT * FROM ts_shifts ORDER BY active DESC, start"),
+            "holidays": db.rows("SELECT * FROM ts_holidays WHERE d >= ? ORDER BY d", (f"{now().year - 1}-01-01",)),
+            "users": db.rows("""SELECT username, display_name, dept, role FROM crm_users WHERE COALESCE(active,1)=1
+                                 AND username NOT IN (SELECT username FROM ts_people WHERE username IS NOT NULL) ORDER BY dept, display_name"""),
+            "grace": int(db.get_meta("ts_grace", "0") or 0)}
+
+
+@router.post("/people")
+async def save_person(request: Request, user=Depends(current_user)):
+    _need_mgr(user)
+    b = await request.json()
+    name = (b.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "Thiếu tên")
+    wd = "".join(sorted(set(c for c in str(b.get("workdays") or "123456") if c in "1234567")))
+    un = (b.get("username") or "").strip() or None
+    vals = (name, un, int(b["shift_id"]) if b.get("shift_id") else None, wd, 1 if b.get("active", 1) else 0,
+            (b.get("kiot_name") or "").strip(), float(b.get("leave_quota") or 12), (b.get("dept") or "").strip())
+    with db.cursor() as con:
+        if un and con.execute("SELECT 1 FROM ts_people WHERE username=? AND id<>?", (un, int(b.get("id") or 0))).fetchone():
+            raise HTTPException(400, "Tài khoản này đã gắn với người khác")
+        if b.get("id"):
+            con.execute("UPDATE ts_people SET name=?,username=?,shift_id=?,workdays=?,active=?,kiot_name=?,leave_quota=?,dept=? WHERE id=?",
+                        vals + (int(b["id"]),))
+        else:
+            con.execute("INSERT INTO ts_people(name,username,shift_id,workdays,active,kiot_name,leave_quota,dept) VALUES(?,?,?,?,?,?,?,?)", vals)
+    return {"ok": True}
+
+
+@router.post("/people/add_users")
+async def add_users(request: Request, user=Depends(current_user)):
+    """Thêm nhanh các tài khoản CRM vào bảng công (ca mặc định = ca đầu tiên, làm T2–T7)."""
+    _need_mgr(user)
+    b = await request.json()
+    names = b.get("usernames") or []
+    sh = db.one("SELECT id FROM ts_shifts WHERE active=1 ORDER BY id")
+    n = 0
+    with db.cursor() as con:
+        for un in names:
+            u = con.execute("SELECT username, display_name, dept FROM crm_users WHERE username=?", (un,)).fetchone()
+            if not u or con.execute("SELECT 1 FROM ts_people WHERE username=?", (un,)).fetchone():
+                continue
+            con.execute("INSERT INTO ts_people(name,username,shift_id,workdays,active,kiot_name,leave_quota,dept) VALUES(?,?,?,?,1,'',12,?)",
+                        (u["display_name"] or un, un, sh["id"] if sh else None, "123456", u["dept"] or ""))
+            n += 1
+    return {"ok": True, "n": n}
+
+
+@router.post("/shift")
+async def save_shift(request: Request, user=Depends(current_user)):
+    _need_mgr(user)
+    b = await request.json()
+    name = (b.get("name") or "").strip()
+    s, e = _hm(b.get("start"), "Giờ bắt đầu"), _hm(b.get("end"), "Giờ kết thúc")
+    if not name or not s or not e:
+        raise HTTPException(400, "Cần tên ca, giờ bắt đầu và kết thúc")
+    with db.cursor() as con:
+        if b.get("id"):
+            con.execute("UPDATE ts_shifts SET name=?,start=?,end=?,active=? WHERE id=?", (name, s, e, 1 if b.get("active", 1) else 0, int(b["id"])))
+        else:
+            con.execute("INSERT INTO ts_shifts(name,start,end,active) VALUES(?,?,?,1)", (name, s, e))
+    return {"ok": True}
+
+
+@router.post("/holiday")
+async def save_holiday(request: Request, user=Depends(current_user)):
+    _need_mgr(user)
+    b = await request.json()
+    d1 = _date(b.get("d"))
+    d2 = _date(b.get("d2") or b.get("d"))
+    with db.cursor() as con:
+        d = d1
+        while d <= d2 and (d - d1).days < 40:
+            if b.get("remove"):
+                con.execute("DELETE FROM ts_holidays WHERE d=?", (d.isoformat(),))
+            else:
+                con.execute("INSERT OR REPLACE INTO ts_holidays(d,name) VALUES(?,?)", (d.isoformat(), (b.get("name") or "Nghỉ lễ").strip()[:60]))
+            d += timedelta(days=1)
+    return {"ok": True}
+
+
+@router.post("/settings")
+async def save_settings(request: Request, user=Depends(current_user)):
+    _need_mgr(user)
+    b = await request.json()
+    db.set_meta("ts_grace", str(max(0, min(60, int(b.get("grace") or 0)))))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Đơn từ
+# ---------------------------------------------------------------------------
+@router.get("/requests")
+def requests_list(status: str = "", mine: int = 0, user=Depends(current_user)):
+    q = "SELECT r.*, p.name person_name, p.username person_user FROM ts_requests r JOIN ts_people p ON p.id=r.person_id WHERE 1=1"
+    a = []
+    if mine or not mgr(user):
+        me = _person_of(user)
+        if not me:
+            return []
+        q += " AND r.person_id=?"
+        a.append(me["id"])
+    if status:
+        q += " AND r.status=?"
+        a.append(status)
+    return db.rows(q + " ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.created DESC LIMIT 300", a)
+
+
+@router.post("/request")
+async def new_request(request: Request, user=Depends(current_user)):
+    b = await request.json()
+    kind = b.get("kind")
+    if kind not in REQ_KINDS:
+        raise HTTPException(400, "Chọn loại đơn")
+    if b.get("person_id") and mgr(user):
+        p = db.one("SELECT * FROM ts_people WHERE id=?", (int(b["person_id"]),))
+    else:
+        p = _person_of(user)
+    if not p:
+        raise HTTPException(400, "Anh/chị chưa có trong bảng công — nhờ phòng HCNS thêm vào")
+    d1 = _date(b.get("d1"), "Từ ngày")
+    d2 = _date(b.get("d2") or b.get("d1"), "Đến ngày") if kind in ("P", "KL", "CT") else d1
+    if d2 < d1 or (d2 - d1).days > 31:
+        raise HTTPException(400, "Khoảng ngày không hợp lệ (tối đa 31 ngày)")
+    t1, t2 = _hm(b.get("t1"), "Giờ"), _hm(b.get("t2"), "Giờ")
+    if kind == "FIX" and not (t1 or t2):
+        raise HTTPException(400, "Nhập giờ vào hoặc giờ ra cần bổ sung")
+    reason = (b.get("reason") or "").strip()[:500]
+    if not reason:
+        raise HTTPException(400, "Ghi lý do")
+    with db.cursor() as con:
+        con.execute("""INSERT INTO ts_requests(person_id,kind,d1,d2,t1,t2,reason,status,created_by,created) VALUES(?,?,?,?,?,?,?,'pending',?,?)""",
+                    (p["id"], kind, d1.isoformat(), d2.isoformat(), t1, t2, reason, user["username"], now().isoformat(timespec="seconds")))
+    rng = f"{d1:%d/%m}" + (f"–{d2:%d/%m}" if d2 != d1 else "")
+    request.state.live = {"text": f"{p['name']} gửi đơn {REQ_KINDS[kind].lower()} {rng}"}
+    return {"ok": True}
+
+
+def _apply(con, r, by):
+    d1, d2 = date.fromisoformat(r["d1"]), date.fromisoformat(r["d2"] or r["d1"])
+    p = dict(con.execute("SELECT * FROM ts_people WHERE id=?", (r["person_id"],)).fetchone())
+    d = d1
+    while d <= d2:
+        ds = d.isoformat()
+        if r["kind"] in ("P", "KL", "CT", "P2"):
+            if r["kind"] == "P2" or str(d.isoweekday()) in (p.get("workdays") or "123456"):
+                _upsert(con, p["id"], ds, by, kind=r["kind"], note=f"Đơn #{r['id']}")
+        else:
+            cur = con.execute("SELECT * FROM ts_days WHERE person_id=? AND d=?", (p["id"], ds)).fetchone()
+            cur = dict(cur) if cur else {}
+            if r["kind"] == "LATE":
+                _upsert(con, p["id"], ds, by, excuse=",".join(sorted(set(filter(None, (cur.get("excuse") or "").split(",") + ["late"])))))
+            elif r["kind"] == "EARLY":
+                _upsert(con, p["id"], ds, by, excuse=",".join(sorted(set(filter(None, (cur.get("excuse") or "").split(",") + ["early"])))))
+            elif r["kind"] == "FIX":
+                f = {}
+                if r["t1"]:
+                    f["cin"] = r["t1"]
+                if r["t2"]:
+                    f["cout"] = r["t2"]
+                _upsert(con, p["id"], ds, by, **f)
+        d += timedelta(days=1)
+
+
+@router.post("/request/{rid}")
+async def act_request(rid: int, request: Request, user=Depends(current_user)):
+    b = await request.json()
+    act = b.get("action")
+    r = db.one("SELECT r.*, p.name person_name, p.username person_user FROM ts_requests r JOIN ts_people p ON p.id=r.person_id WHERE r.id=?", (rid,))
+    if not r:
+        raise HTTPException(404, "Không thấy đơn")
+    if act == "cancel":
+        if r["status"] != "pending" or (r["created_by"] != user["username"] and r["person_user"] != user["username"] and not mgr(user)):
+            raise HTTPException(400, "Chỉ huỷ được đơn đang chờ duyệt của mình")
+        st = "cancelled"
+    elif act in ("approve", "reject"):
+        _need_mgr(user)
+        if r["status"] != "pending":
+            raise HTTPException(400, "Đơn đã được xử lý")
+        st = "approved" if act == "approve" else "rejected"
+    else:
+        raise HTTPException(400, "Thao tác không hợp lệ")
+    with db.cursor() as con:
+        con.execute("UPDATE ts_requests SET status=?, decided_by=?, decided_name=?, decided_at=?, decide_note=? WHERE id=?",
+                    (st, user["username"], user["display_name"], now().isoformat(timespec="seconds"), (b.get("note") or "").strip()[:300], rid))
+        if st == "approved":
+            _apply(con, r, user["username"])
+    lab = {"approved": "duyệt", "rejected": "không duyệt", "cancelled": "huỷ"}[st]
+    request.state.live = {"text": f"{user['display_name']} {lab} đơn {REQ_KINDS[r['kind']].lower()} của {r['person_name']}", "target": r["person_user"]}
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Nhập file chấm công (Excel / CSV xuất từ KiotViet hoặc máy chấm công)
+# ---------------------------------------------------------------------------
+_TIME = re.compile(r"(?<!\d)(\d{1,2})[:hH](\d{2})(?!\d)")
+_DATE = re.compile(r"(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?")
+
+
+def _cells(name, data):
+    if name.lower().endswith((".csv", ".txt")):
+        txt = data.decode("utf-8-sig", errors="replace")
+        dl = ";" if txt.count(";") > txt.count(",") else ("\t" if txt.count("\t") > txt.count(",") else ",")
+        return [list(r) for r in csv.reader(io.StringIO(txt), delimiter=dl)]
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    out = []
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(values_only=True):
+            out.append(list(row))
+        out.append([])
+    return out
+
+
+def _times(v):
+    if v is None:
+        return []
+    if isinstance(v, datetime):
+        return [v.strftime("%H:%M")]
+    if isinstance(v, time):
+        return [v.strftime("%H:%M")]
+    if isinstance(v, float) and 0 < v < 1:
+        m = round(v * 1440)
+        return [f"{m // 60:02d}:{m % 60:02d}"]
+    return [f"{int(h):02d}:{mm}" for h, mm in _TIME.findall(str(v)) if int(h) < 24]
+
+
+def _pdate(v, year):
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = str(v or "")
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    m = _DATE.search(s)
+    if m:
+        y = int(m.group(3)) if m.group(3) else year
+        y = y + 2000 if y < 100 else y
+        try:
+            return date(y, int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            return None
+    return None
+
+
+def parse(name, data, year):
+    """→ (bản ghi [(tên, mã, ngày, giờ vào, giờ ra)], mô tả cách đọc)."""
+    rows = _cells(name, data)
+    H = lambda c: _norm(c)
+    for hi, hr in enumerate(rows[:30]):
+        hs = [H(c) for c in hr]
+        ncol = next((i for i, h in enumerate(hs) if h in ("ten nhan vien", "nhan vien", "ho ten", "ho va ten", "ten")), None)
+        if ncol is None:
+            ncol = next((i for i, h in enumerate(hs) if "ten" in h.split() and "nhan vien" in h), None)
+        if ncol is None:
+            continue
+        code = next((i for i, h in enumerate(hs) if h.startswith("ma nhan vien") or h in ("ma nv", "ma")), None)
+        dcol = next((i for i, h in enumerate(hs) if h in ("ngay", "ngay lam viec", "ngay cham cong", "ngay lam") or (h.startswith("ngay") and "sinh" not in h and "tao" not in h)), None)
+        cin = next((i for i, h in enumerate(hs) if h in ("gio vao", "vao", "check in", "gio check in", "cham vao", "thoi gian vao")), None)
+        cout = next((i for i, h in enumerate(hs) if h in ("gio ra", "ra", "check out", "gio check out", "cham ra", "thoi gian ra")), None)
+        both = next((i for i, h in enumerate(hs) if h in ("gio cham cong", "thoi gian", "cham cong", "gio vao ra", "vao ra", "gio lam")), None)
+        out = []
+        if dcol is not None and (cin is not None or both is not None):          # dạng dọc: mỗi dòng một người – một ngày
+            last = None
+            for r in rows[hi + 1:]:
+                if not r or ncol >= len(r):
+                    continue
+                nm = r[ncol] or last
+                d = _pdate(r[dcol] if dcol < len(r) else None, year)
+                if not nm or not d:
+                    continue
+                last = nm
+                if cin is not None:
+                    a = _times(r[cin] if cin < len(r) else None)
+                    b = _times(r[cout] if cout is not None and cout < len(r) else None)
+                    ts = a + b
+                    vin, vout = (a[0] if a else None), (b[-1] if b else (a[1] if len(a) > 1 else None))
+                else:
+                    ts = _times(r[both] if both < len(r) else None)
+                    vin, vout = (ts[0] if ts else None), (ts[-1] if len(ts) > 1 else None)
+                out.append((str(nm).strip(), str(r[code]).strip() if code is not None and code < len(r) and r[code] else "", d, vin, vout))
+            return out, f"dạng mỗi dòng một ngày (dòng tiêu đề {hi + 1})"
+        # dạng ngang: mỗi dòng một người, mỗi cột một ngày
+        dcols = {}
+        for i, c in enumerate(hr):
+            if i == ncol:
+                continue
+            d = _pdate(c, year)
+            if d:
+                dcols[i] = d
+        if len(dcols) >= 3:
+            for r in rows[hi + 1:]:
+                if not r or ncol >= len(r) or not r[ncol]:
+                    continue
+                for i, d in dcols.items():
+                    ts = _times(r[i] if i < len(r) else None)
+                    if ts:
+                        out.append((str(r[ncol]).strip(), str(r[code]).strip() if code is not None and code < len(r) and r[code] else "", d,
+                                    ts[0], ts[-1] if len(ts) > 1 else None))
+            return out, f"dạng mỗi cột một ngày (dòng tiêu đề {hi + 1})"
+    raise HTTPException(400, "Không nhận ra cấu trúc file: cần có cột Tên nhân viên và cột Ngày + Giờ vào / Giờ ra "
+                             "(hoặc mỗi cột là một ngày). Gửi file mẫu cho quản trị để chỉnh cách đọc.")
+
+
+@router.post("/import")
+async def import_file(request: Request, user=Depends(current_user)):
+    _need_mgr(user)
+    b = await request.json()
+    try:
+        data = base64.b64decode(b.get("data") or "", validate=True)
+    except Exception:
+        raise HTTPException(400, "File hỏng")
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(400, "File quá lớn (tối đa 8 MB)")
+    recs, how = parse(b.get("name") or "file.xlsx", data, now().year)
+    people = db.rows("SELECT * FROM ts_people WHERE active=1")
+    idx = {}
+    for p in people:
+        for k in (p["name"], p.get("kiot_name")):
+            if k:
+                idx.setdefault(_norm(k), p)
+    agg, miss = {}, {}
+    for nm, code, d, a, z in recs:
+        p = idx.get(_norm(nm)) or (idx.get(_norm(code)) if code else None)
+        if not p:
+            miss[nm] = miss.get(nm, 0) + 1
+            continue
+        cur = agg.setdefault((p["id"], d.isoformat()), [[], p["name"]])
+        cur[0].extend(t for t in (a, z) if t)
+    agg = {k: (min(v[0]) if v[0] else None, max(v[0]) if len(set(v[0])) > 1 else None, v[1]) for k, v in agg.items()}
+    ds = sorted(k[1] for k in agg)
+    res = {"how": how, "rows": len(recs), "days": len(agg), "people": len({k[0] for k in agg}),
+           "from": ds[0] if ds else None, "to": ds[-1] if ds else None,
+           "unmatched": sorted(miss.items(), key=lambda x: -x[1])[:40],
+           "sample": [{"name": v[2], "d": k[1], "cin": v[0], "cout": v[1]} for k, v in list(agg.items())[:8]]}
+    if b.get("dry", True):
+        return res
+    with db.cursor() as con:
+        for (pid, d), (a, z, _) in agg.items():
+            _upsert(con, pid, d, user["username"], cin=a, cout=z, source="file")
+    request.state.live = {"text": f"{user['display_name']} nhập file chấm công {res['from'] or ''} → {res['to'] or ''} ({res['days']} ngày công)"}
+    res["saved"] = True
+    return res
