@@ -37,7 +37,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export"]),
 ]
-ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "hcns": "HCNS"}
+ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "ktbh": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
 API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
@@ -108,6 +108,20 @@ def seed_roles():
             for c in codes:
                 con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(["events"]), c))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('work_roles_v2','1')")
+        # Một lần: trang Công việc (việc chăm sóc khách) chỉ cho sale, trưởng nhóm sale và kế toán bán hàng.
+        # Tạo nhóm "Kế toán bán hàng" (giống nhóm Kế toán, có thêm trang Công việc) cho Hoàn và Hạnh; các nhóm khác bỏ trang Công việc.
+        if not con.execute("SELECT 1 FROM meta WHERE key='tasks_page_v1'").fetchone():
+            a = con.execute("SELECT * FROM roles WHERE code='accountant'").fetchone()
+            if a and not con.execute("SELECT 1 FROM roles WHERE code='ktbh'").fetchone():
+                pg = json.loads(a["pages"] or "[]")
+                con.execute("INSERT INTO roles(code,name,pages,scope,perms,builtin,position) VALUES('ktbh','Kế toán bán hàng',?,?,?,0,?)",
+                            (json.dumps(pg + (["tasks"] if "tasks" not in pg else [])), a["scope"], a["perms"], (a["position"] or 0)))
+                con.execute("UPDATE crm_users SET role='ktbh', ver=COALESCE(ver,0) WHERE username IN ('ketoan.hoan','ketoan.hanh') AND role='accountant'")
+            for r in con.execute("SELECT code, pages FROM roles WHERE code NOT IN ('admin','sale','lead','ktbh')").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "tasks" in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps([x for x in pg if x != "tasks"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('tasks_page_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
