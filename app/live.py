@@ -18,6 +18,19 @@ from fastapi.responses import StreamingResponse
 from .main_auth import current_user
 
 router = APIRouter(prefix="/api/live")
+
+
+def _app_ver():
+    """Dấu phiên bản giao diện: đổi khi index.html đổi (mỗi lần triển khai) → trình duyệt đang mở bản cũ tự tải lại."""
+    import hashlib
+    from pathlib import Path
+    try:
+        return hashlib.sha256((Path(__file__).parent / "static" / "index.html").read_bytes()).hexdigest()[:12]
+    except OSError:
+        return ""
+
+
+APP_VER = _app_ver()
 _events = deque(maxlen=300)
 _subs = set()
 _seq = [int(time.time())]          # bắt đầu theo thời gian để trình duyệt nhận ra máy chủ vừa khởi động lại
@@ -104,8 +117,8 @@ def _since(user, since):
 def poll(since: int = 0, user=Depends(current_user)):
     cur = _seq[0]
     if since and since < (_events[0]["seq"] - 1 if _events else cur):
-        return {"seq": cur, "reset": True, "events": []}     # đã quá xa / máy chủ khởi động lại → tải lại toàn bộ
-    return {"seq": cur, "events": _since(user, since) if since else []}
+        return {"seq": cur, "reset": True, "events": [], "ver": APP_VER}     # đã quá xa / máy chủ khởi động lại → tải lại toàn bộ
+    return {"seq": cur, "events": _since(user, since) if since else [], "ver": APP_VER}
 
 
 @router.get("")
@@ -117,7 +130,7 @@ async def stream(request: Request, since: int = 0, user=Depends(current_user)):
     async def gen():
         try:
             cur = _seq[0]
-            yield f"retry: 5000\nevent: hello\ndata: {json.dumps({'seq': cur})}\n\n"
+            yield f"retry: 5000\nevent: hello\ndata: {json.dumps({'seq': cur, 'ver': APP_VER})}\n\n"
             if since:
                 if _events and since < _events[0]["seq"] - 1:
                     yield f"event: reset\ndata: {json.dumps({'seq': cur})}\n\n"

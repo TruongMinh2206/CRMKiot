@@ -425,6 +425,8 @@ async def save(request: Request, user=Depends(current_user)):
                          _take(con, it, me), it["id"]))
             if changes:
                 _log(con, it["id"], me, "Sửa việc", None, None, "; ".join(changes))
+                if new["assignee"] != me:
+                    request.state.live = {"text": f"{user['display_name']} sửa việc {it['code']} — {new['title']}", "target": new["assignee"]}
             return {"ok": True, "id": it["id"]}
         # tạo mới
         title = (b.get("title") or "").strip()
