@@ -65,12 +65,12 @@ def bind_loop():
         pass
 
 
-def emit(area, who=None, who_name=None, text=None, target=None, data=None):
-    """Gọi được từ mọi luồng (kể cả luồng đồng bộ KiotViet)."""
+def emit(area, who=None, who_name=None, text=None, target=None, data=None, notify=None):
+    """Gọi được từ mọi luồng (kể cả luồng đồng bộ KiotViet). notify: các tài khoản cần hiện thông báo (ngoài target)."""
     with _lock:
         _seq[0] += 1
         ev = {"seq": _seq[0], "area": area, "who": who, "name": who_name, "text": text, "target": target,
-              "at": _now(), "data": data}
+              "notify": list(notify or []), "at": _now(), "data": data}
         _events.append(ev)
     for fn in _hooks:
         try:
@@ -88,7 +88,7 @@ def emit(area, who=None, who_name=None, text=None, target=None, data=None):
 
 
 def _visible(ev, user):
-    if ev.get("target") and ev["target"] == user.get("username"):
+    if ev.get("target") and ev["target"] == user.get("username") or user.get("username") in (ev.get("notify") or []):
         return True
     need = AREA_PAGES.get(ev["area"])
     if need is None:

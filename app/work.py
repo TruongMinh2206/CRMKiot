@@ -101,6 +101,11 @@ def _see_all(user):
     return can(user, "task_all")          # Quản trị / BGĐ: xem việc mọi phòng
 
 
+def _managers(dept, exclude=None):
+    """Tài khoản quản lý giao việc của phòng (nhận thông báo khi nhân viên cập nhật việc)."""
+    return [p["username"] for p in people() if p["manager"] and p["dept"] == dept and p["username"] != exclude]
+
+
 def _mgr_of(user, dept):
     return _see_all(user) or (can(user, "work_manage") and dept and user.get("dept") == dept)
 
@@ -451,6 +456,8 @@ async def save(request: Request, user=Depends(current_user)):
         _log(con, cur.lastrowid, me, "Tự tạo việc" if self_made else "Giao việc", None, status, f"Độ khó {diff}, {hours:g} giờ, hạn {due.replace('T', ' ')}")
         if not self_made:
             request.state.live = {"text": f"{user['display_name']} giao việc cho {P[to]['name']}: {title} (hạn {due[8:10]}/{due[5:7]} {due[11:16]})", "target": to}
+        else:
+            request.state.live = {"text": f"{user['display_name']} tự tạo việc: {title}", "notify": _managers(dept, me)}
         return {"ok": True, "id": cur.lastrowid}
 
 
@@ -498,7 +505,8 @@ async def bulk(request: Request, user=Depends(current_user)):
             _log(con, i, me, "Duyệt (duyệt hàng loạt)", "review", "approved")
             done.append(i)
     if done:
-        request.state.live = {"text": f"{user['display_name']} duyệt {len(done)} việc"}
+        who = [r["assignee"] for r in db.rows(f"SELECT DISTINCT assignee FROM work_items WHERE id IN ({','.join('?' * len(done))})", done)]
+        request.state.live = {"text": f"{user['display_name']} duyệt {len(done)} việc", "notify": [w for w in who if w != me]}
     return {"ok": True, "approved": len(done), "skipped": len(skipped), "ids": done}
 
 
@@ -541,8 +549,12 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
                 sets += ["revisions=COALESCE(revisions,0)+1", "done_at=NULL", "approved_at=NULL", "good=0"]
         con.execute(f"UPDATE work_items SET {', '.join(sets)} WHERE id=?", vals + [item_id])
         _log(con, item_id, me, label, it["status"], to, note or (b.get("link") if a == "done" else None))
-    tgt = it["assignee"] if me != it["assignee"] else (it["assigner"] if a == "done" and it["assigner"] != me else None)
-    request.state.live = {"text": f"{user['display_name']}: {label.lower()} việc {it['code']} — {it['title']}", "target": tgt}
+    # nhân viên tự cập nhật việc của mình → báo quản lý phòng (và người giao); quản lý thao tác → báo người làm
+    if me == it["assignee"]:
+        tgt, notify = None, sorted(set(_managers(it["dept"], me) + ([it["assigner"]] if it["assigner"] and it["assigner"] != me else [])))
+    else:
+        tgt, notify = it["assignee"], []
+    request.state.live = {"text": f"{user['display_name']}: {label.lower()} · {it['code']} — {it['title']}", "target": tgt, "notify": notify}
     return {"ok": True, "status": to}
 
 

@@ -811,7 +811,7 @@ async def backup_after_write(request: Request, call_next):
             try:
                 u = getattr(request.state, "user", None) or {}
                 info = getattr(request.state, "live", None) or {}
-                live.emit(area, u.get("username"), u.get("display_name"), info.get("text"), info.get("target"))
+                live.emit(area, u.get("username"), u.get("display_name"), info.get("text"), info.get("target"), notify=info.get("notify"))
             except Exception:
                 pass
     return resp
