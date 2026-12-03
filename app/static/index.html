@@ -1808,23 +1808,51 @@ async function wkKpi(){const M=state.wkMeta,S=state.wk,[f,e]=wkPeriod();
     ${S.period==='custom'?`<input type="date" class="f" value="${f}" onchange="state.wk.from=this.value;wkKpi()" aria-label="Từ ngày"> → <input type="date" class="f" value="${e}" onchange="state.wk.to=this.value;wkKpi()" aria-label="Đến ngày">`:''}
     ${M.me.admin?`<button class="btn small" style="margin-left:auto" onclick="wkCfg('${S.dept}')">${ic('settings')} Cài đặt phòng</button>`:''}</div>
   <p class="tkhelp">${dmy(k.from)} → ${dmy(k.to)} · <b>${hv(k.days)}</b> ngày làm việc (T7 tính nửa ngày) · khoán ${hv(c.day_hours)} giờ/ngày.${k.manager_view?'':' Bạn đang xem KPI của chính mình.'}</p>
-  ${k.rows.length?`<div class="tablewrap" style="max-height:none"><table><thead><tr><th>Nhân sự</th><th class="r" title="Việc ĐÃ DUYỆT có ngày hoàn thành trong kỳ">Việc đã duyệt</th><th class="r">% đúng hạn</th><th class="r">Quá hạn chưa xong</th><th class="r">Chưa nhận</th><th class="r">Giờ khoán</th><th class="r" title="Giờ chuẩn của việc đã báo hoàn thành (chờ duyệt + đã duyệt)">Giờ đã làm</th><th class="r">KPI năng suất</th><th>Xếp loại</th><th class="r" title="Độ khó trung bình theo giờ">Năng lực</th></tr></thead>
+  ${k.rows.length?`<div class="tablewrap" style="max-height:none"><table><thead><tr><th>Nhân sự</th><th class="r" title="Việc ĐÃ DUYỆT có ngày hoàn thành trong kỳ">Việc đã duyệt</th><th class="r">% đúng hạn</th><th class="r">Quá hạn chưa xong</th><th class="r">Chưa nhận</th><th class="r">Giờ khoán</th><th class="r" title="Giờ chuẩn của việc đã báo hoàn thành (chờ duyệt + đã duyệt)">Giờ đã làm</th><th class="r">KPI năng suất</th><th>Xếp loại</th><th class="r" title="Độ khó trung bình theo giờ">Năng lực</th><th></th></tr></thead>
     <tbody>${k.rows.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="small muted">${r.manager?'Quản lý':'Nhân viên'}</div></td><td class="r">${r.tasks}</td><td class="r">${r.ontime_pct==null?'–':hv(r.ontime_pct)+'%'}<div class="small muted">${r.ontime} đúng · ${r.late} trễ</div></td>
       <td class="r ${r.overdue_open?'wkwarn':''}">${r.overdue_open}</td><td class="r">${r.not_accepted}${r.unaccepted_hours?`<div class="small muted">${hv(r.unaccepted_hours)} giờ</div>`:''}</td><td class="r">${hv(r.khoan)}</td>
       <td class="r"><b>${hv(r.hours_done+r.mgr_hours)}</b>${r.hours_review?`<div class="small muted">${hv(r.hours_review)} chờ duyệt</div>`:''}${r.mgr_hours?`<div class="small muted">+${hv(r.mgr_hours)} giờ quản lý</div>`:''}</td>
-      <td class="r"><b>${r.kpi_pct==null?'–':hv(r.kpi_pct)+'%'}</b></td><td>${rk(r.rank)}</td><td class="r">${r.level==null?'–':hv(r.level)+' · '+r.level_rank}</td></tr>`).join('')}</tbody></table></div>`
+      <td class="r"><b>${r.kpi_pct==null?'–':hv(r.kpi_pct)+'%'}</b></td><td>${rk(r.rank)}</td><td class="r">${r.level==null?'–':hv(r.level)+' · '+r.level_rank}</td><td><button class="btn small" onclick="wkKpiDetail('${esc(r.username)}')">Chi tiết</button></td></tr>`).join('')}</tbody></table></div>`
     :'<div class="card empty">Chưa có nhân sự nào thuộc phòng này. Quản trị đặt <b>Phòng ban</b> cho tài khoản ở Cài đặt → Tài khoản.</div>'}
   <details class="wkhow"><summary>Cách tính</summary><ul>
     <li><b>Giờ đã làm</b> = tổng thời lượng chuẩn của việc đã báo hoàn thành trong kỳ (chờ duyệt + đã duyệt), tính theo ngày báo hoàn thành.</li>
     <li><b>KPI năng suất</b> = giờ đã làm ÷ giờ khoán. Xếp loại A ≥ 85% · B ≥ 65% · C ≥ 50% · D &lt; 50%. Không trừ vì trễ hạn hay phải sửa.</li>
     <li><b>Quản lý</b> được cộng ${hv(c.manager_pct)}% × giờ nhân viên đã làm xong của các việc <b>do quản lý đó giao</b>, tính trung bình trên mỗi nhân viên (giống bảng Google Sheet).</li>
-    <li><b>Việc đã duyệt, % đúng hạn, năng lực</b> chỉ tính việc ĐÃ DUYỆT. Năng lực = Σ(giờ × độ khó) ÷ Σ giờ (L1–L5).</li></ul></details>`}
+    <li><b>Việc đã duyệt, % đúng hạn, năng lực</b> chỉ tính việc ĐÃ DUYỆT. Năng lực = Σ(giờ × độ khó) ÷ Σ giờ (L1–L5).</li>
+    <li>Việc được duyệt <b>hoàn thành tốt</b>: độ khó được cộng thêm 1 bậc khi tính năng lực (vd độ khó 3 → tính 4, tối đa 5). Giờ khoán và KPI năng suất không đổi.</li>
+    <li>Bấm <b>Chi tiết</b> ở từng người để xem từng việc được tính.</li></ul></details>`}
+// Chi tiết cách tính KPI của một người: từng việc báo xong trong kỳ, giờ quản lý, việc quá hạn / chưa nhận
+async function wkKpiDetail(who){const S=state.wk,[f,e]=wkPeriod();
+  const d=await api(`/work/kpi/detail?who=${encodeURIComponent(who)}&dept=${encodeURIComponent(S.dept||'')}&from_d=${f}&to_d=${e}`),r=d.row,c=d.cfg;
+  const appr=r.items_done.filter(x=>x.status==='approved'),ha=appr.reduce((a,x)=>a+x.hours,0),hx=appr.reduce((a,x)=>a+x.hours*x.diff_eff,0);
+  const dif=x=>x.diff_eff!==x.difficulty?`${x.difficulty} → <b>${x.diff_eff}</b>`:x.difficulty;
+  const st=x=>x.status==='approved'?`<span class="tag good">Đã duyệt</span>${x.good?' <span class="tag info">Tốt +1</span>':''}`:`<span class="tag warn">${esc(x.status_vn)}</span>`;
+  const dueTag=x=>x.due_state==='Đúng hạn'?'<span class="tag good">Đúng hạn</span>':x.due_state==='Trễ hạn'?`<span class="tag bad">Trễ ${hv(x.late_hours)} giờ</span>`:esc(x.due_state||'');
+  const tbl=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:340px"><table><thead><tr>${cols.map(([h,cl])=>`<th class="${cl||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
+  const done=r.items_done.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}<div class="small muted">giao bởi ${esc(x.assigner_name||'')}${x.revisions?` · sửa ${x.revisions} lần`:''}</div></td><td class="small">${dhm(x.due_at)}</td><td class="small">${dhm(x.done_at)}</td><td>${dueTag(x)}</td><td class="r">${hv(x.hours)}</td><td class="r">${dif(x)}</td><td>${st(x)}</td></tr>`);
+  const over=r.items_over.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}</td><td class="small">${dhm(x.due_at)}</td><td><span class="tag bad">${esc(x.status_vn)}</span></td><td class="r">${hv(x.hours)}</td></tr>`);
+  const un=r.items_unacc.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}</td><td class="small">${dhm(x.assigned_at)}</td><td class="small">${dhm(x.due_at)}</td><td class="r">${hv(x.hours)}</td></tr>`);
+  const mg=r.mgr_given;const total=r.hours_done+(r.mgr_hours||0);
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">KPI ${esc(r.name)} · ${dmy(d.from)} → ${dmy(d.to)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="card" style="margin:12px 0;box-shadow:none"><div class="kv">
+      <b>Giờ khoán</b><span>${hv(c.day_hours)} giờ/ngày × ${hv(r.days)} ngày làm việc = <b>${hv(r.khoan)} giờ</b></span>
+      <b>Giờ đã làm</b><span>${hv(r.hours_done)} giờ việc đã báo xong (${hv(r.hours_done-r.hours_review)} đã duyệt + ${hv(r.hours_review)} chờ duyệt)${r.mgr_hours?` + ${hv(r.mgr_hours)} giờ quản lý`:''} = <b>${hv(total)} giờ</b></span>
+      <b>KPI năng suất</b><span>${hv(total)} ÷ ${hv(r.khoan)} = <b>${r.kpi_pct==null?'–':hv(r.kpi_pct)+'%'}</b> → xếp loại <b>${r.rank||'–'}</b> <span class="small muted">(A ≥ 85% · B ≥ 65% · C ≥ 50% · D &lt; 50%)</span></span>
+      <b>% đúng hạn</b><span>${r.ontime} đúng ÷ ${r.tasks} việc đã duyệt = <b>${r.ontime_pct==null?'–':hv(r.ontime_pct)+'%'}</b></span>
+      <b>Năng lực</b><span>Σ(giờ × độ khó) ${hv(hx)} ÷ Σ giờ ${hv(ha)} = <b>${r.level==null?'–':hv(r.level)+' · '+r.level_rank}</b> <span class="small muted">(chỉ việc đã duyệt; hoàn thành tốt +1 độ khó)</span></span></div></div>
+    <h3 style="margin:14px 0 6px">Việc đã báo xong trong kỳ (${r.items_done.length})</h3>
+    ${tbl(done,[['Mã'],['Việc'],['Hạn'],['Báo xong'],['Đúng hạn'],['Giờ','r'],['Độ khó','r'],['Trạng thái']],'Chưa có việc nào báo xong trong kỳ.')}
+    ${mg?`<h3 style="margin:14px 0 6px">Giờ quản lý</h3><p class="small">Nhân viên đã làm xong <b>${hv(mg.hours)} giờ</b> việc do ${esc(r.name)} giao ÷ ${mg.staff} nhân viên × ${hv(mg.pct)}% = <b>${hv(r.mgr_hours)} giờ</b></p>
+      ${tbl(mg.items.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}</td><td>${esc(x.assignee_name)}</td><td class="small">${dhm(x.done_at)}</td><td class="r">${hv(x.hours)}</td></tr>`),[['Mã'],['Việc'],['Người làm'],['Báo xong'],['Giờ','r']],'Chưa có việc nào.')}`:''}
+    <h3 style="margin:14px 0 6px">Quá hạn chưa xong (${r.items_over.length})</h3>${tbl(over,[['Mã'],['Việc'],['Hạn'],['Trạng thái'],['Giờ','r']],'Không có.')}
+    <h3 style="margin:14px 0 6px">Chưa nhận (${r.items_unacc.length})</h3>${tbl(un,[['Mã'],['Việc'],['Giao lúc'],['Hạn'],['Giờ','r']],'Không có.')}`);
+  $('#modalBody').style.width='min(1000px,100%)'}
 function wkCfg(code){const d=state.wkMeta.depts.find(x=>x.code===code)||{code:'',name:'',prefix:'',active:1,cfg:{}},c=d.cfg;
   const n=(id,l,v,step='1')=>`<label class="lb">${l}<input class="f" id="${id}" type="number" inputmode="decimal" step="${step}" value="${v}"></label>`;
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Cài đặt giao việc – ${esc(d.name||'phòng mới')}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   <div class="evgrid" style="margin-top:12px"><label class="lb">Mã phòng (khớp Phòng ban của tài khoản)<input class="f" id="wcCode" value="${esc(d.code)}" ${d.code?'readonly':''}></label><label class="lb">Tên<input class="f" id="wcName" value="${esc(d.name)}"></label>
   <label class="lb">Tiền tố mã việc<input class="f" id="wcPre" value="${esc(d.prefix)}"></label><label class="lb evcheck" style="justify-content:flex-end"><span><input type="checkbox" id="wcOn" ${d.active?'checked':''}> Bật giao việc cho phòng này</span></label>
-  ${n('wcDay','Giờ khoán T2–T6',c.day_hours)}${n('wcSat','Giờ khoán thứ 7',c.sat_hours)}${n('wcMgr','Quản lý cộng (% giờ việc đã giao, TB mỗi nhân viên)',c.manager_pct)}${n('wcBonus','Hoàn thành tốt cộng (%)',c.bonus_pct)}${n('wcRev','Mỗi lần sửa trừ (%)',c.revise_pct)}
+  ${n('wcDay','Giờ khoán T2–T6',c.day_hours)}${n('wcSat','Giờ khoán thứ 7',c.sat_hours)}${n('wcMgr','Quản lý cộng (% giờ việc đã giao, TB mỗi nhân viên)',c.manager_pct)}${n('wcRev','Mỗi lần sửa trừ (%)',c.revise_pct)}
   <label class="lb" style="grid-column:1/-1">Google Sheet giao việc đang dùng song song <span class="muted">(link file; để trống nếu không có)</span><input class="f" id="wcSheet" value="${esc(c.sheet_id?'https://docs.google.com/spreadsheets/d/'+c.sheet_id+'/edit':'')}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
   <label class="lb">Tab giao việc<input class="f" id="wcTab" value="${esc(c.sheet_tab||'GIAO VIỆC')}"></label><label class="lb">Tab việc định kỳ<input class="f" id="wcRec" value="${esc(c.recur_tab||'')}" placeholder="VIỆC ĐỊNH KỲ"></label>
   <p class="small muted" style="grid-column:1/-1;margin:-4px 0 8px">Chia sẻ file cho <b>${esc(state.wkMeta.sa_email||'(chưa khai báo service account ở Cài đặt → Google Sheet)')}</b> quyền <b>Người xem</b>. CRM tự đồng bộ 30 phút một lần khi có người mở trang; việc lấy từ sheet chỉ xem trên CRM. Mẫu việc định kỳ lấy về ở trạng thái Tắt.</p>
@@ -1841,7 +1869,7 @@ async function wkNames(){const n=await api('/work/names'),P=n.people;
 async function wkNamesSave(){const map={};document.querySelectorAll('.wknames select').forEach(s=>{if(s.value)map[s.dataset.raw]=s.value});
   if(!Object.keys(map).length)return toast('Chưa chọn tài khoản nào');await api('/work/names',{method:'POST',body:{map}});closeModal();toast('Đã lưu — bấm Đồng bộ sheet để cập nhật việc');work()}
 async function wkCfgSave(){const b={code:$('#wcCode').value.trim(),name:$('#wcName').value.trim(),prefix:$('#wcPre').value.trim(),active:$('#wcOn').checked,
-  cfg:{sheet_id:$('#wcSheet').value.trim(),sheet_tab:$('#wcTab').value.trim(),recur_tab:$('#wcRec').value.trim(),day_hours:$('#wcDay').value,sat_hours:$('#wcSat').value,manager_pct:$('#wcMgr').value,bonus_pct:$('#wcBonus').value,revise_pct:$('#wcRev').value,late:$('#wcLate').value,due_time:$('#wcDue').value}};
+  cfg:{sheet_id:$('#wcSheet').value.trim(),sheet_tab:$('#wcTab').value.trim(),recur_tab:$('#wcRec').value.trim(),day_hours:$('#wcDay').value,sat_hours:$('#wcSat').value,manager_pct:$('#wcMgr').value,revise_pct:$('#wcRev').value,late:$('#wcLate').value,due_time:$('#wcDue').value}};
   if(!b.code)return evErr('wcCode','Nhập mã phòng');await api('/work/depts',{method:'POST',body:b});closeModal();toast('Đã lưu cài đặt');work()}
 
 // Việc định kỳ
