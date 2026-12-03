@@ -440,16 +440,32 @@ def ask(user, history, question):
     while msgs and msgs[0]["role"] != "user":
         msgs.pop(0)
     msgs.append({"role": "user", "content": question[:2000]})
-    used, tin, tout, t0, actions = [], 0, 0, time.time(), []
-    for _ in range(MAX_STEPS):
-        r = _call(key, {"model": model, "max_tokens": 2000, "system": _system(user), "tools": _tool_defs(), "messages": msgs})
+    used, tin, tout, t0, actions, retries, parts = [], 0, 0, time.time(), [], 0, []
+    for _ in range(MAX_STEPS + 2):
+        r = _call(key, {"model": model, "max_tokens": 4000, "system": _system(user), "tools": _tool_defs(), "messages": msgs})
         u = r.get("usage") or {}
         tin += (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
         tout += u.get("output_tokens") or 0
         content = r.get("content") or []
-        if r.get("stop_reason") != "tool_use":
-            text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text").strip()
-            return text or "(Không có câu trả lời)", used, model, tin, tout, int((time.time() - t0) * 1000), actions
+        stop = r.get("stop_reason")
+        text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text").strip()
+        if stop == "max_tokens" and not any(c.get("type") == "tool_use" for c in content):
+            # bị cắt giữa chừng (câu trả lời / phần suy nghĩ quá dài): xin viết lại ngắn gọn, tối đa 2 lần
+            if retries < 2:
+                retries += 1
+                if text:
+                    msgs.append({"role": "assistant", "content": text})
+                    msgs.append({"role": "user", "content": "Câu trả lời bị cắt. Viết tiếp phần còn lại thật ngắn gọn, không lặp lại."})
+                    parts.append(text)
+                else:
+                    msgs.append({"role": "user", "content": "Trả lời ngay bằng chữ, ngắn gọn (tối đa 15 dòng), dựa trên số liệu đã tra."})
+                continue
+        if stop != "tool_use" or not any(c.get("type") == "tool_use" for c in content):
+            text = "\n".join(parts + [text]).strip()
+            if not text:
+                text = f"Em tra được dữ liệu nhưng chưa viết được câu trả lời (lý do: {stop or 'không rõ'}). Anh/chị hỏi lại cụ thể hơn giúp em, ví dụ “KPI tháng 11 của Thảo”."
+            return text, used, model, tin, tout, int((time.time() - t0) * 1000), actions
+        content = [c for c in content if c.get("type") != "thinking" or c.get("signature")]
         msgs.append({"role": "assistant", "content": content})
         res = []
         for c in content:
