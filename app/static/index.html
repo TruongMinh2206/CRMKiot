@@ -507,6 +507,8 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .livet.out{opacity:0;transform:translateY(-8px)}
 .livedot{width:8px;height:8px;border-radius:50%;background:var(--s3);margin-top:6px;flex:0 0 auto;box-shadow:0 0 0 4px color-mix(in srgb,var(--s3) 22%,transparent)}
 @keyframes livein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.wktol{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px 12px;max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:var(--r-sm,8px);padding:8px 10px}
+.wktol label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .livenew{animation:liveNew 2.4s ease}@keyframes liveNew{0%,40%{box-shadow:0 0 0 2px var(--brand)}100%{box-shadow:none}}
 #liveChip{position:fixed;top:12px;right:16px;z-index:71;display:inline-flex;gap:7px;align-items:center;padding:7px 12px;border-radius:999px;border:1px solid var(--brand);background:var(--brand-2);color:var(--brand);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(16,24,40,.12);animation:chipIn .25s ease}
 #liveChip .ic{width:15px;height:15px;transform:rotate(-90deg)}#liveChip:hover{background:var(--brand);color:#fff}
@@ -1795,33 +1797,43 @@ async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)retur
     ${c.approve&&it.status==='approved'?`<button class="btn" onclick="wkReason(${id},'revise')">Trả về cần sửa</button>`:''}
     ${c.work&&['new','doing','revise'].includes(it.status)?`<button class="btn" onclick="evRun(this,()=>wkAct(${id},'pause'))">Tạm dừng</button>`:''}
     ${c.work&&it.status==='paused'?`<button class="btn" onclick="evRun(this,()=>wkAct(${id},'resume'))">Tiếp tục</button>`:''}
-    ${c.edit&&(WK_OPEN.includes(it.status)||c.manage)?`<button class="btn" onclick="wkForm(${id})">${ic('pencil')} Sửa (hạn, độ khó, giờ, người làm)</button>`:''}
+    ${c.edit&&(WK_OPEN.includes(it.status)||c.manage)?`<button class="btn" onclick="wkForm(${id})">${ic('pencil')} Sửa (hạn, độ khó, giờ, người làm)</button>`:''}${state.wkMeta.me.assign?`<button class="btn" onclick="wkForm(0,0,${id})" title="Tạo việc giống hệt việc này cho người khác">⧉ Nhân bản cho người khác</button>`:''}
     ${c.edit&&[...WK_OPEN,'review'].includes(it.status)?`<button class="btn danger" onclick="$('#wkStop').hidden=false">Dừng việc</button>`:''}</div>
   <div id="wkStop" class="evconfirm" hidden>Dừng việc này (không tính KPI)? <button class="btn small" onclick="$('#wkStop').hidden=true">Không</button><button class="btn small danger" onclick="evRun(this,()=>wkAct(${id},'stop'))">Dừng việc</button></div>
   ${log.length?`<div class="tkhr"></div><div class="tkh2">Lịch sử</div><div class="wklog">${log.map(l=>`<div><span class="muted">${dhm(l.at)}</span> <b>${esc(l.who_name)}</b> ${esc(l.action)}${l.note?` — ${esc(l.note)}`:''}</div>`).join('')}</div>`:''}`)}
 
-function wkForm(id,self){const M=state.wkMeta,me=M.me,it=id?state.wkItems.find(x=>x.id===id):null;
+function wkForm(id,self,copyId){const M=state.wkMeta,me=M.me,it=id?state.wkItems.find(x=>x.id===id):null,src=copyId?state.wkItems.find(x=>x.id===copyId):it;
   const act=M.depts.filter(d=>d.active).map(d=>d.code);
   const can=M.people.filter(p=>act.includes(p.dept)&&(me.all||p.dept===me.dept));
-  const d=new Date(Date.now()+864e5);const due=it?it.due_at:`${iso(d)}T17:00`;
+  const d=new Date(Date.now()+864e5);const due=src?src.due_at:`${iso(d)}T17:00`;
+  const multi=!it&&!self;   // giao mới: chọn được nhiều người, mỗi người một việc giống nhau
   const giver=M.people.filter(p=>p.username!==me.username);
-  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${it?'Sửa việc':self?'Tự tạo việc':'Giao việc'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${it?'Sửa việc':self?'Tự tạo việc':copyId?'Nhân bản việc':'Giao việc'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   ${self?'<p class="small muted" style="margin:6px 0 12px">Việc sếp giao trực tiếp (bằng miệng) hoặc việc bạn tự làm. Vào <b>Đang làm</b> ngay, xong thì báo hoàn thành để quản lý duyệt.</p>':''}
-  <label class="lb" style="margin-top:10px">Tên công việc <span class="req" aria-hidden="true">*</span><input class="f" id="wkT" value="${esc(it?it.title:'')}" placeholder="VD: Đăng 50 tin tuyển dụng sale"></label>
+  <label class="lb" style="margin-top:10px">Tên công việc <span class="req" aria-hidden="true">*</span><input class="f" id="wkT" value="${esc(src?src.title:'')}" placeholder="VD: Đăng 50 tin tuyển dụng sale"></label>
   ${self?`<label class="lb">Người giao<select class="f" id="wkFrom"><option value="">Tự làm (không ai giao)</option>${giver.map(p=>`<option value="${esc(p.username)}">${esc(p.name)}</option>`).join('')}</select></label>`
+    :multi?`<div class="lb">Người nhận <span class="req" aria-hidden="true">*</span> <span class="small muted">— chọn nhiều người: mỗi người nhận một việc giống nhau</span></div>
+      <div class="row" style="gap:6px;margin:4px 0"><input class="f" id="wkToQ" placeholder="Tìm người" style="flex:1" oninput="document.querySelectorAll('#wkToL label').forEach(l=>l.hidden=!!this.value&&!l.textContent.toLowerCase().includes(this.value.toLowerCase()))"><button type="button" class="btn small" onclick="document.querySelectorAll('#wkToL label:not([hidden]) input').forEach(x=>x.checked=true);wkToN()">Chọn tất cả</button><button type="button" class="btn small" onclick="document.querySelectorAll('#wkToL input').forEach(x=>x.checked=false);wkToN()">Bỏ chọn</button></div>
+      <div id="wkToL" class="wktol">${can.filter(p=>!copyId||p.username!==src.assignee).map(p=>`<label><input type="checkbox" value="${esc(p.username)}" onchange="wkToN()"> ${esc(p.name)}${me.all?` <span class="muted small">${esc(wkDept(p.dept))}</span>`:''}</label>`).join('')}</div><div class="small muted" id="wkToN" style="margin:2px 0 8px">Chưa chọn ai</div>`
     :`<label class="lb">Người nhận <span class="req" aria-hidden="true">*</span><select class="f" id="wkTo">${it?'':'<option value="">— chọn —</option>'}${can.map(p=>`<option value="${esc(p.username)}" ${it&&it.assignee===p.username?'selected':''}>${esc(p.name)}${me.all?' · '+esc(wkDept(p.dept)):''}</option>`).join('')}</select></label>`}
-  <div class="evgrid"><label class="lb">Độ khó<select class="f" id="wkD">${[1,2,3,4,5].map(n=>`<option value="${n}" ${(it?it.difficulty:2)===n?'selected':''}>${WK_LV[n]}</option>`).join('')}</select></label>
-   <label class="lb">Thời lượng chuẩn (giờ)<input class="f" id="wkH" type="number" inputmode="decimal" min="0.05" step="0.25" value="${it?it.hours:1}"></label></div>
+  <div class="evgrid"><label class="lb">Độ khó<select class="f" id="wkD">${[1,2,3,4,5].map(n=>`<option value="${n}" ${(src?src.difficulty:2)===n?'selected':''}>${WK_LV[n]}</option>`).join('')}</select></label>
+   <label class="lb">Thời lượng chuẩn (giờ)<input class="f" id="wkH" type="number" inputmode="decimal" min="0.05" step="0.25" value="${src?src.hours:1}"></label></div>
   <div class="chips" style="margin:-4px 0 10px">${[0.25,0.5,1,2,4,8].map(h=>`<button type="button" class="chip" onclick="$('#wkH').value=${h}">${hv(h)} giờ</button>`).join('')}</div>
   <label class="lb">Hạn hoàn thành <span class="req" aria-hidden="true">*</span><input class="f" id="wkDue" type="datetime-local" value="${due}"></label>
-  <label class="lb">Ghi chú<input class="f" id="wkN" value="${esc(it?it.note||'':'')}" placeholder="Yêu cầu, link tài liệu…"></label>
-  <p class="small muted">Điểm tiêu chuẩn = độ khó × giờ. KPI tính theo <b>giờ chuẩn</b> này, không theo thời gian làm thực tế.</p>
-  <div class="row"><button class="btn primary" onclick="evRun(this,()=>wkSave(${id||0},${self?1:0}))">${it?'Lưu':self?'Tạo việc':'Giao việc'}</button>${it?`<button class="btn danger" onclick="$('#wkDel').hidden=false">Xoá</button>`:''}</div>
+  <label class="lb">Ghi chú<input class="f" id="wkN" value="${esc(src?src.note||'':'')}" placeholder="Yêu cầu, link tài liệu…"></label>
+  <p class="small muted">KPI tính theo <b>giờ chuẩn</b> này (chia đều từ ngày nhận đến ngày báo xong), không theo thời gian làm thực tế.</p>
+  <div class="row"><button class="btn primary" onclick="evRun(this,()=>wkSave(${id||0},${self?1:0}))" id="wkGo">${it?'Lưu':self?'Tạo việc':'Giao việc'}</button>${it?`<button class="btn danger" onclick="$('#wkDel').hidden=false">Xoá</button>`:''}</div>
   ${it?`<div id="wkDel" class="evconfirm" hidden>Xoá hẳn việc này? <button class="btn small" onclick="$('#wkDel').hidden=true">Không</button><button class="btn small danger" onclick="evRun(this,()=>wkDelete(${id}))">Xoá</button></div>`:''}`);$('#modalBody').style.width='min(560px,100%)'}
 async function wkSave(id,self){const b={title:$('#wkT').value.trim(),difficulty:+$('#wkD').value,hours:+$('#wkH').value,due_at:$('#wkDue').value,note:$('#wkN').value};
   if(!b.title)return evErr('wkT','Nhập tên công việc');if(!(b.hours>0))return evErr('wkH','Giờ phải lớn hơn 0');if(!b.due_at)return evErr('wkDue','Chọn hạn');
-  if(id)b.id=id;if(self){b.assignee=state.wkMeta.me.username;b.assigner=$('#wkFrom').value||undefined}else{b.assignee=$('#wkTo').value;if(!b.assignee)return evErr('wkTo','Chọn người nhận')}
+  if(id)b.id=id;
+  if(!id&&!self){const L=[...document.querySelectorAll('#wkToL input:checked')].map(x=>x.value);if(!L.length)return toast('Chọn ít nhất một người nhận');
+    const P=state.wkMeta.people,fail=[];let ok=0;
+    for(const [i,u] of L.entries()){toast(`Đang giao việc ${i+1}/${L.length}…`,'busy');try{await api('/work',{method:'POST',body:{...b,assignee:u},quiet:true});ok++}catch(e){fail.push(((P.find(p=>p.username===u)||{}).name||u)+': '+e.message)}}
+    wkKeep();if(!fail.length){closeModal();toast(ok>1?`Đã giao ${ok} việc giống nhau cho ${ok} người`:'Đã giao việc')}else toast(`Đã giao ${ok}/${L.length}. Lỗi — ${fail.join('; ')}`,'err');work();return}
+  if(self){b.assignee=state.wkMeta.me.username;b.assigner=$('#wkFrom').value||undefined}else{b.assignee=$('#wkTo').value;if(!b.assignee)return evErr('wkTo','Chọn người nhận')}
   await api('/work',{method:'POST',body:b});wkKeep();closeModal();toast(id?'Đã lưu':self?'Đã tạo việc':'Đã giao việc');work()}
+function wkToN(){const n=document.querySelectorAll('#wkToL input:checked').length,el=$('#wkToN'),go=$('#wkGo');if(el)el.textContent=n?`Đã chọn ${n} người → tạo ${n} việc`:'Chưa chọn ai';if(go)go.textContent=n>1?`Giao ${n} việc`:'Giao việc'}
 async function wkDelete(id){await api('/work',{method:'POST',body:{id,delete:true}});if(state.wkResp){state.wkResp.items=state.wkItems=state.wkItems.filter(x=>x.id!==id)}wkKeep();closeModal();toast('Đã xoá việc');work()}
 
 // KPI / Dashboard
