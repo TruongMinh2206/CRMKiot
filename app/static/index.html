@@ -507,6 +507,7 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .livet.out{opacity:0;transform:translateY(-8px)}
 .livedot{width:8px;height:8px;border-radius:50%;background:var(--s3);margin-top:6px;flex:0 0 auto;box-shadow:0 0 0 4px color-mix(in srgb,var(--s3) 22%,transparent)}
 @keyframes livein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.livenew{animation:liveNew 2.4s ease}@keyframes liveNew{0%,40%{box-shadow:0 0 0 2px var(--brand)}100%{box-shadow:none}}
 #liveChip{position:fixed;top:12px;right:16px;z-index:71;display:inline-flex;gap:7px;align-items:center;padding:7px 12px;border-radius:999px;border:1px solid var(--brand);background:var(--brand-2);color:var(--brand);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(16,24,40,.12);animation:chipIn .25s ease}
 #liveChip .ic{width:15px;height:15px;transform:rotate(-90deg)}#liveChip:hover{background:var(--brand);color:#fff}
 @keyframes chipIn{from{opacity:0;transform:translateY(-6px)}}@media (max-width:760px){#liveChip{top:auto;bottom:84px;right:12px}}
@@ -1631,10 +1632,34 @@ async function wkGet(path,fn){const c=WKC.get(path),tab=state.wk.tab;state._wkLa
         if(state.page==='work'&&state.wk.tab===tab&&!document.querySelector('#modal.open'))fn()}).catch(()=>WKP.delete(path))}
     return JSON.parse(c)}
   const r=await api(path);WKC.set(path,JSON.stringify(r));WKT.set(path,Date.now());return r}
-// Có người khác cập nhật: tải ngầm dữ liệu của tab đang xem, chỉ vẽ lại khi dữ liệu thật sự khác (không hiện "Đang tải…")
+// Cập nhật tại chỗ: so sánh cây HTML mới với cây đang hiển thị, chỉ sửa đúng chỗ khác (giữ nguyên ô đang gõ, vị trí cuộn, thẻ đang kéo)
+const mKey=n=>n.nodeType===1?(n.id||n.getAttribute('data-id')||n.getAttribute('data-key')||null):null;
+function morph(a,b){
+  if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return}
+  for(const at of [...a.attributes])if(!b.hasAttribute(at.name))a.removeAttribute(at.name);
+  for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){if(document.activeElement!==a){if(a.type==='checkbox'||a.type==='radio')a.checked=b.checked;else if(a.value!==b.value)a.value=b.value}if(a.tagName!=='SELECT')return}
+  morphKids(a,b)}
+function morphKids(a,b){const keyed=new Map();for(const k of a.childNodes){const key=mKey(k);if(key)keyed.set(key,k)}
+  const nk=[...b.childNodes];
+  nk.forEach((nb,i)=>{const key=mKey(nb),cur=a.childNodes[i];let m=null;
+    if(key&&keyed.has(key)&&keyed.get(key).nodeName===nb.nodeName)m=keyed.get(key);
+    else if(!key&&cur&&!mKey(cur)&&cur.nodeName===nb.nodeName&&cur.nodeType===nb.nodeType)m=cur;
+    if(m){if(m!==cur)a.insertBefore(m,cur||null);morph(m,nb)}
+    else{a.insertBefore(nb,cur||null);if(nb.nodeType===1&&nb.matches('.wkcard,.evcard'))nb.classList.add('livenew')}});
+  while(a.childNodes.length>nk.length)a.removeChild(a.lastChild)}
+// chạy hàm vẽ vào một bản nháp ẩn rồi "morph" sang phần đang hiển thị
+async function morphRender(id,fn){const real=document.getElementById(id);if(!real)return fn();
+  const tmp=real.cloneNode(false);tmp.style.display='none';real.id=id+'__live';real.before(tmp);tmp.id=id;
+  const y=scrollY;try{await fn()}finally{const cur=document.getElementById(id);tmp.remove();real.id=id;if(cur===tmp)morphKids(real,tmp);scrollTo(0,y)}}
+function liveBusy(){return !!(document.querySelector('#modal.open')||document.querySelector('.dragging'))}
+// Có người khác cập nhật: tải ngầm dữ liệu của tab đang xem; khác thì cập nhật tại chỗ, không tải lại trang, không cần bấm
 async function wkRevalidate(){const L=state._wkLast;if(!L||state.page!=='work'||state.wk.tab!==L.tab)return;
   const r=await api(L.path).catch(()=>null);if(!r)return;const t=JSON.stringify(r);WKT.set(L.path,Date.now());if(t===WKC.get(L.path))return;WKC.set(L.path,t);
-  if(state.page!=='work'||state.wk.tab!==L.tab||document.querySelector('#modal.open'))return;const sc=wkScroll();await L.fn();wkScroll(sc)}
+  wkApplyLive()}
+async function wkApplyLive(){const L=state._wkLast;if(!L||state.page!=='work'||state.wk.tab!==L.tab)return;
+  if(liveBusy()){clearTimeout(LIVE.t2);LIVE.t2=setTimeout(wkApplyLive,2500);return}
+  const sc=wkScroll();await morphRender('wkBody',L.fn);wkScroll(sc);try{wkDnD()}catch(e){}}
 function wkScroll(set){const cols=[...document.querySelectorAll('.wkboard .evcol')];if(!set)return Object.fromEntries(cols.map(c=>[c.dataset.key,(c.querySelector('.evcolb')||{}).scrollTop||0]));
   cols.forEach(c=>{const b=c.querySelector('.evcolb');if(b&&set[c.dataset.key])b.scrollTop=set[c.dataset.key]})}
 async function work(){
@@ -1709,9 +1734,9 @@ function wkMove(id,to){const it=state.wkItems.find(x=>x.id===id);if(!it)return;c
   if(to==='done'&&s==='review'&&c.approve)return wkAct(id,'approve');
   toast(to==='done'&&c.work&&!c.approve?'Báo hoàn thành trước (kéo sang Chờ duyệt) — quản lý duyệt mới sang Đã xong':to===s||(to==='doing'&&['doing','revise'].includes(s))?'':'Không chuyển việc sang cột này được')}
 function wkDnD(){let dragId=null;
-  document.querySelectorAll('.wkboard .wkcard[draggable]').forEach(c=>{c.addEventListener('dragstart',x=>{dragId=+c.dataset.id;c.classList.add('dragging');x.dataTransfer.effectAllowed='move';try{x.dataTransfer.setData('text/plain',c.dataset.id)}catch(_){}});c.addEventListener('dragend',()=>c.classList.remove('dragging'))});
-  document.querySelectorAll('.wkboard .evcol').forEach(col=>{col.addEventListener('dragover',x=>{x.preventDefault();col.classList.add('over')});col.addEventListener('dragleave',x=>{if(!col.contains(x.relatedTarget))col.classList.remove('over')});
-    col.addEventListener('drop',x=>{x.preventDefault();col.classList.remove('over');const id=dragId||+x.dataTransfer.getData('text/plain');dragId=null;if(id)wkMove(id,col.dataset.key)})})}
+  document.querySelectorAll('.wkboard .wkcard[draggable]').forEach(c=>{if(c._dnd)return;c._dnd=1;c.addEventListener('dragstart',x=>{window._wkDrag=+c.dataset.id;c.classList.add('dragging');x.dataTransfer.effectAllowed='move';try{x.dataTransfer.setData('text/plain',c.dataset.id)}catch(_){}});c.addEventListener('dragend',()=>c.classList.remove('dragging'))});
+  document.querySelectorAll('.wkboard .evcol').forEach(col=>{if(col._dnd)return;col._dnd=1;col.addEventListener('dragover',x=>{x.preventDefault();col.classList.add('over')});col.addEventListener('dragleave',x=>{if(!col.contains(x.relatedTarget))col.classList.remove('over')});
+    col.addEventListener('drop',x=>{x.preventDefault();col.classList.remove('over');const id=window._wkDrag||+x.dataTransfer.getData('text/plain');window._wkDrag=null;if(id)wkMove(id,col.dataset.key)})})}
 function wkStrip(s){const box=(l,v,c='',sub='')=>`<div class="wkbox ${c}"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
   return `<div class="wkstrip">${box('Cần xong hôm nay',s.due_today,s.due_today?'warn':'',s.due_tomorrow?'mai thêm '+s.due_tomorrow+' việc':'')}${box('Chưa nhận',s.new,s.new?'info':'',s.workload_new?hv(s.workload_new)+' giờ':'')}${box('Đang làm',s.doing)}${box('Chờ duyệt',s.review)}${box('Quá hạn',s.overdue,s.overdue?'bad':'')}
     ${box('Workload hôm nay',hv(s.workload_today)+' giờ',s.workload_today>s.khoan_today&&s.khoan_today?'bad':'')}${box('Đã làm hôm nay',hv(s.hours_today)+' / '+hv(s.khoan_today)+' giờ',s.khoan_today&&s.hours_today>=s.khoan_today?'good':'')}${box('Năng lực hôm nay',s.level_today==null?'–':hv(s.level_today))}</div>`}
@@ -2683,8 +2708,12 @@ function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC
   if(ev.area==='kiot'&&typeof refreshSync==='function')refreshSync();
   // Không tự vẽ lại trang khi người khác thao tác: chỉ hiện nút nhỏ "Có cập nhật mới", người dùng bấm khi muốn xem
   if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;
-  if(state.page==='work'){clearTimeout(LIVE.t);LIVE.t=setTimeout(wkCheck,600);return}     // giao việc: chỉ báo khi phần đang xem thật sự đổi
+  if(state.page==='work'){clearTimeout(LIVE.t);LIVE.t=setTimeout(wkRevalidate,500);return}   // giao việc: cập nhật tại chỗ
+  if(state.page==='tools'&&state._rmOn===state._nav){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,500);return}   // lịch phòng họp: cập nhật tại chỗ
   liveChip(true)}
+async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return;if(liveBusy()){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,2500);return}
+  const D=rmWeekOf(state.rm.day),d=await api(`/rooms?from_d=${D[0]}&to_d=${D[6]}`).catch(()=>null);if(!d)return;
+  if(JSON.stringify(d)===JSON.stringify(state.rmData))return;state.rmData=d;await morphRender('main',()=>rmDraw(D))}
 async function wkCheck(){const L=state._wkLast;if(!L||state.page!=='work')return;const r=await api(L.path).catch(()=>null);
   if(r&&JSON.stringify(r)!==WKC.get(L.path)&&state.page==='work'&&state.wk.tab===L.tab)liveChip(true)}
 function liveChip(on){let c=document.getElementById('liveChip');if(!on){if(c)c.remove();return}
