@@ -267,14 +267,24 @@ def _gen_recurring(t=None):
                 start = max(start, date.fromisoformat(r["last_on"]) + timedelta(days=1))
             d = start
             while d <= today:
-                last = ((d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
-                hit = ((r["cycle"] == "daily" and d.weekday() < 6) or (r["cycle"] == "weekly" and d.weekday() == r["weekday"])
-                       or (r["cycle"] == "monthly" and d.day == min(r["monthday"] or 1, last)))      # 31 = ngày cuối tháng
-                if hit:
-                    key = f"dk:{r['id']}:{d.isoformat()}"
-                    if not con.execute("SELECT 1 FROM work_items WHERE auto_key=?", (key,)).fetchone():
+                # ngày hạn của kỳ chứa ngày d: hằng ngày = chính ngày đó; hằng tuần = thứ đã chọn của tuần đó (T2 là đầu tuần);
+                # hằng tháng = ngày đã chọn của tháng đó. Việc được giao sớm (tối đa 6 ngày trước hạn) để kịp làm, không phải giao đúng ngày hạn.
+                if r["cycle"] == "daily":
+                    due_d = d if d.weekday() < 6 else None
+                elif r["cycle"] == "weekly":
+                    due_d = d + timedelta(days=(r["weekday"] or 0) - d.weekday())
+                    due_d = due_d if due_d >= d else None
+                else:
+                    last = ((d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+                    due_d = d.replace(day=min(r["monthday"] or 1, last))      # 31 = ngày cuối tháng
+                    due_d = due_d if 0 <= (due_d - d).days <= 6 else None
+                if due_d:
+                    key = f"dk:{r['id']}:{due_d.isoformat()}"
+                    dup = con.execute("SELECT 1 FROM work_items WHERE auto_key=? OR (recur_id=? AND substr(due_at,1,10)=?)",
+                                      (key, r["id"], due_d.isoformat())).fetchone()
+                    if not dup:
                         at = t if d == today else datetime(d.year, d.month, d.day, 7, 0)
-                        due = f"{d.isoformat()}T{r['due_time'] or '23:59'}"
+                        due = f"{due_d.isoformat()}T{r['due_time'] or '23:59'}"
                         cur = con.execute("""INSERT OR IGNORE INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,status,
                                              source,recur_id,auto_key,created_by,updated) VALUES(?,?,?,?,?,?,?,?,?,?,'new','recurring',?,?,?,?)""",
                                           (_code(con, r["dept"], t), r["dept"], r["title"], f"Việc định kỳ DK-{r['id']:02d}", r["assigner"], r["assignee"],
