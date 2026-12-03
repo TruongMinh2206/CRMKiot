@@ -2698,12 +2698,12 @@ function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();
   const es=new EventSource('/api/live'+(LIVE.seq?'?since='+LIVE.seq:''));LIVE.es=es;
-  es.addEventListener('hello',e=>{LIVE.fails=0;const d=JSON.parse(e.data);if(!LIVE.seq)LIVE.seq=d.seq});
+  es.addEventListener('hello',e=>{LIVE.fails=0;const d=JSON.parse(e.data);if(!LIVE.seq)LIVE.seq=d.seq;appVer(d.ver)});
   es.addEventListener('reset',e=>{LIVE.seq=JSON.parse(e.data).seq;liveApply({area:'settings'},true)});
   es.onmessage=e=>{try{liveEvent(JSON.parse(e.data))}catch(x){}};
   es.onerror=()=>{LIVE.fails++;if(LIVE.fails>=4&&LIVE.es){LIVE.es.close();LIVE.es=null;livePoll()}}}
 function livePoll(){clearInterval(LIVE.poll);const tick=async()=>{try{const r=await fetch('/api/live/poll?since='+LIVE.seq);if(r.status===401)return liveStop();const d=await r.json();
-    if(d.reset&&LIVE.seq)liveApply({area:'settings'},true);LIVE.seq=d.seq;(d.events||[]).forEach(liveEvent);
+    appVer(d.ver);if(d.reset&&LIVE.seq)liveApply({area:'settings'},true);LIVE.seq=d.seq;(d.events||[]).forEach(liveEvent);
     if(LIVE.fails&&window.EventSource&&!LIVE.es&&Date.now()-LIVE.last>120000){LIVE.last=Date.now();LIVE.fails=0;clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who='';liveStart()}}catch(e){}};
   LIVE.poll=setInterval(tick,30000);tick()}
 function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)return;LIVE.seq=ev.seq;
@@ -2723,6 +2723,11 @@ async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return
   if(JSON.stringify(d)===JSON.stringify(state.rmData))return;state.rmData=d;await morphRender('main',()=>rmDraw(D))}
 async function wkCheck(){const L=state._wkLast;if(!L||state.page!=='work')return;const r=await api(L.path).catch(()=>null);
   if(r&&JSON.stringify(r)!==WKC.get(L.path)&&state.page==='work'&&state.wk.tab===L.tab)liveChip(true)}
+// Máy chủ vừa triển khai bản mới: máy đang mở bản cũ tự tải lại khi rảnh (không đang mở bảng nhập / đang gõ), để không chạy code cũ
+function appVer(v){if(!v)return;if(!LIVE.ver){LIVE.ver=v;return}if(v===LIVE.ver)return;
+  const go=()=>{const a=document.activeElement,busy=document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select'))||document.querySelector('.dragging');
+    if(!busy)return location.reload();let c=document.getElementById('liveChip');if(!c){liveChip(true);c=document.getElementById('liveChip')}
+    c.querySelector('span').textContent='CRM có bản mới · bấm để tải lại';c.onclick=()=>location.reload();setTimeout(go,20000)};go()}
 function liveChip(on){let c=document.getElementById('liveChip');if(!on){if(c)c.remove();return}
   if(!c){c=document.createElement('button');c.id='liveChip';c.type='button';c.innerHTML=`${ic('arrow')}<span>Có cập nhật mới · bấm để xem</span>`;
     c.onclick=async()=>{liveChip(false);await liveRefresh(true)};document.body.appendChild(c)}}
