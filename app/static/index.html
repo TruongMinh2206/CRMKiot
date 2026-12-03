@@ -1621,13 +1621,17 @@ const wkDue=it=>{const c=it.due_state==='Quá hạn'||it.due_state==='Trễ hạ
 
 // Giao việc: hiện ngay dữ liệu đã nhớ, tải ngầm bản mới rồi vẽ lại nếu có thay đổi (không còn "Đang tải…" mỗi lần bấm)
 const WKC=new Map(),WKT=new Map(),WKP=new Set();
-async function wkGet(path,fn){const c=WKC.get(path),tab=state.wk.tab;
+async function wkGet(path,fn){const c=WKC.get(path),tab=state.wk.tab;state._wkLast={path,fn,tab};
   if(c!==undefined){
     if(!WKP.has(path)&&Date.now()-(WKT.get(path)||0)>3000){WKP.add(path);
       api(path).then(r=>{WKP.delete(path);WKT.set(path,Date.now());const t=JSON.stringify(r);if(t===WKC.get(path))return;WKC.set(path,t);
         if(state.page==='work'&&state.wk.tab===tab&&!document.querySelector('#modal.open'))fn()}).catch(()=>WKP.delete(path))}
     return JSON.parse(c)}
   const r=await api(path);WKC.set(path,JSON.stringify(r));WKT.set(path,Date.now());return r}
+// Có người khác cập nhật: tải ngầm dữ liệu của tab đang xem, chỉ vẽ lại khi dữ liệu thật sự khác (không hiện "Đang tải…")
+async function wkRevalidate(){const L=state._wkLast;if(!L||state.page!=='work'||state.wk.tab!==L.tab)return;
+  const r=await api(L.path).catch(()=>null);if(!r)return;const t=JSON.stringify(r);WKT.set(L.path,Date.now());if(t===WKC.get(L.path))return;WKC.set(L.path,t);
+  if(state.page!=='work'||state.wk.tab!==L.tab||document.querySelector('#modal.open'))return;const sc=wkScroll();await L.fn();wkScroll(sc)}
 function wkScroll(set){const cols=[...document.querySelectorAll('.wkboard .evcol')];if(!set)return Object.fromEntries(cols.map(c=>[c.dataset.key,(c.querySelector('.evcolb')||{}).scrollTop||0]));
   cols.forEach(c=>{const b=c.querySelector('.evcolb');if(b&&set[c.dataset.key])b.scrollTop=set[c.dataset.key]})}
 async function work(){
@@ -2669,14 +2673,16 @@ function livePoll(){clearInterval(LIVE.poll);const tick=async()=>{try{const r=aw
   LIVE.poll=setInterval(tick,30000);tick()}
 function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)return;LIVE.seq=ev.seq;
   const mine=state.user&&ev.who===state.user.username,me=state.user&&state.user.username;
-  if(!mine&&ev.text&&(ev.target===me||(LIVE_PAGES[ev.area]||[]).includes(state.page)||ev.area==='rooms'))liveToast(ev);
+  // chỉ báo khi việc liên quan trực tiếp đến mình (giao cho mình, duyệt việc của mình…) hoặc lịch phòng họp lúc đang xem lịch; còn lại cập nhật ngầm
+  if(!mine&&ev.text&&(ev.target===me||(ev.area==='rooms'&&state.page==='tools')))liveToast(ev);
   liveApply(ev,!mine)}
-function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();WKC.clear()}catch(e){}
+function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC.clear()}catch(e){}
   if(ev.area==='kiot'&&typeof refreshSync==='function')refreshSync();
   if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,700)}
 async function liveRefresh(){const a=document.activeElement,busy=document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select')&&!a.closest('#aiP'))||document.querySelector('.dragging');
   if(busy){clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,4000);return}
   if(state.page==='tools'&&document.querySelector('#main iframe'))return;const y=scrollY;try{if(state.page==='tools'&&state._rmOn===state._nav){await rmLoad()}
+    else if(state.page==='work'){await wkRevalidate()}
     else{state._soft=true;await loadPage()}}catch(e){}finally{state._soft=false}requestAnimationFrame(()=>scrollTo(0,y))}
 function liveToast(ev){let box=document.getElementById('liveBox');if(!box){box=document.createElement('div');box.id='liveBox';box.setAttribute('aria-live','polite');document.body.appendChild(box)}
   const el=document.createElement('div');el.className='livet';el.innerHTML=`<span class="livedot"></span><div>${esc(ev.text)}<small>${esc((ev.at||'').slice(11,16))}</small></div><button aria-label="Đóng">×</button>`;
