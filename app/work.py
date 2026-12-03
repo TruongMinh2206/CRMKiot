@@ -152,12 +152,19 @@ def late_factor(it, cfg):
     return cfg["late"][1] if (done - due).total_seconds() <= 24 * 3600 else cfg["late"][2]
 
 
+def eff_difficulty(it):
+    """Độ khó dùng để tính năng lực: việc được duyệt "hoàn thành tốt" cộng thêm 1 bậc (tối đa 5)."""
+    d = it["difficulty"] or 0
+    return min(5, d + 1) if it.get("good") and it.get("status") == "approved" else d
+
+
 def enrich(it, user=None, names=None, cfg=None, t=None):
     cfg = cfg or _cfg(it["dept"])
     t = t or now()
     due, done = _dt(it["due_at"]), _dt(it["done_at"])
     std = round((it["difficulty"] or 0) * (it["hours"] or 0), 2)
     it["points_std"] = std
+    it["diff_eff"] = eff_difficulty(it)
     it["status_vn"] = STATUS.get(it["status"], it["status"])
     if it["status"] in DONE or (it["status"] in ("rejected", "stopped") and done):
         it["due_state"] = "Đúng hạn" if not due or (done and done <= due) else "Trễ hạn"
@@ -171,8 +178,8 @@ def enrich(it, user=None, names=None, cfg=None, t=None):
     it["late_hours"] = round(((done or t) - due).total_seconds() / 3600, 1) if due and (done or t) > due and it["status"] not in ("stopped",) else 0
     it["points_real"] = None
     if it["status"] == "approved":
-        f = late_factor(it, cfg) * max(0, 1 - cfg["revise_pct"] / 100 * (it["revisions"] or 0)) * (1 + cfg["bonus_pct"] / 100 if it["good"] else 1)
-        it["points_real"] = round(std * f, 2)
+        f = late_factor(it, cfg) * max(0, 1 - cfg["revise_pct"] / 100 * (it["revisions"] or 0))
+        it["points_real"] = round(it["diff_eff"] * (it["hours"] or 0) * f, 2)
     a = _dt(it["assigned_at"])
     it["workload_day"] = round((it["hours"] or 0) / _span_days(a.date(), due.date()), 2) if a and due and due.date() >= a.date() else it["hours"]
     if names is not None:
@@ -359,7 +366,7 @@ def my_summary(user, t=None):
             "overdue": sum(1 for r in open_ if r["due_state"] == "Quá hạn"),
             "workload_today": round(wl_today, 2), "workload_new": round(sum(r["hours"] or 0 for r in open_ if r["status"] == "new"), 2),
             "hours_today": round(h_today, 2), "khoan_today": khoan,
-            "level_today": round(sum((r["hours"] or 0) * (r["difficulty"] or 0) for r in done_today) / h_today, 2) if h_today else None}
+            "level_today": round(sum((r["hours"] or 0) * eff_difficulty(r) for r in done_today) / h_today, 2) if h_today else None}
 
 
 @router.get("/{item_id}/log")
@@ -542,7 +549,7 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # KPI / Dashboard
 # ---------------------------------------------------------------------------
-def kpi_rows(dept, d1, d2, t=None, only=None):
+def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
     t = t or now()
     cfg = _cfg(dept)
     members = [p for p in people() if p["dept"] == dept and (only is None or p["username"] == only)]
@@ -565,12 +572,20 @@ def kpi_rows(dept, d1, d2, t=None, only=None):
         ontime = sum(1 for r in appr if r["due_state"] == "Đúng hạn")
         over = [r for r in mine if r["status"] in ("new", "doing", "revise") and r["due_at"] and s1 <= r["due_at"] < s2 and _dt(r["due_at"]) < t]
         unacc = [r for r in mine if r["status"] == "new" and r["assigned_at"] and s1 <= r["assigned_at"] < s2]
-        return {"tasks": len(appr), "ontime": ontime, "late": len(appr) - ontime,
+        res = {"tasks": len(appr), "ontime": ontime, "late": len(appr) - ontime,
                 "ontime_pct": round(ontime / len(appr) * 100, 1) if appr else None,
                 "overdue_open": len(over), "not_accepted": len(unacc), "unaccepted_hours": round(sum(r["hours"] for r in unacc), 2),
                 "hours_done": round(h, 2), "hours_review": round(h - ha, 2),
-                "level": round(sum(r["hours"] * r["difficulty"] for r in appr) / ha, 2) if ha else None,
+                "level": round(sum(r["hours"] * r["diff_eff"] for r in appr) / ha, 2) if ha else None,
                 "points_std": round(sum(r["points_std"] for r in appr), 2), "points_real": round(sum(r["points_real"] or 0 for r in appr), 2)}
+        if detail:
+            keys = ("id", "code", "title", "difficulty", "diff_eff", "hours", "status", "status_vn", "due_state", "assigned_at", "due_at",
+                    "done_at", "approved_at", "good", "revisions", "late_hours", "assigner")
+
+            def pick(L):
+                return [{k: r.get(k) for k in keys} for r in sorted(L, key=lambda r: r.get("done_at") or r.get("due_at") or "")]
+            res["items_done"], res["items_over"], res["items_unacc"] = pick(done), pick(over), pick(unacc)
+        return res
 
     staff = [p for p in allm if not p["manager"]]
     staff_names = {p["username"] for p in staff}
@@ -586,12 +601,40 @@ def kpi_rows(dept, d1, d2, t=None, only=None):
     for p in members:
         c = calc(p["username"])
         c["mgr_hours"] = round(given(p["username"]) * cfg["manager_pct"] / 100, 2) if p["manager"] else 0
+        if detail and p["manager"]:
+            g = [r for r in rows if r["assigner"] == p["username"] and r["assignee"] in staff_names
+                 and r["status"] in DONE and r["done_at"] and s1 <= r["done_at"] < s2]
+            c["mgr_given"] = {"staff": len(staff), "hours": round(sum(r["hours"] or 0 for r in g), 2), "pct": cfg["manager_pct"],
+                              "items": [{"code": r["code"], "title": r["title"], "assignee": r["assignee"], "hours": r["hours"],
+                                         "done_at": r["done_at"], "status_vn": r["status_vn"]} for r in sorted(g, key=lambda r: r["done_at"])]}
         total = c["hours_done"] + c["mgr_hours"]
         c["kpi_pct"] = round(total / khoan * 100 + 1e-9, 1) if khoan else None   # làm tròn như Google Sheet (0,05 lên)
         c["rank"] = None if c["kpi_pct"] is None else "A" if c["kpi_pct"] >= 85 else "B" if c["kpi_pct"] >= 65 else "C" if c["kpi_pct"] >= 50 else "D"
         c["level_rank"] = None if c["level"] is None else f"L{min(5, max(1, int(c['level'])))}"
         out.append(dict(p, **c, khoan=khoan, days=days))
     return out
+
+
+@router.get("/kpi/detail")
+def kpi_detail(who: str, dept: str = None, from_d: str = None, to_d: str = None, user=Depends(current_user)):
+    """Chi tiết cách tính KPI của một người: từng việc được tính, giờ quản lý, công thức."""
+    t = now()
+    d1 = date.fromisoformat(from_d) if from_d else t.date().replace(day=1)
+    d2 = date.fromisoformat(to_d) if to_d else t.date()
+    dept = dept or user.get("dept") or ""
+    if not (_mgr_of(user, dept) or who == user["username"]):
+        raise HTTPException(403, "Chỉ xem được KPI của mình")
+    rows = kpi_rows(dept, d1, d2, t, only=who, detail=True)
+    if not rows:
+        raise HTTPException(404, "Không thấy nhân sự trong phòng này")
+    names = _names()
+    r = rows[0]
+    for k in ("items_done", "items_over", "items_unacc"):
+        for it in r[k]:
+            it["assigner_name"] = names.get(it["assigner"], it["assigner"] or "")
+    for it in (r.get("mgr_given") or {}).get("items", []):
+        it["assignee_name"] = names.get(it["assignee"], it["assignee"])
+    return {"dept": dept, "from": d1.isoformat(), "to": d2.isoformat(), "row": r, "cfg": _cfg(dept)}
 
 
 @router.get("/kpi")
