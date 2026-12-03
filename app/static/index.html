@@ -1815,7 +1815,7 @@ async function wkKpi(){const M=state.wkMeta,S=state.wk,[f,e]=wkPeriod();
       <td class="r"><b>${r.kpi_pct==null?'–':hv(r.kpi_pct)+'%'}</b></td><td>${rk(r.rank)}</td><td class="r">${r.level==null?'–':hv(r.level)+' · '+r.level_rank}</td><td><button class="btn small" onclick="wkKpiDetail('${esc(r.username)}')">Chi tiết</button></td></tr>`).join('')}</tbody></table></div>`
     :'<div class="card empty">Chưa có nhân sự nào thuộc phòng này. Quản trị đặt <b>Phòng ban</b> cho tài khoản ở Cài đặt → Tài khoản.</div>'}
   <details class="wkhow"><summary>Cách tính</summary><ul>
-    <li><b>Giờ đã duyệt</b> = tổng thời lượng chuẩn của việc <b>đã được duyệt</b>, tính theo ngày báo hoàn thành trong kỳ. Việc chờ duyệt chưa được tính — duyệt xong mới cộng.</li>
+    <li><b>Giờ đã duyệt</b> = giờ chuẩn của việc <b>đã được duyệt</b>, <b>chia đều cho các ngày làm (T2–T7) từ ngày nhận đến ngày báo xong</b>; kỳ đang xem chỉ tính phần rơi vào kỳ. Vd việc 3 giờ nhận 20/11, xong 02/12 (11 ngày làm) → tuần 30/11–03/12 được 3 ngày = 0,82 giờ. Việc chờ duyệt chưa được tính — duyệt xong mới cộng.</li>
     <li><b>KPI năng suất</b> = giờ đã duyệt ÷ giờ khoán. Xếp loại A ≥ 85% · B ≥ 65% · C ≥ 50% · D &lt; 50%. Không trừ vì trễ hạn hay phải sửa.</li>
     <li><b>Quản lý</b> được cộng ${hv(c.manager_pct)}% × giờ đã duyệt của nhân viên ở các việc <b>do quản lý đó giao</b>, tính trung bình trên mỗi nhân viên (giống bảng Google Sheet).</li>
     <li><b>Việc đã duyệt, % đúng hạn, năng lực</b> chỉ tính việc ĐÃ DUYỆT. Năng lực = Σ(giờ × độ khó) ÷ Σ giờ (L1–L5).</li>
@@ -1824,12 +1824,12 @@ async function wkKpi(){const M=state.wkMeta,S=state.wk,[f,e]=wkPeriod();
 // Chi tiết cách tính KPI của một người: từng việc báo xong trong kỳ, giờ quản lý, việc quá hạn / chưa nhận
 async function wkKpiDetail(who){const S=state.wk,[f,e]=wkPeriod();
   const d=await api(`/work/kpi/detail?who=${encodeURIComponent(who)}&dept=${encodeURIComponent(S.dept||'')}&from_d=${f}&to_d=${e}`),r=d.row,c=d.cfg;
-  const appr=r.items_done.filter(x=>x.status==='approved'),ha=appr.reduce((a,x)=>a+x.hours,0),hx=appr.reduce((a,x)=>a+x.hours*x.diff_eff,0);
+  const appr=r.items_done.filter(x=>x.status==='approved'),ha=appr.reduce((a,x)=>a+x.hours_in,0),hx=appr.reduce((a,x)=>a+x.hours_in*x.diff_eff,0);
   const dif=x=>x.diff_eff!==x.difficulty?`${x.difficulty} → <b>${x.diff_eff}</b>`:x.difficulty;
   const st=x=>x.status==='approved'?`<span class="tag good">Đã duyệt</span>${x.good?' <span class="tag info">Tốt +1</span>':''}`:`<span class="tag warn">${esc(x.status_vn)}</span><div class="small muted">chưa tính</div>`;
   const dueTag=x=>x.due_state==='Đúng hạn'?'<span class="tag good">Đúng hạn</span>':x.due_state==='Trễ hạn'?`<span class="tag bad">Trễ ${hv(x.late_hours)} giờ</span>`:esc(x.due_state||'');
   const tbl=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:340px"><table><thead><tr>${cols.map(([h,cl])=>`<th class="${cl||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
-  const done=r.items_done.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}<div class="small muted">giao bởi ${esc(x.assigner_name||'')}${x.revisions?` · sửa ${x.revisions} lần`:''}</div></td><td class="small">${dhm(x.due_at)}</td><td class="small">${dhm(x.done_at)}</td><td>${dueTag(x)}</td><td class="r">${hv(x.hours)}</td><td class="r">${dif(x)}</td><td>${st(x)}</td></tr>`);
+  const done=r.items_done.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}<div class="small muted">giao bởi ${esc(x.assigner_name||'')}${x.revisions?` · sửa ${x.revisions} lần`:''}</div></td><td class="small">${x.start_at?dmy(x.start_at).slice(0,5):''}</td><td class="small">${dhm(x.due_at)}</td><td class="small">${dhm(x.done_at)}</td><td>${dueTag(x)}</td><td class="r">${hv(x.hours)}</td><td class="r"><b>${hv(x.hours_in)}</b>${x.days_all>1?`<div class="small muted">${x.days_in}/${x.days_all} ngày</div>`:''}</td><td class="r">${dif(x)}</td><td>${st(x)}</td></tr>`);
   const over=r.items_over.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}</td><td class="small">${dhm(x.due_at)}</td><td><span class="tag bad">${esc(x.status_vn)}</span></td><td class="r">${hv(x.hours)}</td></tr>`);
   const un=r.items_unacc.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}</td><td class="small">${dhm(x.assigned_at)}</td><td class="small">${dhm(x.due_at)}</td><td class="r">${hv(x.hours)}</td></tr>`);
   const mg=r.mgr_given;const total=r.hours_done+(r.mgr_hours||0);
@@ -1840,8 +1840,9 @@ async function wkKpiDetail(who){const S=state.wk,[f,e]=wkPeriod();
       <b>KPI năng suất</b><span>${hv(total)} ÷ ${hv(r.khoan)} = <b>${r.kpi_pct==null?'–':hv(r.kpi_pct)+'%'}</b> → xếp loại <b>${r.rank||'–'}</b> <span class="small muted">(A ≥ 85% · B ≥ 65% · C ≥ 50% · D &lt; 50%)</span></span>
       <b>% đúng hạn</b><span>${r.ontime} đúng ÷ ${r.tasks} việc đã duyệt = <b>${r.ontime_pct==null?'–':hv(r.ontime_pct)+'%'}</b></span>
       <b>Năng lực</b><span>Σ(giờ × độ khó) ${hv(hx)} ÷ Σ giờ ${hv(ha)} = <b>${r.level==null?'–':hv(r.level)+' · '+r.level_rank}</b> <span class="small muted">(chỉ việc đã duyệt; hoàn thành tốt +1 độ khó)</span></span></div></div>
-    <h3 style="margin:14px 0 6px">Việc đã báo xong trong kỳ (${r.items_done.length})</h3>
-    ${tbl(done,[['Mã'],['Việc'],['Hạn'],['Báo xong'],['Đúng hạn'],['Giờ','r'],['Độ khó','r'],['Trạng thái']],'Chưa có việc nào báo xong trong kỳ.')}
+    <h3 style="margin:14px 0 6px">Việc có giờ rơi vào kỳ (${r.items_done.length})</h3>
+    <p class="small muted" style="margin:0 0 6px">Giờ của mỗi việc chia đều cho các ngày làm (T2–T7) từ ngày nhận đến ngày báo xong; kỳ đang xem chỉ tính phần rơi vào kỳ.</p>
+    ${tbl(done,[['Mã'],['Việc'],['Nhận'],['Hạn'],['Báo xong'],['Đúng hạn'],['Giờ việc','r'],['Tính trong kỳ','r'],['Độ khó','r'],['Trạng thái']],'Chưa có việc nào báo xong.')}
     ${mg?`<h3 style="margin:14px 0 6px">Giờ quản lý</h3><p class="small">Nhân viên có <b>${hv(mg.hours)} giờ</b> việc đã duyệt do ${esc(r.name)} giao ÷ ${mg.staff} nhân viên × ${hv(mg.pct)}% = <b>${hv(r.mgr_hours)} giờ</b></p>
       ${tbl(mg.items.map(x=>`<tr><td class="muted small">${esc(x.code)}</td><td>${esc(x.title)}</td><td>${esc(x.assignee_name)}</td><td class="small">${dhm(x.done_at)}</td><td class="r">${hv(x.hours)}</td></tr>`),[['Mã'],['Việc'],['Người làm'],['Báo xong'],['Giờ','r']],'Chưa có việc nào.')}`:''}
     <h3 style="margin:14px 0 6px">Quá hạn chưa xong (${r.items_over.length})</h3>${tbl(over,[['Mã'],['Việc'],['Hạn'],['Trạng thái'],['Giờ','r']],'Không có.')}
