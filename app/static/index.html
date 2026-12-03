@@ -507,7 +507,10 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .livet.out{opacity:0;transform:translateY(-8px)}
 .livedot{width:8px;height:8px;border-radius:50%;background:var(--s3);margin-top:6px;flex:0 0 auto;box-shadow:0 0 0 4px color-mix(in srgb,var(--s3) 22%,transparent)}
 @keyframes livein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-@media print{#liveBox{display:none}}
+#liveChip{position:fixed;top:12px;right:16px;z-index:71;display:inline-flex;gap:7px;align-items:center;padding:7px 12px;border-radius:999px;border:1px solid var(--brand);background:var(--brand-2);color:var(--brand);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(16,24,40,.12);animation:chipIn .25s ease}
+#liveChip .ic{width:15px;height:15px;transform:rotate(-90deg)}#liveChip:hover{background:var(--brand);color:#fff}
+@keyframes chipIn{from{opacity:0;transform:translateY(-6px)}}@media (max-width:760px){#liveChip{top:auto;bottom:84px;right:12px}}
+@media print{#liveBox,#liveChip{display:none}}
 /* Bảng công */
 .tsmnav{gap:8px;align-items:center}.tsmnav b{min-width:120px;text-align:center}
 .tstiles .tile.tswarn .v{color:var(--warn-ink)}.tstiles .tile.tsbad .d{color:var(--bad-ink)}
@@ -742,7 +745,7 @@ let _warmed='';
 function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!state.user)return;_warmed=key;
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
-async function loadPage(){setTimeout(warm,1500);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
+async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
   try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work,timesheet}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
@@ -2674,12 +2677,20 @@ function livePoll(){clearInterval(LIVE.poll);const tick=async()=>{try{const r=aw
 function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)return;LIVE.seq=ev.seq;
   const mine=state.user&&ev.who===state.user.username,me=state.user&&state.user.username;
   // chỉ báo khi việc liên quan trực tiếp đến mình (giao cho mình, duyệt việc của mình…) hoặc lịch phòng họp lúc đang xem lịch; còn lại cập nhật ngầm
-  if(!mine&&ev.text&&(ev.target===me||(ev.area==='rooms'&&state.page==='tools')))liveToast(ev);
+  if(!mine&&ev.text&&(ev.target===me||(ev.notify||[]).includes(me)||ev.area==='rooms'))liveToast(ev);
   liveApply(ev,!mine)}
 function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC.clear()}catch(e){}
   if(ev.area==='kiot'&&typeof refreshSync==='function')refreshSync();
-  if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,700)}
-async function liveRefresh(){const a=document.activeElement,busy=document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select')&&!a.closest('#aiP'))||document.querySelector('.dragging');
+  // Không tự vẽ lại trang khi người khác thao tác: chỉ hiện nút nhỏ "Có cập nhật mới", người dùng bấm khi muốn xem
+  if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;
+  if(state.page==='work'){clearTimeout(LIVE.t);LIVE.t=setTimeout(wkCheck,600);return}     // giao việc: chỉ báo khi phần đang xem thật sự đổi
+  liveChip(true)}
+async function wkCheck(){const L=state._wkLast;if(!L||state.page!=='work')return;const r=await api(L.path).catch(()=>null);
+  if(r&&JSON.stringify(r)!==WKC.get(L.path)&&state.page==='work'&&state.wk.tab===L.tab)liveChip(true)}
+function liveChip(on){let c=document.getElementById('liveChip');if(!on){if(c)c.remove();return}
+  if(!c){c=document.createElement('button');c.id='liveChip';c.type='button';c.innerHTML=`${ic('arrow')}<span>Có cập nhật mới · bấm để xem</span>`;
+    c.onclick=async()=>{liveChip(false);await liveRefresh(true)};document.body.appendChild(c)}}
+async function liveRefresh(force){const a=document.activeElement,busy=!force&&(document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select')&&!a.closest('#aiP'))||document.querySelector('.dragging'));
   if(busy){clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,4000);return}
   if(state.page==='tools'&&document.querySelector('#main iframe'))return;const y=scrollY;try{if(state.page==='tools'&&state._rmOn===state._nav){await rmLoad()}
     else if(state.page==='work'){await wkRevalidate()}
