@@ -549,6 +549,36 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # KPI / Dashboard
 # ---------------------------------------------------------------------------
+def _wd(d1, d2):
+    """Số ngày T2–T7 trong [d1, d2] (Chủ nhật không tính), có thể bằng 0."""
+    n, d = 0, d1
+    while d <= d2:
+        n += 1 if d.weekday() < 6 else 0
+        d += timedelta(days=1)
+    return n
+
+
+def split_hours(r, d1, d2):
+    """Chia đều giờ của việc đã báo xong cho các ngày làm (T2–T7) từ ngày nhận đến ngày báo xong; ghi phần rơi vào [d1, d2]."""
+    r["hours_in"], r["days_in"], r["days_all"], r["start_at"] = 0, 0, 0, None
+    end = _dt(r.get("done_at"))
+    if r.get("status") not in DONE or not end:
+        return
+    st = _dt(r.get("accepted_at")) or _dt(r.get("assigned_at")) or end
+    a, b = st.date(), end.date()
+    if a > b:
+        a = b
+    r["start_at"] = a.isoformat()
+    total = _wd(a, b)
+    lo, hi = max(a, d1), min(b, d2)
+    if total == 0:                               # nhận và xong cùng trong ngày Chủ nhật
+        total, inside = 1, 1 if d1 <= b <= d2 else 0
+    else:
+        inside = _wd(lo, hi) if lo <= hi else 0
+    r["days_all"], r["days_in"] = total, inside
+    r["hours_in"] = round((r["hours"] or 0) * inside / total, 4) if inside else 0
+
+
 def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
     t = t or now()
     cfg = _cfg(dept)
@@ -562,13 +592,17 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
     rows = db.rows("SELECT * FROM work_items WHERE dept=? AND status<>'stopped'", (dept,))
     for r in rows:
         enrich(r, None, None, cfg, t)
+        split_hours(r, d1, d2)
 
     def calc(u):
         mine = [r for r in rows if r["assignee"] == u]
         done = [r for r in mine if r["status"] in DONE and r["done_at"] and s1 <= r["done_at"] < s2]
         appr = [r for r in done if r["status"] == "approved"]
-        h = sum(r["hours"] for r in done)
-        ha = sum(r["hours"] for r in appr)
+        # giờ được chia đều từ ngày nhận đến ngày báo xong: kỳ đang xem chỉ nhận phần rơi vào kỳ
+        span = [r for r in mine if r["status"] in DONE and r["hours_in"]]
+        span_a = [r for r in span if r["status"] == "approved"]
+        h = sum(r["hours_in"] for r in span)
+        ha = sum(r["hours_in"] for r in span_a)
         ontime = sum(1 for r in appr if r["due_state"] == "Đúng hạn")
         over = [r for r in mine if r["status"] in ("new", "doing", "revise") and r["due_at"] and s1 <= r["due_at"] < s2 and _dt(r["due_at"]) < t]
         unacc = [r for r in mine if r["status"] == "new" and r["assigned_at"] and s1 <= r["assigned_at"] < s2]
@@ -576,15 +610,15 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
                 "ontime_pct": round(ontime / len(appr) * 100, 1) if appr else None,
                 "overdue_open": len(over), "not_accepted": len(unacc), "unaccepted_hours": round(sum(r["hours"] for r in unacc), 2),
                 "hours_done": round(ha, 2), "hours_review": round(h - ha, 2),          # KPI chỉ tính giờ việc ĐÃ DUYỆT
-                "level": round(sum(r["hours"] * r["diff_eff"] for r in appr) / ha, 2) if ha else None,
+                "level": round(sum(r["hours_in"] * r["diff_eff"] for r in span_a) / ha, 2) if ha else None,
                 "points_std": round(sum(r["points_std"] for r in appr), 2), "points_real": round(sum(r["points_real"] or 0 for r in appr), 2)}
         if detail:
             keys = ("id", "code", "title", "difficulty", "diff_eff", "hours", "status", "status_vn", "due_state", "assigned_at", "due_at",
-                    "done_at", "approved_at", "good", "revisions", "late_hours", "assigner")
+                    "done_at", "approved_at", "good", "revisions", "late_hours", "assigner", "hours_in", "days_in", "days_all", "start_at")
 
             def pick(L):
                 return [{k: r.get(k) for k in keys} for r in sorted(L, key=lambda r: r.get("done_at") or r.get("due_at") or "")]
-            res["items_done"], res["items_over"], res["items_unacc"] = pick(done), pick(over), pick(unacc)
+            res["items_done"], res["items_over"], res["items_unacc"] = pick(span), pick(over), pick(unacc)
         return res
 
     staff = [p for p in allm if not p["manager"]]
@@ -594,8 +628,8 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         """Giờ nhân viên đã làm xong trong kỳ của các việc do quản lý này giao, chia đều cho số nhân viên (khớp cách bảng Google Sheet đang tính)."""
         if not staff:
             return 0
-        return sum(r["hours"] or 0 for r in rows if r["assigner"] == mgr and r["assignee"] in staff_names
-                   and r["status"] == "approved" and r["done_at"] and s1 <= r["done_at"] < s2) / len(staff)
+        return sum(r["hours_in"] for r in rows if r["assigner"] == mgr and r["assignee"] in staff_names
+                   and r["status"] == "approved" and r["hours_in"]) / len(staff)
 
     out = []
     for p in members:
@@ -603,9 +637,9 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         c["mgr_hours"] = round(given(p["username"]) * cfg["manager_pct"] / 100, 2) if p["manager"] else 0
         if detail and p["manager"]:
             g = [r for r in rows if r["assigner"] == p["username"] and r["assignee"] in staff_names
-                 and r["status"] == "approved" and r["done_at"] and s1 <= r["done_at"] < s2]
-            c["mgr_given"] = {"staff": len(staff), "hours": round(sum(r["hours"] or 0 for r in g), 2), "pct": cfg["manager_pct"],
-                              "items": [{"code": r["code"], "title": r["title"], "assignee": r["assignee"], "hours": r["hours"],
+                 and r["status"] == "approved" and r["hours_in"]]
+            c["mgr_given"] = {"staff": len(staff), "hours": round(sum(r["hours_in"] for r in g), 2), "pct": cfg["manager_pct"],
+                              "items": [{"code": r["code"], "title": r["title"], "assignee": r["assignee"], "hours": round(r["hours_in"], 2),
                                          "done_at": r["done_at"], "status_vn": r["status_vn"]} for r in sorted(g, key=lambda r: r["done_at"])]}
         total = c["hours_done"] + c["mgr_hours"]
         c["kpi_pct"] = round(total / khoan * 100 + 1e-9, 1) if khoan else None   # làm tròn như Google Sheet (0,05 lên)
