@@ -575,7 +575,7 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         res = {"tasks": len(appr), "ontime": ontime, "late": len(appr) - ontime,
                 "ontime_pct": round(ontime / len(appr) * 100, 1) if appr else None,
                 "overdue_open": len(over), "not_accepted": len(unacc), "unaccepted_hours": round(sum(r["hours"] for r in unacc), 2),
-                "hours_done": round(h, 2), "hours_review": round(h - ha, 2),
+                "hours_done": round(ha, 2), "hours_review": round(h - ha, 2),          # KPI chỉ tính giờ việc ĐÃ DUYỆT
                 "level": round(sum(r["hours"] * r["diff_eff"] for r in appr) / ha, 2) if ha else None,
                 "points_std": round(sum(r["points_std"] for r in appr), 2), "points_real": round(sum(r["points_real"] or 0 for r in appr), 2)}
         if detail:
@@ -595,7 +595,7 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         if not staff:
             return 0
         return sum(r["hours"] or 0 for r in rows if r["assigner"] == mgr and r["assignee"] in staff_names
-                   and r["status"] in DONE and r["done_at"] and s1 <= r["done_at"] < s2) / len(staff)
+                   and r["status"] == "approved" and r["done_at"] and s1 <= r["done_at"] < s2) / len(staff)
 
     out = []
     for p in members:
@@ -603,7 +603,7 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         c["mgr_hours"] = round(given(p["username"]) * cfg["manager_pct"] / 100, 2) if p["manager"] else 0
         if detail and p["manager"]:
             g = [r for r in rows if r["assigner"] == p["username"] and r["assignee"] in staff_names
-                 and r["status"] in DONE and r["done_at"] and s1 <= r["done_at"] < s2]
+                 and r["status"] == "approved" and r["done_at"] and s1 <= r["done_at"] < s2]
             c["mgr_given"] = {"staff": len(staff), "hours": round(sum(r["hours"] or 0 for r in g), 2), "pct": cfg["manager_pct"],
                               "items": [{"code": r["code"], "title": r["title"], "assignee": r["assignee"], "hours": r["hours"],
                                          "done_at": r["done_at"], "status_vn": r["status_vn"]} for r in sorted(g, key=lambda r: r["done_at"])]}
