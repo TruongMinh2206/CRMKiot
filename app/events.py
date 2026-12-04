@@ -553,3 +553,176 @@ async def event_import(eid: int, request: Request, user=Depends(current_user)):
                          json.dumps([{"step": "s0", "at": now, "by": _who(user)}], ensure_ascii=False), now, now, _who(user)))
             added += 1
     return {"added": added, "dup": dup}
+
+
+# ---------------------------------------------------------------------------
+# Bài đăng hashtag của khách & tương tác của sếp
+# ---------------------------------------------------------------------------
+PLATFORMS = {"fb": "Facebook", "tiktok": "TikTok", "ig": "Instagram", "zalo": "Zalo", "khac": "Khác"}
+BOSS_ACTS = {"like": "Thả tim / thích", "cmt": "Bình luận", "share": "Chia sẻ"}
+
+
+def _bosses():
+    v = db.get_meta("post_bosses") or "Sếp Nam, Sếp Ly"
+    return [x.strip() for x in v.split(",") if x.strip()]
+
+
+def _platform(url, given=None):
+    if given in PLATFORMS:
+        return given
+    u = (url or "").lower()
+    for k, keys in (("tiktok", ("tiktok.",)), ("ig", ("instagram.", "instagr.am")), ("zalo", ("zalo.",)),
+                    ("fb", ("facebook.", "fb.com", "fb.watch", "m.me"))):
+        if any(x in u for x in keys):
+            return k
+    return "khac"
+
+
+def _norm_name(s):
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(s or "")).replace("đ", "d").replace("Đ", "D")
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in s if unicodedata.category(c) != "Mn").lower()).strip()
+
+
+def _match_ec(con, eid, name=None, phone=None):
+    """Tìm khách trong danh sách sự kiện theo SĐT, rồi theo tên (khớp đúng hoặc chứa nhau, chỉ khi duy nhất)."""
+    rows = [dict(r) for r in con.execute("SELECT id, name, phone, customer_id FROM event_customers WHERE event_id=?", (eid,))]
+    np_ = norm_phone(phone) if phone else None
+    if np_:
+        for r in rows:
+            if norm_phone(r["phone"]) == np_:
+                return r
+    n = _norm_name(name)
+    if not n:
+        return None
+    ex = [r for r in rows if _norm_name(r["name"]) == n]
+    if len(ex) == 1:
+        return ex[0]
+    part = [r for r in rows if _norm_name(r["name"]) and (n in _norm_name(r["name"]) or _norm_name(r["name"]) in n)]
+    return part[0] if len(part) == 1 else None
+
+
+def _int(v):
+    try:
+        s = re.sub(r"[^\d.,kKmM]", "", str(v or ""))
+        if not s:
+            return None
+        mul = 1000 if s[-1] in "kK" else 1_000_000 if s[-1] in "mM" else 1
+        s = s.rstrip("kKmM").replace(",", ".")
+        return int(round(float(s) * mul)) if mul > 1 else int(float(s.replace(".", "")))
+    except ValueError:
+        return None
+
+
+def _save_post(con, eid, b, user, source="tay"):
+    url = (b.get("url") or "").strip()
+    if not url:
+        raise HTTPException(400, "Dán link bài đăng")
+    old = con.execute("SELECT * FROM event_posts WHERE event_id=? AND (id=? OR url=?)", (eid, int(b.get("id") or 0), url)).fetchone()
+    old = dict(old) if old else None
+    ec = None
+    if b.get("ec_id"):
+        ec = con.execute("SELECT id, name, customer_id FROM event_customers WHERE id=? AND event_id=?", (int(b["ec_id"]), eid)).fetchone()
+        ec = dict(ec) if ec else None
+    elif not (old and old.get("ec_id")):
+        ec = _match_ec(con, eid, b.get("author") or b.get("name"), b.get("phone"))
+    boss = b.get("boss") if isinstance(b.get("boss"), dict) else _json(old["boss"], {}) if old else {}
+    boss = {k: [a for a in v if a in BOSS_ACTS] for k, v in boss.items() if isinstance(v, list)}
+    boss = {k: v for k, v in boss.items() if v}
+    vals = {"ec_id": ec["id"] if ec else (old or {}).get("ec_id"), "customer_id": ec["customer_id"] if ec else (old or {}).get("customer_id"),
+            "author": (b.get("author") or b.get("name") or (old or {}).get("author") or (ec or {}).get("name") or "").strip()[:120],
+            "platform": _platform(url, b.get("platform") or (old or {}).get("platform")), "url": url,
+            "posted_at": (b.get("posted_at") or (old or {}).get("posted_at") or "").strip()[:16],
+            "hashtags": (b.get("hashtags") if b.get("hashtags") is not None else (old or {}).get("hashtags") or "").strip()[:300],
+            "content": (b.get("content") if b.get("content") is not None else (old or {}).get("content") or "").strip()[:1000],
+            "likes": _int(b["likes"]) if "likes" in b else (old or {}).get("likes"),
+            "comments": _int(b["comments"]) if "comments" in b else (old or {}).get("comments"),
+            "shares": _int(b["shares"]) if "shares" in b else (old or {}).get("shares"),
+            "views": _int(b["views"]) if "views" in b else (old or {}).get("views"),
+            "boss": json.dumps(boss, ensure_ascii=False),
+            "note": (b.get("note") if b.get("note") is not None else (old or {}).get("note") or "").strip()[:500],
+            "updated": _now(), "updated_by": _who(user)}
+    if old:
+        con.execute(f"UPDATE event_posts SET {', '.join(k + '=?' for k in vals)} WHERE id=?", (*vals.values(), old["id"]))
+        pid = old["id"]
+    else:
+        vals.update({"event_id": eid, "source": source, "created": _now(), "created_by": _who(user)})
+        cur = con.execute(f"INSERT INTO event_posts({', '.join(vals)}) VALUES({', '.join('?' * len(vals))})", tuple(vals.values()))
+        pid = cur.lastrowid
+    if vals["ec_id"]:                       # khách đã có bài: ghi link vào thẻ khách nếu thẻ chưa có (để chỉ tiêu "bài hashtag" khớp)
+        con.execute("UPDATE event_customers SET post=? WHERE id=? AND COALESCE(post,'')=''", (url, vals["ec_id"]))
+    return pid, not old
+
+
+@router.get("/events/{eid}/posts")
+def event_posts(eid: int, user=Depends(current_user)):
+    e = _event(eid)
+    posts = db.rows("SELECT * FROM event_posts WHERE event_id=? ORDER BY COALESCE(posted_at,created) DESC, id DESC", (eid,))
+    ecs = {c["id"]: c for c in db.rows("SELECT id, name, phone, sale, kind, post, customer_id FROM event_customers WHERE event_id=?", (eid,))}
+    bosses = _bosses()
+    for p in posts:
+        p["boss"] = _json(p["boss"], {})
+        c = ecs.get(p["ec_id"]) or {}
+        p["customer"], p["sale"] = c.get("name"), c.get("sale")
+    with_post = {p["ec_id"] for p in posts if p["ec_id"]}
+    no_post = [c for c in ecs.values() if c["id"] not in with_post and not (c["post"] or "").strip()]
+    summ = {"posts": len(posts), "customers": len(with_post), "unmatched": sum(1 for p in posts if not p["ec_id"]),
+            "by_platform": {k: sum(1 for p in posts if p["platform"] == k) for k in PLATFORMS},
+            "boss": {b: sum(1 for p in posts if p["boss"].get(b)) for b in bosses},
+            "need_boss": sum(1 for p in posts if not p["boss"]),
+            "likes": sum(p["likes"] or 0 for p in posts), "comments": sum(p["comments"] or 0 for p in posts),
+            "shares": sum(p["shares"] or 0 for p in posts), "views": sum(p["views"] or 0 for p in posts),
+            "ec_total": len(ecs)}
+    return {"event": {"id": e["id"], "name": e["name"], "hashtag": e["hashtag"], "date": e["date"]}, "posts": posts,
+            "no_post": sorted(no_post, key=lambda c: (c["sale"] or "", c["name"] or "")), "summary": summ,
+            "bosses": bosses, "platforms": PLATFORMS, "acts": BOSS_ACTS,
+            "customers": sorted(({"id": c["id"], "name": c["name"], "sale": c["sale"]} for c in ecs.values()), key=lambda c: c["name"] or "")}
+
+
+@router.post("/events/{eid}/posts")
+async def event_post_save(eid: int, request: Request, user=Depends(current_user)):
+    _event(eid)
+    b = await request.json()
+    with db.cursor() as con:
+        if b.get("delete") and b.get("id"):
+            r = con.execute("SELECT created_by FROM event_posts WHERE id=? AND event_id=?", (int(b["id"]), eid)).fetchone()
+            if not r:
+                raise HTTPException(404, "Không thấy bài")
+            if r["created_by"] != _who(user) and not (is_mgr(user) or _can_edit(user)):
+                raise HTTPException(403, "Chỉ người thêm hoặc quản lý xoá được")
+            con.execute("DELETE FROM event_posts WHERE id=?", (int(b["id"]),))
+            return {"ok": True}
+        pid, new = _save_post(con, eid, b, user)
+    return {"ok": True, "id": pid, "new": new}
+
+
+@router.post("/events/{eid}/posts/bulk")
+async def event_post_bulk(eid: int, request: Request, user=Depends(current_user)):
+    """Thêm / cập nhật nhiều bài một lúc (dán danh sách link, hoặc kết quả quét trang hashtag). Trùng link thì cập nhật."""
+    _event(eid)
+    b = await request.json()
+    items = b.get("items") or []
+    if not isinstance(items, list) or len(items) > 500:
+        raise HTTPException(400, "Danh sách không hợp lệ (tối đa 500 bài)")
+    n_new = n_upd = 0
+    errs = []
+    with db.cursor() as con:
+        for it in items:
+            try:
+                _, new = _save_post(con, eid, it if isinstance(it, dict) else {"url": str(it)}, user, source=b.get("source") or "dan")
+                n_new += new
+                n_upd += not new
+            except HTTPException as ex:
+                errs.append(ex.detail)
+    request.state.live = {"text": f"{_who(user)} cập nhật {n_new + n_upd} bài đăng hashtag"}
+    return {"ok": True, "new": n_new, "updated": n_upd, "errors": errs[:20]}
+
+
+@router.post("/events/posts/bosses")
+async def post_bosses(request: Request, user=Depends(current_user)):
+    if not (is_mgr(user) or _can_edit(user)):
+        raise HTTPException(403)
+    b = await request.json()
+    names = [x.strip() for x in str(b.get("bosses") or "").split(",") if x.strip()][:6]
+    db.set_meta("post_bosses", ", ".join(names) or "Sếp Nam, Sếp Ly")
+    return {"ok": True, "bosses": _bosses()}

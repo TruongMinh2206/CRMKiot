@@ -175,6 +175,18 @@ CREATE TABLE IF NOT EXISTS room_bookings (
 );
 CREATE INDEX IF NOT EXISTS ix_room_bookings ON room_bookings(room_id, start_at);
 
+-- Bài đăng hashtag của khách sau sự kiện + sếp đã tương tác chưa (app/events.py)
+CREATE TABLE IF NOT EXISTS event_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, ec_id INTEGER, customer_id INTEGER,
+  author TEXT,                     -- tên tài khoản đăng bài (như hiện trên mạng xã hội)
+  platform TEXT,                   -- fb | tiktok | ig | zalo | khac
+  url TEXT, posted_at TEXT, hashtags TEXT, content TEXT,
+  likes INTEGER, comments INTEGER, shares INTEGER, views INTEGER,
+  boss TEXT,                       -- JSON {"Sếp Nam": ["like","cmt","share"], ...}
+  note TEXT, source TEXT, created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_event_posts ON event_posts(event_id);
+
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS ts_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start TEXT, end TEXT, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS ts_people (
