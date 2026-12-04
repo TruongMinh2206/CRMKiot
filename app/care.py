@@ -566,3 +566,113 @@ async def profile_import(request: Request, user=Depends(current_user)):
                 n += 1
                 linked += 1 if _match(code=r.get("code")) else 0
     return {"ok": True, "saved": n, "linked": linked}
+
+
+# ===========================================================================
+# Luồng chăm sóc: một khách = một dòng, đi từ tương tác -> vào tệp -> tặng quà -> hẹn gặp -> có đơn
+# ===========================================================================
+FLOW_STEPS = [("touch", "Đi tương tác"), ("reply", "Khách tương tác lại"), ("pool", "Vào tệp quà / hẹn gặp"), ("sent", "Đã tặng quà"),
+              ("book", "Đã hẹn gặp"), ("met", "Đã gặp"), ("order", "Thành khách mới (có đơn)")]
+FLOW_PHASE = [("se", "Sẽ – đang đi tương tác"), ("dang", "Đang chăm (trong tệp quà / hẹn gặp)"), ("da", "Đã gặp / đã thành khách"),
+              ("dung", "Dừng"), ("cu", "Khách cũ chưa vào đợt chăm nào")]
+
+
+@router.get("/flow")
+def flow(sale: str = None, user=Depends(current_user)):
+    seen = _sales_seen(user, sale)
+    today = _today().isoformat()
+    camps = {c["id"]: c for c in db.rows("SELECT * FROM care_campaigns")}
+    ms = db.rows("SELECT * FROM care_members ORDER BY id")
+    _relink(ms)
+    P = {}
+
+    def person(cid, code, phone, name, sale_):
+        k = f"c{cid}" if cid else (f"p{_ph(phone)}" if len(_ph(phone)) >= 8 else f"n{_nm(name)}")
+        p = P.get(k)
+        if not p:
+            p = P[k] = {"key": k, "customer_id": cid, "code": code or "", "name": name or "", "phone": phone or "", "sale": sale_ or "",
+                        "eng": [], "gift": [], "ctype": "", "filled": 0, "status": "", "group": "", "has_profile": False}
+        p["sale"] = p["sale"] or sale_ or ""
+        return p
+
+    for m in ms:
+        if seen is not None and (m["sale"] or "") not in seen:
+            continue
+        c = camps.get(m["camp_id"])
+        if not c:
+            continue
+        p = person(m["customer_id"], m["code"], m["phone"], m["name"], m["sale"])
+        steps = json.loads(m["steps"] or "{}")
+        it = {"id": m["id"], "camp_id": c["id"], "camp": c["name"], "start_d": c["start_d"], "steps": steps, "note": m["note"] or "", "sale": m["sale"] or ""}
+        if c["kind"] == "engage":
+            it.update(stage=m["stage"] or "touch", brand=m["brand"] or "", link=m["link"] or "")
+            p["eng"].append(it)
+            p["ctype"] = p["ctype"] or m["ctype"] or "new"
+        else:
+            it.update(gift=m["gift"] or "", cost=m["cost"] or 0, anchor_d=m["anchor_d"] or "")
+            p["gift"].append(it)
+    for r in _profile_rows(user, sale):
+        d = json.loads(r["data"] or "{}")
+        p = person(r["customer_id"], r["code"], r["phone"], r["name"], r["sale"])
+        p.update(has_profile=True, filled=sum(1 for k in PF_KEYS if str(d.get(k) or "").strip()), status=d.get("status", ""), group=d.get("group", ""),
+                 code=p["code"] or r["code"], name=p["name"] or r["name"] or "")
+    # ngày bắt đầu được chăm = mốc sớm nhất trong luồng
+    for p in P.values():
+        ds = [x["start_d"] for x in p["eng"] + p["gift"] if x["start_d"]] + [d for x in p["eng"] + p["gift"] for d in x["steps"].values() if d]
+        p["since"] = min(ds) if ds else ""
+    cids = [p["customer_id"] for p in P.values() if p["customer_id"]]
+    sinces = [p["since"] for p in P.values() if p["since"] and p["customer_id"]]
+    S = _sums([p["customer_id"] for p in P.values() if p["since"]], min(sinces), today) if sinces else {}
+    f90 = (_today() - timedelta(days=90)).isoformat()
+    buy = {}
+    for i in range(0, len(cids), 400):
+        part = cids[i:i + 400]
+        for r in db.rows(f"""SELECT customer_id c, MAX(substr(purchase_date,1,10)) last_d, MIN(substr(purchase_date,1,10)) first_d,
+            SUM(CASE WHEN purchase_date>=? THEN COALESCE(net_total,total) END) rev90 FROM invoices
+            WHERE status=1 AND customer_id IN ({','.join('?' * len(part))}) GROUP BY 1""", (f90,) + tuple(part)):
+            buy[r["c"]] = r
+    order = [k for k, _ in FLOW_STEPS]
+    for p in P.values():
+        b = buy.get(p["customer_id"]) or {}
+        p["last_d"], p["rev90"] = b.get("last_d") or "", round(b.get("rev90") or 0)
+        p["rev_since"], p["n_since"] = _win(S.get(p["customer_id"]), p["since"], today) if p["since"] else (0, 0)
+        if not p["ctype"]:
+            # chỉ có trong đợt tặng quà = khách cũ đang chăm, trừ khi đơn đầu tiên phát sinh sau khi vào luồng
+            p["ctype"] = "new" if p["gift"] and b.get("first_d") and p["since"] and b["first_d"] >= p["since"] else "old"
+        reach = {}
+        for e in p["eng"]:
+            for k in ("touch", "reply", "pool", "met", "order"):
+                if e["steps"].get(k):
+                    reach[k] = min(reach.get(k) or "9", e["steps"][k])
+            for k in {"reply": ["touch"], "pool": ["touch", "reply"], "met": ["touch", "reply", "pool"], "order": ["touch"]}.get(e["stage"], []) + \
+                    ([e["stage"]] if e["stage"] != "drop" else []):      # tới bước sau thì coi như đã qua các bước trước
+                reach.setdefault(k, e["steps"].get(k) or "")
+        for g in p["gift"]:
+            reach.setdefault("pool", g["start_d"] or "")
+            for k in ("sent", "book", "met"):
+                if g["steps"].get(k):
+                    reach[k] = min(reach.get(k) or "9", g["steps"][k])
+        if p["ctype"] == "new" and p["n_since"]:
+            reach.setdefault("order", "")
+        p["reach"] = reach
+        p["step"] = max([order.index(k) + 1 for k in reach] or [0])
+        dropped = p["eng"] and all(e["stage"] == "drop" for e in p["eng"]) and not p["gift"]
+        p["phase"] = "cu" if not (p["eng"] or p["gift"]) else "dung" if dropped else "se" if p["step"] <= 2 else "dang" if p["step"] <= 5 else "da"
+    rows = sorted(P.values(), key=lambda p: (p["phase"] == "cu", -p["step"], p["name"]))
+    inflow = [p for p in rows if p["phase"] != "cu"]
+    summ = {"n": len(inflow), "reach": {k: sum(1 for p in inflow if k in p["reach"]) for k in order},
+            "phase": {k: sum(1 for p in rows if p["phase"] == k) for k, _ in FLOW_PHASE},
+            "new": sum(1 for p in inflow if p["ctype"] == "new"), "won": sum(1 for p in inflow if p["ctype"] == "new" and p["n_since"]),
+            "won_rev": sum(p["rev_since"] for p in inflow if p["ctype"] == "new"), "old_rev": sum(p["rev_since"] for p in inflow if p["ctype"] != "new")}
+    by = {}
+    for p in inflow:
+        o = by.setdefault(p["sale"] or "(Chưa gán)", {"n": 0, "se": 0, "dang": 0, "da": 0, "dung": 0, "won": 0, "won_rev": 0, "old_rev": 0})
+        o["n"] += 1
+        o[p["phase"]] += 1
+        if p["ctype"] == "new":
+            o["won"] += 1 if p["n_since"] else 0
+            o["won_rev"] += p["rev_since"]
+        else:
+            o["old_rev"] += p["rev_since"]
+    return {"rows": rows, "summary": summ, "by_sale": [dict(v, sale=k) for k, v in sorted(by.items(), key=lambda kv: -kv[1]["n"])],
+            "steps": FLOW_STEPS, "phases": FLOW_PHASE, "camps": [{"id": c["id"], "kind": c["kind"], "name": c["name"]} for c in camps.values()]}
