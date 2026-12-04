@@ -47,7 +47,7 @@ AREA_PAGES = {
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"},
 }
 PATH_AREA = (("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"),
-             ("/api/leads", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
+             ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
              ("/api/debts", "debts"), ("/api/kpi", "kpi"), ("/api/report/birthdays", "birthdays"), ("/api/birthday", "birthdays"),
              ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"))
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export")

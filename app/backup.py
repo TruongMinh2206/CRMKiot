@@ -15,7 +15,8 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets",
           "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",
-          "ts_shifts", "ts_people", "ts_days", "ts_holidays", "ts_requests"]
+          "ts_shifts", "ts_people", "ts_days", "ts_holidays", "ts_requests",
+          "cust_profiles", "care_campaigns", "care_members"]
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map",
                 "work_name_map", "work_recur_from_HCNS", "cn_token", "cn_hook_key", "cn_hook_on", "cn_bot_name", "cn_chat_id",

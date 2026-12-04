@@ -188,6 +188,20 @@ CREATE TABLE IF NOT EXISTS event_posts (
 CREATE INDEX IF NOT EXISTS ix_event_posts ON event_posts(event_id);
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
+CREATE TABLE IF NOT EXISTS cust_profiles (
+  code TEXT PRIMARY KEY, customer_id INTEGER, name TEXT, phone TEXT, sale TEXT, data TEXT, updated TEXT, updated_by TEXT
+);
+CREATE TABLE IF NOT EXISTS care_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, name TEXT, start_d TEXT, end_d TEXT, budget REAL DEFAULT 0,
+  note TEXT, closed INTEGER DEFAULT 0, created TEXT, created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS care_members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, camp_id INTEGER, customer_id INTEGER, code TEXT, name TEXT, phone TEXT, address TEXT,
+  sale TEXT, ctype TEXT, brand TEXT, link TEXT, gift TEXT, cost REAL DEFAULT 0, stage TEXT, steps TEXT, anchor_d TEXT,
+  note TEXT, data TEXT, lead_id INTEGER, from_id INTEGER, created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_care_m_camp ON care_members(camp_id);
+
 CREATE TABLE IF NOT EXISTS ts_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start TEXT, end TEXT, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS ts_people (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, username TEXT, dept TEXT, shift_id INTEGER,
