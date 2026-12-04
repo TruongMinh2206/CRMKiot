@@ -512,6 +512,9 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .wkbbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;padding:8px 10px;border-radius:var(--r-sm,8px);background:var(--surface-2)}.wkbbar .f{width:auto}
 .wkbt td{padding:4px 5px;vertical-align:middle}.wkbt .f.bad{border-color:var(--bad);background:var(--bad-2)}.wkbt .f{padding:5px 7px}.wkbmiss td{background:var(--warn-2)}
 .wkserl{margin:4px 0 0 18px;max-height:160px;overflow:auto}.wkierr td{background:var(--bad-2)}
+.evpb{white-space:nowrap}.evpbt{border:1px solid var(--border);background:var(--surface);border-radius:999px;width:30px;height:28px;cursor:pointer;opacity:.45;filter:grayscale(1);font-size:14px;margin-right:2px}
+.evpbt.on{opacity:1;filter:none;border-color:var(--brand);background:var(--brand-2)}.evpbt:hover{opacity:.9}
+.evpbf{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.evpbf label{margin-left:8px;cursor:pointer}
 .wkdupnote{margin:8px 0 0;padding:6px 10px;border-radius:var(--r-sm,8px);background:var(--brand-2);color:var(--brand)}
 .livenew{animation:liveNew 2.4s ease}@keyframes liveNew{0%,40%{box-shadow:0 0 0 2px var(--brand)}100%{box-shadow:none}}
 #liveChip{position:fixed;top:12px;right:16px;z-index:71;display:inline-flex;gap:7px;align-items:center;padding:7px 12px;border-radius:999px;border:1px solid var(--brand);background:var(--brand-2);color:var(--brand);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(16,24,40,.12);animation:chipIn .25s ease}
@@ -835,7 +838,7 @@ const EV_PH=[['Lên kế hoạch','D-30 → D-21','Chốt mục tiêu, ngân sá
 const EV_ST=[['todo','Cần làm','var(--muted)'],['doing','Đang làm','var(--s1)'],['done','Xong','var(--good)']];
 const EV_CS=[['s0','Data mới','vừa nhập từ sự kiện','var(--muted)'],['s1','Đã làm quen','kết bạn Zalo / gọi điện','var(--s1)'],['s2','Đã gửi ảnh + mời đăng','gửi ảnh, kèm hashtag','var(--s7)'],['s3','Đã đăng bài #','dán link bài đăng','var(--s5)'],['s4','Đã mua đơn','đơn đầu / đơn lại','var(--good)'],['s5','Hoàn tất','đã tặng quà cảm ơn','var(--s3)'],['sx','Dừng','không phản hồi / từ chối','var(--bad)']];
 const EV_KPIS=[['data_new','Data khách mới','người'],['buyers','Khách mua sau sự kiện','người'],['revenue','Doanh số từ khách sự kiện','đ'],['posts','Bài đăng hashtag','bài'],['budget','Chi phí (trần ngân sách)','đ']];
-const EV_TABS=[['tong-quan','Tổng quan'],['tien-do','Tiến độ & bàn giao'],['khach','Khách sau sự kiện'],['phan-cong','Ai làm gì'],['ngan-sach','Ngân sách'],['mau-tin','Mẫu tin nhắn']];
+const EV_TABS=[['tong-quan','Tổng quan'],['tien-do','Tiến độ & bàn giao'],['khach','Khách sau sự kiện'],['bai-dang','Bài đăng & tương tác'],['phan-cong','Ai làm gì'],['ngan-sach','Ngân sách'],['mau-tin','Mẫu tin nhắn']];
 const EV_ACT={handoff:'handoff',status:'arrow',comment:'message',phase:'flag',task:'pencil'};
 const EV_TPL=[
  {id:'lq',n:'Làm quen khách mới (Zalo)',w:'Trong 48 giờ sau sự kiện',t:'Dạ em chào chị {ten}, em là {sale} bên Dermaxilic – LB Global ạ. Hôm trước chị ghé booth {su_kien} của bên em, em cảm ơn chị nhiều lắm. Em kết bạn để tiện gửi chị ảnh chụp ở booth và thông tin sản phẩm chị quan tâm nha. Chị cần tư vấn gì cứ nhắn em ạ!'},
@@ -884,8 +887,77 @@ function evDraw(){
   ${e.goal?`<div class="card evgoal">${ic('target')} <span><b>Mục tiêu chung:</b> ${esc(e.goal)}</span></div>`:''}
   <div class="chips" role="tablist" aria-label="Các phần của sự kiện" style="margin-bottom:14px">${EV_TABS.map(([k,l])=>`<button class="chip ${state.evTab===k?'on':''}" role="tab" aria-selected="${state.evTab===k}" onclick="state.evTab='${k}';evDraw()">${l}</button>`).join('')}</div><div id="evView" role="tabpanel"></div>`;
   $('#evPick').onchange=async ev=>{state.evPhase=null;await evLoad(+ev.target.value);evDraw()};
-  ({'tong-quan':evOverview,'tien-do':evTasks,'khach':evCust,'phan-cong':evRaci,'ngan-sach':evBudget,'mau-tin':evTpls})[state.evTab]();
+  ({'tong-quan':evOverview,'tien-do':evTasks,'khach':evCust,'bai-dang':evPosts,'phan-cong':evRaci,'ngan-sach':evBudget,'mau-tin':evTpls})[state.evTab]();
 }
+// ----- bài đăng hashtag của khách + sếp đã tương tác chưa -----
+const PF_ICON={fb:'Facebook',tiktok:'TikTok',ig:'Instagram',zalo:'Zalo',khac:'Khác'},PF_CLS={fb:'info',tiktok:'',ig:'warn',zalo:'good',khac:''};
+const BOSS_IC={like:'❤',cmt:'💬',share:'↗'};
+async function evPosts(){const v=$('#evView');v.innerHTML='<div class="empty">Đang tải…</div>';const d=await api(`/events/${state.evId}/posts`);state.evP=d;evPDraw()}
+function evPDraw(){const d=state.evP,S=d.summary,v=$('#evView');const F=state.evPF=state.evPF||{pf:'',q:'',boss:''};
+  const tile=(h,val,sub,cls='')=>`<div class="card tile ${cls}"><h3>${h}</h3><div class="v">${val}</div><div class="d">${sub}</div></div>`;
+  let L=d.posts.filter(p=>(!F.pf||p.platform===F.pf)&&(!F.boss||(F.boss==='none'?!Object.keys(p.boss).length:!p.boss[F.boss]))&&(!F.q||[p.customer,p.author,p.sale,p.hashtags,p.note,p.url].join(' ').toLowerCase().includes(F.q.toLowerCase())));
+  const tag=d.event.hashtag?esc(d.event.hashtag):'<span class="muted">chưa chốt hashtag</span>';
+  v.innerHTML=`<div class="grid g4 g5">${tile('Bài đăng',fmt(S.posts),Object.entries(S.by_platform).filter(([,n])=>n).map(([k,n])=>`${PF_ICON[k]} ${n}`).join(' · ')||'chưa có bài')}
+      ${tile('Khách đã đăng',`${S.customers}<small class="muted" style="font-size:15px">/${S.ec_total}</small>`,`${S.ec_total-S.customers} khách chưa đăng${S.unmatched?` · ${S.unmatched} bài chưa khớp khách`:''}`)}
+      ${d.bosses.map(b=>tile(esc(b)+' đã tương tác',`${S.boss[b]||0}<small class="muted" style="font-size:15px">/${S.posts}</small>`,S.posts-(S.boss[b]||0)?`còn ${S.posts-(S.boss[b]||0)} bài`:'đủ hết')).join('')}
+      ${tile('Cần sếp tương tác',fmt(S.need_boss),'bài chưa sếp nào thả tim / bình luận',S.need_boss?'tswarn':'')}
+      ${tile('Tổng tương tác',fmtK(S.likes+S.comments+S.shares),`❤ ${fmt(S.likes)} · 💬 ${fmt(S.comments)} · ↗ ${fmt(S.shares)}${S.views?` · ▶ ${fmtK(S.views)}`:''}`)}</div>
+    <div class="toolbar" style="margin-top:12px"><span class="small">Hashtag sự kiện: <b>${tag}</b></span><span style="flex:1"></span>
+      <button class="btn" onclick="evPNoPost()">Khách chưa đăng (${d.no_post.length})</button><button class="btn" onclick="evPCsv()">⬇ CSV</button>
+      ${state.ev.mgr||state.ev.edit?'<button class="btn" onclick="evPBoss()">Cài đặt sếp</button>':''}<button class="btn" onclick="evPBulk()">⇪ Dán nhiều link</button><button class="btn primary" onclick="evPForm()">＋ Thêm bài</button></div>
+    <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><input class="f" placeholder="Tìm khách, sale, ghi chú…" value="${esc(F.q)}" oninput="state.evPF.q=this.value;clearTimeout(window._evpq);window._evpq=setTimeout(evPDraw,250)" style="max-width:240px">
+      <div class="chips">${[['','Tất cả'],...Object.entries(PF_ICON)].map(([k,l])=>`<span class="chip ${F.pf===k?'on':''}" onclick="state.evPF.pf='${k}';evPDraw()">${l}</span>`).join('')}</div>
+      <select class="f" style="width:auto" onchange="state.evPF.boss=this.value;evPDraw()"><option value="">Mọi tương tác của sếp</option><option value="none" ${F.boss==='none'?'selected':''}>Chưa sếp nào tương tác</option>${d.bosses.map(b=>`<option value="${esc(b)}" ${F.boss===b?'selected':''}>${esc(b)} chưa tương tác</option>`).join('')}</select></div>
+    ${L.length?`<div class="card"><div class="tablewrap"><table><thead><tr><th>Khách</th><th>Nền tảng</th><th>Bài</th><th>Ngày</th><th class="r">Tương tác bài</th>${d.bosses.map(b=>`<th>${esc(b)}</th>`).join('')}<th>Ghi chú</th><th></th></tr></thead><tbody>
+      ${L.map(p=>`<tr><td><b>${esc(p.customer||p.author||'–')}</b>${p.customer&&p.author&&p.author!==p.customer?`<div class="small muted">nick: ${esc(p.author)}</div>`:''}${p.ec_id?'':'<div><span class="tag warn">chưa khớp khách</span></div>'}<div class="small muted">${esc(p.sale||'')}</div></td>
+        <td><span class="tag ${PF_CLS[p.platform]||''}">${PF_ICON[p.platform]||p.platform}</span></td>
+        <td style="max-width:260px"><a href="${esc(p.url)}" target="_blank" rel="noopener">Mở bài ↗</a>${p.hashtags?`<div class="small muted" style="overflow-wrap:anywhere">${esc(p.hashtags)}</div>`:''}</td>
+        <td class="small">${p.posted_at?dmy(p.posted_at):''}</td>
+        <td class="r small">${[p.likes!=null?'❤ '+fmt(p.likes):'',p.comments!=null?'💬 '+fmt(p.comments):'',p.shares!=null?'↗ '+fmt(p.shares):'',p.views!=null?'▶ '+fmtK(p.views):''].filter(Boolean).join(' · ')||'–'}</td>
+        ${d.bosses.map(b=>`<td class="evpb">${Object.keys(d.acts).map(a=>`<button class="evpbt ${(p.boss[b]||[]).includes(a)?'on':''}" title="${esc(b)} · ${esc(d.acts[a])}" aria-pressed="${(p.boss[b]||[]).includes(a)}" onclick="evPBossToggle(${p.id},'${esc(b)}','${a}')">${BOSS_IC[a]}</button>`).join('')}</td>`).join('')}
+        <td class="small" style="max-width:200px">${esc(p.note||'')}</td><td style="white-space:nowrap"><button class="btn small" onclick="evPForm(${p.id})">Sửa</button></td></tr>`).join('')}</tbody></table></div></div>`
+    :`<div class="card empty">${d.posts.length?'Không có bài nào khớp bộ lọc.':`Chưa có bài nào. Bấm <b>＋ Thêm bài</b> hoặc <b>⇪ Dán nhiều link</b> để ghi lại bài khách đăng kèm hashtag ${tag}.`}</div>`}
+    <p class="small muted" style="margin-top:8px">Bấm ❤ 💬 ↗ ở cột của từng sếp để đánh dấu sếp đã thả tim / bình luận / chia sẻ bài. Bài thêm vào đây tự ghi link vào thẻ khách ở tab “Khách sau sự kiện”.</p>`}
+async function evPBossToggle(id,b,a){const p=state.evP.posts.find(x=>x.id===id);if(!p)return;const cur=new Set(p.boss[b]||[]);cur.has(a)?cur.delete(a):cur.add(a);
+  const boss={...p.boss,[b]:[...cur]};if(!cur.size)delete boss[b];p.boss=boss;evPDraw();
+  try{await api(`/events/${state.evId}/posts`,{method:'POST',body:{id,url:p.url,boss},quiet:true});const S=state.evP.summary;S.need_boss=state.evP.posts.filter(x=>!Object.keys(x.boss).length).length;state.evP.bosses.forEach(k=>S.boss[k]=state.evP.posts.filter(x=>(x.boss[k]||[]).length).length);evPDraw()}catch(e){evPosts()}}
+function evPForm(id){const d=state.evP,p=id?d.posts.find(x=>x.id===id):{url:'',platform:'',ec_id:'',author:'',posted_at:iso(new Date()),hashtags:d.event.hashtag||'',boss:{},note:''};
+  const n=(k,l)=>`<label class="lb">${l}<input class="f" id="epf_${k}" inputmode="numeric" value="${p[k]??''}"></label>`;
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${id?'Sửa bài đăng':'Thêm bài đăng'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <label class="lb" style="margin-top:10px">Link bài đăng <span class="req" aria-hidden="true">*</span><input class="f" id="epf_url" value="${esc(p.url)}" placeholder="https://www.facebook.com/… / tiktok.com/… / instagram.com/…" oninput="const s=$('#epf_pf');if(!s.dataset.t)s.value=evPGuess(this.value)"></label>
+    <div class="evgrid"><label class="lb">Nền tảng<select class="f" id="epf_pf" onchange="this.dataset.t=1">${Object.entries(PF_ICON).map(([k,l])=>`<option value="${k}" ${(p.platform||evPGuess(p.url))===k?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="lb">Khách (trong danh sách sự kiện)<select class="f" id="epf_ec"><option value="">— chưa khớp / khách ngoài danh sách —</option>${d.customers.map(c=>`<option value="${c.id}" ${p.ec_id===c.id?'selected':''}>${esc(c.name||'(không tên)')}${c.sale?' · '+esc(c.sale):''}</option>`).join('')}</select></label>
+      <label class="lb">Tên nick đăng bài<input class="f" id="epf_author" value="${esc(p.author||'')}" placeholder="Tên hiện trên Facebook / TikTok"></label>
+      <label class="lb">Ngày đăng<input class="f" type="date" id="epf_dt" value="${esc((p.posted_at||'').slice(0,10))}"></label></div>
+    <label class="lb">Hashtag trong bài<input class="f" id="epf_tag" value="${esc(p.hashtags||'')}"></label>
+    <div class="evgrid">${n('likes','Lượt thích / tim')}${n('comments','Bình luận')}${n('shares','Chia sẻ')}${n('views','Lượt xem (video)')}</div>
+    <div class="lb">Sếp đã tương tác</div><div class="evpbf">${d.bosses.map(b=>`<div><b>${esc(b)}</b> ${Object.entries(d.acts).map(([a,l])=>`<label class="small"><input type="checkbox" class="epf_b" data-b="${esc(b)}" value="${a}" ${(p.boss[b]||[]).includes(a)?'checked':''}> ${BOSS_IC[a]} ${l}</label>`).join(' ')}</div>`).join('')}</div>
+    <label class="lb">Ghi chú<input class="f" id="epf_note" value="${esc(p.note||'')}"></label>
+    <div class="row"><button class="btn primary" onclick="evRun(this,()=>evPSave(${id||0}))">Lưu</button>${id?`<button class="btn danger" onclick="evRun(this,()=>evPDel(${id}))">Xoá bài</button>`:''}</div>`);$('#modalBody').style.width='min(640px,100%)';if(!id)$('#epf_url').focus()}
+function evPGuess(u){u=(u||'').toLowerCase();return /tiktok\./.test(u)?'tiktok':/instagram\.|instagr\.am/.test(u)?'ig':/zalo\./.test(u)?'zalo':/facebook\.|fb\.com|fb\.watch/.test(u)?'fb':'khac'}
+async function evPSave(id){const boss={};document.querySelectorAll('.epf_b:checked').forEach(x=>{(boss[x.dataset.b]=boss[x.dataset.b]||[]).push(x.value)});
+  const b={id:id||undefined,url:$('#epf_url').value.trim(),platform:$('#epf_pf').value,ec_id:+$('#epf_ec').value||undefined,author:$('#epf_author').value.trim(),posted_at:$('#epf_dt').value,
+    hashtags:$('#epf_tag').value.trim(),likes:$('#epf_likes').value,comments:$('#epf_comments').value,shares:$('#epf_shares').value,views:$('#epf_views').value,boss,note:$('#epf_note').value.trim()};
+  if(!b.url)return evErr('epf_url','Dán link bài đăng');await api(`/events/${state.evId}/posts`,{method:'POST',body:b});closeModal();evPosts()}
+async function evPDel(id){if(!confirm('Xoá bài đăng này khỏi danh sách?'))return;await api(`/events/${state.evId}/posts`,{method:'POST',body:{id,delete:true}});closeModal();evPosts()}
+function evPBulk(){evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Dán nhiều link bài đăng</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  <p class="small muted" style="margin:8px 0">Mỗi dòng một bài: <b>Link</b>, có thể thêm sau dấu Tab (dán từ Excel) <b>Tên khách / nick · Ngày đăng · Lượt thích · Bình luận · Chia sẻ · Lượt xem</b>. CRM tự nhận nền tảng từ link và tự khớp khách theo tên trong danh sách sự kiện; link trùng thì cập nhật.</p>
+  <textarea class="f" id="epb_t" rows="10" style="width:100%" placeholder="https://www.facebook.com/…/posts/…&#9;Đỗ Thị Linh&#10;https://www.tiktok.com/@…/video/…&#9;Phương Ánh"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn primary" onclick="evRun(this,evPBulkSave)">Lưu các bài</button></div>`);$('#modalBody').style.width='min(760px,100%)';$('#epb_t').focus()}
+async function evPBulkSave(){const items=$('#epb_t').value.replace(/\r/g,'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const c=l.split('\t').map(x=>x.trim());
+    const url=(c[0].match(/https?:\/\/\S+/)||[''])[0];const nm=c[1]||c[0].replace(url,'').replace(/^[\s\-–:|]+|[\s\-–:|]+$/g,'');const dt=c[2]&&wkDt(c[2]);
+    return {url,author:nm,posted_at:dt?dt.slice(0,10):'',likes:c[3],comments:c[4],shares:c[5],views:c[6]}}).filter(x=>x.url).map(x=>Object.fromEntries(Object.entries(x).filter(([,v])=>v!==undefined&&v!=='')));
+  if(!items.length)return toast('Chưa thấy link nào');const r=await api(`/events/${state.evId}/posts/bulk`,{method:'POST',body:{items}});
+  closeModal();toast(`Đã lưu ${r.new} bài mới${r.updated?`, cập nhật ${r.updated} bài`:''}${r.errors.length?` · ${r.errors.length} dòng lỗi`:''}`);evPosts()}
+function evPNoPost(){const L=state.evP.no_post;evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Khách chưa đăng bài (${L.length})</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  <p class="small muted" style="margin:8px 0">Sale nhắc khách đăng bài kèm hashtag (mẫu tin ở tab “Mẫu tin nhắn”).</p>
+  ${L.length?`<div class="tablewrap" style="max-height:420px"><table><thead><tr><th>Khách</th><th>SĐT</th><th>Sale</th><th></th></tr></thead><tbody>${L.map(c=>`<tr><td>${esc(c.name||'–')}</td><td class="small">${esc(c.phone||'')}</td><td class="small">${esc(c.sale||'')}</td><td><button class="btn small" onclick="closeModal();evPForm();setTimeout(()=>{$('#epf_ec').value='${c.id}'},50)">＋ Ghi bài</button></td></tr>`).join('')}</tbody></table></div>`:'<p>Tất cả khách đã có bài.</p>'}`)}
+function evPBoss(){evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Nick sếp cần theo dõi tương tác</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  <label class="lb" style="margin-top:10px">Tên các sếp (cách nhau dấu phẩy, tối đa 6)<input class="f" id="epB" value="${esc(state.evP.bosses.join(', '))}"></label>
+  <div class="row"><button class="btn primary" onclick="evRun(this,async()=>{await api('/events/posts/bosses',{method:'POST',body:{bosses:$('#epB').value}});closeModal();evPosts()})">Lưu</button></div>`)}
+function evPCsv(){const d=state.evP,rows=[['Khách','Nick','Sale','Nền tảng','Link','Ngày đăng','Hashtag','Thích','Bình luận','Chia sẻ','Xem',...d.bosses,'Ghi chú']]
+  .concat(d.posts.map(p=>[p.customer||'',p.author||'',p.sale||'',PF_ICON[p.platform]||p.platform,p.url,p.posted_at||'',p.hashtags||'',p.likes??'',p.comments??'',p.shares??'',p.views??'',...d.bosses.map(b=>(p.boss[b]||[]).map(a=>d.acts[a]).join(', ')),p.note||'']));
+  const csv='﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`bai-dang-${(d.event.name||'su-kien').replace(/\s+/g,'-')}.csv`;a.click()}
 async function evReload(){await evLoad(state.evId);evDraw()}
 // ----- tổng quan: mục tiêu chung, các phòng đang ở đâu, điểm nghẽn, bàn giao -----
 function evOverview(){
