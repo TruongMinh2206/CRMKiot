@@ -340,6 +340,7 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 
 /* Giao việc: tô cả thẻ theo tình trạng + thanh lọc */
 .wkcard.wk-over{background:var(--bad-2);border-color:var(--bad);box-shadow:inset 4px 0 0 var(--bad)}
+.wkcard.wk-peer{background:color-mix(in srgb,#8e4ec6 13%,var(--surface));border-color:#8e4ec6;box-shadow:inset 4px 0 0 #8e4ec6}.wkcard.wk-peer .tag.warn{background:#8e4ec6;color:#fff}.wklegend i.wk-peer{background:color-mix(in srgb,#8e4ec6 22%,var(--surface));border-color:#8e4ec6}
 .wkcard.wk-today{background:color-mix(in srgb,var(--s4) 14%,var(--surface));border-color:var(--s4);box-shadow:inset 4px 0 0 var(--s4)}
 .wkcard.wk-revise{background:color-mix(in srgb,var(--s2) 13%,var(--surface));border-color:var(--s2);box-shadow:inset 4px 0 0 var(--s2)}
 .wkcard.wk-paused{background:color-mix(in srgb,var(--muted) 17%,var(--surface));border-style:dashed;border-color:var(--muted);box-shadow:inset 4px 0 0 var(--muted)}
@@ -1803,8 +1804,8 @@ function wkTools(items){const F=state.wk.fl||(state.wk.fl={...WK_FL0}),n=items.f
     <label class="small muted wkdate">Hạn từ <input class="f" type="date" value="${F.from}" onchange="state.wk.fl.from=this.value;wkDraw()"></label><label class="small muted wkdate">đến <input class="f" type="date" value="${F.to}" onchange="state.wk.fl.to=this.value;wkDraw()"></label>
     ${sel('sort','Sắp xếp',[['due','Xếp: hạn gần nhất'],['new','Xếp: mới giao nhất'],['hard','Xếp: khó nhất'],['long','Xếp: nhiều giờ nhất'],['who','Xếp: theo người làm']])}
     <button class="btn small" onclick="state.wk.fl={...WK_FL0};state.wk.lim=60;${state.wk.tab==='mine'?'wkMine':'wkTeam'}()">Xoá lọc</button><span class="small muted" id="wkCnt"></span>`}
-function wkToneOf(it){return it.due_state==='Quá hạn'?'wk-over':it.status==='paused'?'wk-paused':it.status==='revise'?'wk-revise':['rejected','stopped'].includes(it.status)?'wk-off':it.due_state==='Đến hạn hôm nay'?'wk-today':it.due_state==='Sắp đến hạn'?'wk-soon':it.due_state==='Trễ hạn'?'wk-late':'wk-norm'}
-const WK_TONES=[['wk-over','Quá hạn'],['wk-today','Đến hạn hôm nay'],['wk-soon','Hạn ngày mai'],['wk-revise','Cần sửa'],['wk-paused','Tạm dừng'],['wk-off','Đã dừng / không duyệt'],['wk-late','Xong trễ hạn'],['wk-norm','Việc bình thường']];
+function wkToneOf(it){return it.status==='proposed'?'wk-peer':it.due_state==='Quá hạn'?'wk-over':it.status==='paused'?'wk-paused':it.status==='revise'?'wk-revise':['rejected','stopped'].includes(it.status)?'wk-off':it.due_state==='Đến hạn hôm nay'?'wk-today':it.due_state==='Sắp đến hạn'?'wk-soon':it.due_state==='Trễ hạn'?'wk-late':'wk-norm'}
+const WK_TONES=[['wk-peer','Chờ duyệt giao (đồng cấp)'],['wk-over','Quá hạn'],['wk-today','Đến hạn hôm nay'],['wk-soon','Hạn ngày mai'],['wk-revise','Cần sửa'],['wk-paused','Tạm dừng'],['wk-off','Đã dừng / không duyệt'],['wk-late','Xong trễ hạn'],['wk-norm','Việc bình thường']];
 function wkToneHidden(){if(!state.wkToneH){let a=[];try{a=JSON.parse(localStorage.getItem('crm-wktone')||'[]')}catch(e){}state.wkToneH=new Set(a)}return state.wkToneH}
 function wkToneToggle(k,on){const H=wkToneHidden();on?H.delete(k):H.add(k);try{localStorage.setItem('crm-wktone',JSON.stringify([...H]))}catch(e){}wkDraw()}
 function wkLegend(){const H=wkToneHidden();return `<div class="wklegend small muted" role="group" aria-label="Lọc theo màu thẻ">${WK_TONES.map(([k,l])=>`<label title="Bỏ tick để ẩn các việc ${esc(l.toLowerCase())}"><input type="checkbox" ${H.has(k)?'':'checked'} onchange="wkToneToggle('${k}',this.checked)"><i class="${k}"></i>${l}</label>`).join('')}<span class="wkhint">Kéo thẻ sang cột khác để nhận việc, báo hoàn thành hoặc duyệt.</span></div>`}
