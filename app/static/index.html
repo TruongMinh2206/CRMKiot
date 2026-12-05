@@ -1695,7 +1695,7 @@ async function toolDel(id){await api('/tools',{method:'POST',body:{id,delete:tru
 // ============================================================================
 // Giao việc & KPI (nội bộ các phòng): làm theo bảng HCNS – Giao việc, Tự tạo việc, Việc định kỳ, Dashboard KPI
 // ============================================================================
-const WK_ST={new:['Mới giao','info'],doing:['Đang làm','warn'],revise:['Cần sửa','bad'],review:['Chờ duyệt','info'],approved:['Đã duyệt','good'],rejected:['Không duyệt','bad'],paused:['Tạm dừng',''],stopped:['Đã dừng','']};
+const WK_ST={new:['Mới giao','info'],doing:['Đang làm','warn'],revise:['Cần sửa','bad'],review:['Chờ duyệt','info'],approved:['Đã duyệt','good'],rejected:['Không duyệt','bad'],paused:['Tạm dừng',''],stopped:['Đã dừng',''],proposed:['Chờ duyệt giao','warn']};
 const WK_OPEN=['new','doing','revise','paused'],WK_END=['approved','rejected','stopped'];
 const WK_LV=['','L1 · Đơn giản','L2 · Cơ bản','L3 · Trung bình','L4 · Phức tạp','L5 · Rất phức tạp'];
 const WK_DAYS=['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'];
@@ -1751,28 +1751,29 @@ async function work(){
   const M=state.wkMeta,me=M.me,S=state.wk;
   const myDept=M.depts.find(d=>d.code===me.dept&&d.active);
   const boss=me.assign||me.manage||me.all;
-  const tabs=[['mine','Việc của tôi',myDept],['team',me.all?'Các phòng':me.manage?'Việc cả phòng':'Việc tôi giao',boss],['kpi','KPI',myDept||me.manage||me.all],['recur','Việc định kỳ',me.manage||me.all]].filter(t=>t[2]);
+  const tabs=[['mine','Việc của tôi',myDept],['team',me.all?'Các phòng':me.manage?'Việc cả phòng':'Việc tôi giao',boss||myDept],['kpi','KPI',myDept||me.manage||me.all],['recur','Việc định kỳ',me.manage||me.all]].filter(t=>t[2]);
   if(!tabs.length){$('#main').innerHTML=topbar('Giao việc & KPI',{dates:false,sale:false})+`<div class="card empty"><h3 style="justify-content:center">Phòng của bạn chưa dùng giao việc trên CRM</h3><p>Đang bật cho: ${M.depts.filter(d=>d.active).map(d=>esc(d.name)).join(', ')}. Nhờ quản trị kiểm tra <b>Phòng ban</b> trong tài khoản của bạn.</p></div>`;return}
   if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
-  const extra=(myDept?`<button class="btn" onclick="wkForm(0,1)">＋ Tự tạo việc</button>`:'')+(me.assign?`<button class="btn" onclick="wkImport()" title="Dán một loạt việc (từ ChatGPT, Excel…) rồi chọn người làm, hạn">⇪ Tạo hàng loạt</button><button class="btn primary" onclick="wkForm(0,0)">＋ Giao việc</button>`:'');
+  const extra=(myDept?`<button class="btn" onclick="wkForm(0,1)">＋ Tự tạo việc</button>`:'')+(myDept&&!me.assign?`<button class="btn" onclick="wkForm(0,'peer')" title="Giao việc cho đồng nghiệp — quản lý duyệt thì mới thành việc của người nhận">⇄ Giao việc đồng cấp</button>`:'')+(me.assign?`<button class="btn" onclick="wkImport()" title="Dán một loạt việc (từ ChatGPT, Excel…) rồi chọn người làm, hạn">⇪ Tạo hàng loạt</button><button class="btn primary" onclick="wkForm(0,0)">＋ Giao việc</button>`:'');
   $('#main').innerHTML=topbar('Giao việc & KPI',{dates:false,sale:false,extra})+
     `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.wk.tab='${k}';work()">${l}<span class="tkn" id="wkn_${k}" hidden></span></button>`).join('')}</div><div id="wkBody"><div class="empty">Đang tải…</div></div>`;
   bindTopbar();
   if(boss)api('/work?state=review&view=team').then(r=>{const n=$('#wkn_team');if(n&&r.items.length){n.hidden=false;n.textContent=r.items.length;n.classList.add('warn')}}).catch(()=>{});
   ({mine:wkMine,team:wkTeam,kpi:wkKpi,recur:wkRecur}[S.tab])()}
 
-const WK_COLS=[['new','Mới giao','#1f63e0',s=>s==='new'],['doing','Đang làm','#f76b15',s=>['doing','revise','paused'].includes(s)],['review','Chờ duyệt','#12a594',s=>s==='review'],['done','Đã xong','#0f9d58',s=>WK_END.includes(s)]];
+const WK_COLS=[['new','Mới giao','#1f63e0',s=>s==='new'],['doing','Đang làm','#f76b15',s=>['doing','revise','paused'].includes(s)],['review','Chờ duyệt','#12a594',s=>s==='review'||s==='proposed'],['done','Đã xong','#0f9d58',s=>WK_END.includes(s)]];
 function wkCard(it,opt={}){const c=it.can,drag=c.work||c.approve;
   // Thẻ gọn: tên việc + một dòng (người làm · độ khó · giờ · hạn) + nút thao tác chính. Mã việc, người giao, ghi chú, link… xem khi bấm vào thẻ.
   const b=(cls,fn,l,t)=>`<button class="btn small ${cls}" title="${t}" onclick="event.stopPropagation();${fn}">${l}</button>`;
   const btn=c.work&&it.status==='new'?b('primary',`evRun(this,()=>wkAct(${it.id},'accept'))`,'Nhận','Nhận việc')
     :c.work&&['doing','revise'].includes(it.status)?b('primary',`wkDone(${it.id})`,'Xong','Báo hoàn thành')
     :c.work&&it.status==='paused'?b('',`evRun(this,()=>wkAct(${it.id},'resume'))`,'Tiếp tục','Tiếp tục làm')
-    :c.approve&&it.status==='review'?b('primary',`evRun(this,()=>wkAct(${it.id},'approve'))`,'Duyệt','Duyệt việc')+b('',`wkReason(${it.id},'revise')`,'Sửa','Trả về cần sửa'):'';
-  const st=(['revise','paused','rejected','stopped'].includes(it.status)?wkTag(it.status):'')+(it.due_state==='Trễ hạn'?'<span class="tag bad">Trễ</span>':'')+(opt.dept?`<span class="tag">${esc(it.dept)}</span>`:'');
+    :c.approve&&it.status==='review'?b('primary',`evRun(this,()=>wkAct(${it.id},'approve'))`,'Duyệt','Duyệt việc')+b('',`wkReason(${it.id},'revise')`,'Sửa','Trả về cần sửa')
+    :c.peer&&it.status==='proposed'?b('primary',`evRun(this,()=>wkAct(${it.id},'peer_ok'))`,'Duyệt giao','Đồng ý cho giao việc này')+b('',`wkReason(${it.id},'peer_no')`,'Từ chối','Không cho giao việc này'):'';
+  const st=(['revise','paused','rejected','stopped','proposed'].includes(it.status)?wkTag(it.status):'')+(it.due_state==='Trễ hạn'?'<span class="tag bad">Trễ</span>':'')+(opt.dept?`<span class="tag">${esc(it.dept)}</span>`:'');
   const tone=wkToneOf(it);
   const who=opt.who?`<span class="wkwho">${esc((it.assignee_name||'').trim().split(/\s+/).slice(-2).join(' '))}</span>`:'';
-  const tip=`${it.code} · ${it.source==='self'?'tự tạo':it.source==='recurring'?'định kỳ':'giao bởi '+(it.assigner_name||'')}${it.status==='revise'&&it.reason?' · Cần sửa: '+it.reason:''}`;
+  const tip=`${it.code} · ${it.source==='self'?'tự tạo':it.source==='recurring'?'định kỳ':(it.source==='peer'?'đồng cấp ':'')+'giao bởi '+(it.assigner_name||'')}${it.status==='revise'&&it.reason?' · Cần sửa: '+it.reason:''}`;
   const sel=state.wk.sel,pick=sel&&it.status==='review'&&c.approve;
   if(pick)return `<label class="evcard wkcard wkpick ${sel.has(it.id)?'on':''} ${tone}" data-id="${it.id}" title="${esc(tip)}"><input type="checkbox" ${sel.has(it.id)?'checked':''} onchange="wkSel(${it.id},this.checked)" aria-label="Chọn duyệt: ${esc(it.title)}">
     <div class="wkmain"><div class="wkct">${esc(it.title)}</div><div class="wkcm">${st}${who}<span class="wklv">${WK_LV[it.difficulty]?WK_LV[it.difficulty].slice(0,2):''} · ${hv(it.hours)}g</span>${wkDue(it)}</div></div>
@@ -1834,9 +1835,10 @@ function wkSyncInfo(code){const M=state.wkMeta,d=M.depts.find(x=>x.code===code);
 async function wkSync(code){const r=await api('/work/sync',{method:'POST',body:{dept:code}});const un=Object.keys(r.unmatched||{}).filter(k=>r.unmatched[k]);
   toast(`Đã đồng bộ: ${r.created} việc mới, ${r.updated} việc cập nhật${un.length?` · ${un.length} tên chưa khớp tài khoản`:''}`);work()}
 async function wkTeam(){const M=state.wkMeta,S=state.wk;const dsel=M.me.all?(S.tdept||''):M.me.dept;
-  const path='/work?view=team&who='+encodeURIComponent(S.who||'')+'&dept='+encodeURIComponent(M.me.all?dsel:'')+(S.keep?'&keep='+S.keep:''),r=await wkGet(path,wkTeam);state.wkItems=r.items;state.wkOpt={who:1,dept:M.me.all&&!dsel};state.wkPath=path;state.wkResp=r;
+  const staff=!(M.me.assign||M.me.manage||M.me.all);const path='/work?view='+(staff?'given':'team')+'&who='+encodeURIComponent(S.who||'')+'&dept='+encodeURIComponent(M.me.all?dsel:'')+(S.keep?'&keep='+S.keep:''),r=await wkGet(path,wkTeam);state.wkItems=r.items;state.wkOpt={who:1,dept:M.me.all&&!dsel};state.wkPath=path;state.wkResp=r;
   if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
   const ppl=M.people.filter(p=>M.me.all?(dsel?p.dept===dsel:M.depts.some(d=>d.active&&d.code===p.dept)):p.dept===M.me.dept);
+  if(staff){$('#wkBody').innerHTML=`<p class="tkhelp">Các việc bạn đã <b>giao đồng cấp</b> cho đồng nghiệp. <b>Chờ duyệt giao</b> = quản lý chưa duyệt (bấm vào thẻ để sửa hoặc rút lại). Quản lý duyệt thì việc chuyển sang <b>Mới giao</b> cho người nhận.</p><div class="row wkbar">${wkTools(r.items)}</div>${wkLegend()}<div id="wkBd"></div>`;return wkDraw()}
   $('#wkBody').innerHTML=wkDeptBar(1)+(r.summary?`<div class="tkh2" style="margin:0 0 8px">Tổng quan của ${esc(r.summary_name||'')}</div>`+wkStrip(r.summary):'')+`<div class="row wkbar"><select class="f" aria-label="Lọc theo người" onchange="state.wk.who=this.value;wkTeam()"><option value="">Tất cả mọi người</option>${ppl.map(p=>`<option value="${esc(p.username)}" ${S.who===p.username?'selected':''}>${esc(p.name)}${M.me.all?' · '+esc(wkDept(p.dept)):''}</option>`).join('')}</select>${wkTools(r.items)}${wkSyncInfo(dsel||M.me.dept)}</div>${wkLegend()}<div id="wkBd"></div>`;wkDraw()}
 
 function wkDone(id){const it=state.wkItems.find(x=>x.id===id);
@@ -1859,20 +1861,21 @@ async function wkBulk(){const S=state.wk.sel;if(!S||!S.size)return;const ids=[..
   let r;try{r=await api('/work/bulk',{method:'POST',body:{ids}})}catch(e){state.wkItems.forEach(i=>{if(old.has(i.id))i.status=old.get(i.id)});wkDraw();throw e}
   wkKeep();toast(`Đã duyệt ${r.approved} việc`+(r.skipped?` · ${r.skipped} việc không duyệt được`:''));work()}
 function wkKeep(){for(const k of [...WKC.keys()])if(k!==state.wkPath){WKC.delete(k);WKT.delete(k)}if(state.wkPath&&state.wkResp){WKC.set(state.wkPath,JSON.stringify(state.wkResp));WKT.set(state.wkPath,0)}}
-async function wkAct(id,action,extra={}){const it=(state.wkItems||[]).find(x=>x.id===id),old=it&&it.status,to={accept:'doing',done:'review',pause:'paused',resume:'doing',approve:'approved',revise:'revise',reject:'rejected',stop:'stopped'}[action];
+async function wkAct(id,action,extra={}){const it=(state.wkItems||[]).find(x=>x.id===id),old=it&&it.status,to={accept:'doing',done:'review',pause:'paused',resume:'doing',approve:'approved',revise:'revise',reject:'rejected',stop:'stopped',peer_ok:'new',peer_no:'rejected'}[action];
   if(it&&to){it.status=to;if(extra.reason)it.reason=extra.reason;if(extra.link)it.link=extra.link;closeModal();wkDraw()}      // đổi ngay trên màn hình, máy chủ lưu sau
   try{await api(`/work/${id}/act`,{method:'POST',body:{action,...extra}})}catch(e){if(it){it.status=old;wkDraw()}throw e}
-  wkKeep();closeModal();toast({accept:'Đã nhận việc',done:'Đã báo hoàn thành — chờ duyệt',approve:extra.good?'Đã duyệt – hoàn thành tốt':'Đã duyệt',revise:'Đã trả về cần sửa',reject:'Đã không duyệt',pause:'Đã tạm dừng',resume:'Đã tiếp tục',stop:'Đã dừng việc'}[action]||'Đã lưu');work()}
+  wkKeep();closeModal();toast({accept:'Đã nhận việc',done:'Đã báo hoàn thành — chờ duyệt',approve:extra.good?'Đã duyệt – hoàn thành tốt':'Đã duyệt',revise:'Đã trả về cần sửa',reject:'Đã không duyệt',pause:'Đã tạm dừng',resume:'Đã tiếp tục',stop:'Đã dừng việc',peer_ok:'Đã duyệt — việc đã chuyển cho người nhận',peer_no:'Đã từ chối giao việc'}[action]||'Đã lưu');work()}
 
 async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)return;const c=it.can;const log=await api(`/work/${id}/log`).catch(()=>[]);
   const kv=(k,v)=>v===''||v==null?'':`<b>${k}</b><span>${v}</span>`;
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(it.title)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   <div class="row small" style="margin:8px 0 14px">${wkTag(it.status)} <span class="muted">${esc(it.code)} · ${esc(wkDept(it.dept))}</span></div>
   ${it.origin==='sheet'?'<p class="small wksheetnote">Việc này lấy từ Google Sheet. Khi bạn nhận / hoàn thành / duyệt / sửa ở đây thì từ đó CRM giữ việc này, không lấy lại từ sheet nữa.</p>':''}
-  <div class="kv">${kv('Người làm',esc(it.assignee_name))}${kv('Người giao',esc(it.assigner_name)+(it.source==='self'?' (tự tạo)':it.source==='recurring'?' (định kỳ)':''))}${kv('Độ khó',esc(WK_LV[it.difficulty]||it.difficulty))}${kv('Thời lượng chuẩn',hv(it.hours)+' giờ')}
+  <div class="kv">${kv('Người làm',esc(it.assignee_name))}${kv('Người giao',esc(it.assigner_name)+(it.source==='self'?' (tự tạo)':it.source==='recurring'?' (định kỳ)':it.source==='peer'?' (giao đồng cấp)':''))}${kv('Độ khó',esc(WK_LV[it.difficulty]||it.difficulty))}${kv('Thời lượng chuẩn',hv(it.hours)+' giờ')}
     ${kv('Điểm tiêu chuẩn',hv(it.points_std))}${it.points_real!=null?kv('Điểm thực tế',hv(it.points_real)):''}${kv('Giao lúc',dhm(it.assigned_at))}${kv('Hạn',dhm(it.due_at)+' · '+esc(it.due_state))}${kv('Hoàn thành lúc',dhm(it.done_at))}
     ${kv('Số lần sửa',it.revisions||'')}${kv('Lý do',esc(it.reason||''))}${kv('Link kết quả',/^https?:\/\//i.test(it.link||'')?`<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.link)}</a>`:it.link?esc(it.link)+' <span class="muted">(chưa có link — chỉ có tên file)</span>':'')}${kv('Ghi chú',esc(it.note||''))}</div>
-  <div class="row" style="margin-top:14px">${c.work&&it.status==='new'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'accept'))">Nhận việc</button>`:''}
+  ${it.status==='proposed'?`<p class="small wksheetnote">Việc giao đồng cấp đang <b>chờ quản lý duyệt</b>. ${esc(it.assignee_name)} chưa thấy việc này; quản lý duyệt thì việc mới vào danh sách của người nhận và bắt đầu tính hạn.</p>`:''}
+  <div class="row" style="margin-top:14px">${c.peer&&it.status==='proposed'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'peer_ok'))">Duyệt giao việc</button><button class="btn" onclick="wkReason(${id},'peer_no')">Từ chối</button>`:''}${it.status==='proposed'&&c.edit&&!c.manage?`<button class="btn" onclick="wkForm(${id})">${ic('pencil')} Sửa</button><button class="btn danger" onclick="evRun(this,()=>wkDelete(${id}))">Rút lại</button>`:''}${c.work&&it.status==='new'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'accept'))">Nhận việc</button>`:''}
     ${c.work&&['doing','revise','new'].includes(it.status)?`<button class="btn primary" onclick="wkDone(${id})">${ic('check')} Hoàn thành</button>`:''}
     ${c.approve&&it.status==='review'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'approve'))">Duyệt</button><button class="btn" onclick="evRun(this,()=>wkAct(${id},'approve',{good:true}))">Duyệt – làm tốt (+10%)</button><button class="btn" onclick="wkReason(${id},'revise')">Cần sửa</button><button class="btn danger" onclick="wkReason(${id},'reject')">Không duyệt</button>`:''}
     ${c.approve&&it.status==='approved'?`<button class="btn" onclick="wkReason(${id},'revise')">Trả về cần sửa</button>`:''}
@@ -1885,21 +1888,23 @@ async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)retur
 
 function wkForm(id,self,copyId,fromPre){const M=state.wkMeta,me=M.me,it=id?state.wkItems.find(x=>x.id===id):null,pre=fromPre?state._wkPreD:null,src=pre||(copyId?state.wkItems.find(x=>x.id===copyId):it);
   const act=M.depts.filter(d=>d.active).map(d=>d.code);
-  const can=M.people.filter(p=>act.includes(p.dept)&&(me.all||p.dept===me.dept));
+  const peer=self==='peer';let can=peer?M.people.filter(p=>act.includes(p.dept)&&!p.manager&&p.username!==me.username).sort((a,b)=>(a.dept===me.dept?0:1)-(b.dept===me.dept?0:1)):M.people.filter(p=>act.includes(p.dept)&&(me.all||p.dept===me.dept));if(peer)self=0;
+  if(it){const x=M.people.find(p=>p.username===it.assignee);if(it.source==='peer'&&!me.assign&&!me.manage&&!me.all)can.length=0;if(x&&!can.some(p=>p.username===x.username))can.unshift(x)}
   const d=new Date(Date.now()+864e5);const due=src?src.due_at:`${iso(d)}T17:00`;
   const giver=M.people.filter(p=>p.username!==me.username);
-  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${it?'Sửa việc':copyId||pre?'Nhân bản việc':self?'Tự tạo việc':'Giao việc'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${it?'Sửa việc':peer?'Giao việc đồng cấp':copyId||pre?'Nhân bản việc':self?'Tự tạo việc':'Giao việc'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   ${copyId||pre?`<p class="small muted wkdupnote">Đã điền sẵn từ việc “${esc(src.title)}”${pre&&pre._who?' (vừa giao cho '+esc(pre._who)+')':''}. Sửa tên / người nhận / hạn rồi bấm giao.</p>`:''}
+  ${peer?'<p class="small muted" style="margin:6px 0 12px">Giao việc cho đồng nghiệp. Việc sẽ <b>chờ quản lý của người nhận duyệt</b>; duyệt xong mới vào danh sách của người nhận và tính KPI cho họ.</p>':''}
   ${self?'<p class="small muted" style="margin:6px 0 12px">Việc sếp giao trực tiếp (bằng miệng) hoặc việc bạn tự làm. Vào <b>Đang làm</b> ngay, xong thì báo hoàn thành để quản lý duyệt.</p>':''}
   <label class="lb" style="margin-top:10px">Tên công việc <span class="req" aria-hidden="true">*</span><input class="f" id="wkT" value="${esc(src?src.title:'')}" placeholder="VD: Đăng 50 tin tuyển dụng sale"></label>
   ${self?`<label class="lb">Người giao<select class="f" id="wkFrom"><option value="">Tự làm (không ai giao)</option>${giver.map(p=>`<option value="${esc(p.username)}">${esc(p.name)}</option>`).join('')}</select></label>`
-    :`<label class="lb">Người nhận <span class="req" aria-hidden="true">*</span><select class="f" id="wkTo">${it?'':'<option value="">— chọn —</option>'}${can.filter(p=>it||!copyId||p.username!==src.assignee).map(p=>`<option value="${esc(p.username)}" ${it&&it.assignee===p.username?'selected':''}>${esc(p.name)}${me.all?' · '+esc(wkDept(p.dept)):''}</option>`).join('')}</select></label>`}
+    :`<label class="lb">Người nhận <span class="req" aria-hidden="true">*</span><select class="f" id="wkTo">${it?'':'<option value="">— chọn —</option>'}${can.filter(p=>it||!copyId||p.username!==src.assignee).map(p=>`<option value="${esc(p.username)}" ${it&&it.assignee===p.username?'selected':''}>${esc(p.name)}${me.all||(peer&&p.dept!==me.dept)?' · '+esc(wkDept(p.dept)):''}</option>`).join('')}</select></label>`}
   <div class="evgrid"><label class="lb">Độ khó<select class="f" id="wkD">${[1,2,3,4,5].map(n=>`<option value="${n}" ${(src?src.difficulty:2)===n?'selected':''}>${WK_LV[n]}</option>`).join('')}</select></label>
    <label class="lb">Thời lượng chuẩn (giờ)<input class="f" id="wkH" type="number" inputmode="decimal" min="0.05" step="0.25" value="${src?src.hours:1}"></label></div>
   <div class="chips" style="margin:-4px 0 10px">${[0.25,0.5,1,2,4,8].map(h=>`<button type="button" class="chip" onclick="$('#wkH').value=${h}">${hv(h)} giờ</button>`).join('')}</div>
   <label class="lb">Hạn hoàn thành <span class="req" aria-hidden="true">*</span><input class="f" id="wkDue" type="datetime-local" value="${due}"></label>
   <label class="lb">Ghi chú<input class="f" id="wkN" value="${esc(src?src.note||'':'')}" placeholder="Yêu cầu, link tài liệu…"></label>
-  ${it?'':`<details class="wkser" id="wkSerBox"><summary><label onclick="event.stopPropagation()"><input type="checkbox" id="wkSer" onchange="$('#wkSerBox').open=this.checked;wkSerPrev()"> Giao theo mốc ngày (tạo nhiều việc một lúc)</label></summary>
+  ${it||peer?'':`<details class="wkser" id="wkSerBox"><summary><label onclick="event.stopPropagation()"><input type="checkbox" id="wkSer" onchange="$('#wkSerBox').open=this.checked;wkSerPrev()"> Giao theo mốc ngày (tạo nhiều việc một lúc)</label></summary>
     <p class="small muted">Vd khảo sát thử việc: ngày mốc = ngày vào làm (tính là ngày 1), các mốc 1, 3, 7, 14, 30, 60 → tạo 6 việc, hạn lần lượt đúng các ngày đó. Trong tên việc gõ <b>{n}</b> để chèn số ngày (vd “Khảo sát thử việc chị A – ngày {n}”); không có {n} thì CRM tự thêm “ – ngày n”.</p>
     <div class="evgrid"><label class="lb">Ngày mốc (= ngày 1)<input class="f" type="date" id="wkSerD" value="${iso(new Date())}" oninput="wkSerPrev()"></label>
       <label class="lb">Giờ hạn mỗi việc<input class="f" type="time" id="wkSerT" value="17:00" oninput="wkSerPrev()"></label></div>
@@ -1907,7 +1912,7 @@ function wkForm(id,self,copyId,fromPre){const M=state.wkMeta,me=M.me,it=id?state
     <div class="chips" style="margin:-4px 0 6px">${[['Thử việc','1, 3, 7, 14, 30, 60'],['Hằng tuần × 4','1, 8, 15, 22'],['2 tháng / 1 lần','1, 61, 121']].map(([l,v])=>`<button type="button" class="chip" onclick="$('#wkSerN').value='${v}';wkSerPrev()">${l}</button>`).join('')}</div>
     <div id="wkSerP" class="small"></div></details>`}
   <p class="small muted">KPI tính theo <b>giờ chuẩn</b> này (chia đều từ ngày nhận đến ngày báo xong), không theo thời gian làm thực tế.</p>
-  <div class="row"><button class="btn primary" onclick="evRun(this,()=>wkSave(${id||0},${self?1:0}))" id="wkGo">${it?'Lưu':self?'Tạo việc':'Giao việc'}</button>${it?'':`<button class="btn" onclick="evRun(this,()=>wkSave(0,${self?1:0},1))" title="Lưu việc này rồi mở ngay form mới điền sẵn nội dung để sửa vài chỗ và giao tiếp">⧉ ${self?'Tạo':'Giao'} & nhân bản tiếp</button>`}${it?`<button class="btn danger" onclick="$('#wkDel').hidden=false">Xoá</button>`:''}</div>
+  <div class="row"><button class="btn primary" onclick="evRun(this,()=>wkSave(${id||0},${peer?"'peer'":self?1:0}))" id="wkGo">${it?'Lưu':peer?'Gửi quản lý duyệt':self?'Tạo việc':'Giao việc'}</button>${it||peer?'':`<button class="btn" onclick="evRun(this,()=>wkSave(0,${self?1:0},1))" title="Lưu việc này rồi mở ngay form mới điền sẵn nội dung để sửa vài chỗ và giao tiếp">⧉ ${self?'Tạo':'Giao'} & nhân bản tiếp</button>`}${it?`<button class="btn danger" onclick="$('#wkDel').hidden=false">Xoá</button>`:''}</div>
   ${it?`<div id="wkDel" class="evconfirm" hidden>Xoá hẳn việc này? <button class="btn small" onclick="$('#wkDel').hidden=true">Không</button><button class="btn small danger" onclick="evRun(this,()=>wkDelete(${id}))">Xoá</button></div>`:''}`);$('#modalBody').style.width='min(560px,100%)';if(!it&&$('#wkSer'))$('#wkT').addEventListener('input',wkSerPrev);
   if(copyId||pre){const t=$('#wkT');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}if(pre&&self&&pre.assigner&&$('#wkFrom'))$('#wkFrom').value=pre.assigner}}
 // Tạo hàng loạt: dán danh sách việc (từ ChatGPT, Excel, Google Sheet…) → bảng sửa được: chọn người làm, hạn, độ khó, giờ → giao
@@ -1982,7 +1987,7 @@ function wkSerList(){const base=$('#wkSerD').value,tm=$('#wkSerT').value||'17:00
 function wkSerPrev(){const el=$('#wkSerP');if(!el)return;const on=$('#wkSer').checked,L=on?wkSerList():[],go=$('#wkGo');
   el.innerHTML=on?(L.length?`<b>Sẽ tạo ${L.length} việc:</b><ul class="wkserl">${L.map(x=>`<li>${esc(x.title||'(chưa có tên)')} — hạn ${dmy(x.due_at)} ${x.due_at.slice(11)}</li>`).join('')}</ul>`:'<span class="ferr">Nhập ngày mốc và các mốc</span>'):'';
   if(go&&!go.dataset.l)go.dataset.l=go.textContent;if(go)go.textContent=on&&L.length?`Giao ${L.length} việc`:go.dataset.l||go.textContent;const due=$('#wkDue');if(due)due.closest('label').style.opacity=on?.4:1}
-async function wkSave(id,self,dup){const b={title:$('#wkT').value.trim(),difficulty:+$('#wkD').value,hours:+$('#wkH').value,due_at:$('#wkDue').value,note:$('#wkN').value};
+async function wkSave(id,self,dup){const peer=self==='peer';if(peer)self=0;const b={title:$('#wkT').value.trim(),difficulty:+$('#wkD').value,hours:+$('#wkH').value,due_at:$('#wkDue').value,note:$('#wkN').value};
   if(!b.title)return evErr('wkT','Nhập tên công việc');if(!(b.hours>0))return evErr('wkH','Giờ phải lớn hơn 0');
   const ser=!id&&$('#wkSer')&&$('#wkSer').checked;
   if(ser){const L=wkSerList();if(!L.length)return evErr('wkSerN','Nhập các mốc ngày');
@@ -1991,12 +1996,12 @@ async function wkSave(id,self,dup){const b={title:$('#wkT').value.trim(),difficu
       try{await api('/work',{method:'POST',body:{...b,title:x.title,due_at:x.due_at},quiet:true});ok++}catch(e){fail.push(`ngày ${x.n}: ${e.message}`)}}
     wkKeep();if(!fail.length){closeModal();toast(`Đã giao ${ok} việc theo mốc`)}else toast(`Đã giao ${ok}/${L.length}. Lỗi — ${fail.join('; ')}`,'err');work();return}
   if(!b.due_at)return evErr('wkDue','Chọn hạn');
-  if(id)b.id=id;
+  if(id)b.id=id;if(peer)b.peer=true;
   if(self){b.assignee=state.wkMeta.me.username;b.assigner=$('#wkFrom').value||undefined}else{b.assignee=$('#wkTo').value;if(!b.assignee)return evErr('wkTo','Chọn người nhận')}
   await api('/work',{method:'POST',body:b});wkKeep();
   if(dup){const P=state.wkMeta.people,who=(P.find(p=>p.username===b.assignee)||{}).name||'';
     state._wkPreD={...b,_who:who};closeModal();work();wkForm(0,self,null,true);toast(`Đã ${self?'tạo':'giao'} việc${who&&!self?' cho '+who:''} — sửa tiếp việc tương tự bên dưới`);return}
-  closeModal();toast(id?'Đã lưu':self?'Đã tạo việc':'Đã giao việc');work()}
+  closeModal();toast(id?'Đã lưu':peer?'Đã gửi — chờ quản lý duyệt':self?'Đã tạo việc':'Đã giao việc');if(peer)state.wk.tab='team';work()}
 async function wkDelete(id){await api('/work',{method:'POST',body:{id,delete:true}});if(state.wkResp){state.wkResp.items=state.wkItems=state.wkItems.filter(x=>x.id!==id)}wkKeep();closeModal();toast('Đã xoá việc');work()}
 
 // KPI / Dashboard
