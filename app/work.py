@@ -18,7 +18,8 @@ router = APIRouter(prefix="/api/work")
 
 VN = timezone(timedelta(hours=7))
 STATUS = {"new": "Mới giao", "doing": "Đang làm", "revise": "Cần sửa", "review": "Chờ duyệt", "approved": "Đã duyệt",
-          "rejected": "Không duyệt", "paused": "Tạm dừng", "stopped": "Đã dừng"}
+          "rejected": "Không duyệt", "paused": "Tạm dừng", "stopped": "Đã dừng",
+          "proposed": "Chờ duyệt giao"}        # giao việc đồng cấp: nhân viên giao cho nhân viên khác, quản lý phòng người nhận duyệt mới thành việc
 OPEN = ("new", "doing", "revise", "paused")
 DONE = ("review", "approved")                 # đã báo hoàn thành → tính giờ KPI năng suất
 DEFAULT_CFG = {"day_hours": 8, "sat_hours": 4, "manager_pct": 20, "bonus_pct": 10, "revise_pct": 10,
@@ -123,10 +124,14 @@ def _rights(user, it):
     me = user["username"]
     mgr = _mgr_of(user, it["dept"])
     approver = mgr or (it["assigner"] == me and it["assignee"] != me and can(user, "work_assign"))
+    peer = it.get("source") == "peer"
     return {"manage": bool(mgr),
-            "work": it["assignee"] == me or mgr,                       # nhận / báo hoàn thành / tạm dừng
+            "peer": bool(mgr) and it["status"] == "proposed",          # duyệt / từ chối đề nghị giao việc đồng cấp
+            "work": (it["assignee"] == me or mgr) and it["status"] != "proposed",    # nhận / báo hoàn thành / tạm dừng
             "approve": approver and (it["assignee"] != me or bool(mgr)),   # quản lý phòng (vd. trưởng phòng HCNS) tự duyệt được việc của mình
-            "edit": mgr or (it["assigner"] == me and it["source"] != "self") or (it["source"] == "self" and it["created_by"] == me and it["status"] in OPEN)}
+            "edit": mgr or (it["assigner"] == me and it["source"] not in ("self", "peer"))
+                    or (it["source"] == "self" and it["created_by"] == me and it["status"] in OPEN)
+                    or (peer and it["created_by"] == me and it["status"] == "proposed")}     # người đề nghị sửa / rút lại khi quản lý chưa duyệt
 
 
 # ---------------------------------------------------------------------------
@@ -325,7 +330,10 @@ def items(view: str = "mine", who: str = None, dept: str = None, state: str = "a
     autosync()
     me, t = user["username"], now()
     if view == "mine":
-        cond, p = " AND w.assignee=?", (me,)
+        # việc đồng cấp chưa được quản lý duyệt (hoặc bị từ chối) thì người nhận chưa thấy
+        cond, p = " AND w.assignee=? AND NOT (w.source='peer' AND w.assigned_at IS NULL)", (me,)
+    elif view == "given":                      # nhân viên xem các việc mình đã giao đồng cấp
+        cond, p = " AND w.assigner=? AND w.assignee<>? AND w.source='peer'", (me, me)
     else:
         cond, p = _vis(user)
         if who:
@@ -334,15 +342,15 @@ def items(view: str = "mine", who: str = None, dept: str = None, state: str = "a
             cond, p = cond + " AND w.dept=?", p + (dept,)
     if state == "active":
         keep = (t - timedelta(days=min(max(keep, 1), 400) if keep else 30 if view == "mine" else 7)).strftime("%Y-%m-%d")     # việc đã xong: cá nhân 30 ngày, cả phòng 7 ngày (đổi được ở ô lọc)
-        cond += f" AND (w.status IN ({','.join('?' * len(OPEN + DONE[:1]))}) OR w.updated>=?)"
-        p += OPEN + DONE[:1] + (keep,)
+        cond += f" AND (w.status IN ({','.join('?' * len(OPEN + DONE[:1] + ('proposed',)))}) OR w.updated>=?)"
+        p += OPEN + DONE[:1] + ("proposed", keep)
     elif state == "review":
-        cond += " AND w.status='review'"
-    rows = db.rows(f"SELECT * FROM work_items w WHERE 1=1 {cond} ORDER BY CASE w.status WHEN 'review' THEN 0 WHEN 'revise' THEN 1 WHEN 'new' THEN 2 WHEN 'doing' THEN 3 WHEN 'paused' THEN 4 ELSE 5 END, w.due_at", p)
+        cond += " AND w.status IN ('review','proposed')"
+    rows = db.rows(f"SELECT * FROM work_items w WHERE 1=1 {cond} ORDER BY CASE w.status WHEN 'proposed' THEN 0 WHEN 'review' THEN 0 WHEN 'revise' THEN 1 WHEN 'new' THEN 2 WHEN 'doing' THEN 3 WHEN 'paused' THEN 4 ELSE 5 END, w.due_at", p)
     names, cfgs = _names(), {d["code"]: d["cfg"] for d in depts(False)}
     out = [enrich(r, user, names, cfgs.get(r["dept"]), t) for r in rows]
     if state == "review":
-        out = [r for r in out if r["can"]["approve"]]
+        out = [r for r in out if (r["can"]["peer"] if r["status"] == "proposed" else r["can"]["approve"])]
     res = {"items": out}
     if view == "mine":
         res["summary"] = my_summary(user, t)
@@ -444,7 +452,17 @@ async def save(request: Request, user=Depends(current_user)):
             raise HTTPException(400, "Nhập tên công việc")
         to = b.get("assignee") or me
         self_made = to == me
-        if self_made:
+        peer = bool(b.get("peer")) and not self_made
+        if peer:
+            # giao việc đồng cấp: nhân viên giao cho nhân viên khác; quản lý phòng của người nhận duyệt thì mới thành việc
+            if me not in P:
+                raise HTTPException(400, "Tài khoản quản trị gốc không giao việc đồng cấp — dùng tài khoản cá nhân")
+            if to not in P or P[to]["dept"] not in active:
+                raise HTTPException(400, "Người nhận không có trong danh sách hoặc phòng của họ chưa bật giao việc trên CRM")
+            if P[to]["manager"]:
+                raise HTTPException(400, "Giao việc đồng cấp chỉ dành cho nhân viên với nhau — không giao cho quản lý")
+            dept, giver = P[to]["dept"], me
+        elif self_made:
             if me not in P:
                 raise HTTPException(400, "Tài khoản quản trị gốc không nhận việc — dùng tài khoản cá nhân")
             dept = P[me]["dept"]
@@ -460,13 +478,17 @@ async def save(request: Request, user=Depends(current_user)):
         diff = int(_num(b.get("difficulty", 1), 1, 5, "Độ khó từ 1 đến 5"))
         hours = _num(b.get("hours", 1), 0.05, 500, "Thời lượng phải lớn hơn 0")
         due = _due(b.get("due_at"), cfg)
-        status = "doing" if self_made else "new"
+        status = "proposed" if peer else "doing" if self_made else "new"
         cur = con.execute("""INSERT INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,status,accepted_at,
                              source,created_by,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                          (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, _iso(t), due, status,
-                           _iso(t) if self_made else None, "self" if self_made else "assign", me, _iso(t)))
-        _log(con, cur.lastrowid, me, "Tự tạo việc" if self_made else "Giao việc", None, status, f"Độ khó {diff}, {hours:g} giờ, hạn {due.replace('T', ' ')}")
-        if not self_made:
+                          (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, None if peer else _iso(t), due, status,
+                           _iso(t) if self_made else None, "peer" if peer else "self" if self_made else "assign", me, _iso(t)))
+        _log(con, cur.lastrowid, me, "Giao việc đồng cấp (chờ quản lý duyệt)" if peer else "Tự tạo việc" if self_made else "Giao việc", None, status,
+             f"Độ khó {diff}, {hours:g} giờ, hạn {due.replace('T', ' ')}")
+        if peer:
+            request.state.live = {"text": f"{user['display_name']} đề nghị giao việc cho {P[to]['name']}: {title} — chờ quản lý duyệt",
+                                  "notify": _managers(dept, me)}
+        elif not self_made:
             request.state.live = {"text": f"{user['display_name']} giao việc cho {P[to]['name']}: {title} (hạn {due[8:10]}/{due[5:7]} {due[11:16]})", "target": to}
         else:
             request.state.live = {"text": f"{user['display_name']} tự tạo việc: {title}", "notify": _managers(dept, me)}
@@ -493,7 +515,9 @@ ACTIONS = {"accept": ("work", ("new",), "doing", "Nhận việc"),
            "approve": ("approve", ("review",), "approved", "Duyệt"),
            "revise": ("approve", ("review", "approved"), "revise", "Cần sửa"),
            "reject": ("approve", ("review",), "rejected", "Không duyệt"),
-           "stop": ("edit", OPEN + ("review",), "stopped", "Dừng việc")}
+           "stop": ("edit", OPEN + ("review",), "stopped", "Dừng việc"),
+           "peer_ok": ("peer", ("proposed",), "new", "Duyệt giao việc đồng cấp"),
+           "peer_no": ("peer", ("proposed",), "rejected", "Không duyệt giao việc đồng cấp")}
 
 
 @router.post("/bulk")
@@ -537,7 +561,8 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
         it = dict(it)
         if not _rights(user, it)[need]:
             raise HTTPException(403, {"work": "Đây không phải việc của bạn", "approve": "Bạn không duyệt được việc này",
-                                      "edit": "Bạn không dừng được việc này"}[need])
+                                      "edit": "Bạn không dừng được việc này",
+                                      "peer": "Chỉ quản lý phòng của người nhận duyệt được việc giao đồng cấp"}[need])
         if it["status"] not in frm:
             raise HTTPException(409, f"Việc đang ở trạng thái {STATUS.get(it['status'])}, không {label.lower()} được")
         sets, vals = ["status=?", "updated=?", "origin=?"], [to, _iso(t), _take(con, it, me)]
@@ -551,7 +576,9 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
         if a == "approve":
             sets += ["approved_at=?", "good=?"]; vals += [_iso(t), 1 if b.get("good") else 0]
             label = "Duyệt – hoàn thành tốt" if b.get("good") else label
-        if a in ("revise", "reject"):
+        if a == "peer_ok":
+            sets.append("assigned_at=?"); vals.append(_iso(t))
+        if a in ("revise", "reject", "peer_no"):
             reason = (b.get("reason") or "").strip()
             if not reason:
                 raise HTTPException(400, "Ghi lý do để người làm biết cần sửa gì")
@@ -562,7 +589,11 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
         con.execute(f"UPDATE work_items SET {', '.join(sets)} WHERE id=?", vals + [item_id])
         _log(con, item_id, me, label, it["status"], to, note or (b.get("link") if a == "done" else None))
     # nhân viên tự cập nhật việc của mình → báo quản lý phòng (và người giao); quản lý thao tác → báo người làm
-    if me == it["assignee"]:
+    if a == "peer_ok":
+        tgt, notify = it["assignee"], [it["assigner"]]
+    elif a == "peer_no":
+        tgt, notify = None, [it["assigner"]]
+    elif me == it["assignee"]:
         tgt, notify = None, sorted(set(_managers(it["dept"], me) + ([it["assigner"]] if it["assigner"] and it["assigner"] != me else [])))
     else:
         tgt, notify = it["assignee"], []
