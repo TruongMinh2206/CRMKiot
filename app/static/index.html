@@ -340,6 +340,7 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 
 /* Giao việc: tô cả thẻ theo tình trạng + thanh lọc */
 .wkcard.wk-over{background:var(--bad-2);border-color:var(--bad);box-shadow:inset 4px 0 0 var(--bad)}
+.wkfoldrow{display:flex;align-items:center;gap:8px;margin:-6px 0 8px}#wkBody.wkfold .wkbar,#wkBody.wkfold .wklegend,#wkBody.wkfold .wkcolsel{display:none}
 .wkcard.wk-peer{background:color-mix(in srgb,#8e4ec6 13%,var(--surface));border-color:#8e4ec6;box-shadow:inset 4px 0 0 #8e4ec6}.wkcard.wk-peer .tag.warn{background:#8e4ec6;color:#fff}.wklegend i.wk-peer{background:color-mix(in srgb,#8e4ec6 22%,var(--surface));border-color:#8e4ec6}
 .wkcard.wk-today{background:color-mix(in srgb,var(--s4) 14%,var(--surface));border-color:var(--s4);box-shadow:inset 4px 0 0 var(--s4)}
 .wkcard.wk-revise{background:color-mix(in srgb,var(--s2) 13%,var(--surface));border-color:var(--s2);box-shadow:inset 4px 0 0 var(--s2)}
@@ -1757,7 +1758,7 @@ async function work(){
   if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const extra=(myDept?`<button class="btn" onclick="wkForm(0,1)">＋ Tự tạo việc</button>`:'')+(myDept&&!me.assign?`<button class="btn" onclick="wkForm(0,'peer')" title="Giao việc cho đồng nghiệp — quản lý duyệt thì mới thành việc của người nhận">⇄ Giao việc đồng cấp</button>`:'')+(me.assign?`<button class="btn" onclick="wkImport()" title="Dán một loạt việc (từ ChatGPT, Excel…) rồi chọn người làm, hạn">⇪ Tạo hàng loạt</button><button class="btn primary" onclick="wkForm(0,0)">＋ Giao việc</button>`:'');
   $('#main').innerHTML=topbar('Giao việc & KPI',{dates:false,sale:false,extra})+
-    `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.wk.tab='${k}';work()">${l}<span class="tkn" id="wkn_${k}" hidden></span></button>`).join('')}</div><div id="wkBody"><div class="empty">Đang tải…</div></div>`;
+    `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.wk.tab='${k}';work()">${l}<span class="tkn" id="wkn_${k}" hidden></span></button>`).join('')}</div>${['mine','team'].includes(S.tab)?`<div class="wkfoldrow"><button class="btn small" id="wkFoldBtn" onclick="wkFold()" aria-controls="wkBody"></button><span class="small" id="wkFoldInfo"></span></div>`:''}<div id="wkBody"><div class="empty">Đang tải…</div></div>`;wkFoldSync();
   bindTopbar();
   if(boss)api('/work?state=review&view=team').then(r=>{const n=$('#wkn_team');if(n&&r.items.length){n.hidden=false;n.textContent=r.items.length;n.classList.add('warn')}}).catch(()=>{});
   ({mine:wkMine,team:wkTeam,kpi:wkKpi,recur:wkRecur}[S.tab])()}
@@ -1806,10 +1807,15 @@ function wkTools(items){const F=state.wk.fl||(state.wk.fl={...WK_FL0}),n=items.f
     <button class="btn small" onclick="state.wk.fl={...WK_FL0};state.wk.lim=60;${state.wk.tab==='mine'?'wkMine':'wkTeam'}()">Xoá lọc</button><span class="small muted" id="wkCnt"></span>`}
 function wkToneOf(it){return it.status==='proposed'?'wk-peer':it.due_state==='Quá hạn'?'wk-over':it.status==='paused'?'wk-paused':it.status==='revise'?'wk-revise':['rejected','stopped'].includes(it.status)?'wk-off':it.due_state==='Đến hạn hôm nay'?'wk-today':it.due_state==='Sắp đến hạn'?'wk-soon':it.due_state==='Trễ hạn'?'wk-late':'wk-norm'}
 const WK_TONES=[['wk-peer','Chờ duyệt giao (đồng cấp)'],['wk-over','Quá hạn'],['wk-today','Đến hạn hôm nay'],['wk-soon','Hạn ngày mai'],['wk-revise','Cần sửa'],['wk-paused','Tạm dừng'],['wk-off','Đã dừng / không duyệt'],['wk-late','Xong trễ hạn'],['wk-norm','Việc bình thường']];
+function wkFolded(){let v=null;try{v=localStorage.getItem('crm-wkfold')}catch(e){}return v!=='0'}     // mặc định thu gọn bộ lọc
+function wkFold(){try{localStorage.setItem('crm-wkfold',wkFolded()?'0':'1')}catch(e){}wkFoldSync()}
+function wkFoldSync(){const f=wkFolded(),b=$('#wkBody'),bt=$('#wkFoldBtn');if(b)b.classList.toggle('wkfold',f);if(!bt)return;bt.textContent=f?'▾ Hiện bộ lọc':'▴ Thu gọn bộ lọc';bt.setAttribute('aria-expanded',!f);
+  const F=state.wk&&state.wk.fl||{},n=Object.keys(WK_FL0).filter(k=>k!=='sort'&&(F[k]||'')!==WK_FL0[k]).length+(state.wk&&state.wk.who?1:0),hid=wkToneHidden().size+wkHidden().size,i=$('#wkFoldInfo');
+  if(i)i.innerHTML=f&&(n||hid)?`<span class="tag warn">Đang lọc${n?' · '+n+' điều kiện':''}${hid?' · ẩn '+hid+' màu / cột':''}</span>`:''}
 function wkToneHidden(){if(!state.wkToneH){let a=[];try{a=JSON.parse(localStorage.getItem('crm-wktone')||'[]')}catch(e){}state.wkToneH=new Set(a)}return state.wkToneH}
 function wkToneToggle(k,on){const H=wkToneHidden();on?H.delete(k):H.add(k);try{localStorage.setItem('crm-wktone',JSON.stringify([...H]))}catch(e){}wkDraw()}
 function wkLegend(){const H=wkToneHidden();return `<div class="wklegend small muted" role="group" aria-label="Lọc theo màu thẻ">${WK_TONES.map(([k,l])=>`<label title="Bỏ tick để ẩn các việc ${esc(l.toLowerCase())}"><input type="checkbox" ${H.has(k)?'':'checked'} onchange="wkToneToggle('${k}',this.checked)"><i class="${k}"></i>${l}</label>`).join('')}<span class="wkhint">Kéo thẻ sang cột khác để nhận việc, báo hoàn thành hoặc duyệt.</span></div>`}
-function wkDraw(){const el=$('#wkBd');if(!el)return;const L=wkFilter(state.wkItems),sc=state.wkSc||wkScroll();state.wkSc=null;el.innerHTML=wkBoard(L,state.wkOpt||{});wkDnD();wkScroll(sc);const c=$('#wkCnt');if(c)c.textContent=L.length===state.wkItems.length?`${L.length} việc`:`${L.length} / ${state.wkItems.length} việc`}
+function wkDraw(){wkFoldSync();const el=$('#wkBd');if(!el)return;const L=wkFilter(state.wkItems),sc=state.wkSc||wkScroll();state.wkSc=null;el.innerHTML=wkBoard(L,state.wkOpt||{});wkDnD();wkScroll(sc);const c=$('#wkCnt');if(c)c.textContent=L.length===state.wkItems.length?`${L.length} việc`:`${L.length} / ${state.wkItems.length} việc`}
 // Kéo thả: Mới giao → Đang làm = nhận việc · → Chờ duyệt = báo hoàn thành · Chờ duyệt → Đã xong = duyệt, → Đang làm = cần sửa
 function wkMove(id,to){const it=state.wkItems.find(x=>x.id===id);if(!it)return;const s=it.status,c=it.can;
   if(to==='doing'&&s==='new'&&c.work)return wkAct(id,'accept');
