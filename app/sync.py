@@ -194,10 +194,10 @@ def sync_all(full=False):
         history_from = _fmt_kiot(datetime.now() - timedelta(days=config.SYNC_HISTORY_DAYS))
 
         state["progress"] = "Chi nhánh & nhân viên"
+        branches, users = list(k.branches()), list(k.users())      # tải xong rồi mới ghi, không giữ khoá ghi lúc gọi KiotViet
         with db.cursor() as con:
-            for b in k.branches():
+            for b in branches:
                 con.execute("INSERT OR REPLACE INTO branches(id,name) VALUES(?,?)", (b["id"], b.get("branchName")))
-            users = k.users()
             for u in users:
                 con.execute("INSERT OR REPLACE INTO users(id,user_name,given_name,mobile,email,is_active) VALUES(?,?,?,?,?,?)",
                             (u["id"], u.get("userName"), u.get("givenName"), u.get("mobilePhone"), u.get("email"),
@@ -357,32 +357,43 @@ def _month_windows(days):
 def _sync_invoices(k, **kw):
     n = 0
     con = db.connect()
+    def put(v):
+        dl = v.get("invoiceDelivery") or {}
+        con.execute("""INSERT OR REPLACE INTO invoices(id,code,purchase_date,branch_id,branch_name,sold_by_id,sold_by_name,
+            customer_id,customer_code,customer_name,order_code,total,total_payment,discount,status,status_value,using_cod,
+            created_date,modified_date,delivery_status,delivery_status_value,delivery_code,raw)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (v["id"], v.get("code"), _d(v.get("purchaseDate")), v.get("branchId"), v.get("branchName"),
+                     v.get("soldById"), v.get("soldByName"), v.get("customerId"), v.get("customerCode"), v.get("customerName"),
+                     v.get("orderCode"), _m(v.get("total")), _m(v.get("totalPayment")), _m(v.get("discount")), v.get("status"),
+                     v.get("statusValue"), 1 if v.get("usingCod") else 0, _d(v.get("createdDate")), _d(v.get("modifiedDate")),
+                     dl.get("status"), dl.get("statusValue"), dl.get("deliveryCode"), None))
+        con.execute("DELETE FROM invoice_details WHERE invoice_id=?", (v["id"],))
+        net = sum(_m(d.get("subTotal")) or 0 for d in (v.get("invoiceDetails") or []))
+        con.execute("UPDATE invoices SET net_total=? WHERE id=?", (net if v.get("invoiceDetails") else _m(v.get("total")), v["id"]))
+        for i, d in enumerate(v.get("invoiceDetails") or []):
+            con.execute("""INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,category_name,
+                quantity,price,discount,sub_total,trade_mark) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                        (v["id"], i, d.get("productId"), d.get("productCode"), d.get("productName"), d.get("categoryName"),
+                         d.get("quantity"), _m(d.get("price")), _m(d.get("discount")), _m(d.get("subTotal")),
+                         d.get("tradeMarkName")))
+
+    def flush(buf):
+        # ghi cả lô trong một giao dịch ngắn; lúc tải từ KiotViet không giữ khoá ghi nên người dùng lưu không phải chờ
+        for x in buf:
+            put(x)
+        con.commit()
+        buf.clear()
+
     try:
+        buf = []
         for v in k.invoices(**kw):
             n += 1
-            dl = v.get("invoiceDelivery") or {}
-            con.execute("""INSERT OR REPLACE INTO invoices(id,code,purchase_date,branch_id,branch_name,sold_by_id,sold_by_name,
-                customer_id,customer_code,customer_name,order_code,total,total_payment,discount,status,status_value,using_cod,
-                created_date,modified_date,delivery_status,delivery_status_value,delivery_code,raw)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        (v["id"], v.get("code"), _d(v.get("purchaseDate")), v.get("branchId"), v.get("branchName"),
-                         v.get("soldById"), v.get("soldByName"), v.get("customerId"), v.get("customerCode"), v.get("customerName"),
-                         v.get("orderCode"), _m(v.get("total")), _m(v.get("totalPayment")), _m(v.get("discount")), v.get("status"),
-                         v.get("statusValue"), 1 if v.get("usingCod") else 0, _d(v.get("createdDate")), _d(v.get("modifiedDate")),
-                         dl.get("status"), dl.get("statusValue"), dl.get("deliveryCode"), None))
-            con.execute("DELETE FROM invoice_details WHERE invoice_id=?", (v["id"],))
-            net = sum(_m(d.get("subTotal")) or 0 for d in (v.get("invoiceDetails") or []))
-            con.execute("UPDATE invoices SET net_total=? WHERE id=?", (net if v.get("invoiceDetails") else _m(v.get("total")), v["id"]))
-            for i, d in enumerate(v.get("invoiceDetails") or []):
-                con.execute("""INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,category_name,
-                    quantity,price,discount,sub_total,trade_mark) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                            (v["id"], i, d.get("productId"), d.get("productCode"), d.get("productName"), d.get("categoryName"),
-                             d.get("quantity"), _m(d.get("price")), _m(d.get("discount")), _m(d.get("subTotal")),
-                             d.get("tradeMarkName")))
-            if n % 200 == 0:
-                con.commit()
+            buf.append(v)
+            if len(buf) >= 200:
+                flush(buf)
                 state["progress"] = state["progress"].split(" (")[0] + f" ({n})"
-        con.commit()
+        flush(buf)
     finally:
         con.close()
     return n
@@ -407,26 +418,38 @@ def _sync_cashflow(k):
 def _sync_returns(k, **kw):
     n = 0
     con = db.connect()
+    def put(v):
+        con.execute("""INSERT OR REPLACE INTO returns(id,code,return_date,invoice_id,branch_id,customer_id,customer_code,
+            customer_name,sold_by_name,total,return_fee,status,status_value,description,created_date)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (v["id"], v.get("code"), _d(v.get("returnDate")), v.get("invoiceId"), v.get("branchId"),
+                     v.get("customerId"), v.get("customerCode"), v.get("customerName"), v.get("soldByName"),
+                     _m(v.get("returnTotal")), _m(v.get("returnFee")), v.get("status"), v.get("statusValue"),
+                     v.get("description"), _d(v.get("createdDate"))))
+        con.execute("DELETE FROM return_details WHERE return_id=?", (v["id"],))
+        for i, d in enumerate(v.get("returnDetails") or []):
+            con.execute("""INSERT INTO return_details(return_id,line,product_id,product_code,product_name,
+                quantity,price,sub_total,trade_mark) VALUES(?,?,?,?,?,?,?,?,?)""",
+                        (v["id"], i, d.get("productId"), d.get("productCode"), d.get("productName"),
+                         d.get("quantity"), _m(d.get("price")),
+                         _m((d.get("price") or 0) * (d.get("quantity") or 0)), d.get("tradeMarkName")))
+
+    def flush(buf):
+        # ghi cả lô trong một giao dịch ngắn; lúc tải từ KiotViet không giữ khoá ghi nên người dùng lưu không phải chờ
+        for x in buf:
+            put(x)
+        con.commit()
+        buf.clear()
+
     try:
+        buf = []
         for v in k.returns(**kw):
             n += 1
-            con.execute("""INSERT OR REPLACE INTO returns(id,code,return_date,invoice_id,branch_id,customer_id,customer_code,
-                customer_name,sold_by_name,total,return_fee,status,status_value,description,created_date)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        (v["id"], v.get("code"), _d(v.get("returnDate")), v.get("invoiceId"), v.get("branchId"),
-                         v.get("customerId"), v.get("customerCode"), v.get("customerName"), v.get("soldByName"),
-                         _m(v.get("returnTotal")), _m(v.get("returnFee")), v.get("status"), v.get("statusValue"),
-                         v.get("description"), _d(v.get("createdDate"))))
-            con.execute("DELETE FROM return_details WHERE return_id=?", (v["id"],))
-            for i, d in enumerate(v.get("returnDetails") or []):
-                con.execute("""INSERT INTO return_details(return_id,line,product_id,product_code,product_name,
-                    quantity,price,sub_total,trade_mark) VALUES(?,?,?,?,?,?,?,?,?)""",
-                            (v["id"], i, d.get("productId"), d.get("productCode"), d.get("productName"),
-                             d.get("quantity"), _m(d.get("price")),
-                             _m((d.get("price") or 0) * (d.get("quantity") or 0)), d.get("tradeMarkName")))
-            if n % 200 == 0:
-                con.commit()
-        con.commit()
+            buf.append(v)
+            if len(buf) >= 200:
+                flush(buf)
+                state["progress"] = state["progress"].split(" (")[0] + f" ({n})"
+        flush(buf)
     finally:
         con.close()
     return n
@@ -435,22 +458,34 @@ def _sync_returns(k, **kw):
 def _sync_orders(k, **kw):
     n = 0
     con = db.connect()
+    def put(o):
+        dl = o.get("orderDelivery") or {}
+        sc = o.get("saleChannel")
+        con.execute("""INSERT OR REPLACE INTO orders(id,code,purchase_date,branch_id,branch_name,sold_by_id,sold_by_name,
+            customer_id,customer_code,customer_name,total,total_payment,status,status_value,sale_channel,created_date,
+            modified_date,delivery_status,delivery_status_value,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (o["id"], o.get("code"), _d(o.get("purchaseDate")), o.get("branchId"), o.get("branchName"),
+                     o.get("soldById"), o.get("soldByName"), o.get("customerId"), o.get("customerCode"), o.get("customerName"),
+                     _m(o.get("total")), _m(o.get("totalPayment")), o.get("status"), o.get("statusValue"),
+                     sc.get("name") if isinstance(sc, dict) else o.get("saleChannelName"),
+                     _d(o.get("createdDate")), _d(o.get("modifiedDate")), dl.get("status"), dl.get("statusValue"), None))
+
+    def flush(buf):
+        # ghi cả lô trong một giao dịch ngắn; lúc tải từ KiotViet không giữ khoá ghi nên người dùng lưu không phải chờ
+        for x in buf:
+            put(x)
+        con.commit()
+        buf.clear()
+
     try:
+        buf = []
         for o in k.orders(**kw):
             n += 1
-            dl = o.get("orderDelivery") or {}
-            sc = o.get("saleChannel")
-            con.execute("""INSERT OR REPLACE INTO orders(id,code,purchase_date,branch_id,branch_name,sold_by_id,sold_by_name,
-                customer_id,customer_code,customer_name,total,total_payment,status,status_value,sale_channel,created_date,
-                modified_date,delivery_status,delivery_status_value,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        (o["id"], o.get("code"), _d(o.get("purchaseDate")), o.get("branchId"), o.get("branchName"),
-                         o.get("soldById"), o.get("soldByName"), o.get("customerId"), o.get("customerCode"), o.get("customerName"),
-                         _m(o.get("total")), _m(o.get("totalPayment")), o.get("status"), o.get("statusValue"),
-                         sc.get("name") if isinstance(sc, dict) else o.get("saleChannelName"),
-                         _d(o.get("createdDate")), _d(o.get("modifiedDate")), dl.get("status"), dl.get("statusValue"), None))
-            if n % 200 == 0:
-                con.commit()
-        con.commit()
+            buf.append(o)
+            if len(buf) >= 200:
+                flush(buf)
+                state["progress"] = state["progress"].split(" (")[0] + f" ({n})"
+        flush(buf)
     finally:
         con.close()
     return n
