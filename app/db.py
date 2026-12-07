@@ -210,6 +210,12 @@ CREATE TABLE IF NOT EXISTS kpi_goals (
 CREATE INDEX IF NOT EXISTS ix_kpi_goals ON kpi_goals(dept, ym);
 CREATE TABLE IF NOT EXISTS kpi_vals (goal_id INTEGER, week INTEGER, value REAL, updated TEXT, updated_by TEXT, PRIMARY KEY (goal_id, week));
 CREATE TABLE IF NOT EXISTS dept_docs (dept TEXT, key TEXT, data TEXT, updated TEXT, updated_by TEXT, PRIMARY KEY (dept, key));
+-- Nhật ký của chỉ tiêu: minh chứng (link bài đăng…) và lỗi bị trừ điểm
+CREATE TABLE IF NOT EXISTS kpi_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, goal_id INTEGER, week INTEGER, kind TEXT DEFAULT 'proof', d TEXT, text TEXT, link TEXT,
+  amount REAL DEFAULT 1, void INTEGER DEFAULT 0, created TEXT, created_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_kpi_logs ON kpi_logs(goal_id);
 
 CREATE TABLE IF NOT EXISTS ts_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start TEXT, end TEXT, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS ts_people (
@@ -336,6 +342,7 @@ def init():
             con.execute("ALTER TABLE invoice_details ADD COLUMN trade_mark TEXT")
         for t, adds in (("crm_users", ("dept TEXT", "active INTEGER DEFAULT 1", "ver INTEGER DEFAULT 0", "created TEXT", "last_login TEXT")),
                         ("campaign_entries", ("year_end TEXT",)),
+                        ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT"))):
             have = [r[1] for r in con.execute(f"PRAGMA table_info({t})")]

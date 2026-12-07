@@ -7,6 +7,8 @@ from . import db, work
 from .main_auth import current_user
 
 router = APIRouter(prefix="/api/wkgoal")
+BONUS = 10                                  # điểm cộng vào KPI tháng cho người có tổng CV cao nhất phòng
+MODES = ("manual", "count", "minus")        # gõ tay / tự cộng từ minh chứng / mục tiêu trừ điểm lỗi
 CAP = 1.3                                   # % hoàn thành tối đa của một chỉ tiêu (130%)
 RANKS = [(85, "Đạt"), (70, "Cần cải thiện"), (0, "Không đạt")]
 MGR_DEFAULT = [{"name": "Kết quả KPI bình quân nhân viên", "weight": 70, "auto": "avg"},
@@ -110,6 +112,15 @@ def month(dept: str = None, ym: str = None, user=Depends(current_user)):
         q = ",".join("?" * len(goals))
         for v in db.rows(f"SELECT goal_id, week, value FROM kpi_vals WHERE goal_id IN ({q})", [g["id"] for g in goals]):
             vals.setdefault(v["goal_id"], {})[v["week"]] = v["value"]
+    weeks = weeks_of(ym)
+    today = t.date().isoformat()
+    logs = {}
+    if goals:
+        for l in db.rows(f"SELECT goal_id, week, kind, amount, void FROM kpi_logs WHERE goal_id IN ({q})", [g["id"] for g in goals]):
+            logs.setdefault(l["goal_id"], []).append(l)
+    for g in goals:
+        g["vals"] = vals.get(g["id"], {})
+        _auto(g, weeks, logs.get(g["id"], []), today)
     cfg = _doc(dept, "kpi:" + ym, {}) or {}
     # KPI năng suất (giờ đã duyệt / giờ khoán) của cùng tháng, lấy từ Giao việc
     prod = {}
@@ -120,7 +131,6 @@ def month(dept: str = None, ym: str = None, user=Depends(current_user)):
         prod = {}
     by = {}
     for g in goals:
-        g["vals"] = vals.get(g["id"], {})
         by.setdefault(g["username"], []).append(g)
     order = [p["username"] for p in P.values() if p["dept"] == dept and not p["manager"]] + \
             [p["username"] for p in P.values() if p["dept"] == dept and p["manager"]]
@@ -133,11 +143,14 @@ def month(dept: str = None, ym: str = None, user=Depends(current_user)):
         people.append({"username": u, "name": P[u]["name"] if u in P else u, "manager": bool(P.get(u, {}).get("manager")),
                        "goals": by[u], "total": total, "rank": rank_of(total), "filled": filled, "n_kpi": len(kpis),
                        "weight_sum": round(sum(g["weight"] or 0 for g in kpis), 4), "info_total": cv if any(g["kind"] == "info" for g in by[u]) else None,
-                       "prod": pr, "month": round(total * 0.5 + pr * 0.5, 1) if total is not None and pr is not None else None,
+                       "prod": pr, "base": round(total * 0.5 + pr * 0.5, 1) if total is not None and pr is not None else None,
                        "can_edit": mgr or (u == me and not cfg.get("locked"))})
     top = max((p["info_total"] or 0 for p in people), default=0)
     for p in people:
+        # Thưởng: người có tổng CV cao nhất phòng được cộng BONUS điểm vào KPI tháng (đồng hạng thì cùng được)
         p["top"] = bool(top) and p["info_total"] == top
+        p["bonus"] = BONUS if p["top"] else 0
+        p["month"] = None if p["base"] is None else round(p["base"] + p["bonus"], 1)
     # KPI trưởng phòng: dòng "bình quân nhân viên" tự tính từ những người được chọn (mặc định: nhân viên có chỉ tiêu)
     avg_users = cfg.get("avg_users") or [p["username"] for p in people if not p["manager"]]
     sc = [p["total"] for p in people if p["username"] in avg_users and p["total"] is not None]
@@ -153,11 +166,50 @@ def month(dept: str = None, ym: str = None, user=Depends(current_user)):
         else:
             tot += it["point"]
     months = [r["ym"] for r in db.rows("SELECT DISTINCT ym FROM kpi_goals WHERE dept=? ORDER BY ym DESC", (dept,))]
-    return {"dept": dept, "ym": ym, "weeks": weeks_of(ym), "people": people, "locked": bool(cfg.get("locked")), "months": months,
+    return {"dept": dept, "ym": ym, "weeks": weeks, "bonus": BONUS, "today": today, "people": people, "locked": bool(cfg.get("locked")), "months": months,
             "mgr": {"items": items, "total": round(tot, 1) if ok and items else None, "rank": rank_of(tot) if ok and items else None,
                     "avg_users": avg_users, "show": bool(cfg.get("mgr")) or mgr},
             "can": {"manage": mgr}, "me": me, "cap": int(CAP * 100), "ranks": RANKS,
             "staff": [{"username": p["username"], "name": p["name"], "manager": p["manager"]} for p in P.values() if p["dept"] == dept]}
+
+
+def _is_auto(g, w):
+    """Tuần này của chỉ tiêu có tự tính từ nhật ký không (thay vì gõ tay)."""
+    return (g.get("mode") or "manual") != "manual" and (not g.get("auto_from") or w["to"] >= g["auto_from"])
+
+
+def _auto(g, weeks, logs, today):
+    """Đếm nhật ký theo tuần và tính số cho các tuần tự tính:
+    - count: số tuần = tổng số lượng của các dòng minh chứng (không tính dòng quản lý đã gạch)
+    - minus: số tuần = mục tiêu − tổng điểm lỗi quản lý ghi (không âm)
+    Tuần đã qua mà không có dòng nào: count = 0, minus = đủ mục tiêu. Tuần chưa hết và chưa có dòng nào thì để trống."""
+    g["mode"] = g.get("mode") or "manual"
+    cnt, proof, minus = {}, {}, {}
+    for l in logs:
+        c = cnt.setdefault(l["week"], {"proof": 0, "minus": 0})
+        if l["kind"] == "minus":
+            c["minus"] += 1
+            minus[l["week"]] = minus.get(l["week"], 0) + (l["amount"] or 0)
+        else:
+            c["proof"] += 1
+            if not l["void"]:
+                proof[l["week"]] = proof.get(l["week"], 0) + (l["amount"] or 0)
+    g["logs"] = cnt
+    g["minus"] = minus
+    g["auto"] = [w["n"] for w in weeks if _is_auto(g, w)]
+    for w in weeks:
+        n = w["n"]
+        if n not in g["auto"]:
+            continue
+        ended = w["to"] < today
+        if g["mode"] == "count":
+            v = proof.get(n, 0) if (n in cnt and cnt[n]["proof"]) or ended else None
+        else:
+            v = max((g["target"] or 0) - minus.get(n, 0), 0) if n in minus or ended else None
+        if v is None:
+            g["vals"].pop(n, None)
+        else:
+            g["vals"][n] = round(v, 4)
 
 
 def _goal(con, gid):
@@ -182,6 +234,8 @@ async def val(request: Request, user=Depends(current_user)):
         week = int(b.get("week") or 0)
         if not 1 <= week <= len(weeks_of(g["ym"])):
             raise HTTPException(400, "Tuần không hợp lệ")
+        if _is_auto(g, weeks_of(g["ym"])[week - 1]):
+            raise HTTPException(400, "Ô này tự tính từ nhật ký minh chứng / lỗi, không gõ tay được")
         v = _num(b.get("value"))
         if v is None:
             con.execute("DELETE FROM kpi_vals WHERE goal_id=? AND week=?", (g["id"], week))
@@ -218,6 +272,7 @@ async def goal(request: Request, user=Depends(current_user)):
             _need_mgr(user, g["dept"])
             if b.get("delete"):
                 con.execute("DELETE FROM kpi_vals WHERE goal_id=?", (g["id"],))
+                con.execute("DELETE FROM kpi_logs WHERE goal_id=?", (g["id"],))
                 con.execute("DELETE FROM kpi_goals WHERE id=?", (g["id"],))
                 return {"ok": True}
         else:
@@ -235,15 +290,25 @@ async def goal(request: Request, user=Depends(current_user)):
             raise HTTPException(400, "Mục tiêu mỗi tuần phải lớn hơn 0")
         if kind == "kpi" and (weight is None or weight < 0):
             raise HTTPException(400, "Nhập trọng số")
+        mode = b.get("mode") if b.get("mode") in MODES else (g.get("mode") or "manual")
+        if mode == "minus" and kind != "kpi":
+            raise HTTPException(400, "Kiểu trừ điểm lỗi chỉ dùng cho chỉ tiêu tính điểm")
+        step = _num(b.get("step")) if "step" in b else g.get("step")
+        auto_from = g.get("auto_from")
+        if mode != "manual" and "auto_week" in b:                      # tự tính từ tuần thứ mấy của tháng
+            ws = weeks_of(g["ym"])
+            k = min(max(int(b.get("auto_week") or 1), 1), len(ws))
+            auto_from = None if k == 1 else ws[k - 1]["from"]
+        extra = (mode, step or 0, auto_from if mode != "manual" else None)
         row = (name, target, (b.get("unit") or "").strip(), 1 if b.get("is_pct") else 0, weight or 0, kind, int(b.get("pos") or 0))
         if b.get("id"):
-            con.execute("UPDATE kpi_goals SET name=?,target=?,unit=?,is_pct=?,weight=?,kind=?,pos=?,username=? WHERE id=?",
-                        row + (b.get("username") or g["username"], g["id"]))
+            con.execute("UPDATE kpi_goals SET name=?,target=?,unit=?,is_pct=?,weight=?,kind=?,pos=?,username=?,mode=?,step=?,auto_from=? WHERE id=?",
+                        row + (b.get("username") or g["username"],) + extra + (g["id"],))
             return {"ok": True, "id": g["id"]}
         pos = con.execute("SELECT COALESCE(MAX(pos),0)+1 p FROM kpi_goals WHERE dept=? AND ym=? AND username=?",
                           (g["dept"], g["ym"], g["username"])).fetchone()["p"]
-        cur = con.execute("INSERT INTO kpi_goals(name,target,unit,is_pct,weight,kind,pos,dept,ym,username,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                          row[:6] + (b.get("pos") or pos, g["dept"], g["ym"], g["username"], _now(), user["username"]))
+        cur = con.execute("INSERT INTO kpi_goals(name,target,unit,is_pct,weight,kind,pos,dept,ym,username,created,created_by,mode,step,auto_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                          row[:6] + (b.get("pos") or pos, g["dept"], g["ym"], g["username"], _now(), user["username"]) + extra)
         return {"ok": True, "id": cur.lastrowid}
 
 
@@ -261,8 +326,9 @@ async def copy(request: Request, user=Depends(current_user)):
         if not rows:
             raise HTTPException(400, "Tháng nguồn chưa có chỉ tiêu nào")
         for g in rows:
-            con.execute("INSERT INTO kpi_goals(name,target,unit,is_pct,weight,kind,pos,dept,ym,username,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (g["name"], g["target"], g["unit"], g["is_pct"], g["weight"], g["kind"], g["pos"], dept, dst, g["username"], _now(), user["username"]))
+            con.execute("INSERT INTO kpi_goals(name,target,unit,is_pct,weight,kind,pos,dept,ym,username,created,created_by,mode,step) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (g["name"], g["target"], g["unit"], g["is_pct"], g["weight"], g["kind"], g["pos"], dept, dst, g["username"], _now(), user["username"],
+                         g["mode"] or "manual", g["step"] or 0))
         old = _doc(dept, "kpi:" + src, {}) or {}
         if old.get("mgr") or old.get("avg_users"):
             _put_doc(con, dept, "kpi:" + dst, {"mgr": [dict(x, result=None) if not x.get("auto") else x for x in old.get("mgr") or []],
@@ -305,6 +371,7 @@ async def import_month(request: Request, user=Depends(current_user)):
     n = 0
     with db.cursor() as con:
         con.execute("DELETE FROM kpi_vals WHERE goal_id IN (SELECT id FROM kpi_goals WHERE dept=? AND ym=?)", (dept, ym))
+        con.execute("DELETE FROM kpi_logs WHERE goal_id IN (SELECT id FROM kpi_goals WHERE dept=? AND ym=?)", (dept, ym))
         con.execute("DELETE FROM kpi_goals WHERE dept=? AND ym=?", (dept, ym))
         for p in b.get("people") or []:
             for i, g in enumerate(p.get("goals") or []):
@@ -319,6 +386,87 @@ async def import_month(request: Request, user=Depends(current_user)):
         if b.get("cfg") is not None:
             _put_doc(con, dept, "kpi:" + ym, b["cfg"], user["username"])
     return {"ok": True, "goals": n}
+
+
+# ---------------------------------------------------------------------------
+# Nhật ký của chỉ tiêu: minh chứng (link bài đăng, tin tuyển dụng…) và lỗi bị trừ điểm — thay cho việc báo lên nhóm Zalo
+# ---------------------------------------------------------------------------
+@router.get("/logs")
+def logs(dept: str = None, ym: str = None, goal_id: int = None, user=Depends(current_user)):
+    dept = _dept(user, dept)
+    ym = (ym or work.now().strftime("%Y-%m"))[:7]
+    _ym(ym)
+    sql, args = "SELECT l.*, g.name goal, g.username, g.mode, g.kind gkind FROM kpi_logs l JOIN kpi_goals g ON g.id=l.goal_id WHERE g.dept=? AND g.ym=?", [dept, ym]
+    if goal_id:
+        sql, args = sql + " AND l.goal_id=?", args + [goal_id]
+    rows = db.rows(sql + " ORDER BY l.d DESC, l.id DESC", args)
+    P = {p["username"]: p["name"] for p in work.people()}
+    mgr = bool(work._mgr_of(user, dept))
+    locked = bool((_doc(dept, "kpi:" + ym, {}) or {}).get("locked"))
+    for r in rows:
+        r["name"] = P.get(r["username"], r["username"])
+        r["by"] = P.get(r["created_by"], r["created_by"])
+        r["can_del"] = mgr or (r["kind"] == "proof" and r["created_by"] == user["username"] and not locked)
+    return {"rows": rows, "can": {"manage": mgr}, "me": user["username"], "locked": locked}
+
+
+@router.post("/log")
+async def log_save(request: Request, user=Depends(current_user)):
+    """Thêm dòng minh chứng (chủ chỉ tiêu hoặc quản lý) / dòng lỗi trừ điểm (chỉ quản lý); xoá; quản lý gạch một dòng minh chứng không hợp lệ."""
+    b = await request.json()
+    me = user["username"]
+    with db.cursor() as con:
+        if b.get("id"):
+            l = con.execute("SELECT * FROM kpi_logs WHERE id=?", (b["id"],)).fetchone()
+            if not l:
+                raise HTTPException(404, "Dòng này đã bị xoá")
+            g = _goal(con, l["goal_id"])
+            mgr = work._mgr_of(user, g["dept"])
+            locked = (_doc(g["dept"], "kpi:" + g["ym"], {}) or {}).get("locked")
+            if b.get("delete"):
+                if not (mgr or (l["kind"] == "proof" and l["created_by"] == me and not locked)):
+                    raise HTTPException(403, "Chỉ người ghi dòng này hoặc quản lý mới xoá được" if l["kind"] == "proof" else "Chỉ quản lý mới xoá được dòng lỗi")
+                con.execute("DELETE FROM kpi_logs WHERE id=?", (l["id"],))
+            elif "void" in b:
+                _need_mgr(user, g["dept"])
+                con.execute("UPDATE kpi_logs SET void=? WHERE id=?", (1 if b["void"] else 0, l["id"]))
+            return {"ok": True}
+        g = _goal(con, b.get("goal_id"))
+        mgr = work._mgr_of(user, g["dept"])
+        kind = "minus" if b.get("kind") == "minus" else "proof"
+        if kind == "minus":
+            _need_mgr(user, g["dept"])
+        elif not mgr:
+            if g["username"] != me:
+                raise HTTPException(403, "Đây là chỉ tiêu của người khác")
+            if (_doc(g["dept"], "kpi:" + g["ym"], {}) or {}).get("locked"):
+                raise HTTPException(403, "Tháng này quản lý đã khoá, không thêm được nữa")
+        ws = weeks_of(g["ym"])
+        d = str(b.get("d") or work.now().date().isoformat())[:10]
+        wk = next((w["n"] for w in ws if w["from"] <= d <= (date.fromisoformat(w["to"]) + timedelta(days=1)).isoformat()), None)   # chủ nhật tính vào tuần vừa qua
+        if not wk:
+            raise HTTPException(400, f"Ngày {d[8:]}/{d[5:7]} không thuộc tuần nào của tháng {g['ym'][5:]}/{g['ym'][:4]} ({ws[0]['label'].split(' – ')[0]} – {ws[-1]['label'].split(' – ')[1]})")
+        text = (b.get("text") or "").strip()[:500]
+        links = [x.strip()[:600] for x in str(b.get("link") or "").replace(",", "\n").split() if x.strip()][:30]
+        amount = _num(b.get("amount"))
+        if kind == "minus":
+            if not text:
+                raise HTTPException(400, "Ghi rõ lỗi gì")
+            amount = amount if amount is not None else (g.get("step") or 0)
+            if amount < 0:
+                raise HTTPException(400, "Điểm trừ không được âm")
+            items = [(" ".join(links), amount)]
+        else:
+            if not text and not links:
+                raise HTTPException(400, "Nhập nội dung hoặc dán link")
+            if amount is not None and amount <= 0:
+                raise HTTPException(400, "Số lượng phải lớn hơn 0")
+            # nhiều link = mỗi link một dòng, mỗi dòng tính 1
+            items = [(x, 1) for x in links] if len(links) > 1 else [(links[0] if links else "", amount if amount is not None else 1)]
+        for link, am in items:
+            con.execute("INSERT INTO kpi_logs(goal_id,week,kind,d,text,link,amount,created,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (g["id"], wk, kind, d, text, link, am, _now(), me))
+    return {"ok": True, "added": len(items), "week": wk}
 
 
 # ---------------------------------------------------------------------------
