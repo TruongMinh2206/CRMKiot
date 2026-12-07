@@ -551,6 +551,42 @@ async def board_save(request: Request, user=Depends(current_user)):
         return {"ok": True, "id": cur.lastrowid}
 
 
+@router.get("/board/day")
+def board_day(dept: str = None, d: str = None, user=Depends(current_user)):
+    """Điểm danh đăng bài của một ngày: một ô chữ tự do do người tổng hợp gõ tay."""
+    dept = _dept(user, dept)
+    try:
+        d = date.fromisoformat(str(d or work.now().date().isoformat())[:10]).isoformat()
+    except ValueError:
+        raise HTTPException(400, "Ngày không hợp lệ")
+    cfg = _board_cfg(dept)
+    r = db.one("SELECT data, updated, updated_by FROM dept_docs WHERE dept=? AND key=?", (dept, "board:" + d)) or {}
+    P = {p["username"]: p["name"] for p in work.people()}
+    return {"dept": dept, "d": d, "text": (json.loads(r["data"]) if r.get("data") else {}).get("text", ""), "updated": r.get("updated"),
+            "by": P.get(r.get("updated_by"), r.get("updated_by")), "channels": cfg["channels"], "editors": cfg["editors"],
+            "can": {"edit": _board_can(user, dept, cfg), "manage": bool(work._mgr_of(user, dept))}, "today": work.now().date().isoformat(),
+            "staff": [{"username": p["username"], "name": p["name"]} for p in work.people() if p["dept"] == dept]}
+
+
+@router.post("/board/day")
+async def board_day_save(request: Request, user=Depends(current_user)):
+    b = await request.json()
+    dept = b.get("dept")
+    if not _board_can(user, dept):
+        raise HTTPException(403, "Chỉ người tổng hợp điểm danh và quản lý phòng mới sửa được")
+    try:
+        d = date.fromisoformat(str(b.get("d") or "")[:10]).isoformat()
+    except ValueError:
+        raise HTTPException(400, "Ngày không hợp lệ")
+    text = str(b.get("text") or "").strip()[:20000]
+    with db.cursor() as con:
+        if text:
+            _put_doc(con, dept, "board:" + d, {"text": text}, user["username"])
+        else:
+            con.execute("DELETE FROM dept_docs WHERE dept=? AND key=?", (dept, "board:" + d))
+    return {"ok": True}
+
+
 @router.post("/board/cfg")
 async def board_cfg(request: Request, user=Depends(current_user)):
     """Danh sách kênh (người tổng hợp hoặc quản lý sửa) và ai là người tổng hợp (chỉ quản lý đặt)."""
