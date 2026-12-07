@@ -202,6 +202,15 @@ CREATE TABLE IF NOT EXISTS care_members (
 );
 CREATE INDEX IF NOT EXISTS ix_care_m_camp ON care_members(camp_id);
 
+-- KPI chỉ tiêu theo tuần + tài liệu của phòng (phân công mảng việc, cấu hình KPI tháng) — app/wkgoal.py
+CREATE TABLE IF NOT EXISTS kpi_goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT, ym TEXT, username TEXT, pos INTEGER DEFAULT 0, name TEXT, target REAL, unit TEXT,
+  is_pct INTEGER DEFAULT 0, weight REAL DEFAULT 0, kind TEXT DEFAULT 'kpi', note TEXT, created TEXT, created_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_kpi_goals ON kpi_goals(dept, ym);
+CREATE TABLE IF NOT EXISTS kpi_vals (goal_id INTEGER, week INTEGER, value REAL, updated TEXT, updated_by TEXT, PRIMARY KEY (goal_id, week));
+CREATE TABLE IF NOT EXISTS dept_docs (dept TEXT, key TEXT, data TEXT, updated TEXT, updated_by TEXT, PRIMARY KEY (dept, key));
+
 CREATE TABLE IF NOT EXISTS ts_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start TEXT, end TEXT, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS ts_people (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, username TEXT, dept TEXT, shift_id INTEGER,
