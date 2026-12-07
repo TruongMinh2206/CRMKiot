@@ -216,6 +216,12 @@ CREATE TABLE IF NOT EXISTS kpi_logs (
   amount REAL DEFAULT 1, void INTEGER DEFAULT 0, created TEXT, created_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_kpi_logs ON kpi_logs(goal_id);
+-- Bảng điểm danh đăng bài chung của phòng (một người tổng hợp cho cả phòng, thay tin nhắn Zalo hằng ngày)
+CREATE TABLE IF NOT EXISTS kpi_board (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT, d TEXT, channel TEXT, username TEXT, amount REAL DEFAULT 1, text TEXT, link TEXT,
+  created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_kpi_board ON kpi_board(dept, d);
 
 CREATE TABLE IF NOT EXISTS ts_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start TEXT, end TEXT, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS ts_people (

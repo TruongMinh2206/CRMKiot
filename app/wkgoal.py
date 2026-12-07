@@ -470,6 +470,112 @@ async def log_save(request: Request, user=Depends(current_user)):
 
 
 # ---------------------------------------------------------------------------
+# Bảng điểm danh đăng bài: MỘT bảng chung của phòng, do người tổng hợp (và quản lý) nhập cho mọi người — không tách theo chỉ tiêu
+# ---------------------------------------------------------------------------
+BOARD_DEFAULT = {"HCNS": {"editors": ["hcns.huyen"],
+                          "channels": ["Fanpage Tuyển dụng Global", "TikTok Mầm non LB Global", "TikTok Phát triển cùng LB GLOBAL",
+                                       "Instagram/Threads", "Video viral"]}}
+
+
+def _board_cfg(dept):
+    c = _doc(dept, "board", None) or BOARD_DEFAULT.get(dept) or {}
+    return {"editors": list(c.get("editors") or []), "channels": list(c.get("channels") or [])}
+
+
+def _board_can(user, dept, cfg=None):
+    return bool(work._mgr_of(user, dept)) or user["username"] in (cfg or _board_cfg(dept))["editors"]
+
+
+@router.get("/board")
+def board(dept: str = None, ym: str = None, user=Depends(current_user)):
+    dept = _dept(user, dept)
+    ym = (ym or work.now().strftime("%Y-%m"))[:7]
+    ws = weeks_of(ym)
+    d1, d2 = ws[0]["from"], (date.fromisoformat(ws[-1]["to"]) + timedelta(days=1)).isoformat()
+    cfg = _board_cfg(dept)
+    P = {p["username"]: p["name"] for p in work.people()}
+    rows = db.rows("SELECT * FROM kpi_board WHERE dept=? AND d>=? AND d<=? ORDER BY d DESC, channel, id", (dept, d1, d2))
+    order = {c: i for i, c in enumerate(cfg["channels"])}
+    summ = {}
+    for r in rows:
+        r["name"] = P.get(r["username"], r["username"])
+        r["by"] = P.get(r["updated_by"] or r["created_by"], r["updated_by"] or r["created_by"])
+        r["week"] = next((w["n"] for w in ws if w["from"] <= r["d"] <= (date.fromisoformat(w["to"]) + timedelta(days=1)).isoformat()), None)
+        s = summ.setdefault(r["username"], {})
+        s[r["week"]] = round(s.get(r["week"], 0) + (r["amount"] or 0), 2)
+    rows.sort(key=lambda r: (r["d"], -order.get(r["channel"], 99), -r["id"]), reverse=True)
+    return {"dept": dept, "ym": ym, "weeks": ws, "rows": rows, "sum": summ, "channels": cfg["channels"], "editors": cfg["editors"],
+            "can": {"edit": _board_can(user, dept, cfg), "manage": bool(work._mgr_of(user, dept))}, "today": work.now().date().isoformat(),
+            "staff": [{"username": p["username"], "name": p["name"]} for p in work.people() if p["dept"] == dept]}
+
+
+@router.post("/board")
+async def board_save(request: Request, user=Depends(current_user)):
+    b = await request.json()
+    me = user["username"]
+    with db.cursor() as con:
+        old = None
+        if b.get("id"):
+            old = con.execute("SELECT * FROM kpi_board WHERE id=?", (b["id"],)).fetchone()
+            if not old:
+                raise HTTPException(404, "Dòng này đã bị xoá")
+        dept = old["dept"] if old else b.get("dept")
+        if not _board_can(user, dept):
+            raise HTTPException(403, "Chỉ người tổng hợp điểm danh và quản lý phòng mới sửa được bảng này")
+        if old and b.get("delete"):
+            con.execute("DELETE FROM kpi_board WHERE id=?", (old["id"],))
+            return {"ok": True}
+        try:
+            d = date.fromisoformat(str(b.get("d") or "")[:10]).isoformat()
+        except ValueError:
+            raise HTTPException(400, "Chọn ngày")
+        channel = (b.get("channel") or "").strip()[:120]
+        who = b.get("username") or ""
+        if not channel:
+            raise HTTPException(400, "Chọn kênh")
+        if who not in {p["username"] for p in work.people() if p["dept"] == dept}:
+            raise HTTPException(400, "Chọn người đăng")
+        text = (b.get("text") or "").strip()[:500]
+        link = "\n".join(x.strip()[:600] for x in str(b.get("link") or "").split() if x.strip())[:6000]
+        amount = _num(b.get("amount"))
+        if amount is None:
+            amount = max(len(link.split()), 1)
+        if amount < 0:
+            raise HTTPException(400, "Số bài không được âm")
+        if old:
+            con.execute("UPDATE kpi_board SET d=?,channel=?,username=?,amount=?,text=?,link=?,updated=?,updated_by=? WHERE id=?",
+                        (d, channel, who, amount, text, link, _now(), me, old["id"]))
+            return {"ok": True, "id": old["id"]}
+        cur = con.execute("INSERT INTO kpi_board(dept,d,channel,username,amount,text,link,created,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
+                          (dept, d, channel, who, amount, text, link, _now(), me))
+        return {"ok": True, "id": cur.lastrowid}
+
+
+@router.post("/board/cfg")
+async def board_cfg(request: Request, user=Depends(current_user)):
+    """Danh sách kênh (người tổng hợp hoặc quản lý sửa) và ai là người tổng hợp (chỉ quản lý đặt)."""
+    b = await request.json()
+    dept = b.get("dept")
+    cfg = _board_cfg(dept)
+    if not _board_can(user, dept, cfg):
+        raise HTTPException(403, "Chỉ người tổng hợp điểm danh và quản lý phòng mới sửa được")
+    if "channels" in b:
+        seen = []
+        for c in b["channels"] or []:
+            c = str(c).strip()[:120]
+            if c and c not in seen:
+                seen.append(c)
+        cfg["channels"] = seen[:40]
+    if "editors" in b:
+        _need_mgr(user, dept)
+        ok = {p["username"] for p in work.people() if p["dept"] == dept}
+        cfg["editors"] = [u for u in (b["editors"] or []) if u in ok]
+    with db.cursor() as con:
+        _put_doc(con, dept, "board", cfg, user["username"])
+    return {"ok": True, **cfg}
+
+
+# ---------------------------------------------------------------------------
 # Phân công mảng việc của phòng
 # ---------------------------------------------------------------------------
 ROLES = ["Chính", "Hỗ trợ", "Phê duyệt", "Quản lý/Phê duyệt", "Định hướng", "Đồng phụ trách", "Theo dõi chi phí"]
