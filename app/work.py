@@ -983,6 +983,21 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                 seen.add(key)                 # CRM đã tự giao việc định kỳ từ ngày này: không lấy việc định kỳ do sheet sinh ra (tránh trùng)
                 res["skipped_recur"] = res.get("skipped_recur", 0) + 1
                 continue
+            if row["source"] == "recurring" and taker:
+                # Lưới chống trùng thứ hai (không phụ thuộc cờ "CRM tự giao từ ngày…"): CRM đã tự giao đúng việc định kỳ này
+                # (cùng người, cùng tên, cùng ngày hạn hoặc cùng ngày giao) thì không lấy bản do sheet sinh; bản sheet lỡ lấy về mà chưa ai đụng thì gỡ.
+                twin = con.execute("""SELECT 1 FROM work_items WHERE recur_id IS NOT NULL AND assignee=? AND title=?
+                                      AND (substr(due_at,1,10)=? OR substr(assigned_at,1,10)=?) LIMIT 1""",
+                                   (taker, title, (due or "-")[:10], (assigned or "-")[:10])).fetchone()
+                if twin:
+                    seen.add(key)
+                    res["skipped_recur"] = res.get("skipped_recur", 0) + 1
+                    o = con.execute("SELECT id, origin FROM work_items WHERE auto_key=?", (key,)).fetchone()
+                    if o and o["origin"] == "sheet":
+                        con.execute("DELETE FROM work_log WHERE item_id=?", (o["id"],))
+                        con.execute("DELETE FROM work_items WHERE id=?", (o["id"],))
+                        res["removed_dup"] = res.get("removed_dup", 0) + 1
+                    continue
             seen.add(key)
             if row["assigned_at"] and (first is None or row["assigned_at"] < first):
                 first = row["assigned_at"]
