@@ -300,7 +300,7 @@ async def goal(request: Request, user=Depends(current_user)):
             k = min(max(int(b.get("auto_week") or 1), 1), len(ws))
             auto_from = None if k == 1 else ws[k - 1]["from"]
         extra = (mode, step or 0, auto_from if mode != "manual" else None)
-        row = (name, target, (b.get("unit") or "").strip(), 1 if b.get("is_pct") else 0, weight or 0, kind, int(b.get("pos") or 0))
+        row = (name, target, (b.get("unit") or "").strip(), 1 if b.get("is_pct") else 0, weight or 0, kind, int(b.get("pos") or g.get("pos") or 0))   # sửa mà không gửi pos thì giữ thứ tự cũ
         if b.get("id"):
             con.execute("UPDATE kpi_goals SET name=?,target=?,unit=?,is_pct=?,weight=?,kind=?,pos=?,username=?,mode=?,step=?,auto_from=? WHERE id=?",
                         row + (b.get("username") or g["username"],) + extra + (g["id"],))
