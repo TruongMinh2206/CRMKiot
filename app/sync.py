@@ -213,8 +213,9 @@ def sync_all(full=False):
             cust_items.append(c)
             if len(cust_items) % 500 == 0:
                 state["progress"] = f"Khách hàng: {len(cust_items)}"
-        with db.cursor() as con:
-            for c in cust_items:
+        for part in _chunks(cust_items):                # ghi từng mẻ nhỏ: người đang lưu việc / chấm công không phải chờ cả lượt
+          with db.cursor() as con:
+            for c in part:
                 counts["customers"] += 1
                 con.execute("""INSERT INTO customers(id,code,name,gender,birth_date,contact_number,email,address,location_name,
                     ward_name,organization,comments,groups,branch_id,created_by,created_date,modified_date,debt,total_invoiced,
@@ -243,8 +244,9 @@ def sync_all(full=False):
         prod_from = None
         batches = []
         items = list(k.products(prod_from))     # tải xong rồi mới ghi, để không giữ khoá ghi của DB suốt lúc tải
-        with db.cursor() as con:
-            for p in items:
+        for part in _chunks(items):
+          with db.cursor() as con:
+            for p in part:
                 counts["products"] += 1
                 inv = p.get("inventories") or []
                 on_hand = sum((i.get("onHand") or 0) for i in inv)
@@ -256,6 +258,7 @@ def sync_all(full=False):
                              _d(p.get("createdDate")), _d(p.get("modifiedDate")), None, p.get("tradeMarkName")))
                 batches += [(b["id"], p["id"], b.get("batchName"), (_d(b.get("expireDate")) or "")[:10], b.get("onHand") or 0,
                              b.get("branchId")) for b in (p.get("productBatchExpires") or []) if b.get("id")]
+        with db.cursor() as con:
             if counts["products"]:                       # chỉ thay lô khi đã tải xong toàn bộ hàng hoá
                 con.execute("DELETE FROM product_batches")
                 con.executemany("INSERT INTO product_batches(batch_id,product_id,batch_name,expire_date,on_hand,branch_id) VALUES(?,?,?,?,?,?)", batches)
@@ -341,6 +344,11 @@ def sync_all(full=False):
     except Exception:
         pass
     return {"ok": bool(ok), "message": msg, **counts}
+
+
+def _chunks(items, n=300):
+    for i in range(0, len(items), n):
+        yield items[i:i + n]
 
 
 def _month_windows(days):
@@ -585,14 +593,19 @@ def reapply_sales():
         state["reapply_pending"] = True   # đang đồng bộ -> để cuối kỳ đồng bộ tự làm
         return
     ctx = build_context()
-    rows = db.rows("SELECT id, raw FROM customers")
-    with db.cursor() as con:
-        for r in rows:
-            try:
-                c = json.loads(r["raw"] or "{}")
-            except Exception:
-                c = {}
-            con.execute("UPDATE customers SET sale_name=? WHERE id=?", (resolve_sale(c, ctx), r["id"]))
+    rows = db.rows("SELECT id, raw, sale_name FROM customers")
+    todo = []                                   # tính trước, chỉ ghi những khách đổi sale — không giữ khoá ghi lúc tính
+    for r in rows:
+        try:
+            c = json.loads(r["raw"] or "{}")
+        except Exception:
+            c = {}
+        new = resolve_sale(c, ctx)
+        if (new or None) != (r["sale_name"] or None):
+            todo.append((new, r["id"]))
+    for part in _chunks(todo, 500):
+        with db.cursor() as con:
+            con.executemany("UPDATE customers SET sale_name=? WHERE id=?", part)
     if sale_source() not in ("name", "group", "manual"):
         fill_sale_from_invoices()
     drop_inactive_sales()
