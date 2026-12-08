@@ -612,6 +612,20 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .modal .card{border-radius:20px}
 .campt th,.campt td{padding:7px 7px}.campt th{white-space:normal}.campt td.ck{min-width:96px;max-width:150px}.campt td.cg{white-space:normal;min-width:110px;max-width:190px}.campt td.cr{white-space:normal;min-width:100px;max-width:160px}.campt td.cm{white-space:normal;min-width:135px;width:18%}.campt td.cn{white-space:normal;min-width:90px;max-width:180px}.campt .btn.small{padding:3px 8px;font-size:12.5px}.campt td:last-child{padding-left:2px}
 .wkself{margin-left:3px;font-size:13px;line-height:1}
+.hmbars{display:flex;flex-direction:column;gap:6px}.hmbar{display:grid;grid-template-columns:minmax(80px,38%) 1fr 34px 40px;gap:8px;align-items:center;font-size:14px}.hmbar .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hmbar b{text-align:right}
+.hmli{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}.hmli li{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;font-size:14px;border-bottom:1px dashed var(--border);padding-bottom:5px}
+.hmwarn{color:var(--warn-ink,#b45309)}.hmbad{color:var(--bad)}.hmwarnbox{background:var(--warn-2);border-color:transparent}
+.hmrow{cursor:pointer}.hmav{width:52px;height:52px;border-radius:50%;background:var(--brand-2);color:var(--brand);display:grid;place-items:center;font-size:22px;font-weight:800;flex:none}
+.hmgrid h3,.hmform h3{margin:10px 0 6px;font-size:14px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
+.hmfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 12px}.hmf{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--text-2)}.hmf .f{width:100%}
+.hmdoc{display:flex;flex-direction:column;gap:4px;align-items:flex-start;max-width:140px}
+.hmrec{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}.hmjobs{display:flex;flex-direction:column;gap:8px}
+.hmjob{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}.hmjob.on{border-color:var(--brand);background:var(--brand-2)}.hmjob:focus-visible{outline:2px solid var(--brand)}
+.hmboard .evcol{max-height:calc(100vh - 280px)}.hmcand{gap:3px}.hmstar{color:#f5a524;letter-spacing:1px;font-size:13px}.hmstar i{color:var(--border);font-style:normal}
+.hmlog{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto}.hmlog>div{border-left:3px solid var(--border);padding-left:8px}
+.hmrv{cursor:pointer}.hmpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:10px}.hmpick>div{display:flex;flex-direction:column;gap:3px}
+.hmrvt td{vertical-align:middle}
+@media (max-width:760px){.hmrec{grid-template-columns:1fr}.hmdash .card[style*="span 2"]{grid-column:auto!important}}
 </style>
 </head>
 <body>
@@ -734,10 +748,10 @@ const gridOpt=(money=true,horiz=false)=>horiz?{indexAxis:'y',scales:{y:{grid:{di
 const isAdmin=()=>state.user.role==='admin';
 const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
-const canPage=k=>k==='tools'||k==='work'||k==='timesheet'||(state.user.pages||[]).includes(k);   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['events','Sự kiện','calendar'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts'],['Công việc','tasks work timesheet events campaign'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',events:'#f76b15',campaign:'#d6409f',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const canPage=k=>k==='tools'||k==='work'||k==='timesheet'||k==='hrm'||(state.user.pages||[]).includes(k);   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
+const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['events','Sự kiện','calendar'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts'],['Công việc','tasks work timesheet hrm events campaign'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',campaign:'#d6409f',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
@@ -822,7 +836,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work,timesheet}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work,timesheet,hrm}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -1676,7 +1690,7 @@ async function accountsDraw(){const el=$('#acct');if(!el)return;const d=await ap
   <div class="card" style="margin-bottom:14px"><h3>Phân quyền theo nhóm <span class="x">tích trang mỗi nhóm được xem · Cài đặt luôn chỉ dành cho Quản trị</span></h3>${rolesMatrix(d)}</div>`;
   let tm;$('#uQ').oninput=x=>{clearTimeout(tm);tm=setTimeout(()=>{state.acctQ=x.target.value;accountsDraw().then(()=>{const i=$('#uQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)})},250)};
   $('#uRole').onchange=x=>{state.acctRole=x.target.value;accountsDraw()}}
-function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work','timesheet'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
+function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work','timesheet','hrm'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
   const cb=(r,t,k,on,lbl)=>`<td class="rmc"><input type="checkbox" class="rm" data-c="${r.code}" data-t="${t}" data-k="${k}" ${on?'checked':''} ${r.code==='admin'?'disabled':''} aria-label="${esc(r.name)}: ${esc(lbl)}"></td>`;
   const head=`<tr><th>Trang / quyền</th>${R.map(r=>`<th class="rmc">${r.code==='admin'?esc(r.name):`<input class="f rmName" data-c="${r.code}" value="${esc(r.name)}" aria-label="Tên nhóm quyền">`}<div class="small muted" style="font-weight:400">${r.users} tài khoản${r.builtin?'':` · <a href="#" onclick="roleDel('${r.code}');return false">xoá nhóm</a>`}</div></th>`).join('')}</tr>`;
   const pages=P.map(([k,l,i])=>`<tr><td><span class="rml">${ic(i)} ${l}</span></td>${R.map(r=>cb(r,'p',k,r.code==='admin'||r.pages.includes(k),l)).join('')}</tr>`).join('');
@@ -3362,6 +3376,291 @@ async function tsPersonSave(id){const b={id:id||undefined,name:$('#tpN').value.t
 // Cập nhật tức thì: máy chủ đẩy sự kiện khi có người thao tác → xoá nhớ tạm, tự tải lại phần đang xem, báo nhỏ
 // ============================================================================
 const LIVE={es:null,seq:0,who:'',poll:null,fails:0,t:null,last:0};
+// ============================================================================
+// Nhân sự (HRM): tổng quan, hồ sơ + hợp đồng, tuyển dụng, đánh giá định kỳ
+// ============================================================================
+const HM_ST={probation:['Thử việc','warn'],working:['Chính thức','good'],leave:['Tạm nghỉ',''],left:['Đã nghỉ việc','bad']};
+const HM_CS={active:['Đang hiệu lực','good'],soon:['Sắp hết hạn','warn'],expired:['Đã hết hạn','bad'],ended:['Đã chấm dứt',''],future:['Chưa bắt đầu','info']};
+const hmTag=(m,k)=>m[k]?`<span class="tag ${m[k][1]}">${m[k][0]}</span>`:'';
+const hmDept=c=>{const d=(state.hmMeta.depts||[]).find(x=>x.code===c);return d?d.name:(c||'—')};
+const hmStars=n=>n?'<span class="hmstar" aria-label="'+n+'/5">'+'★'.repeat(n)+'<i>'+'★'.repeat(5-n)+'</i></span>':'';
+const hmMoney=v=>v==null||v===''?'':fmt(v)+' đ';
+async function hrm(){const S=state.hr=state.hr||{tab:null,q:'',dept:'',st:'act',ct:'',job:null,rv:null};
+  const M=state.hmMeta=await api('/hr/meta');
+  const tabs=M.hr?[['dash','Tổng quan'],['prof','Hồ sơ nhân sự'],['ct','Hợp đồng'],['rec','Tuyển dụng'],['rev','Đánh giá'],['cfg','Trường hồ sơ']]
+    :[['prof',M.lead?'Hồ sơ trong phòng':'Hồ sơ của tôi']].concat(M.lead_jobs?[['rec','Tuyển dụng']]:[]).concat([['rev','Đánh giá']]);
+  if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
+  $('#main').innerHTML=topbar('Nhân sự',{dates:false,sale:false})+
+    `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.hr.tab='${k}';hrm()">${l}</button>`).join('')}</div><div id="hmBody"><div class="empty">Đang tải…</div></div>`;
+  bindTopbar();
+  await ({dash:hmDash,prof:hmProf,ct:hmCt,rec:hmRec,rev:hmRev,cfg:hmCfg}[S.tab])()}
+
+// ----- Tổng quan
+function hmBars(list,total){const mx=Math.max(1,...list.map(x=>x[1]));return `<div class="hmbars">${list.map(([k,v])=>`<div class="hmbar"><span class="l" title="${esc(k)}">${esc(k)}</span><div class="prog"><i style="width:${v/mx*100}%"></i></div><b>${v}</b><span class="muted small">${total?Math.round(v/total*100)+'%':''}</span></div>`).join('')||'<div class="small muted">Chưa có dữ liệu</div>'}</div>`}
+async function hmDash(){const d=await api('/hr/dashboard');const b=$('#hmBody');
+  const tile=(h,v,s,c='')=>`<div class="card tile"><h3>${h}</h3><div class="v"${c?` style="color:${c}"`:''}>${v}</div><div class="d">${s}</div></div>`;
+  const li=(L,f,empty)=>L.length?`<ul class="hmli">${L.map(f).join('')}</ul>`:`<div class="small muted">${empty}</div>`;
+  const pl=x=>`<a href="#" onclick="hmOpen(${x.id});return false">${esc(x.name)}</a> <span class="muted small">${esc(hmDept(x.dept))}</span>`;
+  const st=Object.fromEntries(state.hmMeta.stages);const rv=d.reviews||{};
+  b.innerHTML=`<div class="grid g4">${tile('Đang làm việc',d.total,`${d.probation} thử việc · ${d.on_leave} tạm nghỉ`)}
+    ${tile('Tháng này',`+${d.join_month} / −${d.left_month}`,'vào làm / nghỉ việc')}
+    ${tile('Nghỉ việc năm '+d.year,d.left_year,`tỷ lệ nghỉ việc ${String(d.turnover).replace('.',',')}% · vào làm ${d.join_year}`,d.turnover>=20?'var(--bad)':'')}
+    ${tile('Đang tuyển',`${d.jobs.n||0} vị trí`,`cần ${d.jobs.q||0} người · ${(d.cands.interview||0)} đang phỏng vấn · ${(d.cands.offer||0)} chờ nhận việc`)}</div>
+   <div class="grid g3 hmdash" style="margin-top:14px">
+    <div class="card"><h3>Nhân sự theo phòng</h3>${hmBars(d.by_dept.map(([k,v])=>[hmDept(k),v]),d.total)}</div>
+    <div class="card"><h3>Thâm niên</h3>${hmBars(d.tenure,d.total)}</div>
+    <div class="card"><h3>Giới tính</h3>${hmBars(d.gender,d.total)}</div>
+    <div class="card"><h3>Hợp đồng hết hạn trong 30 ngày <span class="x">${d.soon.length}</span></h3>${li(d.soon,x=>`<li>${pl(x)}<span class="${x.late?'hmbad':'hmwarn'}">${x.late?'đã hết':'hết'} ${dmy(x.end)}</span><br><span class="small muted">${esc(x.kind)}</span></li>`,'Không có hợp đồng sắp hết hạn')}</div>
+    <div class="card"><h3>Sắp hết thử việc <span class="x">${d.probation_end.length}</span></h3>${li(d.probation_end,x=>`<li>${pl(x)}<span class="${x.late?'hmbad':'hmwarn'}">${dmy(x.end)}</span></li>`,'Không có ai sắp hết thử việc trong 14 ngày')}</div>
+    <div class="card"><h3>Sinh nhật tháng này <span class="x">${d.birthdays.length}</span></h3>${li(d.birthdays,x=>`<li>${pl(x)}<span>${x.d.slice(3)}/${x.d.slice(0,2)}</span></li>`,'Tháng này không có sinh nhật')}</div>
+    <div class="card"><h3>Đánh giá đang mở</h3>${rv.n?`<div class="row" style="gap:8px"><div class="prog" style="flex:1"><i style="width:${(rv.d||0)/rv.n*100}%"></i></div><b>${rv.d||0}/${rv.n}</b></div><div class="small muted">phiếu đã chốt</div>`:'<div class="small muted">Chưa có kỳ đánh giá đang mở</div>'}</div>
+    <div class="card" style="grid-column:span 2"><h3>Hồ sơ còn thiếu thông tin <span class="x">${d.missing.length}</span></h3>${li(d.missing.slice(0,40),x=>`<li>${pl(x)}<span class="small hmwarn">thiếu ${esc(x.miss.join(', '))}</span></li>`,'Hồ sơ đã đủ thông tin chính')}</div></div>`}
+
+// ----- Hồ sơ
+async function hmProf(){const S=state.hr,M=state.hmMeta,b=$('#hmBody');
+  if(!M.hr&&!M.lead){if(!M.me){b.innerHTML='<div class="empty">Phòng HCNS chưa tạo hồ sơ nhân sự gắn với tài khoản của bạn.</div>';return}
+    b.innerHTML='<div class="card" id="hmMine"></div>';await hmView(M.me,$('#hmMine'));return}
+  const d=await api('/hr/profiles');const R=d.rows;state.hmRows=R;
+  const depts=[...new Set(R.map(r=>r.dept||''))].sort();
+  b.innerHTML=`<div class="toolbar row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap"><input class="f" id="hmQ" placeholder="Tìm tên / mã / SĐT / chức danh" value="${esc(S.q)}" style="min-width:220px">
+    <select class="f" id="hmD"><option value="">Tất cả phòng</option>${depts.map(x=>`<option value="${esc(x)}" ${S.dept===x?'selected':''}>${esc(hmDept(x))}</option>`).join('')}</select>
+    <select class="f" id="hmS">${[['act','Đang làm (cả thử việc)'],['probation','Thử việc'],['working','Chính thức'],['leave','Tạm nghỉ'],['left','Đã nghỉ việc'],['','Tất cả']].map(([k,l])=>`<option value="${k}" ${S.st===k?'selected':''}>${l}</option>`).join('')}</select>
+    ${M.hr?`<span style="flex:1"></span><button class="btn" onclick="evRun(this,hmSync)" title="Tạo hồ sơ cho người có trong Bảng công / tài khoản CRM mà chưa có hồ sơ">Lấy danh sách từ Bảng công</button><button class="btn primary" onclick="hmForm()">+ Thêm hồ sơ</button>`:''}</div>
+    <div class="card"><div class="tablewrap"><table class="hmt"><thead><tr><th>Mã</th><th>Họ tên</th><th>Phòng</th><th>Trạng thái</th><th>Ngày vào</th><th>Thâm niên</th>${M.hr?'<th>Hợp đồng hiện tại</th>':''}<th>Điện thoại</th></tr></thead><tbody id="hmTb"></tbody></table></div><p class="small muted" id="hmN"></p></div>`;
+  const draw=()=>{S.q=$('#hmQ').value;S.dept=$('#hmD').value;S.st=$('#hmS').value;const q=S.q.trim().toLowerCase();
+    const L=R.filter(r=>(!S.dept||(r.dept||'')===S.dept)&&(!S.st||(S.st==='act'?r.status!=='left':r.status===S.st))&&(!q||[r.name,r.code,r.phone,r.title].join(' ').toLowerCase().includes(q)));
+    $('#hmTb').innerHTML=L.map(r=>`<tr class="hmrow" tabindex="0" onclick="hmOpen(${r.id})" onkeydown="if(event.key==='Enter')hmOpen(${r.id})"><td class="muted">${esc(r.code||'')}</td><td class="name"><b>${esc(r.name)}</b>${r.title?`<br><span class="small muted">${esc(r.title)}</span>`:''}</td><td>${esc(hmDept(r.dept))}</td><td>${hmTag(HM_ST,r.status)}</td><td>${dmy(r.join_date)}</td><td>${esc(r.tenure)}</td>
+      ${M.hr?`<td>${r.contract?`${esc(r.contract.kind_label)}${r.contract.end?`<br><span class="small ${r.contract.state==='expired'?'hmbad':r.contract.state==='soon'?'hmwarn':'muted'}">đến ${dmy(r.contract.end)}</span>`:''}`:'<span class="tag warn">Chưa có</span>'}</td>`:''}<td>${esc(r.phone||'')}</td></tr>`).join('')||`<tr><td colspan="8" class="empty">${R.length?'Không có hồ sơ phù hợp':'Chưa có hồ sơ nào. Bấm “Lấy danh sách từ Bảng công” để tạo nhanh hồ sơ cho nhân viên hiện có.'}</td></tr>`;
+    $('#hmN').textContent=`${L.length} / ${R.length} hồ sơ`};
+  $('#hmQ').oninput=draw;$('#hmD').onchange=draw;$('#hmS').onchange=draw;draw()}
+async function hmSync(){const r=await api('/hr/sync_people',{method:'POST',body:{}});toast(r.added?'Đã tạo '+r.added+' hồ sơ mới':'Không có ai mới cần tạo hồ sơ');hmProf()}
+function hmOpen(id){evModal('<div id="hmView"><div class="empty">Đang tải…</div></div>');$('#modalBody').style.width='min(900px,100%)';hmView(id,$('#hmView'),true)}
+async function hmView(id,el,modal){const M=state.hmMeta;const p=await api('/hr/profile/'+id);state.hmP=p;
+  const kv=(k,v)=>v===''||v==null?'':`<b>${k}</b><span>${v}</span>`;
+  const groups={};M.fields.forEach(f=>{const v=p.data[f.key];if(v==null||v==='')return;(groups[f.group]=groups[f.group]||[]).push(kv(esc(f.label),f.type==='date'?dmy(v):esc(v)))});
+  const full=p.level==='full';
+  el.innerHTML=`<div class="row" style="gap:10px;align-items:flex-start"><div class="hmav" aria-hidden="true">${esc((p.name||'?').trim().split(/\s+/).pop().slice(0,1))}</div>
+     <div style="flex:1"><h2 style="margin:0">${esc(p.name)} ${hmTag(HM_ST,p.status)}</h2><div class="muted">${esc(p.code||'')}${p.title?' · '+esc(p.title):''} · ${esc(hmDept(p.dept))}${p.tenure?' · thâm niên '+esc(p.tenure):''}</div></div>
+     ${M.hr?`<button class="btn" onclick="hmForm(${p.id})">${ic('pencil')} Sửa hồ sơ</button>`:''}${modal?`<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button>`:''}</div>
+   <div class="grid g2 hmgrid" style="margin-top:12px"><div><h3>Công việc</h3><div class="kv">${kv('Phòng',esc(hmDept(p.dept)))}${kv('Chức danh',esc(p.title||''))}${kv('Trạng thái',esc(p.status_label))}${kv('Ngày vào làm',dmy(p.join_date))}${p.status==='left'?kv('Ngày nghỉ việc',dmy(p.leave_date)):''}${kv('Quản lý trực tiếp',esc(p.manager||''))}${kv('Tài khoản CRM',esc(p.username||''))}${(groups['Công việc']||[]).join('')}</div></div>
+     <div><h3>Liên hệ</h3><div class="kv">${kv('Điện thoại',esc(p.phone||''))}${kv('Email',esc(p.email||''))}${kv('Ngày sinh',dmy(p.birthday))}${kv('Giới tính',esc(p.gender||''))}${(groups['Liên hệ']||[]).join('')}</div></div>
+     ${Object.entries(groups).filter(([g])=>!['Công việc','Liên hệ'].includes(g)).map(([g,L])=>`<div><h3>${esc(g)}</h3><div class="kv">${L.join('')}</div></div>`).join('')}</div>
+   ${!full?'<p class="small muted">Thông tin cá nhân nhạy cảm (CCCD, tài khoản ngân hàng, lương…) chỉ HCNS và chính nhân viên xem được.</p>':''}
+   ${full&&p.docs.length?`<h3 style="margin-top:12px">Giấy tờ đính kèm</h3><div class="row" style="gap:10px;flex-wrap:wrap">${p.docs.map(x=>`<div class="hmdoc">${fThumb(x.url)}<div class="small">${esc(x.label||'')}</div></div>`).join('')}</div>`:''}
+   <h3 style="margin-top:14px">Hợp đồng lao động ${M.hr?`<button class="btn small" onclick="hmCtForm({profile_id:${p.id}})">+ Thêm hợp đồng</button>`:''}</h3>
+   <div class="tablewrap"><table><thead><tr><th>Loại</th><th>Số HĐ</th><th>Từ</th><th>Đến</th>${full?'<th class="r">Lương</th><th class="r">Phụ cấp</th>':''}<th>Tình trạng</th>${M.hr?'<th></th>':''}</tr></thead><tbody>
+    ${p.contracts.map(c=>`<tr><td>${esc(c.kind_label)}${c.files.length?' '+c.files.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener" class="small">file</a>`).join(' '):''}</td><td>${esc(c.no||'')}</td><td>${dmy(c.start)}</td><td>${c.end?dmy(c.end):'—'}</td>${full?`<td class="r">${hmMoney(c.salary)}</td><td class="r">${hmMoney(c.allowance)}</td>`:''}<td>${hmTag(HM_CS,c.state)}</td>${M.hr?`<td><button class="btn small" onclick='hmCtForm(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Sửa</button></td>`:''}</tr>`).join('')||'<tr><td colspan="8" class="empty">Chưa có hợp đồng</td></tr>'}</tbody></table></div>
+   ${p.reviews.length?`<h3 style="margin-top:14px">Kết quả đánh giá</h3><div class="tablewrap"><table><tbody>${p.reviews.map(r=>`<tr><td>${esc(r.name)}</td><td class="small muted">${dmy(r.d1)} – ${dmy(r.d2)}</td><td class="r"><b>${r.score!=null?String(r.score).replace('.',',')+'%':'–'}</b></td><td>${r.rank?`<span class="tag ${r.rank==='A'||r.rank==='B'?'good':r.rank==='C'?'warn':'bad'}">Loại ${r.rank}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}
+   ${p.updated?`<p class="small muted" style="margin-top:10px">Cập nhật ${esc(p.updated)}${p.updated_by?' bởi '+esc(p.updated_by):''}</p>`:''}`}
+function hmForm(id){const M=state.hmMeta,p=id?state.hmP&&state.hmP.id===id?state.hmP:(state.hmRows||[]).find(x=>x.id===id):{status:'working',data:{},docs:[]};
+  if(!p){toast('Mở hồ sơ trước khi sửa');return}
+  const inp=(k,l,v,t='text',x='')=>`<label class="hmf"><span>${l}</span><input class="f" data-k="${k}" type="${t}" value="${esc(v??'')}" ${x}></label>`;
+  const groups={};M.fields.forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(inp('d.'+f.key,esc(f.label)+(f.secret?' 🔒':''),p.data[f.key],f.type==='number'?'number':f.type))});
+  const acc=M.accounts||[];state.hmDocs=(p.docs||[]).slice();
+  evModal(`<div class="row"><h2 style="flex:1;margin:0">${id?'Sửa hồ sơ: '+esc(p.name):'Thêm hồ sơ nhân sự'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <div class="hmform" id="hmFm"><h3>Thông tin chính</h3><div class="hmfg">${inp('name','Họ tên *',p.name)}${inp('code','Mã nhân viên',p.code,'text','placeholder="tự tạo nếu để trống"')}
+     <label class="hmf"><span>Phòng</span><select class="f" data-k="dept"><option value="">—</option>${M.depts.map(x=>`<option value="${x.code}" ${p.dept===x.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+     ${inp('title','Chức danh',p.title)}<label class="hmf"><span>Trạng thái</span><select class="f" data-k="status">${Object.entries(M.status).map(([k,l])=>`<option value="${k}" ${p.status===k?'selected':''}>${l}</option>`).join('')}</select></label>
+     ${inp('join_date','Ngày vào làm',p.join_date,'date')}${inp('leave_date','Ngày nghỉ việc',p.leave_date,'date')}
+     <label class="hmf"><span>Tài khoản CRM</span><select class="f" data-k="username"><option value="">— chưa gắn —</option>${acc.map(a=>`<option value="${esc(a.username)}" ${p.username===a.username?'selected':''}>${esc(a.name)} (${esc(a.username)})</option>`).join('')}</select></label>
+     <label class="hmf"><span>Quản lý trực tiếp</span><select class="f" data-k="manager"><option value="">— trưởng phòng —</option>${acc.filter(a=>a.manager).map(a=>`<option value="${esc(a.username)}" ${p.manager===a.username?'selected':''}>${esc(a.name)}</option>`).join('')}</select></label></div>
+    <h3>Liên hệ</h3><div class="hmfg">${inp('phone','Điện thoại',p.phone)}${inp('email','Email',p.email,'email')}${inp('birthday','Ngày sinh',p.birthday,'date')}
+     <label class="hmf"><span>Giới tính</span><select class="f" data-k="gender">${['','Nam','Nữ','Khác'].map(g=>`<option ${p.gender===g?'selected':''}>${g}</option>`).join('')}</select></label>${(groups['Liên hệ']||[]).join('')}</div>
+    ${Object.entries(groups).filter(([g])=>g!=='Liên hệ').map(([g,L])=>`<h3>${esc(g)}</h3><div class="hmfg">${L.join('')}</div>`).join('')}
+    <h3>Giấy tờ đính kèm <span class="small muted">(CCCD, bằng cấp, sơ yếu lý lịch… ảnh hoặc PDF ≤ 4 MB)</span></h3><div id="hmDocs" class="row" style="gap:10px;flex-wrap:wrap"></div>
+    <div class="row" style="gap:8px;margin-top:6px"><input class="f" id="hmDocL" placeholder="Tên giấy tờ (vd: CCCD mặt trước)" style="flex:1"><label class="btn">${ic('image')} Chọn file<input type="file" id="hmDocF" accept="image/*,application/pdf" hidden multiple></label></div></div>
+   <div class="row" style="margin-top:14px;gap:8px">${id?`<button class="btn" style="color:var(--bad)" onclick="hmDel(${id})">Xoá hồ sơ</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="hmSave">Lưu hồ sơ</button></div>`);
+  $('#modalBody').style.width='min(900px,100%)';
+  const dd=()=>{$('#hmDocs').innerHTML=state.hmDocs.map((x,i)=>`<div class="hmdoc">${fThumb(x.url)}<div class="small">${esc(x.label||'')}</div><button class="btn small" type="button">Bỏ</button></div>`).join('')||'<span class="small muted">Chưa có file</span>';
+    $('#hmDocs').querySelectorAll('.btn').forEach((b,i)=>b.onclick=()=>{state.hmDocs.splice(i,1);dd()})};dd();
+  $('#hmDocF').onchange=async e=>{for(const f of e.target.files){try{const u=await fUpload(f);state.hmDocs.push({url:u,label:$('#hmDocL').value||f.name.replace(/\.[^.]+$/,'')})}catch(er){toast(er.message)}}$('#hmDocL').value='';e.target.value='';dd()};
+  $('#hmSave').onclick=()=>evRun($('#hmSave'),async()=>{const b={id:id||null,data:{},docs:state.hmDocs};
+    $('#hmFm').querySelectorAll('[data-k]').forEach(x=>{const k=x.dataset.k;if(k.startsWith('d.'))b.data[k.slice(2)]=x.value;else b[k]=x.value});
+    const r=await api('/hr/profile',{method:'POST',body:b});toast('Đã lưu hồ sơ');closeModal();if(state.hr.tab==='prof')await hmProf();hmOpen(r.id)})}
+async function hmDel(id){if(!confirm('Xoá hẳn hồ sơ này cùng các hợp đồng, phiếu đánh giá? Không khôi phục được.\nNếu nhân viên nghỉ việc, nên đổi trạng thái thành “Đã nghỉ việc” thay vì xoá.'))return;
+  await api(`/hr/profile/${id}/delete`,{method:'POST',body:{}});toast('Đã xoá hồ sơ');closeModal();hrm()}
+
+// ----- Hợp đồng
+async function hmCt(){const S=state.hr,b=$('#hmBody');const d=await api('/hr/contracts');state.hmCts=d;
+  const cnt=k=>d.rows.filter(c=>c.state===k).length;
+  b.innerHTML=`<div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap"><div class="chips">${[['','Tất cả',d.rows.length],['active','Đang hiệu lực',cnt('active')],['soon','Sắp hết hạn (30 ngày)',cnt('soon')],['expired','Đã hết hạn',cnt('expired')],['ended','Đã chấm dứt',cnt('ended')]].map(([k,l,n])=>`<button class="chip ${S.ct===k?'on':''}" onclick="state.hr.ct='${k}';hmCt()">${l} <span class="muted">${n}</span></button>`).join('')}</div><span style="flex:1"></span><button class="btn primary" onclick="hmCtForm({})">+ Thêm hợp đồng</button></div>
+   ${d.no_contract.length?`<div class="card hmwarnbox" style="margin-bottom:12px"><b>${d.no_contract.length} người đang làm chưa có hợp đồng:</b> ${d.no_contract.map(p=>`<a href="#" onclick="hmCtForm({profile_id:${p.id}});return false">${esc(p.name)}</a>`).join(', ')}</div>`:''}
+   <div class="card"><div class="tablewrap"><table><thead><tr><th>Nhân viên</th><th>Phòng</th><th>Loại hợp đồng</th><th>Số HĐ</th><th>Từ</th><th>Đến</th><th class="r">Lương</th><th>Tình trạng</th><th></th></tr></thead><tbody>
+   ${d.rows.filter(c=>!S.ct||c.state===S.ct).map(c=>`<tr><td class="name"><a href="#" onclick="hmOpen(${c.profile_id});return false"><b>${esc(c.name)}</b></a> <span class="small muted">${esc(c.code||'')}</span>${c.p_status==='left'?' <span class="tag">đã nghỉ</span>':''}</td><td>${esc(hmDept(c.dept))}</td><td>${esc(c.kind_label)}</td><td>${esc(c.no||'')}</td><td>${dmy(c.start)}</td><td>${c.end?dmy(c.end):'—'}</td><td class="r">${hmMoney(c.salary)}</td><td>${hmTag(HM_CS,c.state)}</td><td><button class="btn small" onclick='hmCtForm(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Sửa</button></td></tr>`).join('')||'<tr><td colspan="9" class="empty">Chưa có hợp đồng</td></tr>'}</tbody></table></div></div>`}
+async function hmCtForm(c){const M=state.hmMeta;let P=state.hmRows;if(!P){P=(await api('/hr/profiles')).rows;state.hmRows=P}
+  state.hmCtF=(c.files||[]).slice();
+  const addM=(s,m)=>{const d=new Date(s+'T00:00:00');d.setMonth(d.getMonth()+m);d.setDate(d.getDate()-1);return iso(d)};
+  evModal(`<div class="row"><h2 style="flex:1;margin:0">${c.id?'Sửa hợp đồng':'Thêm hợp đồng'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <div class="hmfg" id="ctFm" style="margin-top:10px"><label class="hmf" style="grid-column:1/-1"><span>Nhân viên *</span><select class="f" data-k="profile_id"><option value="">— chọn —</option>${P.filter(p=>p.status!=='left'||p.id===c.profile_id).map(p=>`<option value="${p.id}" ${p.id===c.profile_id?'selected':''}>${esc(p.name)} · ${esc(hmDept(p.dept))}</option>`).join('')}</select></label>
+    <label class="hmf"><span>Loại hợp đồng *</span><select class="f" data-k="kind" id="ctK"><option value="">— chọn —</option>${Object.entries(M.kinds).map(([k,l])=>`<option value="${k}" ${c.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="hmf"><span>Số hợp đồng</span><input class="f" data-k="no" value="${esc(c.no||'')}"></label>
+    <label class="hmf"><span>Ngày bắt đầu *</span><input class="f" type="date" data-k="start" id="ctS" value="${esc(c.start||'')}"></label>
+    <label class="hmf"><span>Ngày kết thúc <span class="small muted">(tự tính theo loại)</span></span><input class="f" type="date" data-k="end" id="ctE" value="${esc(c.end||'')}"></label>
+    <label class="hmf"><span>Lương cơ bản (đ)</span><input class="f" type="number" data-k="salary" value="${c.salary??''}"></label>
+    <label class="hmf"><span>Phụ cấp (đ)</span><input class="f" type="number" data-k="allowance" value="${c.allowance??''}"></label>
+    <label class="hmf"><span>Lương đóng BHXH (đ)</span><input class="f" type="number" data-k="ins_salary" value="${c.ins_salary??''}"></label>
+    <label class="hmf"><span>Tình trạng</span><select class="f" data-k="status"><option value="active">Đang áp dụng</option><option value="ended" ${c.status==='ended'?'selected':''}>Đã chấm dứt / thanh lý</option></select></label>
+    <label class="hmf" style="grid-column:1/-1"><span>Ghi chú</span><input class="f" data-k="note" value="${esc(c.note||'')}"></label></div>
+   <h3>File hợp đồng đã ký</h3><div id="ctFiles" class="row" style="gap:10px;flex-wrap:wrap"></div><label class="btn" style="margin-top:6px">${ic('image')} Tải file lên<input type="file" id="ctF" accept="image/*,application/pdf" hidden multiple></label>
+   <div class="row" style="margin-top:14px;gap:8px">${c.id?`<button class="btn" style="color:var(--bad)" id="ctDel">Xoá hợp đồng</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="ctSave">Lưu hợp đồng</button></div>`);
+  const MON={probation:2,fixed12:12,fixed24:24,fixed36:36};
+  const auto=()=>{const k=$('#ctK').value,s=$('#ctS').value;if(s&&MON[k]&&!$('#ctE').dataset.touched)$('#ctE').value=addM(s,MON[k]);if(k==='open'&&!$('#ctE').dataset.touched)$('#ctE').value=''};
+  $('#ctK').onchange=auto;$('#ctS').onchange=auto;$('#ctE').oninput=()=>$('#ctE').dataset.touched=1;if(c.end)$('#ctE').dataset.touched=1;
+  const df=()=>{$('#ctFiles').innerHTML=state.hmCtF.map(u=>fThumb(u,1)).join('')||'<span class="small muted">Chưa có file</span>';$('#ctFiles').querySelectorAll('.frm').forEach(x=>x.onclick=()=>{state.hmCtF=state.hmCtF.filter(u=>u!==x.dataset.u);df()})};df();
+  $('#ctF').onchange=async e=>{for(const f of e.target.files){try{state.hmCtF.push(await fUpload(f))}catch(er){toast(er.message)}}e.target.value='';df()};
+  if($('#ctDel'))$('#ctDel').onclick=()=>evRun($('#ctDel'),async()=>{if(!confirm('Xoá hợp đồng này?'))return;await api('/hr/contract',{method:'POST',body:{id:c.id,delete:1}});toast('Đã xoá hợp đồng');closeModal();hrm()});
+  $('#ctSave').onclick=()=>evRun($('#ctSave'),async()=>{const b={id:c.id||null,files:state.hmCtF};$('#ctFm').querySelectorAll('[data-k]').forEach(x=>b[x.dataset.k]=x.value);b.profile_id=+b.profile_id||null;
+    await api('/hr/contract',{method:'POST',body:b});toast('Đã lưu hợp đồng');closeModal();hrm()})}
+
+// ----- Tuyển dụng
+async function hmRec(){const S=state.hr,M=state.hmMeta,b=$('#hmBody');const d=await api('/hr/jobs');state.hmJobs=d.rows;
+  if(S.job==null&&d.rows.length)S.job=d.rows[0].id;
+  const jcard=j=>`<button class="hmjob ${S.job===j.id?'on':''}" onclick="state.hr.job=${j.id};hmRec()"><b>${esc(j.title)}</b> ${j.status!=='open'?'<span class="tag">Đã đóng</span>':''}<span class="small muted">${esc(hmDept(j.dept))} · cần ${j.qty} · đã nhận ${j.hired}${j.deadline?' · hạn '+dmy(j.deadline):''}</span><span class="small">${Object.values(j.count).reduce((a,b)=>a+b,0)} ứng viên</span></button>`;
+  b.innerHTML=`<div class="hmrec"><div class="hmjobs">${M.hr?`<button class="btn primary" style="width:100%" onclick="hmJobForm({})">+ Tin tuyển dụng</button>`:''}${d.rows.map(jcard).join('')||'<div class="small muted">Chưa có tin tuyển dụng</div>'}
+     ${M.hr?`<button class="hmjob ${S.job===-1?'on':''}" onclick="state.hr.job=-1;hmRec()"><b>⭐ Kho ứng viên tiềm năng</b><span class="small muted">lưu để tuyển các đợt sau</span></button><button class="hmjob ${S.job===0?'on':''}" onclick="state.hr.job=0;hmRec()"><b>Tất cả ứng viên</b></button>`:''}</div><div id="hmCands" style="min-width:0"></div></div>`;
+  hmCands()}
+async function hmCands(){const S=state.hr,M=state.hmMeta,el=$('#hmCands');if(!el)return;
+  if(S.job==null){el.innerHTML='<div class="empty">Tạo tin tuyển dụng để bắt đầu nhận ứng viên.</div>';return}
+  const d=await api('/hr/candidates'+(S.job===-1?'?pool=1':S.job?'?job='+S.job:''));state.hmCands=d.rows;
+  const j=(state.hmJobs||[]).find(x=>x.id===S.job);
+  const card=c=>`<div class="evcard hmcand" tabindex="0" role="button" onclick="hmCand(${c.id})" onkeydown="if(event.key==='Enter')hmCand(${c.id})"><b>${esc(c.name)}</b><div class="small muted">${[c.source,c.phone].filter(Boolean).map(esc).join(' · ')}${S.job<=0&&c.job?'<br>'+esc(c.job):''}</div>${c.interview_at?`<div class="small">📅 PV ${esc(c.interview_at.slice(8,10)+'/'+c.interview_at.slice(5,7)+' '+c.interview_at.slice(11,16))}</div>`:''}${hmStars(c.rating)}${c.pool?'<span class="small">⭐ tiềm năng</span>':''}</div>`;
+  const head=`<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><h3 style="margin:0;flex:1">${j?esc(j.title)+` <span class="small muted">${esc(hmDept(j.dept))}${j.salary?' · '+esc(j.salary):''}</span>`:S.job===-1?'Kho ứng viên tiềm năng':'Tất cả ứng viên'}</h3>
+    ${M.hr&&j?`<button class="btn" onclick='hmJobForm(${JSON.stringify(j).replace(/'/g,"&#39;")})'>${ic('pencil')} Sửa tin</button>`:''}${M.hr?`<button class="btn primary" onclick="hmCandForm({job_id:${S.job>0?S.job:'null'},pool:${S.job===-1?1:0}})">+ Thêm ứng viên</button>`:''}</div>`;
+  if(S.job===-1||S.job===0){el.innerHTML=head+`<div class="card"><div class="tablewrap"><table><thead><tr><th>Ứng viên</th><th>Vị trí ứng tuyển</th><th>Vòng</th><th>Đánh giá</th><th>Nguồn</th><th>Cập nhật</th></tr></thead><tbody>${d.rows.map(c=>`<tr class="hmrow" onclick="hmCand(${c.id})"><td class="name"><b>${esc(c.name)}</b><br><span class="small muted">${esc(c.phone||'')}</span></td><td>${esc(c.job||'—')}</td><td>${esc(Object.fromEntries(M.stages)[c.stage]||c.stage)}</td><td>${hmStars(c.rating)}</td><td>${esc(c.source||'')}</td><td class="small muted">${esc((c.updated||'').slice(0,10))}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Chưa có ứng viên</td></tr>'}</tbody></table></div></div>`;return}
+  el.innerHTML=head+`<div class="evboard hmboard" style="grid-template-columns:repeat(${M.stages.length},minmax(140px,1fr))">${M.stages.map(([k,l])=>{const L=d.rows.filter(c=>c.stage===k);return `<div class="evcol" data-st="${k}"><div class="evcolh">${l}<span>${L.length}</span></div><div class="evcolb">${L.map(card).join('')||'<div class="small muted wkempty">Trống</div>'}</div></div>`}).join('')}</div>`}
+function hmJobForm(j){const M=state.hmMeta;
+  evModal(`<div class="row"><h2 style="flex:1;margin:0">${j.id?'Sửa tin tuyển dụng':'Tin tuyển dụng mới'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <div class="hmfg" id="jbFm" style="margin-top:10px"><label class="hmf" style="grid-column:1/-1"><span>Vị trí tuyển *</span><input class="f" data-k="title" value="${esc(j.title||'')}" placeholder="vd: Nhân viên kinh doanh"></label>
+    <label class="hmf"><span>Phòng</span><select class="f" data-k="dept"><option value="">—</option>${M.depts.map(x=>`<option value="${x.code}" ${j.dept===x.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <label class="hmf"><span>Số lượng cần</span><input class="f" type="number" min="1" data-k="qty" value="${j.qty||1}"></label>
+    <label class="hmf"><span>Hạn tuyển</span><input class="f" type="date" data-k="deadline" value="${esc(j.deadline||'')}"></label>
+    <label class="hmf"><span>Mức lương</span><input class="f" data-k="salary" value="${esc(j.salary||'')}" placeholder="vd: 8–12 triệu + thưởng"></label>
+    <label class="hmf"><span>Trạng thái</span><select class="f" data-k="status"><option value="open">Đang tuyển</option><option value="closed" ${j.status==='closed'?'selected':''}>Đã đóng</option></select></label>
+    <label class="hmf" style="grid-column:1/-1"><span>Mô tả công việc, yêu cầu</span><textarea class="f" data-k="descr" rows="6">${esc(j.descr||'')}</textarea></label></div>
+   <p class="small muted">Trưởng phòng của phòng tuyển sẽ xem được ứng viên của tin này và ghi nhận xét phỏng vấn.</p>
+   <div class="row" style="margin-top:10px;gap:8px">${j.id?`<button class="btn" style="color:var(--bad)" id="jbDel">Xoá tin</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="jbSave">Lưu tin</button></div>`);
+  if($('#jbDel'))$('#jbDel').onclick=()=>evRun($('#jbDel'),async()=>{if(!confirm('Xoá tin tuyển dụng này? Ứng viên của tin được chuyển vào kho tiềm năng.'))return;await api('/hr/job',{method:'POST',body:{id:j.id,delete:1}});state.hr.job=null;closeModal();hmRec()});
+  $('#jbSave').onclick=()=>evRun($('#jbSave'),async()=>{const b={id:j.id||null,owner:j.owner};$('#jbFm').querySelectorAll('[data-k]').forEach(x=>b[x.dataset.k]=x.value);const r=await api('/hr/job',{method:'POST',body:b});state.hr.job=r.id;toast('Đã lưu tin tuyển dụng');closeModal();hmRec()})}
+function hmCand(id){const M=state.hmMeta,c=(state.hmCands||[]).find(x=>x.id===id);if(!c)return;const st=Object.fromEntries(M.stages);
+  const nx={new:'screen',screen:'interview',interview:'offer',offer:'hired'}[c.stage];
+  evModal(`<div class="row" style="gap:8px"><h2 style="flex:1;margin:0">${esc(c.name)} ${hmStars(c.rating)}</h2>${M.hr?`<button class="btn" id="cdEdit">${ic('pencil')} Sửa</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <div class="muted">${esc(c.job||'Chưa gắn vị trí')} · vòng <b>${esc(st[c.stage]||c.stage)}</b>${c.pool?' · ⭐ kho tiềm năng':''}</div>
+   <div class="kv" style="margin-top:10px">${[['Điện thoại',c.phone],['Email',c.email],['Ngày sinh',dmy(c.birthday)],['Nguồn',c.source],['Phỏng vấn',c.interview_at?(dmy(c.interview_at)+' '+c.interview_at.slice(11,16)+(c.interviewer?' · '+c.interviewer:'')):''],['Ghi chú',c.note]].filter(x=>x[1]).map(([k,v])=>`<b>${k}</b><span>${esc(v)}</span>`).join('')}</div>
+   ${c.files.length?`<div class="row" style="gap:10px;margin-top:8px">${c.files.map(u=>fThumb(u)).join('')}</div>`:''}
+   ${M.hr?`<div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap">${nx&&nx!=='hired'?`<button class="btn primary" data-st="${nx}">→ ${st[nx]}</button>`:''}${c.stage==='offer'||c.stage==='interview'?`<button class="btn primary" id="cdHire">✓ Nhận việc & tạo hồ sơ</button>`:''}${c.stage!=='rejected'&&c.stage!=='hired'?`<button class="btn" data-st="rejected">Loại</button>`:''}${c.stage==='rejected'?`<button class="btn" data-st="new">Xét lại</button>`:''}
+     <button class="btn" id="cdPool">${c.pool?'Bỏ khỏi kho tiềm năng':'⭐ Lưu vào kho tiềm năng'}</button>${c.profile_id?`<button class="btn" onclick="closeModal();hmOpen(${c.profile_id})">Xem hồ sơ nhân sự</button>`:''}</div>`:''}
+   <h3 style="margin-top:14px">Nhận xét & lịch sử</h3><div class="hmlog">${c.log.slice().reverse().map(l=>`<div><span class="small muted">${esc(l.at)} · ${esc(l.by)}</span><div>${esc(l.text)}</div></div>`).join('')||'<span class="small muted">Chưa có</span>'}</div>
+   <div class="row" style="gap:6px;margin-top:8px"><input class="f" id="cdCm" placeholder="Ghi nhận xét phỏng vấn…" style="flex:1"><select class="f" id="cdRt" aria-label="Chấm điểm"><option value="">Chấm điểm</option>${[5,4,3,2,1].map(n=>`<option value="${n}">${n} ★</option>`).join('')}</select><button class="btn" id="cdSend">Ghi</button></div>`);
+  const re=async()=>{await hmCands();hmCand(id)};
+  $('#cdSend').onclick=()=>evRun($('#cdSend'),async()=>{await api('/hr/candidate',{method:'POST',body:{id,comment:$('#cdCm').value,rating:$('#cdRt').value}});toast('Đã ghi nhận xét');re()});
+  $('#modalBody').querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>evRun(x,async()=>{let reason='',pool=0;if(x.dataset.st==='rejected'){reason=prompt('Lý do loại (có thể để trống):','');if(reason===null)return;pool=confirm('Lưu ứng viên này vào kho tiềm năng để tuyển các đợt sau?')?1:0}
+    await api('/hr/candidate',{method:'POST',body:{id,stage:x.dataset.st,...(reason?{reason}:{}),...(pool?{pool}:{})}});toast('Đã chuyển vòng');re()}));
+  if($('#cdPool'))$('#cdPool').onclick=()=>evRun($('#cdPool'),async()=>{await api('/hr/candidate',{method:'POST',body:{id,pool:c.pool?0:1}});re()});
+  if($('#cdEdit'))$('#cdEdit').onclick=()=>hmCandForm(c);
+  if($('#cdHire'))$('#cdHire').onclick=()=>evRun($('#cdHire'),async()=>{const d=prompt('Ngày bắt đầu đi làm (dd/mm/yyyy):',dmy(iso(new Date())));if(d===null)return;const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m){toast('Ngày chưa đúng dạng dd/mm/yyyy');return}
+    const r=await api(`/hr/candidate/${id}/hire`,{method:'POST',body:{join_date:`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}});toast('Đã tạo hồ sơ nhân sự (thử việc)');closeModal();await hmCands();hmOpen(r.profile_id)})}
+function hmCandForm(c){const M=state.hmMeta;state.hmCf=(c.files||[]).slice();
+  evModal(`<div class="row"><h2 style="flex:1;margin:0">${c.id?'Sửa ứng viên':'Thêm ứng viên'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <div class="hmfg" id="cfFm" style="margin-top:10px"><label class="hmf"><span>Họ tên *</span><input class="f" data-k="name" value="${esc(c.name||'')}"></label>
+    <label class="hmf"><span>Vị trí ứng tuyển</span><select class="f" data-k="job_id"><option value="">— chưa gắn —</option>${(state.hmJobs||[]).map(j=>`<option value="${j.id}" ${c.job_id===j.id?'selected':''}>${esc(j.title)}</option>`).join('')}</select></label>
+    <label class="hmf"><span>Điện thoại</span><input class="f" data-k="phone" value="${esc(c.phone||'')}"></label><label class="hmf"><span>Email</span><input class="f" data-k="email" value="${esc(c.email||'')}"></label>
+    <label class="hmf"><span>Ngày sinh</span><input class="f" type="date" data-k="birthday" value="${esc(c.birthday||'')}"></label>
+    <label class="hmf"><span>Nguồn</span><input class="f" data-k="source" list="hmSrc" value="${esc(c.source||'')}"><datalist id="hmSrc">${M.sources.map(s=>`<option>${esc(s)}</option>`).join('')}</datalist></label>
+    <label class="hmf"><span>Vòng</span><select class="f" data-k="stage">${M.stages.map(([k,l])=>`<option value="${k}" ${(c.stage||'new')===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="hmf"><span>Đánh giá</span><select class="f" data-k="rating"><option value="">—</option>${[5,4,3,2,1].map(n=>`<option value="${n}" ${c.rating===n?'selected':''}>${n} ★</option>`).join('')}</select></label>
+    <label class="hmf"><span>Lịch phỏng vấn</span><input class="f" type="datetime-local" data-k="interview_at" value="${esc((c.interview_at||'').replace(' ','T'))}"></label>
+    <label class="hmf"><span>Người phỏng vấn</span><input class="f" data-k="interviewer" value="${esc(c.interviewer||'')}"></label>
+    <label class="hmf" style="grid-column:1/-1"><span>Ghi chú</span><textarea class="f" data-k="note" rows="3">${esc(c.note||'')}</textarea></label>
+    <label class="hmf"><span><input type="checkbox" data-k="pool" ${c.pool?'checked':''}> Lưu vào kho ứng viên tiềm năng</span></label></div>
+   <h3>CV / hồ sơ ứng viên</h3><div id="cfFiles" class="row" style="gap:10px;flex-wrap:wrap"></div><label class="btn" style="margin-top:6px">${ic('image')} Tải CV lên (PDF / ảnh)<input type="file" id="cfF" accept="image/*,application/pdf" hidden multiple></label>
+   <div class="row" style="margin-top:14px;gap:8px">${c.id?`<button class="btn" style="color:var(--bad)" id="cfDel">Xoá ứng viên</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="cfSave">Lưu</button></div>`);
+  const df=()=>{$('#cfFiles').innerHTML=state.hmCf.map(u=>fThumb(u,1)).join('')||'<span class="small muted">Chưa có file</span>';$('#cfFiles').querySelectorAll('.frm').forEach(x=>x.onclick=()=>{state.hmCf=state.hmCf.filter(u=>u!==x.dataset.u);df()})};df();
+  $('#cfF').onchange=async e=>{for(const f of e.target.files){try{state.hmCf.push(await fUpload(f))}catch(er){toast(er.message)}}e.target.value='';df()};
+  if($('#cfDel'))$('#cfDel').onclick=()=>evRun($('#cfDel'),async()=>{if(!confirm('Xoá ứng viên này?'))return;await api('/hr/candidate',{method:'POST',body:{id:c.id,delete:1}});closeModal();hmCands()});
+  $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const b={id:c.id||null,files:state.hmCf};$('#cfFm').querySelectorAll('[data-k]').forEach(x=>b[x.dataset.k]=x.type==='checkbox'?x.checked:x.value);b.job_id=+b.job_id||null;
+    await api('/hr/candidate',{method:'POST',body:b});toast('Đã lưu ứng viên');closeModal();hmCands()})}
+
+// ----- Đánh giá định kỳ
+async function hmRev(){const S=state.hr,M=state.hmMeta,b=$('#hmBody');
+  if(S.rv)return hmRevView(S.rv);
+  const d=await api('/hr/reviews');state.hmDefForm=d.default_form;
+  b.innerHTML=`${M.hr?`<div class="row" style="margin-bottom:12px"><p class="tkhelp" style="flex:1;margin:0">Tạo kỳ đánh giá (tháng / quý / năm / hết thử việc) → nhân viên tự chấm → quản lý trực tiếp chấm và chốt → HCNS xem kết quả, xếp loại A/B/C/D.</p><button class="btn primary" onclick="hmRevForm({})">+ Tạo kỳ đánh giá</button></div>`:''}
+   <div class="grid g3">${d.rows.map(r=>`<div class="card hmrv" tabindex="0" role="button" onclick="state.hr.rv=${r.id};hmRev()" onkeydown="if(event.key==='Enter'){state.hr.rv=${r.id};hmRev()}"><div class="row"><b style="flex:1">${esc(r.name)}</b>${r.status==='open'?'<span class="tag good">Đang mở</span>':'<span class="tag">Đã đóng</span>'}</div>
+     <div class="small muted">${dmy(r.d1)} – ${dmy(r.d2)}${r.deadline?' · hạn '+dmy(r.deadline):''}</div>
+     ${M.hr?`<div class="row" style="gap:8px;margin-top:8px"><div class="prog" style="flex:1"><i style="width:${r.n?r.n_done/r.n*100:0}%"></i></div><b>${r.n_done}/${r.n}</b></div><div class="small muted">${r.n_self} người đã tự đánh giá</div>`:''}
+     ${r.todo?`<div style="margin-top:6px"><span class="tag warn">${r.todo} phiếu cần bạn chấm</span></div>`:''}</div>`).join('')||'<div class="empty">Chưa có kỳ đánh giá nào</div>'}</div>`}
+const HM_RK={A:['good','Xuất sắc'],B:['good','Tốt'],C:['warn','Đạt'],D:['bad','Chưa đạt']};
+async function hmRevView(rid){const M=state.hmMeta,b=$('#hmBody');const d=await api('/hr/review/'+rid);state.hmRv=d;const r=d.review;
+  const sc=v=>v==null?'<span class="muted">–</span>':String(v).replace('.',',')+'%';
+  const ST={self:'Chờ tự đánh giá',mgr:'Chờ quản lý chấm',done:'Đã chốt'};
+  b.innerHTML=`<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn" onclick="state.hr.rv=null;hmRev()">${ic('back')} Các kỳ đánh giá</button><h3 style="margin:0;flex:1">${esc(r.name)} <span class="small muted">${dmy(r.d1)} – ${dmy(r.d2)}</span></h3>
+    ${d.hr?`<button class="btn" onclick="hmRevForm(state.hmRv.review)">${ic('pencil')} Sửa / thêm người</button><button class="btn" onclick="evRun(this,async()=>{await api('/hr/review',{method:'POST',body:{id:${r.id},status:'${r.status==='open'?'closed':'open'}'}});hmRev()})">${r.status==='open'?'Đóng kỳ':'Mở lại kỳ'}</button><button class="btn" onclick="hmRevExport()">Xuất Excel</button>`:''}</div>
+   <p class="small muted">Tiêu chí: ${r.form.map(c=>`${esc(c.name)} (${c.weight}%)`).join(' · ')}${r.kpi_weight?` · KPI tháng chiếm ${r.kpi_weight}% kết quả`:''}. Điểm mỗi tiêu chí 1–5. Xếp loại: A ≥ 90% · B ≥ 75% · C ≥ 60% · D dưới 60%.</p>
+   <div class="card"><div class="tablewrap"><table class="hmrvt"><thead><tr><th>Nhân viên</th><th>Phòng</th><th>Người đánh giá</th><th class="r">Tự chấm</th><th class="r">Quản lý chấm</th>${r.kpi_weight?'<th class="r">KPI</th>':''}<th class="r">Kết quả</th><th>Xếp loại</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+   ${d.items.map(it=>{const need=(it.can.self&&!it.self_at)||(it.can.mgr&&!it.mgr_at&&!it.can.is_self);return `<tr><td class="name"><b>${esc(it.name)}</b>${it.title?`<br><span class="small muted">${esc(it.title)}</span>`:''}</td><td>${esc(hmDept(it.dept))}</td><td>${esc(it.reviewer_name)}</td><td class="r">${sc(it.self_score)}</td><td class="r">${sc(it.mgr_score)}</td>${r.kpi_weight?`<td class="r">${sc(it.kpi)}</td>`:''}<td class="r"><b>${sc(it.score)}</b></td><td>${it.rank?`<span class="tag ${HM_RK[it.rank][0]}">${it.rank} · ${HM_RK[it.rank][1]}</span>`:''}</td><td><span class="tag ${it.status==='done'?'good':'warn'}">${ST[it.status]||it.status}</span></td>
+     <td><button class="btn small ${need?'primary':''}" onclick="hmItem(${it.id})">${it.can.self&&!it.self_at?'Tự đánh giá':it.can.mgr&&!it.mgr_at&&!it.can.is_self?'Chấm':'Xem'}</button></td></tr>`}).join('')||'<tr><td colspan="10" class="empty">Chưa có người trong kỳ này</td></tr>'}</tbody></table></div></div>`}
+function hmRevExport(){const d=state.hmRv,r=d.review;const rows=[['Mã','Nhân viên','Phòng','Người đánh giá',...r.form.map(c=>'TỰ: '+c.name),...r.form.map(c=>'QL: '+c.name),'Tự chấm %','Quản lý %','KPI %','Kết quả %','Xếp loại','Nhận xét quản lý','Nhân viên tự nhận xét','Kế hoạch phát triển']];
+  d.items.forEach(it=>rows.push([it.code,it.name,hmDept(it.dept),it.reviewer_name,...r.form.map((c,i)=>(it.self.scores||{})[i]??''),...r.form.map((c,i)=>((it.mgr||{}).scores||{})[i]??''),it.self_score??'',it.mgr_score??'',it.kpi??'',it.score??'',it.rank||'',(it.mgr||{}).comment||'',it.self.comment||'',it.self.plan||'']));
+  const csv='﻿'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`Danh_gia_${r.name.replace(/[^\w]+/g,'_')}.csv`;a.click()}
+function hmItem(iid){const d=state.hmRv,r=d.review,it=d.items.find(x=>x.id===iid);if(!it)return;
+  const canSelf=it.can.self,canMgr=it.can.mgr&&!it.can.is_self;const S=it.self.scores||{},Q=(it.mgr||{}).scores||{};
+  const sel=(who,i,v,on)=>on?`<select class="f hmsc" data-w="${who}" data-i="${i}" aria-label="Điểm"><option value="">–</option>${[5,4,3,2,1].map(n=>`<option ${String(v)===String(n)?'selected':''}>${n}</option>`).join('')}</select>`:`<b>${v??'–'}</b>`;
+  evModal(`<div class="row"><h2 style="flex:1;margin:0">${esc(it.name)} <span class="small muted">${esc(r.name)}</span></h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <p class="small muted">Điểm 5 = xuất sắc · 4 = tốt · 3 = đạt · 2 = cần cố gắng · 1 = chưa đạt. Người đánh giá: ${esc(it.reviewer_name)}.</p>
+   <div class="tablewrap"><table><thead><tr><th>Tiêu chí</th><th class="r">Trọng số</th><th>Tự chấm</th><th>Quản lý chấm</th></tr></thead><tbody>
+    ${r.form.map((c,i)=>`<tr><td class="name"><b>${esc(c.name)}</b>${c.desc?`<br><span class="small muted">${esc(c.desc)}</span>`:''}</td><td class="r">${c.weight}%</td><td>${sel('s',i,S[i],canSelf)}</td><td>${it.can.is_self&&!d.hr&&it.status!=='done'?'<span class="small muted">ẩn đến khi chốt</span>':sel('m',i,Q[i],canMgr)}</td></tr>`).join('')}
+    <tr><td><b>Tổng</b></td><td></td><td><b>${it.self_score!=null?it.self_score+'%':''}</b></td><td><b>${it.mgr_score!=null?it.mgr_score+'%':''}</b></td></tr></tbody></table></div>
+   <div class="grid g2" style="margin-top:10px"><div><h3>Nhân viên tự nhận xét</h3>${canSelf?`<textarea class="f" id="hiSc" rows="3" style="width:100%" placeholder="Kết quả nổi bật, khó khăn…">${esc(it.self.comment||'')}</textarea><h3>Kế hoạch / mong muốn phát triển</h3><textarea class="f" id="hiSp" rows="3" style="width:100%">${esc(it.self.plan||'')}</textarea>`:`<p>${esc(it.self.comment||'—')}</p>${it.self.plan?`<h3>Kế hoạch phát triển</h3><p>${esc(it.self.plan)}</p>`:''}`}</div>
+    <div><h3>Quản lý nhận xét</h3>${canMgr?`<textarea class="f" id="hiMc" rows="5" style="width:100%" placeholder="Điểm mạnh, điểm cần cải thiện, đề xuất…">${esc((it.mgr||{}).comment||'')}</textarea>`:`<p>${esc((it.mgr||{}).comment||'—')}</p>`}</div></div>
+   ${r.kpi_weight?`<p class="small">KPI tháng bình quân trong kỳ: <b>${it.kpi!=null?it.kpi+'%':'chưa có'}</b> (chiếm ${r.kpi_weight}% kết quả)${d.hr?` <button class="btn small" id="hiKpi">Lấy lại KPI</button>`:''}</p>`:''}
+   ${it.score!=null?`<p>Kết quả: <b>${it.score}%</b> ${it.rank?`<span class="tag ${HM_RK[it.rank][0]}">Loại ${it.rank} · ${HM_RK[it.rank][1]}</span>`:''}</p>`:''}
+   <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${d.hr?`<label class="small">Người đánh giá <select class="f" id="hiRv"><option value="">HCNS</option>${(state.hmMeta.accounts||[]).filter(a=>a.manager).map(a=>`<option value="${esc(a.username)}" ${it.reviewer===a.username?'selected':''}>${esc(a.name)}</option>`).join('')}</select></label>${it.status!=='self'?`<button class="btn" id="hiRe">Mở lại phiếu</button>`:''}`:''}<span style="flex:1"></span>
+    ${canSelf?`<button class="btn primary" id="hiSelf">Gửi tự đánh giá</button>`:''}${canMgr?`<button class="btn primary" id="hiMgr">${it.mgr_at?'Cập nhật & chốt':'Chốt đánh giá'}</button>`:''}</div>`);
+  $('#modalBody').style.width='min(860px,100%)';
+  const pick=w=>{const o={};$('#modalBody').querySelectorAll(`.hmsc[data-w="${w}"]`).forEach(x=>o[x.dataset.i]=x.value);return o};
+  const done=async m=>{toast(m);closeModal();await hmRevView(r.id)};
+  if($('#hiSelf'))$('#hiSelf').onclick=()=>evRun($('#hiSelf'),async()=>{await api('/hr/review_item/'+iid,{method:'POST',body:{act:'self',scores:pick('s'),comment:$('#hiSc').value,plan:$('#hiSp').value}});done('Đã gửi tự đánh giá')});
+  if($('#hiMgr'))$('#hiMgr').onclick=()=>evRun($('#hiMgr'),async()=>{await api('/hr/review_item/'+iid,{method:'POST',body:{act:'mgr',scores:pick('m'),comment:$('#hiMc').value}});done('Đã chốt đánh giá')});
+  if($('#hiRe'))$('#hiRe').onclick=()=>evRun($('#hiRe'),async()=>{const all=confirm('Mở lại cả phần tự đánh giá của nhân viên?\nOK = mở lại cả hai · Huỷ = chỉ mở lại phần quản lý chấm');await api('/hr/review_item/'+iid,{method:'POST',body:{act:'reopen',all}});done('Đã mở lại phiếu')});
+  if($('#hiRv'))$('#hiRv').onchange=e=>evRun(null,async()=>{await api('/hr/review_item/'+iid,{method:'POST',body:{act:'reviewer',reviewer:e.target.value}});toast('Đã đổi người đánh giá');await hmRevView(r.id)});
+  if($('#hiKpi'))$('#hiKpi').onclick=()=>evRun($('#hiKpi'),async()=>{await api('/hr/review_item/'+iid,{method:'POST',body:{act:'kpi'}});done('Đã cập nhật KPI')})}
+async function hmRevForm(r){const d=r.id?state.hmRv:null;
+  const people=(d&&d.people&&d.people.length?d.people:null)||(await api('/hr/profiles')).rows.filter(p=>p.status!=='left').map(p=>({id:p.id,name:p.name,dept:p.dept}));
+  const inRv=new Set(r.id?state.hmRv.items.map(i=>i.profile_id):[]);state.hmForm=(r.form||state.hmDefForm||[]).map(c=>({...c}));
+  const byD={};people.forEach(p=>(byD[p.dept||'']=byD[p.dept||'']||[]).push(p));
+  evModal(`<div class="row"><h2 style="flex:1;margin:0">${r.id?'Sửa kỳ đánh giá':'Tạo kỳ đánh giá'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+   <div class="hmfg" style="margin-top:10px"><label class="hmf" style="grid-column:1/-1"><span>Tên kỳ *</span><input class="f" id="rvN" value="${esc(r.name||'')}" placeholder="vd: Đánh giá Quý 4/2026"></label>
+    <label class="hmf"><span>Từ ngày *</span><input class="f" type="date" id="rvA" value="${esc(r.d1||'')}"></label><label class="hmf"><span>Đến ngày *</span><input class="f" type="date" id="rvB" value="${esc(r.d2||'')}"></label>
+    <label class="hmf"><span>Hạn hoàn thành</span><input class="f" type="date" id="rvDl" value="${esc(r.deadline||'')}"></label>
+    <label class="hmf"><span>KPI tháng chiếm (% kết quả)</span><input class="f" type="number" min="0" max="100" id="rvK" value="${r.kpi_weight||0}"></label>
+    <label class="hmf"><span><input type="checkbox" id="rvSe" ${r.self_eval===0?'':'checked'}> Nhân viên tự đánh giá trước</span></label>
+    <label class="hmf"><span><input type="checkbox" id="rvMg" ${r.need_mgr===0?'':'checked'}> Quản lý chấm và chốt</span></label></div>
+   <h3>Tiêu chí đánh giá <span class="small muted">(trọng số nên cộng 100%)</span></h3><div id="rvF"></div><button class="btn small" id="rvAdd">+ Thêm tiêu chí</button>
+   <h3 style="margin-top:12px">Người được đánh giá ${r.id?'<span class="small muted">(bỏ tick để xoá khỏi kỳ)</span>':''}</h3>
+   <div class="hmpick">${Object.entries(byD).map(([dp,L])=>`<div><label class="small"><b><input type="checkbox" class="rvAll" data-d="${esc(dp)}"> ${esc(hmDept(dp))}</b></label>${L.map(p=>`<label class="small"><input type="checkbox" class="rvP" data-d="${esc(dp)}" value="${p.id}" ${!r.id||inRv.has(p.id)?'checked':''}> ${esc(p.name)}</label>`).join('')}</div>`).join('')}</div>
+   <div class="row" style="margin-top:14px;gap:8px">${r.id?`<button class="btn" style="color:var(--bad)" id="rvDel">Xoá kỳ</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="rvSave">${r.id?'Lưu':'Tạo kỳ & gửi phiếu'}</button></div>`);
+  $('#modalBody').style.width='min(860px,100%)';
+  const df=()=>{$('#rvF').innerHTML=state.hmForm.map((c,i)=>`<div class="row hmcrit" style="gap:6px;margin-bottom:6px"><input class="f" data-i="${i}" data-k="name" value="${esc(c.name)}" style="flex:2;min-width:160px" placeholder="Tiêu chí"><input class="f" data-i="${i}" data-k="desc" value="${esc(c.desc||'')}" style="flex:3;min-width:160px" placeholder="Mô tả"><input class="f" type="number" data-i="${i}" data-k="weight" value="${c.weight}" style="width:80px" aria-label="Trọng số %"><button class="btn small" data-rm="${i}" aria-label="Bỏ tiêu chí">✕</button></div>`).join('')+`<div class="small muted">Tổng trọng số: ${state.hmForm.reduce((a,c)=>a+(+c.weight||0),0)}%</div>`;
+    $('#rvF').querySelectorAll('input').forEach(x=>x.onchange=()=>{state.hmForm[x.dataset.i][x.dataset.k]=x.value;if(x.dataset.k==='weight')df()});$('#rvF').querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{state.hmForm.splice(+x.dataset.rm,1);df()})};df();
+  $('#rvAdd').onclick=()=>{state.hmForm.push({name:'',weight:0,desc:''});df()};
+  $('#modalBody').querySelectorAll('.rvAll').forEach(a=>{const L=[...$('#modalBody').querySelectorAll(`.rvP[data-d="${a.dataset.d}"]`)];a.checked=L.every(x=>x.checked);a.onchange=()=>L.forEach(x=>x.checked=a.checked)});
+  if($('#rvDel'))$('#rvDel').onclick=()=>evRun($('#rvDel'),async()=>{if(!confirm('Xoá kỳ đánh giá này cùng toàn bộ phiếu đã chấm? Không khôi phục được.'))return;await api('/hr/review',{method:'POST',body:{id:r.id,delete:1}});state.hr.rv=null;closeModal();hmRev()});
+  $('#rvSave').onclick=()=>evRun($('#rvSave'),async()=>{const ch=[...$('#modalBody').querySelectorAll('.rvP')];const on=ch.filter(x=>x.checked).map(x=>+x.value);
+    const remove=r.id?[...inRv].filter(id=>!on.includes(id)):[];if(remove.length&&!confirm(`Xoá ${remove.length} người khỏi kỳ đánh giá (mất phiếu đã chấm của họ)?`))return;
+    const res=await api('/hr/review',{method:'POST',body:{id:r.id||null,name:$('#rvN').value,d1:$('#rvA').value,d2:$('#rvB').value,deadline:$('#rvDl').value,kpi_weight:$('#rvK').value,self_eval:$('#rvSe').checked,need_mgr:$('#rvMg').checked,form:state.hmForm,people:on,remove}});
+    toast(r.id?'Đã lưu kỳ đánh giá':'Đã tạo kỳ đánh giá');state.hr.rv=res.id;closeModal();hmRev()})}
+
+// ----- Trường hồ sơ tuỳ chỉnh
+function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(f=>f.custom).map(f=>({...f}));
+  const draw=()=>{b.innerHTML=`<p class="tkhelp">Thêm các trường riêng của công ty vào hồ sơ nhân sự (vd: Size đồng phục, Biển số xe, Nhóm máu…). Trường có 🔒 chỉ HCNS và chính nhân viên xem được.</p>
+    <div class="card"><h3>Trường mặc định</h3><p class="small muted">${M.fields.filter(f=>!f.custom).map(f=>esc(f.label)+(f.secret?' 🔒':'')).join(' · ')}</p>
+    <h3 style="margin-top:12px">Trường thêm</h3><div id="cfL">${state.hmFl.map((f,i)=>`<div class="row" style="gap:6px;margin-bottom:6px"><input class="f" data-i="${i}" data-k="label" value="${esc(f.label)}" placeholder="Tên trường" style="flex:2"><input class="f" data-i="${i}" data-k="group" value="${esc(f.group||'')}" placeholder="Nhóm (vd: Thông tin khác)" list="cfG" style="flex:2"><select class="f" data-i="${i}" data-k="type">${[['text','Chữ'],['date','Ngày'],['number','Số']].map(([k,l])=>`<option value="${k}" ${f.type===k?'selected':''}>${l}</option>`).join('')}</select><label class="small"><input type="checkbox" data-i="${i}" data-k="secret" ${f.secret?'checked':''}> 🔒</label><button class="btn small" data-rm="${i}" aria-label="Bỏ trường">✕</button></div>`).join('')||'<p class="small muted">Chưa có trường thêm</p>'}</div>
+    <datalist id="cfG">${[...new Set(M.fields.map(f=>f.group))].map(g=>`<option>${esc(g)}</option>`).join('')}</datalist>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn" id="cfAdd">+ Thêm trường</button><span style="flex:1"></span><button class="btn primary" id="cfSave">Lưu</button></div></div>`;
+    b.querySelectorAll('#cfL [data-k]').forEach(x=>x.onchange=()=>{state.hmFl[x.dataset.i][x.dataset.k]=x.type==='checkbox'?x.checked:x.value});
+    b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{state.hmFl.splice(+x.dataset.rm,1);draw()});
+    $('#cfAdd').onclick=()=>{state.hmFl.push({label:'',group:'Thông tin khác',type:'text',secret:false});draw()};
+    $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],work:['work'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
   birthdays:['birthdays'],settings:['settings'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
