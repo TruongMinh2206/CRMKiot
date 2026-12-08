@@ -734,16 +734,38 @@ async def hr_save(request: Request, user=Depends(current_user)):
             _hr_put(con, "hrmap", cur, user["username"])
         doc = _hr_doc("hr:" + d, {}) or {}
         if isinstance(b.get("kiot"), dict):
-            rows = []
+            # Mỗi lần bấm dấu trang là một kho (KHO HÀNG C, KHO HÀNG B…): GỘP vào số đã có trong ngày, không thay.
+            # Cùng một người: giờ vào sớm nhất, giờ ra muộn nhất trong các lần gửi; ghi chú lấy theo lần có giờ.
+            old = doc.get("kiot") or {}
+            byn = {r["n"]: dict(r) for r in old.get("rows") or []}
+            new = 0
             for x in (b["kiot"].get("rows") or [])[:300]:
                 n = str(x.get("n") or "").strip()[:80]
-                if n:
-                    rows.append({"n": n, "cin": str(x.get("cin") or "")[:5], "cout": str(x.get("cout") or "")[:5],
-                                 "st": str(x.get("st") or "")[:40], "note": str(x.get("note") or "")[:120]})
-            doc["kiot"] = {"at": str(b["kiot"].get("at") or now().strftime("%H:%M"))[:5], "rows": rows,
+                if not n:
+                    continue
+                r = {"n": n, "cin": str(x.get("cin") or "")[:5], "cout": str(x.get("cout") or "")[:5],
+                     "st": str(x.get("st") or "")[:40], "note": str(x.get("note") or "")[:120]}
+                o = byn.get(n)
+                if not o:
+                    byn[n] = r
+                    new += 1
+                    continue
+                had = bool(o.get("cin") or o.get("cout"))
+                for k, pick in (("cin", min), ("cout", max)):
+                    v = [t for t in (o.get(k), r[k]) if t]
+                    o[k] = pick(v) if v else ""
+                if r["cin"] or r["cout"] or not had:      # lần gửi này có giờ thì lấy trạng thái / ghi chú của lần này
+                    o["st"], o["note"] = r["st"] or o.get("st", ""), r["note"]
+            at = str(b["kiot"].get("at") or now().strftime("%H:%M"))[:5]
+            sends = (old.get("sends") or ([{"at": old.get("at"), "br": "", "n": len(old.get("rows") or [])}] if old.get("rows") else []))
+            sends = sends + [{"at": at, "br": str(b["kiot"].get("br") or "")[:60], "n": len(b["kiot"].get("rows") or []), "new": new}]
+            doc["kiot"] = {"at": at, "rows": sorted(byn.values(), key=lambda r: _norm(r["n"])), "sends": sends[-12:],
                            "got": now().isoformat(timespec="minutes"), "by": user["username"]}
+        if b.get("kiot_reset"):
+            doc.pop("kiot", None)
         for k in ("items", "extra", "free", "text"):
             if k in b:
                 doc[k] = b[k]
         _hr_put(con, "hr:" + d, doc, user["username"])
-    return {"ok": True, "d": d, "n": len((doc.get("kiot") or {}).get("rows") or [])}
+    k = doc.get("kiot") or {}
+    return {"ok": True, "d": d, "n": len(k.get("rows") or []), "new": ((k.get("sends") or [{}])[-1]).get("new", 0)}
