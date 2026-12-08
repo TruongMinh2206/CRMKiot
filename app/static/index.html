@@ -1833,7 +1833,7 @@ function wkCard(it,opt={}){const c=it.can,drag=c.work||c.approve;
     :c.peer&&it.status==='proposed'?b('primary',`evRun(this,()=>wkAct(${it.id},'peer_ok'))`,'Duyệt giao','Đồng ý cho giao việc này')+b('',`wkReason(${it.id},'peer_no')`,'Từ chối','Không cho giao việc này'):'';
   const st=(['revise','paused','rejected','stopped','proposed'].includes(it.status)?wkTag(it.status):'')+(it.due_state==='Trễ hạn'?'<span class="tag bad">Trễ</span>':'')+(opt.dept?`<span class="tag">${esc(it.dept)}</span>`:'');
   const tone=wkToneOf(it);
-  const self=it.source==='self'?'<span class="wkself" title="Việc tự tạo" aria-label="Việc tự tạo">🙋</span>':'';
+  const self=it.source==='self'?'<span class="wkself" title="Việc tự tạo" aria-label="Việc tự tạo">🙋</span>':it.source==='recurring'?'<span class="wkself" title="Việc định kỳ" aria-label="Việc định kỳ">🔁</span>':'';
   const who=opt.who?`<span class="wkwho">${esc((it.assignee_name||'').trim().split(/\s+/).slice(-2).join(' '))}${self}</span>`:self;
   const tip=`${it.code} · ${it.source==='self'?'tự tạo':it.source==='recurring'?'định kỳ':(it.source==='peer'?'đồng cấp ':'')+'giao bởi '+(it.assigner_name||'')}${it.status==='revise'&&it.reason?' · Cần sửa: '+it.reason:''}`;
   const sel=state.wk.sel,pick=sel&&it.status==='review'&&c.approve;
@@ -1938,7 +1938,7 @@ async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)retur
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(it.title)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   <div class="row small" style="margin:8px 0 14px">${wkTag(it.status)} <span class="muted">${esc(it.code)} · ${esc(wkDept(it.dept))}</span></div>
   ${it.origin==='sheet'?'<p class="small wksheetnote">Việc này lấy từ Google Sheet. Khi bạn nhận / hoàn thành / duyệt / sửa ở đây thì từ đó CRM giữ việc này, không lấy lại từ sheet nữa.</p>':''}
-  <div class="kv">${kv('Người làm',esc(it.assignee_name))}${kv('Người giao',esc(it.assigner_name)+(it.source==='self'?' 🙋 (tự tạo)':it.source==='recurring'?' (định kỳ)':it.source==='peer'?' (giao đồng cấp)':''))}${kv('Độ khó',esc(WK_LV[it.difficulty]||it.difficulty))}${kv('Thời lượng chuẩn',hv(it.hours)+' giờ')}
+  <div class="kv">${kv('Người làm',esc(it.assignee_name))}${kv('Người giao',esc(it.assigner_name)+(it.source==='self'?' 🙋 (tự tạo)':it.source==='recurring'?' 🔁 (định kỳ)':it.source==='peer'?' (giao đồng cấp)':''))}${kv('Độ khó',esc(WK_LV[it.difficulty]||it.difficulty))}${kv('Thời lượng chuẩn',hv(it.hours)+' giờ')}
     ${kv('Điểm tiêu chuẩn',hv(it.points_std))}${it.points_real!=null?kv('Điểm thực tế',hv(it.points_real)):''}${kv('Giao lúc',dhm(it.assigned_at))}${kv('Hạn',dhm(it.due_at)+' · '+esc(it.due_state))}${kv('Hoàn thành lúc',dhm(it.done_at))}
     ${kv('Số lần sửa',it.revisions||'')}${kv('Lý do',esc(it.reason||''))}${kv('Link kết quả',/^https?:\/\//i.test(it.link||'')?`<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.link)}</a>`:it.link?esc(it.link)+' <span class="muted">(chưa có link — chỉ có tên file)</span>':'')}${kv('Ghi chú',esc(it.note||''))}</div>
   ${it.status==='proposed'?`<p class="small wksheetnote">Việc giao đồng cấp đang <b>chờ quản lý duyệt</b>. ${esc(it.assignee_name)} chưa thấy việc này; quản lý duyệt thì việc mới vào danh sách của người nhận và bắt đầu tính hạn.</p>`:''}
