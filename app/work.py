@@ -726,6 +726,62 @@ def kpi_detail(who: str, dept: str = None, from_d: str = None, to_d: str = None,
     return {"dept": dept, "from": d1.isoformat(), "to": d2.isoformat(), "row": r, "cfg": _cfg(dept)}
 
 
+@router.get("/kpi/export")
+def kpi_export(dept: str = None, who: str = None, from_d: str = None, to_d: str = None, user=Depends(current_user)):
+    """Excel KPI năng suất: tổng hợp từng người + từng việc được tính, quá hạn, chưa nhận (để đối chiếu)."""
+    from fastapi.responses import StreamingResponse
+    from urllib.parse import quote
+    from . import excel
+    t = now()
+    d1 = date.fromisoformat(from_d) if from_d else t.date().replace(day=1)
+    d2 = date.fromisoformat(to_d) if to_d else t.date()
+    dept = dept or user.get("dept") or ""
+    if not _mgr_of(user, dept):
+        if who and who != user["username"]:
+            raise HTTPException(403, "Chỉ xuất được KPI của mình")
+        who = user["username"]
+    rows = kpi_rows(dept, d1, d2, t, only=who or None, detail=True)
+    if not rows:
+        raise HTTPException(404, "Không có nhân sự nào")
+    names = _names()
+    summ, done, over, unacc = [], [], [], []
+    for r in rows:
+        summ.append({"name": r["name"], "role": "Quản lý" if r.get("manager") else "Nhân viên", "tasks": r["tasks"], "ontime": r["ontime"], "late": r["late"],
+                     "ontime_pct": (r["ontime_pct"] or 0) / 100 if r["ontime_pct"] is not None else None, "over": r["overdue_open"],
+                     "unacc": r["not_accepted"], "unacc_h": r["unaccepted_hours"], "khoan": r.get("khoan"), "done": r["hours_done"],
+                     "mgr": r.get("mgr_hours") or 0, "review": r["hours_review"], "kpi": (r["kpi_pct"] or 0) / 100 if r["kpi_pct"] is not None else None,
+                     "rank": r.get("rank") or "", "level": r["level"], "level_rank": r.get("level_rank") or ""})
+        for it in r["items_done"]:
+            done.append({"name": r["name"], "code": it["code"], "title": it["title"], "assigner": names.get(it["assigner"], it["assigner"] or ""),
+                         "start": (it.get("start_at") or "")[:16].replace("T", " "), "due": (it.get("due_at") or "")[:16].replace("T", " "),
+                         "done_at": (it.get("done_at") or "")[:16].replace("T", " "), "due_state": it.get("due_state") or "",
+                         "late_h": it.get("late_hours") or None, "hours": it["hours"], "hours_in": round(it.get("hours_in") or 0, 2),
+                         "days": f"{it.get('days_in') or ''}/{it.get('days_all') or ''}", "diff": it["difficulty"], "diff_eff": it.get("diff_eff"),
+                         "good": "Tốt +1" if it.get("good") else "", "rev": it.get("revisions") or 0, "status": it.get("status_vn") or "",
+                         "counted": "Có" if it.get("status") == "approved" else "Chưa (chờ duyệt)"})
+        for it in r["items_over"]:
+            over.append({"name": r["name"], "code": it["code"], "title": it["title"], "due": (it.get("due_at") or "")[:16].replace("T", " "),
+                         "status": it.get("status_vn") or "", "hours": it["hours"]})
+        for it in r["items_unacc"]:
+            unacc.append({"name": r["name"], "code": it["code"], "title": it["title"], "assigned": (it.get("assigned_at") or "")[:16].replace("T", " "),
+                          "due": (it.get("due_at") or "")[:16].replace("T", " "), "hours": it["hours"]})
+    H, P = "#,##0.00", "0.0%"
+    sheets = [("Tong hop", [("name", "Nhân sự"), ("role", "Vai trò"), ("tasks", "Việc đã duyệt"), ("ontime", "Đúng hạn"), ("late", "Trễ"),
+                            ("ontime_pct", "% đúng hạn", P), ("over", "Quá hạn chưa xong"), ("unacc", "Chưa nhận"), ("unacc_h", "Giờ chưa nhận", H),
+                            ("khoan", "Giờ khoán", H), ("done", "Giờ đã duyệt", H), ("mgr", "Giờ quản lý", H), ("review", "Giờ chờ duyệt (chưa tính)", H),
+                            ("kpi", "KPI năng suất", P), ("rank", "Xếp loại"), ("level", "Năng lực", "0.00"), ("level_rank", "Bậc")], summ),
+              ("Viec tinh KPI", [("name", "Nhân sự"), ("code", "Mã"), ("title", "Việc"), ("assigner", "Người giao"), ("start", "Nhận"), ("due", "Hạn"),
+                                 ("done_at", "Báo xong"), ("due_state", "Đúng hạn?"), ("late_h", "Trễ (giờ)", H), ("hours", "Giờ việc", H),
+                                 ("hours_in", "Giờ tính trong kỳ", H), ("days", "Ngày trong kỳ / tổng"), ("diff", "Độ khó"), ("diff_eff", "Độ khó tính"),
+                                 ("good", "Hoàn thành tốt"), ("rev", "Số lần sửa"), ("status", "Trạng thái"), ("counted", "Đã tính KPI")], done),
+              ("Qua han chua xong", [("name", "Nhân sự"), ("code", "Mã"), ("title", "Việc"), ("due", "Hạn"), ("status", "Trạng thái"), ("hours", "Giờ", H)], over),
+              ("Chua nhan", [("name", "Nhân sự"), ("code", "Mã"), ("title", "Việc"), ("assigned", "Giao lúc"), ("due", "Hạn"), ("hours", "Giờ", H)], unacc)]
+    buf = excel.to_xlsx(sheets)
+    fn = f"KPI-nang-suat-{dept}-{rows[0]['name'] + '-' if who else ''}{d1.strftime('%d%m')}-{d2.strftime('%d%m%Y')}.xlsx"
+    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"})
+
+
 @router.get("/kpi")
 def kpi(dept: str = None, from_d: str = None, to_d: str = None, user=Depends(current_user)):
     t = now()

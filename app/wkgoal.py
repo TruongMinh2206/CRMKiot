@@ -11,9 +11,7 @@ BONUS = 10                                  # điểm cộng vào KPI tháng cho
 MODES = ("manual", "count", "minus")        # gõ tay / tự cộng từ minh chứng / mục tiêu trừ điểm lỗi
 CAP = 1.3                                   # % hoàn thành tối đa của một chỉ tiêu (130%)
 RANKS = [(85, "Đạt"), (70, "Cần cải thiện"), (0, "Không đạt")]
-MGR_DEFAULT = [{"name": "Kết quả KPI bình quân nhân viên", "weight": 70, "auto": "avg"},
-               {"name": "Tiến độ / điều phối công việc phòng", "weight": 15, "result": None},
-               {"name": "Báo cáo & chủ động quản lý", "weight": 15, "result": None}]
+MGR_DEFAULT = [{"name": "Kết quả KPI bình quân nhân viên", "weight": 100, "auto": "avg"}]
 
 
 def _now():
