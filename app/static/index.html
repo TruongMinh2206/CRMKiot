@@ -610,6 +610,7 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .logo{font-family:"Plus Jakarta Sans",sans-serif;font-weight:800;letter-spacing:-.01em}
 .logo .mark{background:#0e0e10;border-radius:8px;width:30px;height:30px;padding:4px;flex:none}.logo .mark img{width:100%;height:100%;object-fit:contain;display:block}.appbar .logo .mark{width:26px;height:26px}
 .modal .card{border-radius:20px}
+.campt th,.campt td{padding:7px 7px}.campt th{white-space:normal}.campt td.ck{min-width:110px;max-width:150px}.campt td.cg{white-space:normal;min-width:110px;max-width:190px}.campt td.cr{white-space:normal;min-width:100px;max-width:160px}.campt td.cm{white-space:normal;min-width:150px;width:18%}.campt td.cn{white-space:normal;min-width:90px;max-width:180px}.campt .btn.small{padding:4px 10px}
 </style>
 </head>
 <body>
@@ -1527,7 +1528,7 @@ async function campaign(){
    <div class="card tile"><h3>Tổng thưởng đô</h3><div class="v">${fmt(T.usd)}$</div><div class="d">Nghệ, Eundan, Enzym</div></div>
    <div class="card tile"><h3>Khách / team tham gia</h3><div class="v">${fmt(T.groups)}</div><div class="d">${fmt(d.groups.reduce((a,g)=>a+g.rows.length,0))} dòng chương trình</div></div>
    <div class="card tile"><h3>Chưa bắt đầu</h3><div class="v" style="color:var(--warn)">${fmt(T.not_started)}</div><div class="d">chưa có ngày bắt đầu nên chưa tính</div></div></div>
-  <div class="card" style="margin-top:14px"><h3>Tiến độ từng khách <span class="x">${d.until?'chỉ tính hoá đơn đến '+dmy(d.until)+' '+d.until.slice(11,16):'tính từ hoá đơn KiotViet, đồng bộ lúc '+(d.as_of?dmy(d.as_of)+' '+d.as_of.slice(11,16):'—')}</span></h3><div class="tablewrap"><table id="t"><thead><tr><th>STT</th><th>Khách / Team</th><th>Chương trình</th><th>Bắt đầu</th><th class="r">Dư mang sang</th><th class="r">Số thực đạt</th><th>Kết quả</th><th style="min-width:190px">Tới mốc kế tiếp</th><th>Đơn gần nhất</th><th>Ghi chú</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="card" style="margin-top:14px"><h3>Tiến độ từng khách <span class="x">${d.until?'chỉ tính hoá đơn đến '+dmy(d.until)+' '+d.until.slice(11,16):'tính từ hoá đơn KiotViet, đồng bộ lúc '+(d.as_of?dmy(d.as_of)+' '+d.as_of.slice(11,16):'—')}</span></h3><div class="tablewrap"><table id="t" class="campt"><thead><tr><th>#</th><th>Khách / Team</th><th>Chương trình</th><th title="Ngày bắt đầu tính; dòng dưới là phần dư mang sang từ chương trình trước">Bắt đầu</th><th class="r">Số thực đạt</th><th>Kết quả</th><th>Tới mốc kế tiếp</th><th>Ghi chú</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
    <p class="small muted">Tính hoá đơn Hoàn thành và Đang xử lý; hoá đơn Đã huỷ không tính. Chỉ tính dòng hàng có tiền (hàng tặng 0 đồng không tính); hàng MÓP, hộp quà, mút tắm, bông tắm không tính; đã trừ hàng trả. Hoá đơn sửa (mã đuôi .01, .02…) chỉ tính một lần, theo bản còn hiệu lực. Mỗi dòng chỉ tính từ thời điểm bắt đầu của riêng khách đó, cộng phần dư mang sang từ chương trình trước. Retinal Krlab và Enzym chỉ tính cho khách có dòng riêng trong phần Chi tiết.</p>
    <p class="small muted">${d.programs.map(p=>`<b>${esc(p.name)}</b>: ${esc(p.hint)}`).join(' &nbsp;·&nbsp; ')}</p></div>`;
   bindTopbar(null);
@@ -1539,15 +1540,15 @@ async function campaign(){
     d.groups.forEach(g=>{if(fo&&g.owner!==fo)return;if(q&&!(g.grp.toLowerCase().includes(q)||g.customers.some(c=>(c.code||'').toLowerCase().includes(q)||(c.name||'').toLowerCase().includes(q))))return;
       const rows=g.rows.filter(r=>(!fp||r.program===fp)&&(!fs||(fs==='idle'&&!r.started)||(fs==='won'&&state2(r)==='won')||(fs==='near'&&r.started&&r.pct>=80)||(fs==='diff'&&r.sheet_value!=null&&Math.abs(r.value-r.sheet_value)>=1)));
       rows.forEach((r,i)=>{const dif=r.sheet_value!=null&&Math.abs(r.value-r.sheet_value)>=1;const st=r.entries.map(e=>e.start_at).filter(Boolean).sort()[0];
-        html+=`<tr ${i===0?'style="border-top:2px solid var(--border)"':''}><td class="muted">${i===0?(g.stt||''):''}</td><td class="name">${i===0?`<b>${esc(g.grp)}</b><br><span class="small muted">${g.customers.map(c=>esc(c.code)).join(', ')}${g.owner?' · '+esc(g.owner):''}</span>`:''}</td>
-        <td><b>${esc(r.name)}</b><br><span class="small muted">${[r.reward,r.registered?'ĐK '+r.registered:'',r.entries.length>1?r.entries.length+' khách chạy chung':''].filter(Boolean).map(esc).join(' · ')}</span></td>
-        <td>${st?dmy(st):'<span class="tag warn">chưa có</span>'}</td><td class="r">${r.carry?fmt(r.carry):'<span class="muted">–</span>'}</td>
+        html+=`<tr ${i===0?'style="border-top:2px solid var(--border)"':''}><td class="muted">${i===0?(g.stt||''):''}</td><td class="name ck">${i===0?`<b>${esc(g.grp)}</b><br><span class="small muted">${g.customers.map(c=>esc(c.code)).join(', ')}${g.owner?' · '+esc(g.owner):''}</span>`:''}</td>
+        <td class="cg"><b>${esc(r.name)}</b><br><span class="small muted">${[r.reward,r.registered?'ĐK '+r.registered:'',r.entries.length>1?r.entries.length+' khách chạy chung':''].filter(Boolean).map(esc).join(' · ')}</span></td>
+        <td>${st?dmy(st).slice(0,5):'<span class="tag warn">chưa có</span>'}${r.carry?`<br><span class="small muted" title="Dư mang sang từ chương trình trước">dư ${fmt(r.carry)}</span>`:''}</td>
         <td class="r"><b>${r.started?val(r):'–'}</b>${r.started&&r.last?`<br><span class="small muted" title="Ngày của hoá đơn mới nhất đã tính vào dòng này">cập nhật đến ${r.last.slice(8,10)}/${r.last.slice(5,7)}</span>`:''}</td>
-        <td>${r.started?(r.text?`<span class="tag ${state2(r)==='won'?'good':''}" style="font-size:13.5px">${esc(r.text)}</span>`:'')+(r.gift?`<br><span class="small">đủ mốc: ${esc(r.gift)}</span>`:'')+(r.parts?`<br><span class="small muted">${esc(r.parts)}</span>`:''):'<span class="tag">Chưa bắt đầu</span>'}</td>
-        <td>${r.started&&r.pct!=null?`<div class="row" style="gap:6px"><div class="prog" style="flex:1"><i class="${r.pct<50?'low':r.pct<80?'mid':''}" style="width:${Math.max(0,Math.min(100,r.pct))}%"></i></div><b style="width:44px;text-align:right">${Math.round(r.pct)}%</b></div><span class="small muted">còn ${r.unit==='amount'?fmtK(r.next_gap):fmt(r.next_gap)+' '+r.unit_label} tới ${esc(r.next_label)}</span>`:''}</td>
-        <td>${r.last?dmy(r.last):'<span class="muted">–</span>'}</td><td class="name small">${esc(r.note)}${r.paid?`<br><b>Đã trả:</b> ${esc(r.paid)}`:''}</td>
+        <td class="cr">${r.started?(r.text?`<span class="tag ${state2(r)==='won'?'good':''}" style="font-size:13.5px">${esc(r.text)}</span>`:'')+(r.gift?`<br><span class="small">đủ mốc: ${esc(r.gift)}</span>`:'')+(r.parts?`<br><span class="small muted">${esc(r.parts)}</span>`:''):'<span class="tag">Chưa bắt đầu</span>'}</td>
+        <td class="cm">${r.started&&r.pct!=null?`<div class="row" style="gap:6px"><div class="prog" style="flex:1"><i class="${r.pct<50?'low':r.pct<80?'mid':''}" style="width:${Math.max(0,Math.min(100,r.pct))}%"></i></div><b style="width:38px;text-align:right">${Math.round(r.pct)}%</b></div><span class="small muted">còn ${r.unit==='amount'?fmtK(r.next_gap):fmt(r.next_gap)+' '+r.unit_label} tới ${esc(r.next_label)}</span>`:''}</td>
+        <td class="cn small">${esc(r.note)}${r.paid?`<br><b>Đã trả:</b> ${esc(r.paid)}`:''}</td>
         <td><button class="btn small" onclick="openCamp(${JSON.stringify(g.grp).replace(/"/g,'&quot;')},'${r.program}')">Chi tiết</button></td></tr>`})});
-    $('#tb').innerHTML=html||'<tr><td colspan="11" class="empty">Không có dòng nào</td></tr>'};
+    $('#tb').innerHTML=html||'<tr><td colspan="9" class="empty">Không có dòng nào</td></tr>'};
   $('#fQ').oninput=draw;['#fP','#fO','#fS'].forEach(x=>{$(x).onchange=draw});draw();
   $('#fUntil').onchange=e=>{state.campUntil=e.target.value;loadPage()};
   if(mgr)$('#bNewC').onclick=()=>campForm({});
