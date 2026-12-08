@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for)
-from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm
 
 
 # ---------------------------------------------------------------------------
@@ -66,6 +66,7 @@ app.include_router(timesheet.router)
 app.include_router(care.router)
 app.include_router(wkgoal.router)
 app.include_router(wkpub.router)
+app.include_router(hrm.router)
 
 
 def sale_scope(user, sale):

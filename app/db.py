@@ -297,6 +297,22 @@ CREATE TABLE IF NOT EXISTS cn_people (zalo_id TEXT PRIMARY KEY, zalo_name TEXT, 
 CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, username TEXT, question TEXT, answer TEXT,
   tools TEXT, model TEXT, in_tok INTEGER, out_tok INTEGER, ms INTEGER, ok INTEGER);
 CREATE INDEX IF NOT EXISTS ix_ai_log ON ai_log(username, at);
+-- Quản trị nhân sự: hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ (app/hrm.py)
+CREATE TABLE IF NOT EXISTS hr_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT, username TEXT, dept TEXT, title TEXT,
+  status TEXT DEFAULT 'working', join_date TEXT, leave_date TEXT, birthday TEXT, phone TEXT, email TEXT, gender TEXT, manager TEXT,
+  data TEXT, docs TEXT, created TEXT, updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS hr_contracts (id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER, kind TEXT, no TEXT, start TEXT, end TEXT,
+  salary REAL, allowance REAL, ins_salary REAL, status TEXT DEFAULT 'active', files TEXT, note TEXT, created TEXT, created_by TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS hr_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, dept TEXT, qty INTEGER DEFAULT 1, deadline TEXT, salary TEXT,
+  descr TEXT, status TEXT DEFAULT 'open', owner TEXT, created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS hr_candidates (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, name TEXT, phone TEXT, email TEXT, birthday TEXT,
+  source TEXT, stage TEXT DEFAULT 'new', pool INTEGER DEFAULT 0, rating INTEGER, files TEXT, note TEXT, interview_at TEXT, interviewer TEXT,
+  log TEXT, profile_id INTEGER, created TEXT, created_by TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS hr_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, d1 TEXT, d2 TEXT, form TEXT, status TEXT DEFAULT 'open',
+  self_eval INTEGER DEFAULT 1, need_mgr INTEGER DEFAULT 1, kpi_weight REAL DEFAULT 0, deadline TEXT, created TEXT, created_by TEXT);
+CREATE TABLE IF NOT EXISTS hr_review_items (id INTEGER PRIMARY KEY AUTOINCREMENT, review_id INTEGER, profile_id INTEGER, username TEXT, reviewer TEXT,
+  self TEXT, mgr TEXT, self_at TEXT, mgr_at TEXT, status TEXT, score REAL, rank TEXT, kpi REAL, final_note TEXT, updated TEXT);
+
 -- Thao tác trợ lý soạn sẵn, chờ người dùng bấm Xác nhận (app/ai_act.py)
 CREATE TABLE IF NOT EXISTS ai_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, tool TEXT, summary TEXT, method TEXT, path TEXT,
   body TEXT, status TEXT DEFAULT 'pending', result TEXT, created TEXT, done_at TEXT);
