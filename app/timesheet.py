@@ -661,3 +661,89 @@ async def import_file(request: Request, user=Depends(current_user)):
     request.state.live = {"text": f"{user['display_name']} nhập file chấm công {res['from'] or ''} → {res['to'] or ''} ({res['days']} ngày công)"}
     res["saved"] = True
     return res
+
+
+# ---------------------------------------------------------------------------
+# Báo cáo nhân sự hằng ngày (gửi nhóm Zalo): dữ liệu chấm công lấy từ trang Bảng chấm công của KiotViet
+# qua dấu trang "Gửi chấm công sang CRM" (KiotViet Public API không có chấm công; không lưu mật khẩu KiotViet).
+# CRM chỉ lưu bản chụp giờ vào / ra của ngày + phần HCNS điền thêm (loại nghỉ, buổi, lý do…), không đụng ts_days.
+# ---------------------------------------------------------------------------
+HR_DEPTS = ["HCNS", "KT", "KD", "MKT", "Thu mua", "Kho", "BGĐ", "-"]       # "-" = không đưa vào báo cáo
+_CRM2HR = {"HCNS": "HCNS", "KT": "KT", "SALE": "KD", "MKT": "MKT", "KHO": "Thu mua", "BGD": "BGĐ"}
+
+
+def _hr_doc(key, default=None):
+    import json
+    r = db.one("SELECT data FROM dept_docs WHERE dept='HCNS' AND key=?", (key,))
+    return json.loads(r["data"]) if r and r["data"] else default
+
+
+def _hr_put(con, key, data, who):
+    import json
+    con.execute("""INSERT INTO dept_docs(dept,key,data,updated,updated_by) VALUES('HCNS',?,?,?,?)
+                   ON CONFLICT(dept,key) DO UPDATE SET data=excluded.data, updated=excluded.updated, updated_by=excluded.updated_by""",
+                (key, json.dumps(data, ensure_ascii=False), now().isoformat(timespec="minutes"), who))
+
+
+def _hr_guess():
+    """Phòng ban đoán sẵn theo tên: nhân sự trong Bảng công, rồi tài khoản CRM (khớp cả khi một bên có / không có chữ lót "Thị", "Văn")."""
+    out = {}
+    def put(name, dept):
+        if not name or not dept:
+            return
+        n = _norm(name)
+        out.setdefault(n, dept)
+        out.setdefault(" ".join(w for w in n.split() if w not in ("thi", "van")), dept)
+    for p in db.rows("SELECT name, kiot_name, dept FROM ts_people WHERE active=1"):
+        d = _CRM2HR.get((p["dept"] or "").upper(), p["dept"])
+        put(p["name"], d)
+        put(p["kiot_name"], d)
+    for u in db.rows("SELECT display_name, dept FROM crm_users WHERE COALESCE(active,1)=1"):
+        put(u["display_name"], _CRM2HR.get((u["dept"] or "").upper()))
+    return out
+
+
+@router.get("/hr")
+def hr_get(d: str = None, user=Depends(current_user)):
+    _need_mgr(user)
+    d = _date(d or now().date().isoformat()).isoformat()
+    doc = _hr_doc("hr:" + d, None)
+    prev = None
+    if not doc:   # các mục ghi tay (thử việc, ra ngoài, công tác) lấy từ báo cáo gần nhất
+        r = db.one("SELECT key FROM dept_docs WHERE dept='HCNS' AND key LIKE 'hr:%' AND key<? ORDER BY key DESC LIMIT 1", ("hr:" + d,))
+        prev = _hr_doc(r["key"], {}) if r else {}
+    reqs = db.rows("""SELECT r.kind, r.d1, r.d2, r.t1, r.t2, r.reason, p.name, p.kiot_name FROM ts_requests r JOIN ts_people p ON p.id=r.person_id
+                      WHERE r.status='approved' AND r.d1<=? AND COALESCE(NULLIF(r.d2,''), r.d1)>=?""", (d, d))
+    return {"d": d, "doc": doc, "free": (prev or {}).get("free") if prev is not None else None, "map": _hr_doc("hrmap", {}) or {},
+            "guess": _hr_guess(), "depts": HR_DEPTS, "requests": reqs, "now": now().strftime("%H:%M"), "today": now().date().isoformat()}
+
+
+@router.post("/hr")
+async def hr_save(request: Request, user=Depends(current_user)):
+    """Lưu bản chụp chấm công của ngày (nếu có) + phần HCNS điền + bảng tên → phòng ban."""
+    _need_mgr(user)
+    b = await request.json()
+    d = _date(b.get("d")).isoformat()
+    with db.cursor() as con:
+        if isinstance(b.get("map"), dict):
+            cur = _hr_doc("hrmap", {}) or {}
+            for k, v in b["map"].items():
+                k = str(k).strip()[:80]
+                if k and v in HR_DEPTS:
+                    cur[k] = v
+            _hr_put(con, "hrmap", cur, user["username"])
+        doc = _hr_doc("hr:" + d, {}) or {}
+        if isinstance(b.get("kiot"), dict):
+            rows = []
+            for x in (b["kiot"].get("rows") or [])[:300]:
+                n = str(x.get("n") or "").strip()[:80]
+                if n:
+                    rows.append({"n": n, "cin": str(x.get("cin") or "")[:5], "cout": str(x.get("cout") or "")[:5],
+                                 "st": str(x.get("st") or "")[:40], "note": str(x.get("note") or "")[:120]})
+            doc["kiot"] = {"at": str(b["kiot"].get("at") or now().strftime("%H:%M"))[:5], "rows": rows,
+                           "got": now().isoformat(timespec="minutes"), "by": user["username"]}
+        for k in ("items", "extra", "free", "text"):
+            if k in b:
+                doc[k] = b[k]
+        _hr_put(con, "hr:" + d, doc, user["username"])
+    return {"ok": True, "d": d, "n": len((doc.get("kiot") or {}).get("rows") or [])}
