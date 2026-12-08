@@ -573,7 +573,8 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 .tsg td.tsx{min-width:26px;cursor:pointer;font-weight:700;background:var(--tb);color:var(--tc);border:1px solid var(--surface)}.tsg td.tsx:hover{outline:2px solid var(--brand);outline-offset:-2px}
 .tsg td.r,.tsg th.r{text-align:right;white-space:nowrap;padding-left:8px}
 .tsppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px;max-height:300px;overflow:auto;padding:4px 0}
-.tsset>.card{min-width:0;overflow-x:auto}.tshol{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.tsset table input.f{width:100%;min-width:0}.tsol{margin:6px 0 10px 18px;line-height:1.7}
+.tsset>.card{min-width:0;overflow-x:auto}.tshol{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.tsset table input.f{width:100%;min-width:0}#hrWrap .tablewrap{max-height:none}.hrt td.name{min-width:0;white-space:nowrap}.hrt td:nth-child(4) select.f{max-width:175px}.hrt td{vertical-align:top}.hrt .f{min-width:0}.hrt select.f{max-width:200px}.hrt td:nth-child(2) select.f{width:120px}.hrt td:nth-child(6) .f{width:100%;min-width:180px}tr.hrneed td{background:color-mix(in srgb,var(--warn) 12%,var(--surface))}@media (max-width:900px){#hrWrap{grid-template-columns:1fr!important}}
+.tsol{margin:6px 0 10px 18px;line-height:1.7}
 @media (max-width:760px){.tscal{gap:3px}.tsc{min-height:58px;padding:4px 3px}.tssh,.tssub,.tslb,.tsdw,.tsdot,.tssep{display:none}.tstm{display:flex;flex-direction:column;font-size:11.5px;line-height:1.25;font-weight:600}.tscode{display:block;font-weight:700;color:var(--tc);font-size:13px}.tsd b{font-size:13px}}
 </style>
 </head>
@@ -583,6 +584,8 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 <div class="modal" id="modal"><div class="card" id="modalBody" role="dialog" aria-modal="true"></div></div>
 
 <script>
+// Dấu trang "Gửi chấm công sang CRM" (chạy trên trang Bảng chấm công của KiotViet) mở CRM và gửi kèm dữ liệu qua window.name
+(()=>{try{const n=window.name||'';if(n.startsWith('{"src":"kiotviet-ts"')){window.name='';const j=JSON.parse(n);if(j&&Array.isArray(j.rows)&&/^\d{4}-\d\d-\d\d$/.test(j.d||'')){sessionStorage.setItem('kvts',n);if(location.hash!=='#timesheet')location.hash='#timesheet'}}}catch(e){}})();
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -3076,15 +3079,15 @@ const TS_ST=[['ok','Đúng giờ'],['late','Đi muộn / về sớm'],['missing'
 const tsMin=m=>m>=60?`${Math.floor(m/60)}g${m%60?String(m%60).padStart(2,'0'):''}`:`${m}p`;
 const tsNum=x=>String(Math.round(x*10)/10).replace('.',',');
 const tsMonthAdd=(m,n)=>{const d=new Date(m+'-01T00:00');d.setMonth(d.getMonth()+n);return iso(d).slice(0,7)};
-async function timesheet(){const S=state.ts=state.ts||{month:iso(new Date()).slice(0,7),tab:'me',person:null};
+async function timesheet(){const S=state.ts=state.ts||{month:iso(new Date()).slice(0,7),tab:'me',person:null};let kv=null;try{kv=sessionStorage.getItem('kvts')}catch(e){}if(kv)S.tab='hr';
   const d=await api(`/ts?month=${S.month}${S.person?'&person='+S.person:''}`);state.tsData=d;
   if(!d.mgr&&S.tab!=='req')S.tab='me';
-  const tabs=[['me',d.mgr&&S.person&&d.person&&(!d.me||d.person.id!==d.me.id)?'Bảng công: '+d.person.name:'Của tôi'],['req','Đơn từ',d.mgr?d.pending:null]].concat(d.mgr?[['grid','Cả công ty'],['import','Nhập file chấm công'],['setup','Cài đặt']]:[]);
+  const tabs=[['me',d.mgr&&S.person&&d.person&&(!d.me||d.person.id!==d.me.id)?'Bảng công: '+d.person.name:'Của tôi'],['req','Đơn từ',d.mgr?d.pending:null]].concat(d.mgr?[['hr','Báo cáo ngày'],['grid','Cả công ty'],['import','Nhập file chấm công'],['setup','Cài đặt']]:[]);
   const mnav=['me','grid'].includes(S.tab)?`<div class="row tsmnav"><button class="btn small icon" onclick="tsMonth(-1)" aria-label="Tháng trước">‹</button><b>Tháng ${S.month.slice(5)}/${S.month.slice(0,4)}</b><button class="btn small icon" onclick="tsMonth(1)" aria-label="Tháng sau">›</button>${S.month!==d.today.slice(0,7)?'<button class="btn small" onclick="tsMonth(0)">Tháng này</button>':''}</div>`:'';
   $('#main').innerHTML=topbar('Bảng công',{dates:false,sale:false,extra:mnav})+
     `<div class="tktabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.ts.tab='${k}';timesheet()">${esc(l)}${n?`<span class="tkn warn">${n}</span>`:''}</button>`).join('')}</div><div id="tsBody"></div>`;
   bindTopbar();
-  await ({me:tsMe,req:tsReq,grid:tsGrid,import:tsImport,setup:tsSetup}[S.tab]||tsMe)(d)}
+  await ({me:tsMe,req:tsReq,hr:tsHr,grid:tsGrid,import:tsImport,setup:tsSetup}[S.tab]||tsMe)(d)}
 function tsMonth(n){const S=state.ts;S.month=n?tsMonthAdd(S.month,n):iso(new Date()).slice(0,7);timesheet()}
 function tsTiles(t,ly){const tile=(h,v,s,cls='')=>`<div class="card tile ${cls}"><h3>${h}</h3><div class="v">${v}</div><div class="d">${s}</div></div>`;
   return `<div class="grid g4 g5 tstiles">${tile('Công thực tế',tsNum(t.work),`/ ${t.planned} ngày theo lịch${t.trip?` · ${t.trip} ngày công tác`:''}`)}
@@ -3153,6 +3156,88 @@ async function tsReq(d){const S=state.ts;S.rqf=S.rqf||(d.mgr?'pending':'');
       <td class="tsact">${r.status==='pending'&&d.mgr?`<button class="btn small primary" onclick="tsAct(${r.id},'approve',this)">Duyệt</button><button class="btn small" onclick="tsAct(${r.id},'reject',this)">Không duyệt</button>`:''}${r.status==='pending'&&!d.mgr?`<button class="btn small" onclick="tsAct(${r.id},'cancel',this)">Huỷ đơn</button>`:''}</td></tr>`).join('')||`<tr><td colspan="8" class="muted">Không có đơn nào.</td></tr>`}</tbody></table></div></div>`}
 async function tsAct(id,a,btn){let note='';if(a==='reject'){note=prompt('Lý do không duyệt (có thể để trống):','');if(note===null)return}
   if(a==='cancel'&&!confirm('Huỷ đơn này?'))return;await evRun(btn,async()=>{await api(`/ts/request/${id}`,{method:'POST',body:{action:a,note}});toast(a==='approve'?'Đã duyệt — bảng công đã cập nhật':a==='reject'?'Đã từ chối':'Đã huỷ đơn');timesheet()})}
+// --- Báo cáo nhân sự hằng ngày (nhóm Zalo) từ chấm công KiotViet
+const HR_CAT=[['dotxuat','Nghỉ đột xuất'],['phep','Nghỉ phép năm'],['kl','Nghỉ không lương'],['chedo','Nghỉ chế độ'],['bu','Nghỉ bù'],['late','Đi muộn'],['early','Về sớm'],['out','Ra ngoài làm việc'],['trip','Đào tạo / công tác / sự kiện'],['none','Không chấm công vào / ra'],['ok','Bình thường (bỏ qua)'],['?','— Chọn —']];
+const HR_LEAVE=['dotxuat','phep','kl','chedo','bu'],HR_HALF=['Cả ngày','Buổi sáng','Buổi chiều'];
+const hrN=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const hrMin=t=>{const m=/^(\d\d):(\d\d)/.exec(t||'');return m?+m[1]*60+ +m[2]:null};
+const hrDur=m=>m>=60?`${Math.floor(m/60)} giờ${m%60?' '+m%60+' phút':''}`:`${m} phút`;
+function hrBookmarklet(){const crm=location.origin;
+  const f=function(CRM){var h=document.querySelector('ts-clocking');if(!h||!h.shadowRoot){alert('Mở KiotViet → Nhân viên → Bảng chấm công (xem theo tuần) rồi bấm lại.');return}
+    var r=h.shadowRoot,t=new Date(),dd=t.getDate(),ths=[].slice.call(r.querySelectorAll('th.cell-calendar-day')),i=-1;
+    ths.forEach(function(x,k){var m=x.textContent.replace(/\s+/g,'').match(/(\d{1,2})$/);if(m&&+m[1]===dd)i=k});
+    if(i<0){alert('Bảng chấm công đang không hiện tuần có hôm nay.');return}
+    var rows=[];[].forEach.call(r.querySelectorAll('tbody tr'),function(tr){var td=tr.querySelectorAll(':scope > td')[i+1];if(!td)return;
+      [].forEach.call(td.querySelectorAll('div.clocking-block'),function(b){var tx=[].slice.call(b.querySelectorAll('*')).filter(function(e){return !e.children.length}).map(function(e){return e.textContent.trim()}).filter(function(x){return x&&x!==','});
+        var tm=tx.filter(function(x){return /^(\d\d:\d\d|--)$/.test(x)});
+        rows.push({n:tx[0],cin:/\d/.test(tm[0]||'')?tm[0]:'',cout:/\d/.test(tm[1]||'')?tm[1]:'',st:String(b.className).replace(/clocking-block|clocking-|-checkedIn-checkOut/g,'').trim(),note:tx.slice(1).filter(function(x){return !/^(\d\d:\d\d|--)$/.test(x)}).join(', ')})})});
+    var p=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+dd).slice(-2);
+    window.open(CRM+'/#timesheet',JSON.stringify({src:'kiotviet-ts',d:p,at:t.toTimeString().slice(0,5),rows:rows}))};
+  return 'javascript:'+encodeURIComponent('('+f.toString()+')('+JSON.stringify(crm)+')')}
+async function tsHr(){const S=state.ts;let kv=null;try{kv=JSON.parse(sessionStorage.getItem('kvts')||'null')}catch(e){}
+  if(kv){try{sessionStorage.removeItem('kvts')}catch(e){}S.hrd=kv.d;try{const r=await api('/ts/hr',{method:'POST',body:{d:kv.d,kiot:{at:kv.at,rows:kv.rows}},quiet:true});toast(`Đã nhận chấm công KiotViet: ${r.n} người lúc ${kv.at}`,'ok')}catch(e){}}
+  const H=await api('/ts/hr?d='+(S.hrd||''),{quiet:true});S.hrd=H.d;
+  const doc=H.doc||{},items=doc.items||{},extra=doc.extra||[],free=doc.free||H.free||{probation:''};
+  state.tsHr={H,doc,items,extra,free,map:Object.assign({},H.map)};hrDraw()}
+function hrDept(name){const st=state.tsHr;if(st.map[name]!=null)return st.map[name];const n=hrN(name);return st.H.guess[n]??st.H.guess[n.split(' ').filter(w=>w!=='thi'&&w!=='van').join(' ')]??''}
+function hrModel(){const st=state.tsHr,H=st.H,k=(st.doc.kiot||{}),at=k.at||'00:00',past=H.d<H.today,rows={};
+  (k.rows||[]).forEach(x=>{const o=rows[x.n];if(!o)rows[x.n]=Object.assign({},x);else{if(x.cin&&(!o.cin||x.cin<o.cin))o.cin=x.cin;if(x.cout&&(!o.cout||x.cout>o.cout))o.cout=x.cout;if(x.note)o.note=[o.note,x.note].filter(Boolean).join(', ')}});
+  const req={};(H.requests||[]).forEach(r=>{[r.name,r.kiot_name].forEach(n=>{if(n)req[hrN(n)]=r})});
+  const out=[];Object.values(rows).forEach(x=>{const dept=hrDept(x.n);if(dept==='-')return;const ci=hrMin(x.cin),co=hrMin(x.cout),rq=req[hrN(x.n)];let auto=null;
+    const lateM=(()=>{const m=/muộn\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*p)?/i.exec(x.note||'');if(m&&(m[1]||m[2]))return(+(m[1]||0))*60+ +(m[2]||0);return ci!=null&&ci>480?ci-480:0})();
+    const rqCat=rq?({P:'phep',P2:'phep',KL:'kl',CT:'trip',LATE:'late',EARLY:'early'}[rq.kind]||null):null;
+    if(ci==null)auto={cat:rqCat||'none',half:'Cả ngày',why:'Không chấm công vào'};
+    else if(ci>=660)auto={cat:rqCat&&HR_LEAVE.includes(rqCat)?rqCat:'?',half:'Buổi sáng',why:`Vào ${x.cin}`};
+    else if(co!=null&&co<900)auto={cat:rqCat&&HR_LEAVE.includes(rqCat)?rqCat:'?',half:'Buổi chiều',why:`Về ${x.cout}`};
+    else if(lateM>0)auto={cat:'late',mins:lateM,perm:rqCat==='late'?'P':'KP',why:`Vào ${x.cin}`};
+    else if(co!=null&&co<1050)auto={cat:rqCat==='early'?'early':'early',mins:1050-co,why:`Về ${x.cout}`};
+    else if(ci!=null&&co==null&&(past||at>='17:30'))auto={cat:'none',why:'Không chấm công ra'};
+    const own=st.items[x.n];if(!auto&&!own)return;const it=Object.assign({cat:'ok'},auto||{},own||{});if(auto&&auto.mins!=null&&!(own||{}).mins)it.mins=auto.mins;
+    if(!it.reason&&rq&&rq.reason)it.reason=rq.reason;out.push(Object.assign({n:x.n,dept,cin:x.cin,cout:x.cout,note:x.note,auto:!!auto,why:(auto||{}).why||''},it))});
+  st.extra.forEach((e,i)=>out.push(Object.assign({extra:i},e)));return out}
+function hrText(){const st=state.tsHr,M=hrModel(),[y,m,d]=st.H.d.split('-'),by=c=>M.filter(x=>x.cat===c&&x.n),L=[];
+  const nm=x=>`${x.n}${x.dept?' - '+x.dept:''}`;
+  L.push(`BÁO CÁO NHÂN SỰ NGÀY ${+d}/${+m} @All`,'','I. TÌNH HÌNH NGHỈ LÀM');
+  [['dotxuat','Nghỉ Đột xuất'],['phep','Nghỉ Phép năm'],['kl','Nghỉ Không lương theo đăng ký'],['chedo','Nghỉ Chế độ (CĐ - ốm đau, hiếu, hỉ...)'],['bu','Nghỉ bù']].forEach(([c,l],i)=>{const a=by(c);L.push(`${i+1}. ${l}: ${a.length}`);a.forEach(x=>L.push(`– ${nm(x)} - ${x.half||'Cả ngày'}${x.reason?' - Lý do: '+x.reason:''}`));if(i<4&&a.length&&by(['dotxuat','phep','kl','chedo','bu'][i+1]).length)L.push('')});
+  L.push('','II. TÌNH HÌNH ĐI MUỘN, VỀ SỚM');const lt=by('late');L.push(`1. Nhân sự đi muộn Xin phép (P), Không phép (KP): ${lt.length}`);lt.forEach(x=>L.push(`– ${nm(x)} - Muộn ${hrDur(+x.mins||0)} (${x.perm||'KP'})${x.reason?' - '+x.reason:''}`));
+  const er=by('early');L.push(`2. Nhân sự xin về sớm: ${er.length}`);er.forEach(x=>L.push(`– ${nm(x)} - Về sớm ${hrDur(+x.mins||0)}${x.reason?' - '+x.reason:''}`));
+  L.push('','III. TÌNH HÌNH LÀM VIỆC TRONG GIỜ');[['out','Nhân sự ra ngoài làm việc'],['trip','Nhân sự đi đào tạo/công tác/sự kiện']].forEach(([c,l],i)=>{const a=by(c);L.push(`${i+1}. ${l}: ${a.length}`);a.forEach(x=>L.push(`– ${nm(x)}${x.reason?' - '+x.reason:''}`))});
+  L.push('','IV. CHẤM CÔNG VÀ NHÂN SỰ MỚI');const no=by('none');L.push(`1. Nhân sự không chấm công vào/ra: ${no.length}`);no.forEach(x=>L.push(`– ${nm(x)}${x.why&&!x.extra?' - '+x.why:''}${x.reason?' - '+x.reason:''}`));
+  const pb=String(st.free.probation||'').split('\n').map(s=>s.trim()).filter(Boolean);L.push(`2. Nhân sự thử việc: ${pb.length}`);pb.forEach(s=>L.push(s.startsWith('-')||s.startsWith('–')?s:'- '+s));
+  L.push('','⚠️ Nếu thông tin chưa chính xác hoặc cần bổ sung, vui lòng phản hồi Phòng HCNS để cập nhật kịp thời.');return L.join('\n')}
+let _hrT=null;function hrSave(){clearTimeout(_hrT);_hrT=setTimeout(()=>{const st=state.tsHr;api('/ts/hr',{method:'POST',body:{d:st.H.d,items:st.items,extra:st.extra,free:st.free},quiet:true}).catch(()=>{})},500)}
+function hrSet(n,k,v,i){const st=state.tsHr;if(i!=null&&i!==''){st.extra[+i][k]=v}else{st.items[n]=Object.assign({},st.items[n]||{},{[k]:v})}hrSave();if(k==='cat')hrDraw();else{const p=$('#hrOut');if(p)p.value=hrText()}}
+function hrDeptSet(n,v,i){const st=state.tsHr;if(i!=null&&i!==''){st.extra[+i].dept=v;hrSave()}else{st.map[n]=v;api('/ts/hr',{method:'POST',body:{d:st.H.d,map:{[n]:v}},quiet:true}).catch(()=>{})}hrDraw()}
+function hrDraw(){const st=state.tsHr,H=st.H,k=st.doc.kiot,M=hrModel(),need=M.filter(x=>x.cat==='?').length,nodept=M.filter(x=>!x.dept&&x.cat!=='ok').length;
+  const sel=(x,key,opts,val)=>`<select class="f" data-n="${esc(x.n||'')}" data-i="${x.extra??''}" onchange="hrSet(this.dataset.n,'${key}',this.value,this.dataset.i)">${opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${String(val??'')===String(v)?'selected':''}>${esc(l)}</option>`}).join('')}</select>`;
+  const dsel=x=>`<select class="f" data-n="${esc(x.n||'')}" data-i="${x.extra??''}" onchange="hrDeptSet(this.dataset.n,this.value,this.dataset.i)" style="${x.dept?'':'border-color:var(--warn)'}"><option value="">— phòng —</option>${H.depts.map(v=>`<option value="${esc(v)}" ${x.dept===v?'selected':''}>${v==='-'?'Không báo cáo người này':esc(v)}</option>`).join('')}</select>`;
+  const row=x=>{const lv=HR_LEAVE.includes(x.cat),tm=x.cat==='late'||x.cat==='early';
+    return `<tr class="${x.cat==='?'?'hrneed':''}"><td class="name">${x.extra!=null?`<input class="f" value="${esc(x.n||'')}" placeholder="Họ tên" list="hrNames" onchange="hrSet('','n',this.value.trim(),${x.extra})">`:`<b>${esc(x.n)}</b>`}</td><td>${dsel(x)}</td>
+      <td class="small">${x.extra!=null?'<span class="muted">thêm tay</span>':`${x.cin||'--'} – ${x.cout||'--'}${x.note?`<div class="muted">${esc(x.note)}</div>`:''}`}</td>
+      <td>${sel(x,'cat',HR_CAT.filter(c=>c[0]!=='?'||x.cat==='?'),x.cat)}</td>
+      <td>${lv?sel(x,'half',HR_HALF,x.half||'Cả ngày'):tm?`<input class="f" style="width:70px" inputmode="numeric" value="${x.mins||''}" title="Số phút" data-n="${esc(x.n||'')}" data-i="${x.extra??''}" onchange="hrSet(this.dataset.n,'mins',+this.value||0,this.dataset.i)"> phút${x.cat==='late'?' '+sel(x,'perm',[['KP','KP'],['P','P']],x.perm||'KP'):''}`:''}</td>
+      <td><input class="f" value="${esc(x.reason||'')}" placeholder="Lý do / ghi chú" data-n="${esc(x.n||'')}" data-i="${x.extra??''}" onchange="hrSet(this.dataset.n,'reason',this.value.trim(),this.dataset.i)"></td>
+      <td>${x.extra!=null?`<button class="btn small" aria-label="Xoá dòng" onclick="state.tsHr.extra.splice(${x.extra},1);hrSave();hrDraw()">✕</button>`:''}</td></tr>`};
+  const names=[...new Set((k&&k.rows||[]).map(r=>r.n))];
+  $('#tsBody').innerHTML=`<div class="toolbar"><input type="date" class="f" style="width:auto" value="${H.d}" onchange="if(this.value){state.ts.hrd=this.value;tsHr()}" aria-label="Ngày báo cáo">
+      <span class="${k?'':'wkwarn'}">${k?`Chấm công KiotViet lấy lúc <b>${esc(k.at)}</b> · ${k.rows.length} người`:'Chưa có chấm công KiotViet của ngày này'}</span><span style="flex:1"></span>
+      <button class="btn" onclick="$('#hrHow').open=!$('#hrHow').open">Cách lấy chấm công</button></div>
+    <details class="card" id="hrHow" ${k?'':'open'} style="margin-bottom:12px"><summary><b>Lấy chấm công từ KiotViet (1 chạm)</b></summary>
+      <ol class="small tsol"><li>Lần đầu: kéo nút <a class="btn small primary" id="hrBk" href="#" onclick="event.preventDefault();toast('Kéo nút này thả lên thanh dấu trang của Chrome (Ctrl+Shift+B để hiện thanh dấu trang)')">📋 Gửi chấm công sang CRM</a> thả lên <b>thanh dấu trang</b> của Chrome.</li>
+        <li>Mỗi ngày: mở KiotViet → <b>Nhân viên → Bảng chấm công</b> (tuần này), bấm dấu trang <b>📋 Gửi chấm công sang CRM</b>.</li>
+        <li>CRM mở ra tab này với giờ vào / ra của hôm nay. Chọn loại nghỉ, buổi, lý do cho các dòng tô vàng, rồi bấm <b>Chép</b> và dán vào nhóm Zalo.</li></ol>
+      <p class="small muted">Dấu trang chỉ đọc bảng đang hiện trên màn hình của anh/chị và gửi sang CRM; không lưu mật khẩu KiotViet. Bấm lại lúc nào cũng được, số mới thay số cũ, phần đã điền giữ nguyên.</p></details>
+    ${need||nodept?`<div class="card" style="border-color:var(--warn);margin-bottom:12px">${need?`Còn <b>${need}</b> người chưa chọn loại nghỉ (dòng tô vàng) — chưa có trong báo cáo. `:''}${nodept?`<b>${nodept}</b> người chưa có phòng ban (chọn một lần, lần sau CRM nhớ).`:''}</div>`:''}
+    <div style="display:grid;gap:14px" id="hrWrap">
+      <div class="card"><h3>Cần báo cáo <span class="x">${M.length} người</span></h3><div class="tablewrap"><table class="hrt"><thead><tr><th>Nhân sự</th><th>Phòng</th><th>KiotViet</th><th>Loại</th><th>Buổi / phút</th><th>Lý do</th><th></th></tr></thead>
+        <tbody>${M.map(row).join('')||`<tr><td colspan="7" class="muted">${k?'Không có ai đi muộn, nghỉ hay thiếu chấm công.':'Chưa có dữ liệu — bấm dấu trang trên KiotViet.'}</td></tr>`}</tbody></table></div>
+        <datalist id="hrNames">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+        <button class="btn small" style="margin-top:8px" onclick="state.tsHr.extra.push({n:'',dept:'',cat:'phep',half:'Buổi chiều',reason:''});hrSave();hrDraw()">＋ Thêm người (nghỉ chiều đã đăng ký, không có trên KiotViet…)</button>
+        <label class="lb" style="margin-top:12px">Nhân sự thử việc (mỗi dòng một người)<textarea class="f" rows="3" placeholder="Nguyễn Thị Hồng Ngọc - Thực tập sinh Marketing" onchange="state.tsHr.free.probation=this.value;hrSave();$('#hrOut').value=hrText()">${esc(st.free.probation||'')}</textarea></label></div>
+      <div class="card"><h3>Báo cáo gửi Zalo <button class="btn small primary" style="margin-left:auto" onclick="hrCopy()">⧉ Chép</button></h3>
+        <textarea class="f" id="hrOut" readonly rows="30" style="width:100%;max-width:640px;font-size:14px;line-height:1.5"></textarea></div></div>`;
+  $('#hrOut').value=hrText();const bk=$('#hrBk');if(bk)bk.setAttribute('href',hrBookmarklet())}
+async function hrCopy(){const t=$('#hrOut').value;try{await navigator.clipboard.writeText(t)}catch(e){const a=$('#hrOut');a.select();document.execCommand('copy')}toast('Đã chép — mở Zalo và dán (Ctrl+V)','ok');const st=state.tsHr;api('/ts/hr',{method:'POST',body:{d:st.H.d,text:t},quiet:true}).catch(()=>{})}
 async function tsGrid(){const S=state.ts,g=await api(`/ts/grid?month=${S.month}`);state.tsGrid=g;const today=state.tsData.today;
   const days=g.people.length?g.people[0].days:[];
   $('#tsBody').innerHTML=`<div class="toolbar"><input class="f" id="tsQ" placeholder="Tìm nhân sự" style="max-width:220px" oninput="document.querySelectorAll('#tsG tbody tr').forEach(r=>r.hidden=!!this.value&&!r.dataset.n.includes(this.value.toLowerCase()))">
