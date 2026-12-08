@@ -3172,10 +3172,11 @@ function hrBookmarklet(){const crm=location.origin;
         var tm=tx.filter(function(x){return /^(\d\d:\d\d|--)$/.test(x)});
         rows.push({n:tx[0],cin:/\d/.test(tm[0]||'')?tm[0]:'',cout:/\d/.test(tm[1]||'')?tm[1]:'',st:String(b.className).replace(/clocking-block|clocking-|-checkedIn-checkOut/g,'').trim(),note:tx.slice(1).filter(function(x){return !/^(\d\d:\d\d|--)$/.test(x)}).join(', ')})})});
     var p=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+dd).slice(-2);
-    window.open(CRM+'/#timesheet',JSON.stringify({src:'kiotviet-ts',d:p,at:t.toTimeString().slice(0,5),rows:rows}))};
+    var br=(document.body.innerText.match(/KHO\s*H[ÀA]NG\s*[A-Z0-9]+/i)||[''])[0];
+    window.open(CRM+'/#timesheet',JSON.stringify({src:'kiotviet-ts',d:p,at:t.toTimeString().slice(0,5),br:br,rows:rows}))};
   return 'javascript:'+encodeURIComponent('('+f.toString()+')('+JSON.stringify(crm)+')')}
 async function tsHr(){const S=state.ts;let kv=null;try{kv=JSON.parse(sessionStorage.getItem('kvts')||'null')}catch(e){}
-  if(kv){try{sessionStorage.removeItem('kvts')}catch(e){}S.hrd=kv.d;try{const r=await api('/ts/hr',{method:'POST',body:{d:kv.d,kiot:{at:kv.at,rows:kv.rows}},quiet:true});toast(`Đã nhận chấm công KiotViet: ${r.n} người lúc ${kv.at}`,'ok')}catch(e){}}
+  if(kv){try{sessionStorage.removeItem('kvts')}catch(e){}S.hrd=kv.d;try{const r=await api('/ts/hr',{method:'POST',body:{d:kv.d,kiot:{at:kv.at,br:kv.br||'',rows:kv.rows}},quiet:true});toast(`Đã gộp chấm công ${kv.br||'KiotViet'} (${kv.rows.length} người, ${r.new} người mới) — tổng ${r.n} người`,'ok')}catch(e){}}
   const H=await api('/ts/hr?d='+(S.hrd||''),{quiet:true});S.hrd=H.d;
   const doc=H.doc||{},items=doc.items||{},extra=doc.extra||[],free=doc.free||H.free||{probation:''};
   state.tsHr={H,doc,items,extra,free,map:Object.assign({},H.map)};hrDraw()}
@@ -3220,11 +3221,11 @@ function hrDraw(){const st=state.tsHr,H=st.H,k=st.doc.kiot,M=hrModel(),need=M.fi
       <td>${x.extra!=null?`<button class="btn small" aria-label="Xoá dòng" onclick="state.tsHr.extra.splice(${x.extra},1);hrSave();hrDraw()">✕</button>`:''}</td></tr>`};
   const names=[...new Set((k&&k.rows||[]).map(r=>r.n))];
   $('#tsBody').innerHTML=`<div class="toolbar"><input type="date" class="f" style="width:auto" value="${H.d}" onchange="if(this.value){state.ts.hrd=this.value;tsHr()}" aria-label="Ngày báo cáo">
-      <span class="${k?'':'wkwarn'}">${k?`Chấm công KiotViet lấy lúc <b>${esc(k.at)}</b> · ${k.rows.length} người`:'Chưa có chấm công KiotViet của ngày này'}</span><span style="flex:1"></span>
+      <span class="${k?'':'wkwarn'}">${k?`Chấm công KiotViet: <b>${k.rows.length} người</b>${(k.sends||[]).length?' · gộp từ '+k.sends.map(x=>`${esc(x.br||'1 lần gửi')} lúc ${esc(x.at||'')} (${x.n})`).join(', '):` · lấy lúc ${esc(k.at)}`}`:'Chưa có chấm công KiotViet của ngày này'}</span>${k?`<button class="btn small" title="Xoá số chấm công đã gửi của ngày này để gửi lại từ đầu (phần đã điền giữ nguyên)" onclick="if(confirm('Xoá số chấm công KiotViet đã gửi của ngày này? Phần đã điền (loại nghỉ, lý do…) vẫn giữ.'))evRun(this,async()=>{await api('/ts/hr',{method:'POST',body:{d:state.tsHr.H.d,kiot_reset:true},quiet:true});tsHr()})">Gửi lại từ đầu</button>`:''}<span style="flex:1"></span>
       <button class="btn" onclick="$('#hrHow').open=!$('#hrHow').open">Cách lấy chấm công</button></div>
     <details class="card" id="hrHow" ${k?'':'open'} style="margin-bottom:12px"><summary><b>Lấy chấm công từ KiotViet (1 chạm)</b></summary>
       <ol class="small tsol"><li>Lần đầu: kéo nút <a class="btn small primary" id="hrBk" href="#" onclick="event.preventDefault();toast('Kéo nút này thả lên thanh dấu trang của Chrome (Ctrl+Shift+B để hiện thanh dấu trang)')">📋 Gửi chấm công sang CRM</a> thả lên <b>thanh dấu trang</b> của Chrome.</li>
-        <li>Mỗi ngày: mở KiotViet → <b>Nhân viên → Bảng chấm công</b> (tuần này), bấm dấu trang <b>📋 Gửi chấm công sang CRM</b>.</li>
+        <li>Mỗi ngày: mở KiotViet → <b>Nhân viên → Bảng chấm công</b> (tuần này), bấm dấu trang <b>📋 Gửi chấm công sang CRM</b>. Cần nhiều kho thì đổi kho (KHO HÀNG C, KHO HÀNG B…) rồi bấm dấu trang lần nữa — CRM <b>tự gộp</b> các lần gửi trong ngày thành một báo cáo.</li>
         <li>CRM mở ra tab này với giờ vào / ra của hôm nay. Chọn loại nghỉ, buổi, lý do cho các dòng tô vàng, rồi bấm <b>Chép</b> và dán vào nhóm Zalo.</li></ol>
       <p class="small muted">Dấu trang chỉ đọc bảng đang hiện trên màn hình của anh/chị và gửi sang CRM; không lưu mật khẩu KiotViet. Bấm lại lúc nào cũng được, số mới thay số cũ, phần đã điền giữ nguyên.</p></details>
     ${need||nodept?`<div class="card" style="border-color:var(--warn);margin-bottom:12px">${need?`Còn <b>${need}</b> người chưa chọn loại nghỉ (dòng tô vàng) — chưa có trong báo cáo. `:''}${nodept?`<b>${nodept}</b> người chưa có phòng ban (chọn một lần, lần sau CRM nhớ).`:''}</div>`:''}
