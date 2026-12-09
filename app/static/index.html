@@ -1550,7 +1550,7 @@ async function campaign(){
   if($('#bGsC'))$('#bGsC').onclick=()=>exportCamp();
   if($('#bPull'))$('#bPull').onclick=()=>pullCamp();
   if($('#bPour'))$('#bPour').onclick=()=>pourSheet();
-  const state2=r=>!r.started?'idle':(r.tickets>=1||r.usd>0)?'won':'';
+  const state2=r=>!r.started?'idle':(r.tickets>=1||r.prizes>=1||r.usd>0)?'won':'';
   const draw=()=>{const q=($('#fQ').value||'').toLowerCase(),fp=$('#fP').value,fo=$('#fO').value,fs=$('#fS').value;let html='';
     d.groups.forEach(g=>{if(fo&&g.owner!==fo)return;if(q&&!(g.grp.toLowerCase().includes(q)||g.customers.some(c=>(c.code||'').toLowerCase().includes(q)||(c.name||'').toLowerCase().includes(q))))return;
       const rows=g.rows.filter(r=>(!fp||r.program===fp)&&(!fs||(fs==='idle'&&!r.started)||(fs==='won'&&state2(r)==='won')||(fs==='near'&&r.started&&r.pct>=80)||(fs==='diff'&&r.sheet_value!=null&&Math.abs(r.value-r.sheet_value)>=1)));
