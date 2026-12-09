@@ -14,6 +14,7 @@ sheet "BẢNG TÍNH THƯỞNG CHIẾN DỊCH". Cách tính bám theo sheet đó:
 """
 import json
 import logging
+import unicodedata
 import re
 import threading
 from datetime import datetime
@@ -62,6 +63,24 @@ PROGRAMS = {
 ORDER = ["NA", "NGHE", "EUN", "DER", "WB", "LUM"]
 # Hoá đơn được tính: Hoàn thành và Đang xử lý (báo cáo bán hàng KiotViet mà kế toán dùng gồm cả hai); Đã huỷ thì không.
 COUNTED_STATUS = (1, 3)
+
+
+def _key(s):
+    return re.sub(r"[^0-9A-Z]", "", unicodedata.normalize("NFD", str(s or "")).upper())
+
+
+def target_of(P, reward):
+    """Mốc quy đổi của một dòng chạy theo số lượng (Nạ Krlab): cột THƯỞNG ghi phần quà khách đăng ký
+    (vd "IP 18 PRM 1T") thì tính tiến độ theo mốc của quà đó (12.000 set = 1 máy) thay vì 6.600 set = 1 vé.
+    Trả (số cần cho 1 phần, tên phần quà, có phải vé Hàn Quốc không)."""
+    k = _key(reward)
+    for need, lbl in sorted(P.get("gifts", []), key=lambda x: -x[0]):
+        lk = _key(lbl)
+        if "HANQUOC" in lk or need == P["per"]:
+            continue
+        if k and (lk in k or ("1T" in lk and re.search(r"1T(B)?$|1T(B)?[^0-9]", k)) or ("512" in lk and "512" in k)):
+            return need, lbl, False
+    return P["per"], "vé Hàn Quốc", True
 
 
 def row_of(program):
@@ -233,13 +252,17 @@ def compute(user=None, until=None):
             v = row["value"]
             if P["mode"] == "ticket":
                 v = max(0, v)
-                row["tickets"] = round(v / P["per"], 3)
-                row["text"] = f"{row['tickets']:.2f} vé".replace(".", ",")
-                done = int(v // P["per"])
-                row["next_gap"] = (done + 1) * P["per"] - v
-                row["next_label"] = f"vé thứ {done + 1}"
-                row["pct"] = round((v - done * P["per"]) / P["per"] * 100, 1)
-                row["gift"] = next((lbl for need, lbl in reversed(P.get("gifts", [])) if v >= need), "")
+                per, prize, is_ticket = target_of(P, row["reward"]) if P["unit"] == "qty" else (P["per"], "vé Hàn Quốc", True)
+                n = round(v / per, 3)
+                row["per"], row["prize"] = per, prize
+                row["tickets"] = n if is_ticket else 0          # ô TỔNG SỐ VÉ chỉ cộng vé Hàn Quốc
+                row["prizes"] = n
+                row["text"] = (f"{n:.2f} vé" if is_ticket else f"{n:.2f} × {prize}").replace(".", ",")
+                done = int(v // per)
+                row["next_gap"] = (done + 1) * per - v
+                row["next_label"] = f"vé thứ {done + 1}" if is_ticket else f"{prize} thứ {done + 1}"
+                row["pct"] = round((v - done * per) / per * 100, 1)
+                row["gift"] = next((lbl for need, lbl in reversed(P.get("gifts", [])) if v >= need), "") if is_ticket else ""
             elif P["mode"] == "usd":
                 usd, parts, left = usd_reward(v, P["tiers"])
                 v = max(0, v)

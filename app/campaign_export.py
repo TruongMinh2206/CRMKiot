@@ -235,17 +235,20 @@ def build_customer(title, g, entries, cust, lines, until, sep):
         row = next((x for x in g["rows"] if x["program"] == prog), {})
         reg = row.get("registered", "")
         if P["mode"] == "ticket" and not amount:                      # Nạ Krlab: vé theo số set
-            G.put(r, b0, C("1 VÉ HÀN QUỐC", bold=True, fill=ORANGE, h="CENTER"))
+            per, prize = row.get("per") or P["per"], row.get("prize") or "vé Hàn Quốc"
+            tk = prize == "vé Hàn Quốc"
+            G.put(r, b0, C("1 VÉ HÀN QUỐC" if tk else "1 " + prize.upper(), bold=True, fill=ORANGE, h="CENTER"))
             G.put(r, b0 + 1, C("SỐ THỰC ĐẠT", bold=True, fill=ORANGE, h="CENTER"))
             G.put(r, b0 + 2, C("BẢNG QUY ĐỔI", bold=True, fill=ORANGE, h="CENTER"))
             G.put(r, b0 + 3, C(None, fill=ORANGE))
             G.merge(r, b0 + 2, r, b0 + 3)
-            G.put(r + 1, b0, C(P["per"], bold=True, fill=ORANGE, num="int", h="CENTER"))
+            G.put(r + 1, b0, C(per, bold=True, fill=ORANGE, num="int", h="CENTER"))
             G.put(r + 1, b0 + 1, C("=" + val, bold=True, fill=ORANGE, num="int", h="CENTER"))
             G.put(r + 1, b0 + 2, C("SỐ LƯỢNG", bold=True, fill=ORANGE, h="CENTER"))
             G.put(r + 1, b0 + 3, C("THƯỞNG CHIẾN DỊCH", bold=True, fill=ORANGE, h="CENTER"))
             gifts = P.get("gifts", [])
-            labels = [("SỐ VÉ KHÁCH ĐK", None), ("SỐ VÉ CHẠY ĐƯỢC", ORANGE2), ("SỐ CÒN LẠI", None)]
+            labels = ([("SỐ VÉ KHÁCH ĐK", None), ("SỐ VÉ CHẠY ĐƯỢC", ORANGE2), ("SỐ CÒN LẠI", None)] if tk else
+                      [("SỐ KHÁCH ĐK", None), ("SỐ PHẦN THƯỞNG CHẠY ĐƯỢC", ORANGE2), ("SỐ CÒN LẠI", None)])
             for i, (lb, fl) in enumerate(labels):
                 rr = r + 2 + i
                 G.put(rr, b0, C(lb, bold=True, fill=fl, h="CENTER"))
