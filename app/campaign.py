@@ -289,7 +289,7 @@ def compute(user=None, until=None):
                   for g in out for r in g["rows"] if r["mode"] == "ticket")
     return {"groups": out, "until": until,
             "programs": [{"key": k, "name": PROGRAMS[k]["name"], "hint": PROGRAMS[k]["hint"],
-                          "unit": PROGRAMS[k]["unit"]} for k in ORDER],
+                          "unit": PROGRAMS[k]["unit"], "gifts": [[n, l] for n, l in PROGRAMS[k].get("gifts", [])]} for k in ORDER],
             "entry_programs": [{"key": k, "name": v["name"]} for k, v in PROGRAMS.items()],
             "totals": {"tickets": tickets,
                        "tickets_exact": round(sum(r["tickets"] for g in out for r in g["rows"] if r["mode"] == "ticket"), 2),
