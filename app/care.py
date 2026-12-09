@@ -676,3 +676,202 @@ def flow(sale: str = None, user=Depends(current_user)):
             o["old_rev"] += p["rev_since"]
     return {"rows": rows, "summary": summ, "by_sale": [dict(v, sale=k) for k, v in sorted(by.items(), key=lambda kv: -kv[1]["n"])],
             "steps": FLOW_STEPS, "phases": FLOW_PHASE, "camps": [{"id": c["id"], "kind": c["kind"], "name": c["name"]} for c in camps.values()]}
+
+
+# ===========================================================================
+# Khách mới từ sự kiện / Facebook: link bài viết -> các sale vào tương tác -> kết bạn Zalo -> chia sale chăm -> tặng quà
+# ===========================================================================
+FB_TOUCH = [("like", "Thả tim / like"), ("cmt", "Bình luận"), ("msg", "Nhắn tin"), ("call", "Gọi / gặp")]
+FB_STAGES = [("new", "Mới đưa vào"), ("touch", "Đang tương tác"), ("zalo", "Đã kết bạn Zalo · chờ chia"),
+             ("care", "Sale đang chăm"), ("gift", "Đã tặng quà"), ("drop", "Dừng")]
+FB_PF = [("ctype", "Khách là ai (spa, shop, KOL, đại lý…)"), ("area", "Khu vực"), ("scale", "Quy mô / kênh bán"),
+         ("need", "Quan tâm sản phẩm gì"), ("potential", "Mức tiềm năng")]
+FB_POTENTIAL = ["Cao", "Trung bình", "Thấp"]
+
+
+def _fb_link(s):
+    """Chuẩn hoá link Facebook để so trùng: bỏ tham số theo dõi, m./mbasic./web. -> www."""
+    s = str(s or "").strip()
+    m = re.search(r"https?://[^\s<>\"']+", s)
+    if not m:
+        return ""
+    u = m.group(0).rstrip(".,;)")
+    if not re.match(r"https?://([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.watch|fb\.me)(/|$)", u, re.I):
+        return ""
+    u = re.sub(r"^https?://(m|mbasic|web|touch|l)\.facebook\.com", "https://www.facebook.com", u, flags=re.I)
+    u = re.sub(r"^http://", "https://", u)
+    base, _, qs = u.partition("?")
+    keep = [p for p in qs.split("&") if p.split("=")[0] in ("story_fbid", "id", "fbid", "v", "set")]
+    return (base.rstrip("/") + ("?" + "&".join(keep) if keep else ""))[:500]
+
+
+def _fb_stage(r, n_touch):
+    if r["status"] == "drop":
+        return "drop"
+    if r["gift_at"]:
+        return "gift"
+    if r["sale"]:
+        return "care"
+    if r["zalo_at"]:
+        return "zalo"
+    return "touch" if n_touch else "new"
+
+
+def _fb_days(a, b):
+    try:
+        return max(0, (date.fromisoformat(b[:10]) - date.fromisoformat(a[:10])).days)
+    except (TypeError, ValueError):
+        return None
+
+
+@router.get("/fb")
+def fb_list(user=Depends(current_user)):
+    rows = db.rows("SELECT * FROM care_fb ORDER BY id DESC")
+    T = {}
+    for t in db.rows("SELECT * FROM care_fb_touch ORDER BY d, id"):
+        T.setdefault(t["fb_id"], []).append(t)
+    me, mgr = user["username"], bool(is_mgr(user))
+    today = _today().isoformat()
+    out, to_zalo, n_before = [], [], []
+    for r in rows:
+        tl = T.get(r["id"], [])
+        r["data"] = json.loads(r["data"] or "{}")
+        r["touches"] = tl
+        r["n_touch"] = len(tl)
+        r["who"] = sorted({t["name"] for t in tl})
+        r["mine"] = sum(1 for t in tl if t["username"] == me)
+        r["mine_today"] = any(t["username"] == me and t["d"][:10] == today for t in tl)
+        r["stage"] = _fb_stage(r, len(tl))
+        first = (tl[0]["d"] if tl else r["created"]) or r["created"]
+        r["first"] = first[:10]
+        r["last"] = (tl[-1]["d"] if tl else "")[:10]
+        r["days_zalo"] = _fb_days(first, r["zalo_at"]) if r["zalo_at"] else None
+        r["days_open"] = _fb_days(first, today) if not r["zalo_at"] else None
+        if r["zalo_at"]:
+            if r["days_zalo"] is not None:
+                to_zalo.append(r["days_zalo"])
+            n_before.append(sum(1 for t in tl if t["d"][:10] <= r["zalo_at"][:10]))
+        c = _match(phone=r["phone"], by_name=False) if r["phone"] else None
+        r["kiot"] = {"id": c["id"], "code": c["code"], "name": c["name"]} if c else None
+        r["can_edit"] = bool(mgr or r["created_by"] == me or not r["sale"] or r["sale"] == user.get("sale_name"))
+        out.append(r)
+    cnt = {k: sum(1 for r in out if r["stage"] == k) for k, _ in FB_STAGES}
+    events = sorted({r["event"] for r in out if r["event"]})
+    try:
+        events = sorted(set(events) | {e["name"] for e in db.rows("SELECT name FROM events ORDER BY id DESC LIMIT 30")})
+    except Exception:
+        pass
+    return {"rows": out, "stages": FB_STAGES, "touch_kinds": FB_TOUCH, "pf": FB_PF, "potential": FB_POTENTIAL, "mgr": mgr, "me": me,
+            "my_sale": user.get("sale_name") or "", "events": events, "count": cnt,
+            "stats": {"total": len(out), "zalo": len(to_zalo), "avg_days": round(sum(to_zalo) / len(to_zalo), 1) if to_zalo else None,
+                      "avg_touch": round(sum(n_before) / len(n_before), 1) if n_before else None}}
+
+
+@router.post("/fb")
+async def fb_add(request: Request, user=Depends(current_user)):
+    """Đưa link bài viết vào (dán nhiều dòng; mỗi dòng: link, có thể kèm tên khách phía trước hoặc sau)."""
+    b = await request.json()
+    event = str(b.get("event") or "").strip()[:120]
+    name1 = str(b.get("name") or "").strip()[:120]
+    note = str(b.get("note") or "").strip()[:500]
+    t = _now()
+    added, dups, bad = [], [], []
+    with db.cursor() as con:
+        for line in str(b.get("links") or "").replace("\r", "").split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            link = _fb_link(line)
+            if not link:
+                bad.append(line[:80])
+                continue
+            name = (re.sub(r"https?://\S+", "", line).strip(" -–|\t,;") or name1)[:120]
+            old = con.execute("SELECT id, name FROM care_fb WHERE link=?", (link,)).fetchone()
+            if old:
+                dups.append({"id": old["id"], "name": old["name"] or link})
+                continue
+            cur = con.execute("""INSERT INTO care_fb(link,name,event,note,status,data,created,created_by,created_name,updated)
+                                 VALUES(?,?,?,?,'open','{}',?,?,?,?)""",
+                              (link, name, event, note, t, user["username"], user.get("display_name") or user["username"], t))
+            added.append(cur.lastrowid)
+    return {"ok": True, "added": len(added), "ids": added, "dups": dups, "bad": bad}
+
+
+def _fb_row(con, fid):
+    r = con.execute("SELECT * FROM care_fb WHERE id=?", (fid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Không có khách này")
+    return dict(r)
+
+
+@router.post("/fb/{fid}")
+async def fb_save(fid: int, request: Request, user=Depends(current_user)):
+    b = await request.json()
+    mgr = is_mgr(user)
+    t = _now()
+    with db.cursor() as con:
+        r = _fb_row(con, fid)
+        mine = r["created_by"] == user["username"] or (r["sale"] and r["sale"] == user.get("sale_name"))
+        if b.get("delete"):
+            if not (mgr or r["created_by"] == user["username"]):
+                raise HTTPException(403, "Chỉ quản lý hoặc người đưa link vào mới xoá được")
+            con.execute("DELETE FROM care_fb_touch WHERE fb_id=?", (fid,))
+            con.execute("DELETE FROM care_fb WHERE id=?", (fid,))
+            return {"ok": True}
+        upd = {}
+        if "sale" in b:                                   # chia khách cho sale: quản lý chia; sale tự nhận khi khách chưa có ai chăm
+            sale = str(b.get("sale") or "").strip()[:80]
+            if not mgr and not ((not r["sale"] and sale == (user.get("sale_name") or "")) or (r["sale"] == user.get("sale_name") and not sale)):
+                raise HTTPException(403, "Chỉ quản lý chia khách cho sale khác; bạn chỉ tự nhận khách chưa có ai chăm")
+            upd["sale"] = sale
+            upd["assigned_at"] = t[:10] if sale else None
+        if r["sale"] and not (mgr or mine) and any(k in b for k in ("gift", "gift_at", "data", "status")):
+            raise HTTPException(403, f"Khách này {r['sale']} đang chăm")
+        for k, n in (("name", 120), ("event", 120), ("phone", 30), ("zalo", 120), ("profile", 300), ("gift", 200), ("note", 1000)):
+            if k in b:
+                upd[k] = str(b.get(k) or "").strip()[:n]
+        for k in ("zalo_at", "gift_at"):
+            if k in b:
+                v = str(b.get(k) or "").strip()
+                upd[k] = (_d(v) or None) if v else None
+                if v and not upd[k]:
+                    raise HTTPException(400, "Ngày chưa đúng")
+        if "status" in b:
+            upd["status"] = "drop" if b.get("status") == "drop" else "open"
+        if "data" in b and isinstance(b["data"], dict):
+            data = json.loads(r["data"] or "{}")
+            for k, _ in FB_PF:
+                if k in b["data"]:
+                    data[k] = str(b["data"][k] or "").strip()[:200]
+            upd["data"] = json.dumps(data, ensure_ascii=False)
+        if "link" in b:
+            link = _fb_link(b.get("link"))
+            if not link:
+                raise HTTPException(400, "Link Facebook chưa đúng")
+            if con.execute("SELECT 1 FROM care_fb WHERE link=? AND id<>?", (link, fid)).fetchone():
+                raise HTTPException(400, "Link này đã có trong danh sách")
+            upd["link"] = link
+        if not upd:
+            return {"ok": True}
+        upd["updated"] = t
+        con.execute(f"UPDATE care_fb SET {','.join(k + '=?' for k in upd)} WHERE id=?", list(upd.values()) + [fid])
+    return {"ok": True}
+
+
+@router.post("/fb/{fid}/touch")
+async def fb_touch(fid: int, request: Request, user=Depends(current_user)):
+    """Ghi một lần tương tác của người đang đăng nhập (ai có trang Khách tiềm năng cũng ghi được)."""
+    b = await request.json()
+    with db.cursor() as con:
+        _fb_row(con, fid)
+        if b.get("delete"):
+            t = con.execute("SELECT * FROM care_fb_touch WHERE id=? AND fb_id=?", (b["delete"], fid)).fetchone()
+            if t and (t["username"] == user["username"] or is_mgr(user)):
+                con.execute("DELETE FROM care_fb_touch WHERE id=?", (t["id"],))
+            return {"ok": True}
+        kind = b.get("kind") if b.get("kind") in dict(FB_TOUCH) else "like"
+        d = _d(b.get("d")) or _today().isoformat()
+        con.execute("INSERT INTO care_fb_touch(fb_id,username,name,kind,d,note,created) VALUES(?,?,?,?,?,?,?)",
+                    (fid, user["username"], user.get("display_name") or user["username"], kind, d, str(b.get("note") or "").strip()[:300], _now()))
+        con.execute("UPDATE care_fb SET updated=? WHERE id=?", (_now(), fid))
+    return {"ok": True}

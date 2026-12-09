@@ -201,6 +201,13 @@ CREATE TABLE IF NOT EXISTS care_members (
   note TEXT, data TEXT, lead_id INTEGER, from_id INTEGER, created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_care_m_camp ON care_members(camp_id);
+-- Khách mới từ sự kiện / Facebook (app/care.py, phần /fb)
+CREATE TABLE IF NOT EXISTS care_fb (id INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT, name TEXT, profile TEXT, event TEXT, phone TEXT, zalo TEXT,
+  zalo_at TEXT, sale TEXT, assigned_at TEXT, gift TEXT, gift_at TEXT, status TEXT DEFAULT 'open', data TEXT, note TEXT,
+  created TEXT, created_by TEXT, created_name TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS care_fb_touch (id INTEGER PRIMARY KEY AUTOINCREMENT, fb_id INTEGER, username TEXT, name TEXT, kind TEXT, d TEXT,
+  note TEXT, created TEXT);
+CREATE INDEX IF NOT EXISTS ix_care_fbt ON care_fb_touch(fb_id);
 
 -- KPI chỉ tiêu theo tuần + tài liệu của phòng (phân công mảng việc, cấu hình KPI tháng) — app/wkgoal.py
 CREATE TABLE IF NOT EXISTS kpi_goals (
