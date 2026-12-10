@@ -494,7 +494,14 @@ def order_journey(from_d, to_d, sale=None):
     unpaid_list = db.rows(f"""SELECT i.code, i.purchase_date, i.customer_name, i.sold_by_name, COALESCE(i.net_total,i.total) total, i.total_payment, COALESCE(i.net_total,i.total) - i.total_payment remain,
         CAST(julianday('now','localtime') - julianday(i.purchase_date) AS INTEGER) age_days
         FROM invoices i {joini} WHERE i.status=1 AND i.total_payment < COALESCE(i.net_total,i.total) - 1 {sf} ORDER BY remain DESC LIMIT 200""", sp)
-    return {"orders": orders, "invoices": invs, "delivery": delivery, "stuck": stuck,
+    base_data = None
+    try:
+        from . import base as base_wf
+        base_data = base_wf.journey(f, t, sf, sp)
+    except Exception:  # noqa: BLE001 — Base lỗi thì trang vẫn hiện phần KiotViet
+        import logging
+        logging.getLogger("base").exception("base journey failed")
+    return {"base": base_data, "orders": orders, "invoices": invs, "delivery": delivery, "stuck": stuck,
             "inv_funnel": inv_funnel, "inv_by_sale": inv_by_sale, "by_branch": by_branch, "by_hour": by_hour, "by_dow": by_dow, "unpaid_list": unpaid_list,
             "lead_hours": round(lead["hours"], 1) if lead and lead["hours"] is not None else None, "lead_n": lead["n"] if lead else 0,
             "funnel": {"total": funnel_total, "done": done, "cancelled": cancel, "pending": funnel_total - done - cancel,

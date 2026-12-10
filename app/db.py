@@ -69,6 +69,17 @@ CREATE TABLE IF NOT EXISTS orders (
   delivery_status INTEGER, delivery_status_value TEXT, raw TEXT
 );
 
+-- Nhiệm vụ của quy trình xử lý đơn hàng trên Base Workflow (chỉ đọc về, ghép với hoá đơn KiotViet theo mã HD ở đầu tên nhiệm vụ)
+CREATE TABLE IF NOT EXISTS base_stages (id INTEGER PRIMARY KEY, workflow_id INTEGER, name TEXT, metatype TEXT, position INTEGER);
+CREATE TABLE IF NOT EXISTS base_jobs (
+  id INTEGER PRIMARY KEY, workflow_id INTEGER, name TEXT, invoice_code TEXT, state TEXT, stage_id INTEGER,
+  assignee TEXT, creator TEXT, since INTEGER, last_update INTEGER, finish_at INTEGER, stage_start INTEGER, stage_deadline INTEGER,
+  amount REAL, fail_reason TEXT, moves TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bj_code ON base_jobs(invoice_code);
+CREATE INDEX IF NOT EXISTS ix_bj_since ON base_jobs(since);
+CREATE INDEX IF NOT EXISTS ix_bj_state ON base_jobs(state, stage_id);
+
 CREATE TABLE IF NOT EXISTS sync_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, started TEXT, finished TEXT, ok INTEGER, message TEXT,
   customers INTEGER, products INTEGER, invoices INTEGER, orders INTEGER

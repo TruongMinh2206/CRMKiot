@@ -105,6 +105,17 @@ button[aria-busy=true]{cursor:progress;opacity:.75}
 @keyframes p{50%{opacity:.3}}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;color:var(--text-2);margin:4px 0 8px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.bjpipe{display:flex;gap:4px;align-items:stretch;overflow-x:auto;padding-bottom:4px}
+.bjst{flex:1 0 128px;padding:10px;border-radius:var(--r-lg);background:var(--surface-2);cursor:pointer;border:2px solid transparent}
+.bjst:hover,.bjst.on{border-color:var(--s1)}
+.bjst b{display:block;font-size:22px}
+.bjarr{align-self:center;color:var(--muted,#888);flex:0 0 auto}
+.bjtl{border-left:2px solid var(--surface-2);margin-left:8px}
+.bjstep{display:flex;gap:10px;padding:8px 0 8px 0;margin-left:-9px}
+.bjstep .dot{flex:0 0 14px;height:14px;border-radius:50%;background:var(--surface-2);border:2px solid var(--surface);margin-top:3px;box-shadow:0 0 0 1px #bbb}
+.bjstep.ok .dot{background:var(--good);box-shadow:none}
+.bjstep.cur .dot{background:var(--warn);box-shadow:0 0 0 3px rgba(240,160,0,.25)}
+.bjstep.late .dot{background:var(--bad);box-shadow:none}
 .funnel{display:flex;gap:8px;align-items:stretch}
 .funnel div{flex:1;padding:12px;border-radius:var(--r-lg);background:var(--surface-2);text-align:center}
 .funnel b{display:block;font-size:20px}
@@ -1643,11 +1654,55 @@ function campForm(e){const mb=$('#modalBody');const P=(window._camp.entry_progra
   $('#cSave').onclick=async()=>{if($('#cStart').validity.badInput||$('#cEnd').validity.badInput)return toast('Ngày chưa nhập đủ ngày / tháng / năm');if(!$('#cStart').value&&!confirm('Chưa nhập ngày bắt đầu — khách sẽ chưa được tính doanh số. Vẫn lưu?'))return;const sv=await api('/campaign/entry',{method:'POST',body:{id:e.id,grp:$('#cGrp').value,stt:$('#cStt').value,customer_code:$('#cCode').value,member:$('#cMem').value,program:$('#cProg').value,owner:$('#cOwner').value,start_at:$('#cStart').value?$('#cStart').value+'T'+($('#cStartT').value||'00:00:00'):'',end_at:$('#cEnd').value,carry_qty:$('#cCarry').value,carry_amount:$('#cCarryA').value,carry_note:$('#cCNote').value,registered:$('#cReg').value,reward:$('#cRew').value,paid:$('#cPaid').value,year_end:$('#cYear').value,note:$('#cNote').value}});closeModal();toast(sv&&sv.sheet?'Đã lưu · file Google Sheet thưởng chiến dịch sẽ tự cập nhật sau khoảng 1 phút':'Đã lưu');loadPage()};
   const dl=$('#cDel');if(dl)dl.onclick=async()=>{if(confirm('Xoá dòng này khỏi chương trình?')){await api('/campaign/entry',{method:'POST',body:{id:e.id,delete:true}});closeModal();loadPage()}}}
 
+const bjH=h=>h==null?'–':h<1?Math.round(h*60)+' phút':h<48?(Math.round(h*10)/10)+' giờ':(Math.round(h/24*10)/10)+' ngày';
+const bjStage=n=>{const k=/^(Bước\s*\d+)\s*[-–:]\s*(.*)$/.exec(n||'');return k?[k[1],k[2]]:[n||'',''] };
+function baseJourneyHtml(B){
+  if(!B)return '';
+  if(!B.ready)return `<div class="card"><h3>Hành trình đơn trên Base</h3><p class="muted">Đang tải dữ liệu từ Base lần đầu, vài phút nữa tải lại trang.</p></div>`;
+  const P=B.period,act=B.stages.filter(s=>s.type==='active');
+  return `<div class="card"><h3>Hành trình từng đơn trên Base <span class="x">${esc(B.workflow)}${B.synced_at?' · cập nhật '+new Date(B.synced_at).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):''}</span></h3>
+    <div style="display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap"><input id="bjCode" placeholder="Tra mã hoá đơn, vd HD023438" style="max-width:260px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"><button class="btn" id="bjGo">Xem hành trình</button><span class="small muted">Bấm vào một bước để lọc danh sách đơn bên dưới; bấm vào một đơn để xem dòng thời gian.</span></div>
+    <div class="bjpipe">${act.map((s,i)=>{const[k,d]=bjStage(s.name);return `<div class="bjst" data-st="${s.id}" title="${esc(s.name)}"><span class="small muted">${esc(k)}</span><b>${fmt(s.n)}</b><span class="small" style="display:block;min-height:32px;overflow:hidden">${esc(d.length>46?d.slice(0,44)+'…':d)}</span><span class="small">${s.late?`<span class="tag bad">${fmt(s.late)} quá hạn</span>`:'<span class="tag good">đúng hạn</span>'}</span><span class="small muted" style="display:block;margin-top:4px">TB ${bjH(s.avg_h)}${s.late_rate!=null?' · trễ '+s.late_rate+'%':''}</span></div>`}).join('<div class="bjarr">→</div>')}</div>
+    <div class="funnel" style="margin-top:12px"><div><b>${fmt(P.total)}</b>Đơn tạo trên Base (kỳ này)</div><div><b style="color:var(--good)">${fmt(P.done)}</b>Hoàn thành ${P.total?'('+Math.round(P.done/P.total*100)+'%)':''}</div><div><b style="color:var(--warn)">${fmt(P.active)}</b>Còn đang xử lý</div><div><b style="color:var(--bad)">${fmt(P.failed)}</b>Thất bại${P.reasons.length?' · '+P.reasons.slice(0,2).map(r=>esc(r[0])+' '+r[1]).join(', '):''}</div><div><b>${bjH(P.avg_total_h)}</b>TB từ tạo → hoàn thành</div><div><b style="color:${B.missing_n?'var(--bad)':'var(--good)'}">${fmt(B.missing_n)}</b>HĐ KiotViet chưa có trên Base</div></div>
+    <p class="small muted" style="margin:10px 0 0">Số ở từng bước là đơn đang nằm tại bước đó lúc này (mọi thời điểm, tổng ${fmt(B.active_total)} đơn, ${fmt(B.late_total)} quá hạn bước). "TB" và "trễ %" tính trên các đơn tạo trong kỳ đang chọn. Dữ liệu chỉ đọc từ Base, khớp với KiotViet theo mã HD ở đầu tên nhiệm vụ.</p></div>
+  <div class="card" style="margin-top:14px"><h3>Đơn đang xử lý trên Base <span class="x" id="bjCount"></span></h3><div style="margin:0 0 8px"><select id="bjFilter" style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"><option value="">Tất cả các bước</option>${act.map(s=>`<option value="${s.id}">${esc(bjStage(s.name)[0])} (${s.n})</option>`).join('')}</select> <label class="small"><input type="checkbox" id="bjLate"> Chỉ đơn quá hạn</label></div>
+    <div class="tablewrap" style="max-height:420px"><table id="tbj"><thead><tr><th>Mã HĐ</th><th>Khách / nhiệm vụ</th><th>Đang ở bước</th><th>Người giữ</th><th class="r">Ở bước này</th><th class="r">Quá hạn</th><th class="r">Tuổi đơn</th><th class="r">Số tiền</th></tr></thead><tbody></tbody></table></div><p class="small muted">Hiện tối đa 300 đơn, ưu tiên đơn quá hạn lâu nhất.</p></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Hoá đơn KiotViet chưa có trên Base (kỳ này) <span class="x">${fmt(B.missing_n)} HĐ</span></h3><div class="tablewrap" style="max-height:320px"><table id="tbm"><thead><tr><th>Mã HĐ</th><th>Ngày</th><th>Khách</th><th>Người bán</th><th>Kho</th><th class="r">Giá trị</th></tr></thead><tbody>${B.missing.map(r=>`<tr><td>${esc(r.code)}</td><td>${dmy(r.purchase_date)}</td><td class="name">${esc(r.customer_name||'')}</td><td>${esc(r.sold_by_name||'')}</td><td>${esc(r.branch_name||'')}</td><td class="r">${fmt(r.total)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Mọi hoá đơn trong kỳ đều có trên Base 🎉</td></tr>'}</tbody></table></div></div>
+    <div class="card"><h3>Tốc độ xử lý theo người (kỳ này)</h3><div class="tablewrap" style="max-height:320px"><table id="tbp"><thead><tr><th>Bước</th><th>Tài khoản Base</th><th class="r">Số lượt</th><th class="r">TB / lượt</th><th class="r">Trễ hạn</th></tr></thead><tbody>${B.by_person.map(r=>`<tr><td title="${esc(r.stage)}">${esc(bjStage(r.stage)[0])}</td><td><b>${esc(r.user)}</b></td><td class="r">${fmt(r.n)}</td><td class="r">${bjH(r.avg_h)}</td><td class="r"><span class="tag ${r.late_rate>30?'bad':r.late_rate>10?'warn':'good'}">${r.late_rate}%</span></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Chưa có dữ liệu trong kỳ</td></tr>'}</tbody></table></div></div></div>`;
+}
+function baseJourneyBind(B){
+  if(!B||!B.ready)return;
+  const draw=()=>{const st=$('#bjFilter').value,late=$('#bjLate').checked;const rows=B.stuck.filter(r=>(!st||String(r.stage_id)===st)&&(!late||r.late_h>0));
+    $('#bjCount').textContent=rows.length+' đơn';
+    $('#tbj tbody').innerHTML=rows.map(r=>`<tr class="bjrow" data-id="${r.id}" style="cursor:pointer"><td><b>${esc(r.code||'–')}</b></td><td class="name">${esc(r.customer_name||r.name||'')}</td><td title="${esc(r.stage)}">${esc(bjStage(r.stage)[0])}</td><td>${esc(r.assignee||'')}</td><td class="r">${bjH(r.stage_h)}</td><td class="r">${r.late_h>0?`<span class="tag ${r.late_h>24?'bad':'warn'}">${bjH(r.late_h)}</span>`:''}</td><td class="r">${r.age_days!=null?r.age_days+' ngày':''}</td><td class="r">${r.amount?fmt(r.amount):''}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có đơn nào</td></tr>';
+    document.querySelectorAll('.bjst').forEach(e=>e.classList.toggle('on',e.dataset.st===st))};
+  $('#bjFilter').onchange=draw;$('#bjLate').onchange=draw;draw();
+  document.querySelectorAll('.bjst').forEach(e=>e.onclick=()=>{$('#bjFilter').value=$('#bjFilter').value===e.dataset.st?'':e.dataset.st;draw();$('#tbj').scrollIntoView({behavior:'smooth',block:'center'})});
+  $('#tbj tbody').onclick=e=>{const tr=e.target.closest('.bjrow');if(tr)openBaseJob({id:tr.dataset.id})};
+  const go=()=>{const c=$('#bjCode').value.trim();if(c)openBaseJob({code:c})};$('#bjGo').onclick=go;$('#bjCode').onkeydown=e=>{if(e.key==='Enter')go()};
+  sortable('#tbm');sortable('#tbp');
+}
+async function openBaseJob(q){
+  let L;try{L=await api('/report/journey/job?'+(q.id?'id='+encodeURIComponent(q.id):'code='+encodeURIComponent(q.code)))}catch(e){return toast('Không tải được hành trình')}
+  if(!L.length)return toast('Không tìm thấy đơn này trên Base (hoặc ngoài phạm vi của bạn)');
+  const ST={active:['Đang xử lý','warn'],done:['Hoàn thành','good'],failed:['Thất bại','bad']};
+  $('#modalBody').style.width='min(720px,96vw)';
+  $('#modalBody').innerHTML=L.map(r=>{const s=ST[r.state]||[r.state,''];return `<h3 style="margin-bottom:4px">${esc(r.invoice_code||'')} <span class="tag ${s[1]}">${s[0]}</span></h3>
+    <p class="small muted" style="margin:0 0 10px">${esc(r.name||'')}</p>
+    <div class="funnel" style="margin-bottom:12px"><div><b style="font-size:15px">${esc(r.customer_name||'–')}</b>Khách</div><div><b style="font-size:15px">${esc(r.sold_by_name||r.creator||'–')}</b>Người bán</div><div><b style="font-size:15px">${fmt(r.inv_total||r.amount||0)}</b>Giá trị</div><div><b style="font-size:15px">${bjH(r.total_h)}</b>${r.state==='active'?'Đã chạy':'Tổng thời gian'}</div></div>
+    ${r.fail_reason?`<p><span class="tag bad">Lý do thất bại</span> ${esc(r.fail_reason)}</p>`:''}
+    <div class="bjtl">${r.steps.map(x=>`<div class="bjstep ${x.current?'cur':x.end?'ok':''} ${x.late?'late':''}"><div class="dot"></div><div><b>${esc(x.stage)}</b><div class="small muted">${esc(x.user||'')} · ${esc(x.start||'')}${x.end?' → '+esc(x.end):' → đang ở đây'} · <b>${bjH(x.hours)}</b>${x.late?` <span class="tag bad">quá hạn${x.deadline?' ('+esc(x.deadline.slice(5))+')':''}</span>`:''}</div></div></div>`).join('')}
+    ${r.state==='done'?`<div class="bjstep ok"><div class="dot"></div><div><b>Hoàn thành</b><div class="small muted">${esc(r.finish_at||'')}</div></div></div>`:r.state==='failed'?`<div class="bjstep late"><div class="dot"></div><div><b>Thất bại</b><div class="small muted">${esc(r.finish_at||'')}</div></div></div>`:''}</div>
+    <p style="margin-top:12px"><a href="${esc(r.url)}" target="_blank" rel="noopener">Mở nhiệm vụ trên Base ↗</a></p>`}).join('<hr style="margin:16px 0;border:0;border-top:1px solid var(--border)">')+`<div style="text-align:right"><button class="btn" onclick="closeModal()">Đóng</button></div>`;
+  $('#modal').classList.add('open');
+}
+
 async function journey(){
   const j=await api('/report/journey?'+qs());const m=$('#main');const F=j.inv_funnel;const O=j.funnel;
   const DOW=['CN','T2','T3','T4','T5','T6','T7'];
   const hasOrders=O.total>0;
-  m.innerHTML=topbar('Hành trình đơn bán',{exportKey:'journey'})+`<div class="card"><h3>Hành trình hoá đơn (kỳ này)</h3><div class="funnel">
+  m.innerHTML=topbar('Hành trình đơn bán',{exportKey:'journey'})+baseJourneyHtml(j.base)+`<div class="card"${j.base&&j.base.ready?' style="margin-top:14px"':''}><h3>Hành trình hoá đơn (kỳ này)</h3><div class="funnel">
     <div><b>${fmt(F.total)}</b>Hoá đơn tạo</div><div><b style="color:var(--good)">${fmt(F.done)}</b>Hoàn thành ${F.total?'('+Math.round(F.done/F.total*100)+'%)':''}</div><div><b style="color:var(--bad)">${fmt(F.cancelled)}</b>Đã hủy ${F.total?'('+(F.cancelled/F.total*100).toFixed(1)+'%)':''}</div>
     <div><b>${fmt(F.paid_full)}</b>Đã thu đủ trên KiotViet</div><div><b style="color:var(--warn)">${fmtK(F.unpaid_amount)}</b>Chưa ghi nhận thu (${fmt(F.unpaid)} HĐ)</div></div>
     <p class="small muted" style="margin:10px 0 0">Nếu cửa hàng thu tiền ngoài KiotViet thì cột "chưa ghi nhận thu" chỉ phản ánh việc chưa nhập thanh toán, không phải công nợ thật. Công nợ chính xác xem ở trang Doanh số KH (cột Công nợ lấy từ KiotViet).</p></div>
@@ -1660,7 +1715,7 @@ async function journey(){
     <div class="card"><h3>Theo kho / chi nhánh</h3><div class="chart"><canvas id="c6"></canvas></div><table style="margin-top:8px"><thead><tr><th>Kho</th><th class="r">HĐ</th><th class="r">Doanh số</th></tr></thead><tbody>${j.by_branch.map(r=>`<tr><td>${esc(r.branch)}</td><td class="r">${r.n}</td><td class="r">${fmt(r.total)}</td></tr>`).join('')}</tbody></table></div></div>
   ${hasOrders?`<div class="card" style="margin-top:14px"><h3>Đơn đặt hàng (kỳ này)</h3><div class="funnel"><div><b>${fmt(O.total)}</b>Đơn tạo</div><div><b style="color:var(--warn)">${fmt(O.pending)}</b>Đang xử lý</div><div><b style="color:var(--good)">${fmt(O.done)}</b>Hoàn thành ${O.completion_rate!=null?'('+O.completion_rate+'%)':''}</div><div><b style="color:var(--bad)">${fmt(O.cancelled)}</b>Đã hủy</div><div><b>${j.lead_hours!=null?j.lead_hours+' giờ':'–'}</b>TB từ đặt → xuất HĐ</div></div></div>`:''}
   <div class="card" style="margin-top:14px"><h3>Đơn đặt hàng đang kẹt (chưa hoàn thành, mọi thời điểm) <span class="x">${j.stuck.length} đơn</span></h3><div class="tablewrap" style="max-height:360px"><table id="t"><thead><tr><th>Mã đơn</th><th>Ngày</th><th class="r">Số ngày</th><th>Khách</th><th>Sale</th><th>Trạng thái</th><th>Giao hàng</th><th class="r">Giá trị</th></tr></thead><tbody>${j.stuck.map(r=>`<tr><td>${esc(r.code)}</td><td>${dmy(r.purchase_date)}</td><td class="r"><span class="tag ${r.age_days>7?'bad':r.age_days>3?'warn':''}">${r.age_days}</span></td><td class="name">${esc(r.customer_name||'')}</td><td>${esc(r.sold_by_name||'')}</td><td>${esc(r.status)}</td><td>${esc(r.delivery_status_value||'')}</td><td class="r">${fmt(r.total)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có đơn kẹt 🎉</td></tr>'}</tbody></table></div><p class="small muted">Phiếu tạm cũ chưa xử lý nên hủy hoặc hoàn tất trên KiotViet để không làm nhiễu báo cáo.</p></div>`;
-  bindTopbar('journey');sortable('#t');sortable('#ts');
+  bindTopbar('journey');sortable('#t');sortable('#ts');baseJourneyBind(j.base);
   const pie=(id,rows)=>chart(id,{type:'doughnut',data:{labels:rows.map(r=>r.label),datasets:[{data:rows.map(r=>r.n),backgroundColor:[css('--s3'),css('--s8'),css('--s4'),css('--s1')],borderWidth:2,borderColor:css('--surface'),hoverOffset:18}]},options:{layout:{padding:16},interaction:{mode:'nearest'},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>' '+c.raw+' · '+fmt(rows[c.dataIndex].total)+' đ'}}}}});
   pie('c2',j.invoices);
   const hours=Array.from({length:24},(_,h)=>(j.by_hour.find(x=>x.h===h)||{n:0}).n);

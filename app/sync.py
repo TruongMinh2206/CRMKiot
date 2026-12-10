@@ -300,6 +300,14 @@ def sync_all(full=False):
         except Exception:
             log.exception("cashflow sync failed (bỏ qua)")
 
+        try:
+            from . import base as base_wf
+            if base_wf.enabled():
+                state["progress"] = "Hành trình đơn từ Base"
+                base_wf.sync_jobs()
+        except Exception:
+            log.exception("base workflow sync failed (bỏ qua)")
+
         if full or db.get_meta("verified_v1") != "1":
             state["progress"] = "Kiểm tra & vá dữ liệu"
             try:

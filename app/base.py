@@ -149,3 +149,248 @@ def raw_call(path: str, q: str = "{}", n: int = 2, depth: int = 6, user=Depends(
             return {"_len": len(v), "_first": [sh(x, d + 1) for x in v[:n]]} if d < depth else "[…]"
         return v[:200] if isinstance(v, str) else v
     return {"http": code, "data": sh(j)}
+
+
+# ---------------------------------------------------------------------------
+# Đồng bộ nhiệm vụ của quy trình xử lý đơn hàng về CRM (chỉ đọc) + số liệu cho trang Hành trình đơn
+# ---------------------------------------------------------------------------
+import threading as _threading
+import time as _time
+from datetime import datetime as _dt, timedelta as _td
+
+from . import db
+
+_lock = _threading.Lock()
+_CODE = _re.compile(r"\b(HD\d{4,}(?:\.\d+)?)\b", _re.I)
+TZ = 7 * 3600  # giờ Việt Nam
+
+
+def enabled():
+    return bool(config.BASE_WF_TOKEN and config.BASE_WF_ID)
+
+
+def _i(v):
+    try:
+        return int(float(v)) if v not in (None, "", "0", 0) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_list(v):
+    return list(v.values()) if isinstance(v, dict) else (v or [])
+
+
+def _ok(code, j, what):
+    if code != 200 or not isinstance(j, dict) or j.get("code") != 1:
+        raise RuntimeError(f"Base {what}: {(j or {}).get('message') if isinstance(j, dict) else code}")
+    return j
+
+
+def sync_stages(con):
+    code, j = call("workflow/get", id=config.BASE_WF_ID)
+    w = _ok(code, j, "workflow/get").get("workflow") or {}
+    rows = [(int(s["id"]), int(config.BASE_WF_ID), s.get("name"), s.get("metatype"), i)
+            for i, s in enumerate(_as_list(w.get("stages"))) if isinstance(s, dict) and s.get("id")]
+    if rows:
+        con.execute("DELETE FROM base_stages WHERE workflow_id=?", (int(config.BASE_WF_ID),))
+        con.executemany("INSERT OR REPLACE INTO base_stages(id,workflow_id,name,metatype,position) VALUES(?,?,?,?,?)", rows)
+    con.commit()   # set_meta mở kết nối riêng: phải nhả khoá ghi trước
+    db.set_meta("base_wf_name", w.get("name") or "")
+
+
+def _job_row(x):
+    m = _CODE.search(x.get("name") or "")
+    amount = None
+    for f in _as_list(x.get("form")):
+        if isinstance(f, dict) and f.get("id") == "so_tien":
+            try:
+                amount = float(f.get("value") or 0)
+            except (TypeError, ValueError):
+                amount = None
+    of = x.get("on_failed") or {}
+    reason = ""
+    if isinstance(of, dict):
+        reason = str(of.get("reason") or of.get("value") or of.get("name") or of.get("note") or "")[:300]
+    moves = [{"s": _i(mv.get("stage_id")), "u": mv.get("username"), "a": _i(mv.get("stage_start")), "b": _i(mv.get("stage_end")),
+              "d": _i(mv.get("stage_deadline"))} for mv in _as_list(x.get("moves")) if isinstance(mv, dict)]
+    return (int(x["id"]), _i(x.get("workflow_id")), x.get("name"), m.group(1).upper() if m else None, x.get("state"), _i(x.get("stage_id")),
+            x.get("username"), x.get("creator_username"), _i(x.get("since")), _i(x.get("last_update")), _i(x.get("finish_at")),
+            _i(x.get("stage_start")), _i(x.get("stage_deadline")), amount, reason, _json.dumps(moves, separators=(",", ":")))
+
+
+def sync_jobs(full=False):
+    """Lần đầu (bảng trống) tải toàn bộ; các lần sau chỉ lấy nhiệm vụ cập nhật từ hôm qua."""
+    if not enabled() or not _lock.acquire(blocking=False):
+        return 0
+    try:
+        con = db.connect()
+        try:
+            sync_stages(con)
+            con.commit()
+            have = con.execute("SELECT COUNT(*) FROM base_jobs WHERE workflow_id=?", (int(config.BASE_WF_ID),)).fetchone()[0]
+            full = full or not have
+            extra = {} if full else {"updated_from": (_dt.utcnow() + _td(seconds=TZ) - _td(days=1)).strftime("%d/%m/%Y")}
+            n, page = 0, 1
+            while page <= 600:
+                code, j = None, None
+                for attempt in range(4):
+                    try:
+                        code, j = call("workflow/jobs", id=config.BASE_WF_ID, page_id=page, limit=100, **extra)
+                        if code == 200 and isinstance(j, dict) and j.get("code") == 1:
+                            break
+                    except httpx.HTTPError as e:
+                        log.warning("Base jobs trang %s: %s", page, e)
+                    _time.sleep(2 * (attempt + 1))
+                jobs = [x for x in _as_list(_ok(code, j, "workflow/jobs").get("jobs")) if isinstance(x, dict) and x.get("id")]
+                if not jobs:
+                    break
+                con.executemany("""INSERT OR REPLACE INTO base_jobs(id,workflow_id,name,invoice_code,state,stage_id,assignee,creator,since,
+                    last_update,finish_at,stage_start,stage_deadline,amount,fail_reason,moves) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                [_job_row(x) for x in jobs])
+                con.commit()
+                n += len(jobs)
+                if n >= int(j.get("total_items") or 0) or len(jobs) < 100:
+                    break
+                page += 1
+            db.set_meta("base_synced_at", _dt.utcnow().isoformat(timespec="seconds") + "Z")
+            db.set_meta("base_synced_n", str(n))
+            return n
+        finally:
+            con.close()
+    finally:
+        _lock.release()
+
+
+@router.post("/sync")
+def sync_now(full: bool = False, user=Depends(current_user)):
+    _admin(user)
+    _threading.Thread(target=lambda: sync_jobs(full=full), daemon=True).start()
+    return {"ok": True}
+
+
+@router.get("/sync-status")
+def sync_status(user=Depends(current_user)):
+    _admin(user)
+    return {"jobs": db.one("SELECT COUNT(*) n, SUM(invoice_code IS NULL) no_code, MIN(since) first, MAX(last_update) last FROM base_jobs"),
+            "synced_at": db.get_meta("base_synced_at"), "last_n": db.get_meta("base_synced_n"), "running": _lock.locked()}
+
+
+def _ts(v):
+    return (_dt.utcfromtimestamp(v + TZ)).strftime("%Y-%m-%d %H:%M") if v else None
+
+
+def _epoch(d, end=False):
+    """'YYYY-MM-DD…' (giờ VN) -> epoch."""
+    x = _dt.strptime(str(d)[:10], "%Y-%m-%d") + (_td(days=1) if end else _td())
+    return int((x - _dt(1970, 1, 1)).total_seconds()) - TZ
+
+
+def journey(f, t, sale_sql="", sale_params=()):
+    """Số liệu Base cho trang Hành trình đơn. sale_sql: điều kiện theo sale trên bảng customers c (đã ghép qua hoá đơn)."""
+    if not enabled():
+        return None
+    stages = db.rows("SELECT id, name, metatype, position FROM base_stages WHERE workflow_id=? ORDER BY position", (int(config.BASE_WF_ID),))
+    if not stages:
+        return {"ready": False, "stages": []}
+    now = int(_time.time())
+    a, b = _epoch(f), _epoch(t, end=True)
+    join = "LEFT JOIN invoices i ON i.code = j.invoice_code"
+    if sale_sql:
+        join = "JOIN invoices i ON i.code = j.invoice_code JOIN customers c ON c.id = i.customer_id"
+    wf = "j.workflow_id = ?"
+    wp = (int(config.BASE_WF_ID),)
+    # 1. Đang nằm ở từng bước (mọi thời điểm)
+    cur = {r["stage_id"]: r for r in db.rows(f"""SELECT j.stage_id, COUNT(*) n, COALESCE(SUM(j.amount),0) amount,
+        SUM(CASE WHEN j.stage_deadline IS NOT NULL AND j.stage_deadline < ? THEN 1 ELSE 0 END) late,
+        MIN(j.stage_start) oldest FROM base_jobs j {join} WHERE {wf} AND j.state='active' {sale_sql} GROUP BY 1""", (now,) + wp + sale_params)}
+    # 2. Thời gian từng bước: từ các lần chuyển bước đã xong của nhiệm vụ tạo trong kỳ
+    dur = {}
+    people = {}
+    per = db.rows(f"SELECT j.state, j.since, j.finish_at, j.fail_reason, j.moves FROM base_jobs j {join} WHERE {wf} AND j.since >= ? AND j.since < ? {sale_sql}", wp + (a, b) + sale_params)
+    done = failed = 0
+    total_secs = []
+    reasons = {}
+    for r in per:
+        if r["state"] == "done":
+            done += 1
+            if r["finish_at"] and r["since"]:
+                total_secs.append(r["finish_at"] - r["since"])
+        elif r["state"] == "failed":
+            failed += 1
+            k = r["fail_reason"] or "(không ghi lý do)"
+            reasons[k] = reasons.get(k, 0) + 1
+        for mv in _json.loads(r["moves"] or "[]"):
+            if mv.get("a") and mv.get("b") and mv["b"] >= mv["a"]:
+                d = dur.setdefault(mv["s"], [0, 0, 0])
+                d[0] += 1
+                d[1] += mv["b"] - mv["a"]
+                d[2] += 1 if mv.get("d") and mv["b"] > mv["d"] else 0
+                p = people.setdefault((mv["s"], mv.get("u") or "?"), [0, 0, 0])
+                p[0] += 1
+                p[1] += mv["b"] - mv["a"]
+                p[2] += 1 if mv.get("d") and mv["b"] > mv["d"] else 0
+    out_stages = []
+    for s in stages:
+        c, d = cur.get(s["id"]) or {}, dur.get(s["id"]) or [0, 0, 0]
+        out_stages.append({"id": s["id"], "name": s["name"], "type": s["metatype"], "n": c.get("n", 0), "amount": c.get("amount", 0),
+                           "late": c.get("late", 0), "oldest_h": round((now - c["oldest"]) / 3600, 1) if c.get("oldest") else None,
+                           "passed": d[0], "avg_h": round(d[1] / d[0] / 3600, 1) if d[0] else None,
+                           "late_rate": round(d[2] / d[0] * 100, 1) if d[0] else None})
+    sname = {s["id"]: s["name"] for s in stages}
+    by_person = sorted(({"stage": sname.get(k[0], str(k[0])), "user": k[1], "n": v[0], "avg_h": round(v[1] / v[0] / 3600, 1),
+                         "late_rate": round(v[2] / v[0] * 100, 1)} for k, v in people.items() if v[0] >= 3),
+                       key=lambda x: (x["stage"], -x["n"]))
+    # 3. Đơn kẹt: đang xử lý, quá hạn bước hiện tại lâu nhất
+    stuck = db.rows(f"""SELECT j.id, j.name, j.invoice_code code, j.stage_id, j.assignee, j.amount, j.since, j.stage_start, j.stage_deadline,
+        i.customer_name, i.sold_by_name FROM base_jobs j {join} WHERE {wf} AND j.state='active' {sale_sql}
+        ORDER BY (j.stage_deadline IS NULL), j.stage_deadline LIMIT 300""", wp + sale_params)
+    for r in stuck:
+        r["stage"] = sname.get(r["stage_id"], "")
+        r["age_days"] = round((now - r["since"]) / 86400, 1) if r["since"] else None
+        r["stage_h"] = round((now - r["stage_start"]) / 3600, 1) if r["stage_start"] else None
+        r["late_h"] = round((now - r["stage_deadline"]) / 3600, 1) if r["stage_deadline"] and r["stage_deadline"] < now else 0
+        r["since"] = _ts(r["since"])
+    # 4. Hoá đơn hoàn thành trong kỳ trên KiotViet mà không có nhiệm vụ trên Base
+    sj = "JOIN customers c ON c.id = i.customer_id" if sale_sql else ""
+    first = db.one("SELECT MIN(since) m FROM base_jobs WHERE workflow_id=?", wp)["m"]
+    first_d = _ts(first)[:10] if first else None
+    missing, missing_n = [], 0
+    if first_d:
+        cond = f"""FROM invoices i {sj} WHERE i.status=1 AND i.purchase_date BETWEEN ? AND ? AND substr(i.purchase_date,1,10) >= ?
+            AND NOT EXISTS (SELECT 1 FROM base_jobs j WHERE j.invoice_code = i.code) {sale_sql}"""
+        p = (f, t, first_d) + sale_params
+        missing_n = db.one("SELECT COUNT(*) n " + cond, p)["n"]
+        missing = db.rows("SELECT i.code, i.purchase_date, i.customer_name, i.sold_by_name, i.branch_name, COALESCE(i.net_total,i.total) total " + cond + " ORDER BY i.purchase_date DESC LIMIT 300", p)
+    return {"ready": True, "workflow": db.get_meta("base_wf_name") or "", "synced_at": db.get_meta("base_synced_at"),
+            "stages": out_stages, "by_person": by_person, "stuck": stuck, "missing": missing, "missing_n": missing_n,
+            "period": {"total": len(per), "done": done, "failed": failed, "active": len(per) - done - failed,
+                       "avg_total_h": round(sum(total_secs) / len(total_secs) / 3600, 1) if total_secs else None,
+                       "reasons": sorted(reasons.items(), key=lambda x: -x[1])},
+            "active_total": sum(s["n"] for s in out_stages), "late_total": sum(s["late"] for s in out_stages)}
+
+
+def job_detail(code=None, job_id=None, sale_sql="", sale_params=()):
+    join = "LEFT JOIN invoices i ON i.code = j.invoice_code"
+    if sale_sql:
+        join = "JOIN invoices i ON i.code = j.invoice_code JOIN customers c ON c.id = i.customer_id"
+    where, p = ("j.id = ?", (job_id,)) if job_id else ("j.invoice_code = ?", ((code or "").upper(),))
+    rows = db.rows(f"""SELECT j.*, i.customer_name, i.customer_id, i.sold_by_name, i.branch_name, i.purchase_date, i.status_value inv_status,
+        COALESCE(i.net_total,i.total) inv_total, i.total_payment FROM base_jobs j {join} WHERE {where} {sale_sql} ORDER BY j.since""", p + sale_params)
+    sname = {s["id"]: s["name"] for s in db.rows("SELECT id, name FROM base_stages")}
+    now = int(_time.time())
+    out = []
+    for r in rows:
+        steps = []
+        for mv in _json.loads(r.pop("moves") or "[]"):
+            end = mv.get("b")
+            steps.append({"stage": sname.get(mv.get("s"), str(mv.get("s"))), "user": mv.get("u"), "start": _ts(mv.get("a")), "end": _ts(end),
+                          "hours": round(((end or now) - mv["a"]) / 3600, 1) if mv.get("a") else None, "current": not end and r["state"] == "active",
+                          "late": bool(mv.get("d") and (end or now) > mv["d"]), "deadline": _ts(mv.get("d"))})
+        r["steps"] = steps
+        r["stage"] = sname.get(r["stage_id"], "")
+        r["total_h"] = round(((r["finish_at"] or now) - r["since"]) / 3600, 1) if r["since"] else None
+        for k in ("since", "last_update", "finish_at", "stage_start", "stage_deadline"):
+            r[k] = _ts(r[k])
+        r["url"] = f"https://workflow.{config.BASE_DOMAIN}/job-{r['id']}"
+        out.append(r)
+    return out

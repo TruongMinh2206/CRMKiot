@@ -347,6 +347,16 @@ def r_journey(from_d: str = Query(None, alias="from"), to_d: str = Query(None, a
     return reports.order_journey(f, t, sale_scope(user, sale))
 
 
+@app.get("/api/report/journey/job")
+def r_journey_job(code: str = None, id: int = None, user=Depends(current_user)):
+    """Dòng thời gian của một đơn trên Base (theo mã hoá đơn KiotViet hoặc id nhiệm vụ)."""
+    from . import base as base_wf
+    if not code and not id:
+        raise HTTPException(400, "Thiếu mã hoá đơn")
+    sf, sp = reports._sale_filter(sale_scope(user, None))
+    return base_wf.job_detail(code, id, sf, sp)
+
+
 @app.get("/api/sales/map")
 def sales_map_get(user=Depends(current_user)):
     if not is_admin(user):

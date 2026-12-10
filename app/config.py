@@ -33,5 +33,5 @@ MONEY_UNIT = env("MONEY_UNIT", 1, float)  # 1000 nếu KiotViet nhập giá theo
 BASE_WF_TOKEN = "".join(env("BASE_WF_TOKEN", "").split())
 if len(BASE_WF_TOKEN) % 2 == 0 and BASE_WF_TOKEN[:len(BASE_WF_TOKEN) // 2] == BASE_WF_TOKEN[len(BASE_WF_TOKEN) // 2:]:
     BASE_WF_TOKEN = BASE_WF_TOKEN[:len(BASE_WF_TOKEN) // 2]  # dán nhầm 2 lần liền nhau
-BASE_WF_ID = env("BASE_WF_ID", "")
+BASE_WF_ID = env("BASE_WF_ID", "14143")   # QT Xử Lý Đơn Hàng - ON
 BASE_DOMAIN = env("BASE_DOMAIN", "base.vn")
