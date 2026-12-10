@@ -67,6 +67,8 @@ app.include_router(care.router)
 app.include_router(wkgoal.router)
 app.include_router(wkpub.router)
 app.include_router(hrm.router)
+from . import base as base_wf  # noqa: E402
+app.include_router(base_wf.router)
 
 
 def sale_scope(user, sale):

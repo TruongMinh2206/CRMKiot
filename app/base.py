@@ -1,0 +1,77 @@
+"""Kết nối Base Workflow (base.vn) — bước 1: thử kết nối, xem cấu trúc dữ liệu của quy trình xử lý đơn hàng.
+
+Chỉ ĐỌC từ Base (workflows/get, workflow/get, các đường dẫn đọc nhiệm vụ), không ghi gì sang.
+Mã truy cập đặt ở biến môi trường BASE_WF_TOKEN (lấy ở account.base.vn/tokens, chỉ Owner thấy);
+không lưu vào cơ sở dữ liệu, không trả ra giao diện.
+"""
+import logging
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+
+from . import config
+from .main_auth import current_user, is_admin
+
+log = logging.getLogger("base")
+router = APIRouter(prefix="/api/base")
+# Tài liệu công khai của Base chỉ nêu workflows/get và workflow/get; đường dẫn đọc nhiệm vụ phải dò.
+JOB_PATHS = ("workflow/jobs", "jobs/get", "workflow/get.jobs", "job/list", "jobs")
+
+
+def _url(path):
+    return f"https://workflow.{config.BASE_DOMAIN}/extapi/v1/{path}"
+
+
+def call(path, **data):
+    if not config.BASE_WF_TOKEN:
+        raise HTTPException(400, "Chưa đặt BASE_WF_TOKEN trong biến môi trường")
+    r = httpx.post(_url(path), data={"access_token": config.BASE_WF_TOKEN, **{k: v for k, v in data.items() if v is not None}}, timeout=40)
+    try:
+        return r.status_code, r.json()
+    except Exception:
+        return r.status_code, {"_text": r.text[:300]}
+
+
+def _shape(v, depth=0):
+    """Rút gọn dữ liệu để xem cấu trúc: giữ tên trường, cắt ngắn giá trị, mỗi danh sách lấy 2 phần tử đầu."""
+    if isinstance(v, dict):
+        return {k: ("***" if "token" in str(k).lower() else _shape(x, depth + 1)) for k, x in list(v.items())[:80]} if depth < 6 else "{…}"
+    if isinstance(v, list):
+        return {"_len": len(v), "_first": [_shape(x, depth + 1) for x in v[:2]]} if depth < 6 else "[…]"
+    if isinstance(v, str):
+        return v[:80]
+    return v
+
+
+def _admin(user):
+    if not is_admin(user):
+        raise HTTPException(403, "Chỉ Quản trị")
+
+
+@router.get("/status")
+def status(user=Depends(current_user)):
+    _admin(user)
+    return {"token": bool(config.BASE_WF_TOKEN), "domain": config.BASE_DOMAIN, "workflow_id": config.BASE_WF_ID or None}
+
+
+@router.get("/probe")
+def probe(workflow_id: str = None, page_id: int = 1, user=Depends(current_user)):
+    """Không có workflow_id: liệt kê các quy trình. Có workflow_id: cấu trúc quy trình + dò đường dẫn đọc nhiệm vụ."""
+    _admin(user)
+    wid = workflow_id or config.BASE_WF_ID
+    if not wid:
+        code, j = call("workflows/get", page_id=page_id)
+        return {"http": code, "workflows": _shape(j)}
+    out = {}
+    code, j = call("workflow/get", id=wid)
+    out["workflow"] = {"http": code, "data": _shape(j)}
+    out["jobs"] = {}
+    for p in JOB_PATHS:
+        try:
+            code, j = call(p, id=wid, workflow_id=wid, page_id=page_id)
+            out["jobs"][p] = {"http": code, "data": _shape(j)}
+        except HTTPException:
+            raise
+        except Exception as e:  # noqa: BLE001
+            out["jobs"][p] = {"error": str(e)[:200]}
+    return out

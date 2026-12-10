@@ -28,3 +28,7 @@ services:
         value: data/crm.db
       - key: DATABASE_URL
         sync: false
+      - key: BASE_WF_TOKEN
+        sync: false
+      - key: BASE_WF_ID
+        sync: false
