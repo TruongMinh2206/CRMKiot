@@ -108,3 +108,44 @@ def probe_auth(user=Depends(current_user)):
         except Exception as e:  # noqa: BLE001
             out[name] = {"error": str(e)[:120]}
     return out
+
+
+import json as _json
+import re as _re
+
+_WRITE = _re.compile(r"next|back|edit|creat|add|delet|remov|updat|move|done|fail|cancel|assign|comment|post|set|save|import")
+_PATH = _re.compile(r"^[a-z]+(/[a-z._]+){0,3}$")
+
+
+@router.get("/workflows")
+def workflows(user=Depends(current_user)):
+    """Danh sách quy trình trên Base: id + tên (để chọn quy trình xử lý đơn hàng)."""
+    _admin(user)
+    out, page = [], 1
+    while page <= 20:
+        code, j = call("workflows/get", page_id=page)
+        items = (j or {}).get("workflows") or []
+        if isinstance(items, dict):
+            items = list(items.values())
+        out += [{"id": w.get("id"), "name": w.get("name"), "stats": w.get("stats"), "since": w.get("since")} for w in items if isinstance(w, dict)]
+        if not items or len(out) >= int((j or {}).get("total_items") or 0):
+            break
+        page += 1
+    return out
+
+
+@router.get("/call")
+def raw_call(path: str, q: str = "{}", n: int = 2, depth: int = 6, user=Depends(current_user)):
+    """Gọi thử một đường dẫn ĐỌC của Base (chặn mọi đường dẫn ghi), trả cấu trúc rút gọn."""
+    _admin(user)
+    if not _PATH.match(path) or _WRITE.search(path):
+        raise HTTPException(400, "Chỉ cho phép đường dẫn đọc")
+    code, j = call(path, **_json.loads(q))
+
+    def sh(v, d=0):
+        if isinstance(v, dict):
+            return {k: ("***" if "token" in str(k).lower() else sh(x, d + 1)) for k, x in list(v.items())[:120]} if d < depth else "{…}"
+        if isinstance(v, list):
+            return {"_len": len(v), "_first": [sh(x, d + 1) for x in v[:n]]} if d < depth else "[…]"
+        return v[:200] if isinstance(v, str) else v
+    return {"http": code, "data": sh(j)}
