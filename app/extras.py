@@ -417,6 +417,9 @@ def teams_get(user=Depends(current_user)):
                          WHERE i.status=1 AND i.purchase_date >= date('now','-365 days') GROUP BY 1"""):
         rev[r["s"]] = max(rev.get(r["s"], 0), r["v"] or 0)
     rev.pop("(Chưa gán)", None)
+    for h in reports.hidden_sales():                 # tên sale đã bỏ: không cho xếp team nữa
+        for k in [k for k in rev if (k or "").strip() == h]:
+            rev.pop(k, None)
     people = [{"name": n, "revenue": v} for n, v in rev.items()]
     people.sort(key=lambda x: -x["revenue"])
     return {"teams": db.rows("SELECT sale, team FROM teams ORDER BY team, sale"),

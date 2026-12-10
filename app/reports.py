@@ -33,6 +33,27 @@ def _sale_filter(sale, alias="c"):
     return f" AND {expr} = ?", (sale,)
 
 
+def hidden_sales():
+    """Tên sale quản trị đã bỏ (Cài đặt gộp tên sale, tên mới để trống): không hiện ở đâu nữa, số liệu về "(Chưa gán)"."""
+    import json
+    try:
+        m = json.loads(db.get_meta("sale_map") or "{}")
+    except ValueError:
+        return []
+    return sorted({k.strip() for k, v in m.items() if k.strip() and not (v or "").strip()})
+
+
+def inv_seller(alias="i", unknown="(Không rõ)"):
+    """Người bán trên hoá đơn; tên đã bỏ thì quy về "(Chưa gán)"."""
+    col = f"{alias}.sold_by_name"
+    hid = hidden_sales()
+    base = f"COALESCE(NULLIF({col},''),'{unknown}')"
+    if not hid:
+        return base
+    q = ",".join("'" + h.replace("'", "''") + "'" for h in hid)
+    return f"(CASE WHEN TRIM({col}) IN ({q}) THEN '(Chưa gán)' ELSE {base} END)"
+
+
 def sales_list():
     r = db.rows(f"SELECT DISTINCT {sale_expr()} AS s FROM customers c ORDER BY 1")
     return [x["s"] for x in r]
@@ -444,7 +465,7 @@ def order_journey(from_d, to_d, sale=None):
     funnel_total = sum(r["n"] for r in orders)
     done = sum(r["n"] for r in orders if r["status"] == 3)
     cancel = sum(r["n"] for r in orders if r["status"] == 4)
-    by_sale = db.rows(f"""SELECT COALESCE(o.sold_by_name,'(Không rõ)') sale, COUNT(*) n,
+    by_sale = db.rows(f"""SELECT {inv_seller('o')} sale, COUNT(*) n,
         SUM(CASE WHEN o.status=3 THEN 1 ELSE 0 END) done, SUM(CASE WHEN o.status=4 THEN 1 ELSE 0 END) cancelled,
         SUM(CASE WHEN o.status IN (1,2,5) THEN 1 ELSE 0 END) pending, COALESCE(SUM(CASE WHEN o.status=3 THEN o.total END),0) total
         FROM orders o {join} WHERE o.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1 ORDER BY n DESC""", (f, t) + sp)
@@ -458,7 +479,7 @@ def order_journey(from_d, to_d, sale=None):
         SUM(CASE WHEN i.using_cod=1 THEN 1 ELSE 0 END) cod,
         SUM(CASE WHEN i.delivery_status IS NOT NULL THEN 1 ELSE 0 END) with_delivery
         FROM invoices i {joini} WHERE i.purchase_date BETWEEN ? AND ? {sf}""", (f, t) + sp)
-    inv_by_sale = db.rows(f"""SELECT COALESCE(i.sold_by_name,'(Không rõ)') sale, COUNT(*) n,
+    inv_by_sale = db.rows(f"""SELECT {inv_seller('i')} sale, COUNT(*) n,
         SUM(CASE WHEN i.status=1 THEN 1 ELSE 0 END) done, SUM(CASE WHEN i.status=2 THEN 1 ELSE 0 END) cancelled,
         COALESCE(SUM(CASE WHEN i.status=1 THEN COALESCE(i.net_total,i.total) END),0) total,
         COALESCE(SUM(CASE WHEN i.status=1 THEN COALESCE(i.net_total,i.total) - i.total_payment END),0) unpaid,
@@ -581,9 +602,9 @@ def _seller_expr(basis, boss=False):
     Chế độ 'accounting': khách sale tính theo người bán trên hoá đơn,
     khách sếp tính theo sale phụ trách khách (như BẢNG 1 + BẢNG 2 của kế toán)."""
     if basis == "accounting":
-        return CUST_EXPR if boss else INV_EXPR
+        return CUST_EXPR if boss else inv_seller()
     if basis == "invoice":
-        return INV_EXPR
+        return inv_seller()
     return CUST_EXPR
 
 
@@ -652,10 +673,10 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
     sx = _seller_expr(basis)
     # người chịu trách nhiệm của phiếu trả: theo khách, hoặc theo người bán hoá đơn gốc
     # hàng trả của khách sale phải quy theo đúng trục với doanh số khách sale
-    rx = ("COALESCE(NULLIF(oi.sold_by_name,''),'(Trả hàng cũ)')"
+    rx = (inv_seller("oi", "(Trả hàng cũ)")
           if basis in ("invoice", "accounting") else CUST_EXPR)
     # hàng trả của khách sếp quy theo trục của khách sếp
-    brx0 = ("COALESCE(NULLIF(oi.sold_by_name,''),'(Trả hàng cũ)')" if basis == "invoice" else CUST_EXPR)
+    brx0 = (inv_seller("oi", "(Trả hàng cũ)") if basis == "invoice" else CUST_EXPR)
     cm = cat_map()
 
     bx = _seller_expr(basis, boss=True)
