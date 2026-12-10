@@ -325,7 +325,7 @@ main a:not(.btn):not(.item){text-underline-offset:2px}
 
 /* ===== Màu sắc + hiệu ứng: ô số có vạch màu và nổi lên khi rê chuột, trang hiện dần, biểu đồ quạt phóng lát khi rê ===== */
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-#main>*{animation:rise .2s ease-out both}
+#main>*{animation:rise .2s ease-out both}#main>.topbar{position:relative;z-index:40}
 .tile{position:relative;overflow:hidden;--tc:var(--s1);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 7%,var(--surface)),var(--surface) 62%);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 .tile::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--tc)}
 .grid>.tile:nth-child(8n+2){--tc:var(--s3)}.grid>.tile:nth-child(8n+3){--tc:var(--s4)}.grid>.tile:nth-child(8n+4){--tc:var(--s2)}.grid>.tile:nth-child(8n+5){--tc:var(--s5)}.grid>.tile:nth-child(8n+6){--tc:var(--s7)}.grid>.tile:nth-child(8n+7){--tc:var(--s8)}.grid>.tile:nth-child(8n+8){--tc:var(--s6)}
