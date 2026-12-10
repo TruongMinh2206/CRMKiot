@@ -24,7 +24,8 @@ OPEN = ("new", "doing", "revise", "paused")
 DONE = ("review", "approved")                 # đã báo hoàn thành → tính giờ KPI năng suất
 DEFAULT_CFG = {"day_hours": 8, "sat_hours": 4, "manager_pct": 20, "bonus_pct": 10, "revise_pct": 10,
                "late": [1, 0.8, 0.6], "due_time": "23:59", "keep_days": 30,
-               "sheet_id": "", "sheet_tab": "GIAO VIỆC", "recur_tab": "VIỆC ĐỊNH KỲ"}     # Google Sheet giao việc đang dùng song song
+               "sheet_id": "", "sheet_tab": "GIAO VIỆC", "recur_tab": "VIỆC ĐỊNH KỲ",
+               "no_approve": False}        # phòng không cần người duyệt: báo Hoàn thành là tính Đã duyệt luôn     # Google Sheet giao việc đang dùng song song
 DEFAULT_DEPTS = [("HCNS", "Hành chính – Nhân sự", "HCNS"), ("MKT", "Marketing", "MKT"), ("KT", "Kế toán", "KT"),
                  ("KHO", "Kho / Thu mua", "KHO"), ("SALE", "Kinh doanh", "KD")]
 CYCLES = {"daily": "Hằng ngày", "weekly": "Hằng tuần", "monthly": "Hằng tháng"}
@@ -565,6 +566,8 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
                                       "peer": "Chỉ quản lý phòng của người nhận duyệt được việc giao đồng cấp"}[need])
         if it["status"] not in frm:
             raise HTTPException(409, f"Việc đang ở trạng thái {STATUS.get(it['status'])}, không {label.lower()} được")
+        if a == "done" and _cfg(it["dept"]).get("no_approve"):      # phòng không cần người duyệt
+            to, label = "approved", "Hoàn thành (không cần duyệt)"
         sets, vals = ["status=?", "updated=?", "origin=?"], [to, _iso(t), _take(con, it, me)]
         note = (b.get("note") or "").strip() or None
         if a == "accept" or (a == "done" and not it["accepted_at"]):
@@ -573,6 +576,8 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
             sets.append("done_at=?"); vals.append(_iso(t))
             if b.get("link") is not None:
                 sets.append("link=?"); vals.append((b.get("link") or "").strip())
+            if to == "approved":
+                sets += ["approved_at=?", "good=?"]; vals += [_iso(t), 0]
         if a == "approve":
             sets += ["approved_at=?", "good=?"]; vals += [_iso(t), 1 if b.get("good") else 0]
             label = "Duyệt – hoàn thành tốt" if b.get("good") else label
@@ -905,6 +910,7 @@ async def depts_save(request: Request, user=Depends(current_user)):
     cfg["sheet_id"] = _sheet_id(str(cfg.get("sheet_id") or ""))
     cfg["sheet_tab"] = str(cfg.get("sheet_tab") or "GIAO VIỆC").strip()
     cfg["recur_tab"] = str(cfg.get("recur_tab") or "").strip()
+    cfg["no_approve"] = bool(cfg.get("no_approve"))
     for k in ("day_hours", "sat_hours", "manager_pct", "bonus_pct", "revise_pct", "keep_days"):
         cfg[k] = _num(cfg[k], 0, 1000, f"Giá trị {k} chưa đúng")
     late = cfg["late"] if isinstance(cfg["late"], list) else [x for x in str(cfg["late"]).replace(",", ".").split(";")]
@@ -915,7 +921,11 @@ async def depts_save(request: Request, user=Depends(current_user)):
         con.execute("""INSERT INTO work_depts(code,name,prefix,active,cfg) VALUES(?,?,?,?,?)
                        ON CONFLICT(code) DO UPDATE SET name=excluded.name, prefix=excluded.prefix, active=excluded.active, cfg=excluded.cfg""",
                     (code, b.get("name") or code, (b.get("prefix") or code).strip().upper(), 1 if b.get("active", True) else 0, json.dumps(cfg)))
-    return {"ok": True}
+        n = 0
+        if cfg["no_approve"]:                 # việc đang Chờ duyệt của phòng → tính Đã duyệt luôn
+            n = con.execute("""UPDATE work_items SET status='approved', approved_at=COALESCE(done_at, updated), good=0
+                               WHERE dept=? AND status='review'""", (code,)).rowcount
+    return {"ok": True, "approved": n}
 
 
 # ---------------------------------------------------------------------------
@@ -1003,9 +1013,13 @@ def import_rows(dept, rows, recur_rows=None, t=None):
     res = {"created": 0, "updated": 0, "same": 0, "skipped": 0, "unmatched": {}, "recurring": 0, "removed": 0}
     seen, first = set(), None
     rf = recur_from(dept)
+    known = {d["code"] for d in depts(False)}
+    no_appr = bool(_cfg(dept).get("no_approve"))
     with db.cursor() as con:
         for r in rows[h + 1:]:
             code, title, st = g(r, "code"), g(r, "title"), SHEET_STATUS.get(g(r, "status").upper())
+            if no_appr and st == "review":
+                st = "approved"
             if not code or not title or not st:
                 if code or title:
                     res["skipped"] += 1
@@ -1025,6 +1039,8 @@ def import_rows(dept, rows, recur_rows=None, t=None):
             hours = max(0.0, _sheet_num(g(r, "hours"), 0))
             std, real = _sheet_num(g(r, "std"), 0), _sheet_num(g(r, "real"), 0)
             grp = (g(r, "group") or dept).upper()
+            if grp not in known:              # cột Nhóm của sheet là nhóm trong phòng (Content, Thiết kế…), không phải mã phòng
+                grp = dept
             row = {"code": code, "dept": grp if grp else dept, "title": title, "note": note, "assigner": giver, "assignee": taker,
                    "difficulty": diff, "hours": hours, "assigned_at": assigned or acc or due, "due_at": due,
                    "accepted_at": acc, "done_at": done if st in DONE + ("rejected", "stopped") else None,
