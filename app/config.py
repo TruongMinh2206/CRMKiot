@@ -30,6 +30,8 @@ DB_PATH = str(BASE_DIR / env("DB_PATH", "data/crm.db"))
 Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
 MONEY_UNIT = env("MONEY_UNIT", 1, float)  # 1000 nếu KiotViet nhập giá theo đơn vị nghìn đồng
 # Base Workflow (base.vn): mã truy cập lấy ở account.base.vn/tokens (Owner); BASE_WF_ID = id quy trình xử lý đơn hàng
-BASE_WF_TOKEN = env("BASE_WF_TOKEN", "")
+BASE_WF_TOKEN = "".join(env("BASE_WF_TOKEN", "").split())
+if len(BASE_WF_TOKEN) % 2 == 0 and BASE_WF_TOKEN[:len(BASE_WF_TOKEN) // 2] == BASE_WF_TOKEN[len(BASE_WF_TOKEN) // 2:]:
+    BASE_WF_TOKEN = BASE_WF_TOKEN[:len(BASE_WF_TOKEN) // 2]  # dán nhầm 2 lần liền nhau
 BASE_WF_ID = env("BASE_WF_ID", "")
 BASE_DOMAIN = env("BASE_DOMAIN", "base.vn")
