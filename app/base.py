@@ -218,6 +218,33 @@ def _job_row(x):
             _i(x.get("stage_start")), _i(x.get("stage_deadline")), amount, reason, _json.dumps(moves, separators=(",", ":")))
 
 
+def _norm(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", (t or "").lower().replace("đ", "d"))
+    return _re.sub(r"[^a-z0-9 ]+", " ", "".join(c for c in t if unicodedata.category(c) != "Mn"))
+
+
+def match_unlinked(con):
+    """Nhiệm vụ cũ đặt tên theo khách (không có mã HD): ghép với hoá đơn KiotViet cùng ngày (±1) và đúng số tiền.
+    Nhiều hoá đơn trùng tiền thì chọn hoá đơn có tên khách chứa tên nhiệm vụ; vẫn không rõ thì bỏ qua."""
+    used = {r[0] for r in con.execute("SELECT invoice_code FROM base_jobs WHERE invoice_code IS NOT NULL")}
+    n = 0
+    for j in con.execute("SELECT id, name, since, amount FROM base_jobs WHERE invoice_code IS NULL AND amount > 0 AND since IS NOT NULL").fetchall():
+        day = _dt.utcfromtimestamp(j["since"] + TZ)
+        cands = [c for c in con.execute("""SELECT code, customer_name FROM invoices WHERE status <> 2 AND purchase_date >= ? AND purchase_date < ?
+            AND (ABS(total - ?) < 1 OR ABS(COALESCE(net_total,total) - ?) < 1)""",
+                                        ((day - _td(days=1)).strftime("%Y-%m-%d"), (day + _td(days=2)).strftime("%Y-%m-%d"), j["amount"], j["amount"])).fetchall()
+                 if c["code"] not in used]
+        if len(cands) > 1:
+            key = [w for w in _norm(j["name"]).split() if len(w) > 1 and w not in ("chi", "anh", "em", "co", "vip", "kh")]
+            cands = [c for c in cands if key and all(w in _norm(c["customer_name"]).split() for w in key)]
+        if len(cands) == 1:
+            con.execute("UPDATE base_jobs SET invoice_code=?, matched='amount' WHERE id=?", (cands[0]["code"], j["id"]))
+            used.add(cands[0]["code"])
+            n += 1
+    return n
+
+
 def sync_jobs(full=False):
     """Lần đầu (bảng trống) tải toàn bộ; các lần sau chỉ lấy nhiệm vụ cập nhật từ hôm qua."""
     if not enabled() or not _lock.acquire(blocking=False):
@@ -229,13 +256,15 @@ def sync_jobs(full=False):
             con.commit()
             have = con.execute("SELECT COUNT(*) FROM base_jobs WHERE workflow_id=?", (int(config.BASE_WF_ID),)).fetchone()[0]
             full = full or not have
-            extra = {} if full else {"updated_from": (_dt.utcnow() + _td(seconds=TZ) - _td(days=1)).strftime("%d/%m/%Y")}
+            # Base trả về rỗng nếu gửi cả limit lẫn updated_from -> lần cập nhật chỉ dùng updated_from (20 nhiệm vụ / trang)
+            extra = {"limit": 100} if full else {"updated_from": (_dt.utcnow() + _td(seconds=TZ) - _td(days=2)).strftime("%d/%m/%Y")}
+            per_page = 100 if full else 20
             n, page = 0, 1
             while page <= 600:
                 code, j = None, None
                 for attempt in range(4):
                     try:
-                        code, j = call("workflow/jobs", id=config.BASE_WF_ID, page_id=page, limit=100, **extra)
+                        code, j = call("workflow/jobs", id=config.BASE_WF_ID, page_id=page, **extra)
                         if code == 200 and isinstance(j, dict) and j.get("code") == 1:
                             break
                     except httpx.HTTPError as e:
@@ -244,14 +273,21 @@ def sync_jobs(full=False):
                 jobs = [x for x in _as_list(_ok(code, j, "workflow/jobs").get("jobs")) if isinstance(x, dict) and x.get("id")]
                 if not jobs:
                     break
-                con.executemany("""INSERT OR REPLACE INTO base_jobs(id,workflow_id,name,invoice_code,state,stage_id,assignee,creator,since,
-                    last_update,finish_at,stage_start,stage_deadline,amount,fail_reason,moves) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                con.executemany("""INSERT INTO base_jobs(id,workflow_id,name,invoice_code,state,stage_id,assignee,creator,since,
+                    last_update,finish_at,stage_start,stage_deadline,amount,fail_reason,moves) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(id) DO UPDATE SET workflow_id=excluded.workflow_id, name=excluded.name,
+                    invoice_code=COALESCE(excluded.invoice_code, base_jobs.invoice_code), state=excluded.state, stage_id=excluded.stage_id,
+                    assignee=excluded.assignee, creator=excluded.creator, since=excluded.since, last_update=excluded.last_update,
+                    finish_at=excluded.finish_at, stage_start=excluded.stage_start, stage_deadline=excluded.stage_deadline,
+                    amount=excluded.amount, fail_reason=excluded.fail_reason, moves=excluded.moves""",
                                 [_job_row(x) for x in jobs])
                 con.commit()
                 n += len(jobs)
-                if n >= int(j.get("total_items") or 0) or len(jobs) < 100:
+                if n >= int(j.get("total_items") or 0) or len(jobs) < per_page:
                     break
                 page += 1
+            match_unlinked(con)
+            con.commit()
             db.set_meta("base_synced_at", _dt.utcnow().isoformat(timespec="seconds") + "Z")
             db.set_meta("base_synced_n", str(n))
             return n
@@ -352,7 +388,7 @@ def journey(f, t, sale_sql="", sale_params=()):
         r["since"] = _ts(r["since"])
     # 4. Hoá đơn hoàn thành trong kỳ trên KiotViet mà không có nhiệm vụ trên Base
     sj = "JOIN customers c ON c.id = i.customer_id" if sale_sql else ""
-    first = db.one("SELECT MIN(since) m FROM base_jobs WHERE workflow_id=?", wp)["m"]
+    first = db.one("SELECT MIN(since) m FROM base_jobs WHERE workflow_id=? AND invoice_code IS NOT NULL AND matched IS NULL", wp)["m"]
     first_d = _ts(first)[:10] if first else None
     missing, missing_n = [], 0
     if first_d:
@@ -362,6 +398,7 @@ def journey(f, t, sale_sql="", sale_params=()):
         missing_n = db.one("SELECT COUNT(*) n " + cond, p)["n"]
         missing = db.rows("SELECT i.code, i.purchase_date, i.customer_name, i.sold_by_name, i.branch_name, COALESCE(i.net_total,i.total) total " + cond + " ORDER BY i.purchase_date DESC LIMIT 300", p)
     return {"ready": True, "workflow": db.get_meta("base_wf_name") or "", "synced_at": db.get_meta("base_synced_at"),
+            "missing_from": first_d, "unlinked": db.one("SELECT COUNT(*) n FROM base_jobs WHERE workflow_id=? AND invoice_code IS NULL", wp)["n"],
             "stages": out_stages, "by_person": by_person, "stuck": stuck, "missing": missing, "missing_n": missing_n,
             "period": {"total": len(per), "done": done, "failed": failed, "active": len(per) - done - failed,
                        "avg_total_h": round(sum(total_secs) / len(total_secs) / 3600, 1) if total_secs else None,

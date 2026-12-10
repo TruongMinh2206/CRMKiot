@@ -74,9 +74,10 @@ CREATE TABLE IF NOT EXISTS base_stages (id INTEGER PRIMARY KEY, workflow_id INTE
 CREATE TABLE IF NOT EXISTS base_jobs (
   id INTEGER PRIMARY KEY, workflow_id INTEGER, name TEXT, invoice_code TEXT, state TEXT, stage_id INTEGER,
   assignee TEXT, creator TEXT, since INTEGER, last_update INTEGER, finish_at INTEGER, stage_start INTEGER, stage_deadline INTEGER,
-  amount REAL, fail_reason TEXT, moves TEXT
+  amount REAL, fail_reason TEXT, moves TEXT, matched TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_bj_code ON base_jobs(invoice_code);
+CREATE INDEX IF NOT EXISTS ix_inv_code ON invoices(code);
 CREATE INDEX IF NOT EXISTS ix_bj_since ON base_jobs(since);
 CREATE INDEX IF NOT EXISTS ix_bj_state ON base_jobs(state, stage_id);
 
@@ -355,6 +356,8 @@ def init():
             con.execute("ALTER TABLE notes ADD COLUMN lead_id INTEGER")
         # Bỏ cột raw không dùng ở invoices/products/orders -> DB nhẹ đi ~4 lần
         icols = [r[1] for r in con.execute("PRAGMA table_info(invoices)")]
+        if "matched" not in [r[1] for r in con.execute("PRAGMA table_info(base_jobs)")]:
+            con.execute("ALTER TABLE base_jobs ADD COLUMN matched TEXT")
         if "net_total" not in icols:
             con.execute("ALTER TABLE invoices ADD COLUMN net_total REAL")
             con.execute("DELETE FROM meta WHERE key='net_total_filled'")
