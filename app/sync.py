@@ -639,8 +639,10 @@ def drop_inactive_sales():
     with db.cursor() as con:
         for old_name, new_name in ren.items():
             for col in ("sale_name", "sale_manual"):
-                con.execute(f"UPDATE customers SET {col}=? WHERE {col}=?", ((new_name or "").strip() or None, old_name))
-    keep = active_sales() - {k for k, v in ren.items() if not (v or "").strip()}
+                # so tên đã bỏ khoảng trắng thừa: KiotViet có tên dạng "NVKD HƯỜNG " (dư dấu cách cuối)
+                con.execute(f"UPDATE customers SET {col}=? WHERE TRIM({col})=?", ((new_name or "").strip() or None, old_name.strip()))
+    gone = {k.strip() for k, v in ren.items() if not (v or "").strip()}
+    keep = {k for k in active_sales() if (k or "").strip() not in gone}
     if not keep:
         return 0
     with db.cursor() as con:
