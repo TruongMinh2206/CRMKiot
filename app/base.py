@@ -25,7 +25,9 @@ def _url(path):
 def call(path, **data):
     if not config.BASE_WF_TOKEN:
         raise HTTPException(400, "Chưa đặt BASE_WF_TOKEN trong biến môi trường")
-    r = httpx.post(_url(path), data={"access_token": config.BASE_WF_TOKEN, **{k: v for k, v in data.items() if v is not None}}, timeout=40)
+    # Token phát hành từ 2026 là bản v2 (dạng "1234~…"): Base yêu cầu gửi bằng khoá access_token_v2 thay cho access_token
+    key = "access_token_v2" if "~" in config.BASE_WF_TOKEN else "access_token"
+    r = httpx.post(_url(path), data={key: config.BASE_WF_TOKEN.strip(), **{k: v for k, v in data.items() if v is not None}}, timeout=40)
     try:
         return r.status_code, r.json()
     except Exception:
