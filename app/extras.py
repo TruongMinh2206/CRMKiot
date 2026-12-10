@@ -398,7 +398,7 @@ def board(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias
         b["cancelled_list"] = [r for r in b["cancelled_list"] if allowed(user, r["sale"])]
         bd = b["boss_daily"]
         bd["rows"] = [r for r in bd["rows"] if allowed(user, r["sale"])]
-        cnt = [r for r in bd["rows"] if not r["no_kpi"]]
+        cnt = bd["rows"]
         bd["day_total"] = [sum(r["daily"][i] for r in cnt) for i in range(len(bd["days"]))]
         bd["total"] = sum(r["total"] for r in cnt)
     return b

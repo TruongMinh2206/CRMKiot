@@ -604,15 +604,39 @@ CUST_EXPR = "COALESCE(NULLIF(c.sale_manual,''), NULLIF(c.sale_name,''), '(Chưa 
 INV_EXPR = "COALESCE(NULLIF(i.sold_by_name,''),'(Không rõ)')"
 
 
+SPLIT_SALES_DEFAULT = ["Kế toán bán hàng"]
+
+
+def split_sales():
+    """Tên sale dùng chung cho nhiều người (vd "Kế toán bán hàng" = KT Hạnh + KT Hoàn): trên bảng doanh số,
+    khách của các tên này tính cho đúng người xuất hoá đơn chứ không gộp vào tên chung. Đổi ở meta split_sales (JSON)."""
+    import json
+    try:
+        v = json.loads(db.get_meta("split_sales") or "null")
+    except ValueError:
+        v = None
+    return [str(x) for x in v] if isinstance(v, list) else list(SPLIT_SALES_DEFAULT)
+
+
+def cust_expr(alias="i"):
+    """Sale phụ trách khách; riêng khách của tên sale dùng chung thì lấy người bán trên hoá đơn (alias) nếu có."""
+    sp = split_sales()
+    if not sp:
+        return CUST_EXPR
+    q = ",".join("'" + x.replace("'", "''") + "'" for x in sp)
+    return (f"(CASE WHEN {CUST_EXPR} IN ({q}) AND COALESCE(TRIM({alias}.sold_by_name),'') <> '' "
+            f"THEN {inv_seller(alias)} ELSE {CUST_EXPR} END)")
+
+
 def _seller_expr(basis, boss=False):
     """basis: customer | invoice | accounting (giống cách kế toán đang tính tay).
     Chế độ 'accounting': khách sale tính theo người bán trên hoá đơn,
     khách sếp tính theo sale phụ trách khách (như BẢNG 1 + BẢNG 2 của kế toán)."""
     if basis == "accounting":
-        return CUST_EXPR if boss else inv_seller()
+        return cust_expr() if boss else inv_seller()
     if basis == "invoice":
         return inv_seller()
-    return CUST_EXPR
+    return cust_expr()
 
 
 DEFAULT_ALLOC = {"normal": 35, "excl_new": 20, "excl_old": 30, "slow": 10, "new_customer": 5}
@@ -681,9 +705,9 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
     # người chịu trách nhiệm của phiếu trả: theo khách, hoặc theo người bán hoá đơn gốc
     # hàng trả của khách sale phải quy theo đúng trục với doanh số khách sale
     rx = (inv_seller("oi", "(Trả hàng cũ)")
-          if basis in ("invoice", "accounting") else CUST_EXPR)
+          if basis in ("invoice", "accounting") else cust_expr("oi"))
     # hàng trả của khách sếp quy theo trục của khách sếp
-    brx0 = (inv_seller("oi", "(Trả hàng cũ)") if basis == "invoice" else CUST_EXPR)
+    brx0 = (inv_seller("oi", "(Trả hàng cũ)") if basis == "invoice" else cust_expr("oi"))
     cm = cat_map()
 
     bx = _seller_expr(basis, boss=True)
@@ -695,7 +719,7 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
                           "invoices": r["invoices"], "customers": r["customers"]}
     for r in db.rows(f"""SELECT {bx} s, SUM(COALESCE(i.net_total, i.total)) rev_boss, COUNT(*) invoices
         FROM invoices i JOIN customers c ON c.id=i.customer_id
-        WHERE {INV_OK} AND COALESCE(c.is_boss,0)=1 AND COALESCE(c.boss_no_kpi,0)=0
+        WHERE {INV_OK} AND COALESCE(c.is_boss,0)=1
           AND i.purchase_date BETWEEN ? AND ? GROUP BY 1""", (f, t)):
         d0 = totals.setdefault(r["s"], {"rev_sale": 0, "rev_boss": 0, "invoices": 0, "customers": 0})
         d0["rev_boss"] = r["rev_boss"] or 0
@@ -713,7 +737,7 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
     for r in db.rows(f"""SELECT {brx0} s, SUM(r.total) ret_boss, COUNT(*) ret_n
         FROM returns r JOIN customers c ON c.id=r.customer_id
         LEFT JOIN invoices oi ON oi.id=r.invoice_id
-        WHERE COALESCE(c.is_boss,0)=1 AND COALESCE(c.boss_no_kpi,0)=0
+        WHERE COALESCE(c.is_boss,0)=1
           AND r.return_date BETWEEN ? AND ? GROUP BY 1""", (f, t)):
         d0 = rets.setdefault(r["s"], {"ret_sale": 0, "ret_boss": 0, "ret_n": 0})
         d0["ret_boss"] = r["ret_boss"] or 0
@@ -1053,7 +1077,7 @@ def boss_daily(from_d, to_d):
         rows.append({"code": c["code"], "name": c["name"], "sale": c["sale"], "no_kpi": bool(c["no_kpi"]),
                      "id": c["id"], "daily": daily, "gross": sum(s.values()), "returns": sum(rt.values()),
                      "total": sum(daily), "invoices": inv.get(c["id"], 0)})
-    counted = [r for r in rows if not r["no_kpi"]]
+    counted = rows   # khách sếp có doanh số là vẫn tính, kể cả khách đánh dấu "K áp KPI"
     return {"days": days, "rows": rows,
             "day_total": [sum(r["daily"][i] for r in counted) for i in range(len(days))],
             "total": sum(r["total"] for r in counted), "gross": sum(r["gross"] for r in counted),
