@@ -641,6 +641,24 @@ def drop_inactive_sales():
             for col in ("sale_name", "sale_manual"):
                 # so tên đã bỏ khoảng trắng thừa: KiotViet có tên dạng "NVKD HƯỜNG " (dư dấu cách cuối)
                 con.execute(f"UPDATE customers SET {col}=? WHERE TRIM({col})=?", ((new_name or "").strip() or None, old_name.strip()))
+    # tên được gộp sang tên khác: đổi luôn ở tài khoản, team, chỉ tiêu KPI, việc, khách tiềm năng, chăm sóc khách
+    with db.cursor() as con:
+        for old_name, new_name in ren.items():
+            old, new = old_name.strip(), (new_name or "").strip()
+            if not old or not new or old == new:
+                continue
+            for tbl, col in (("crm_users", "sale_name"), ("tasks", "assigned_to"), ("leads", "sale"), ("cust_profiles", "sale"),
+                             ("care_members", "sale"), ("care_fb", "sale")):
+                try:
+                    con.execute(f"UPDATE {tbl} SET {col}=? WHERE TRIM({col})=?", (new, old))
+                except Exception:
+                    log.exception("đổi tên sale ở %s", tbl)
+            for tbl in ("teams", "kpi_targets"):          # có khoá chính theo tên: trùng thì giữ dòng của tên mới
+                try:
+                    con.execute(f"UPDATE OR IGNORE {tbl} SET sale=? WHERE TRIM(sale)=?", (new, old))
+                    con.execute(f"DELETE FROM {tbl} WHERE TRIM(sale)=?", (old,))
+                except Exception:
+                    log.exception("đổi tên sale ở %s", tbl)
     gone = {k.strip() for k, v in ren.items() if not (v or "").strip()}
     keep = {k for k in active_sales() if (k or "").strip() not in gone}
     if not keep:
