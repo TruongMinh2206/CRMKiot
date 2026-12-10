@@ -77,3 +77,34 @@ def probe(workflow_id: str = None, page_id: int = 1, user=Depends(current_user))
         except Exception as e:  # noqa: BLE001
             out["jobs"][p] = {"error": str(e)[:200]}
     return out
+
+
+@router.get("/probe-auth")
+def probe_auth(user=Depends(current_user)):
+    """Dò cách Base nhận token v2: thử các cách gửi, chỉ trả về thông báo của Base (không trả token)."""
+    _admin(user)
+    t = (config.BASE_WF_TOKEN or "").strip()
+    u = _url("workflows/get")
+    tries = {
+        "form access_token_v2": dict(data={"access_token_v2": t}),
+        "form access_token": dict(data={"access_token": t}),
+        "form both": dict(data={"access_token": t, "access_token_v2": t}),
+        "query access_token_v2": dict(params={"access_token_v2": t}),
+        "json access_token_v2": dict(json={"access_token_v2": t}),
+        "bearer": dict(headers={"Authorization": f"Bearer {t}"}),
+        "bearer + form empty": dict(headers={"Authorization": f"Bearer {t}"}, data={"page_id": 1}),
+        "header access_token_v2": dict(headers={"access_token_v2": t}),
+        "header x-api-key": dict(headers={"x-api-key": t}),
+    }
+    out = {"fingerprint": {"len": len(t), "tail": t[-4:], "has_tilde": "~" in t, "raw_len": len(config.BASE_WF_TOKEN or "")}}
+    for name, kw in tries.items():
+        try:
+            r = httpx.post(u, timeout=30, **kw)
+            try:
+                j = r.json()
+                out[name] = {"http": r.status_code, "code": j.get("code"), "message": j.get("message"), "keys": list(j.keys())[:12]}
+            except Exception:
+                out[name] = {"http": r.status_code, "text": r.text[:120]}
+        except Exception as e:  # noqa: BLE001
+            out[name] = {"error": str(e)[:120]}
+    return out
