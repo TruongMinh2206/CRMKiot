@@ -178,11 +178,14 @@ def test_tang_qua_phan_biet_nhan_vien_doi_tac(admin):
               {"name": "Live KOL A", "sale": "Sales V"}, {"name": "Chọn tay", "ctype": "staff"}):
         assert admin.post(f"/api/care/camps/{g}/members", json=b).status_code == 200
     d = admin.get(f"/api/care/camps/{g}").json()
+    # nhân viên công ty không thuộc Khách tiềm năng: ẩn khỏi danh sách và số liệu, chỉ báo số đã ẩn
     K = {m["name"]: m["kind"] for m in d["members"]}
-    assert K == {"Đại lý Ruột": "old", "Nguyễn Thị Nhân Viên": "staff", "Bạn Sếp": "staff", "Live KOL A": "other", "Chọn tay": "staff"}
-    assert d["summary"]["staff"] == 3 and d["summary"]["other"] == 1
+    assert K == {"Đại lý Ruột": "old", "Live KOL A": "other"}
+    assert d["summary"]["n"] == 2 and d["summary"]["staff_hidden"] == 3 and d["summary"]["other"] == 1
+    assert next(c for c in admin.get("/api/care/camps?kind=gift").json() if c["id"] == g)["n"] == 2
     P = {p["name"]: p["kind"] for p in admin.get("/api/care/people").json()["rows"]}
-    assert P["Live KOL A"] == "other" and P["Bạn Sếp"] == "staff"
+    assert P == {"Đại lý Ruột": "old", "Live KOL A": "other"}
+    assert db.one("SELECT COUNT(*) n FROM care_members WHERE camp_id=?", (g,))["n"] == 5        # không xoá dữ liệu
 
 
 def test_khach_moi_dua_sang_tep_qua_van_la_khach_moi(admin):

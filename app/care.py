@@ -83,6 +83,8 @@ def _staff_names():
 
 
 def _is_staff(m, names):
+    if m.get("ctype") in ("staff", "other"):        # sale đã chọn tay
+        return m["ctype"] == "staff"
     return _nm(m["sale"]) == "noi bo" or (not m["customer_id"] and _nm(m["name"]) in names)
 
 
@@ -227,8 +229,9 @@ def camps(kind: str = "gift", user=Depends(current_user)):
     seen = _sales_seen(user)
     rows = db.rows("SELECT * FROM care_campaigns WHERE kind=? ORDER BY closed, COALESCE(start_d,'') DESC, id DESC", (kind,))
     cnt = {}
-    for m in db.rows("SELECT camp_id, sale, stage, steps FROM care_members"):
-        if seen is not None and (m["sale"] or "") not in seen:
+    staff = _staff_names()
+    for m in db.rows("SELECT camp_id, sale, stage, steps, name, customer_id, ctype FROM care_members"):
+        if (seen is not None and (m["sale"] or "") not in seen) or _is_staff(m, staff):
             continue
         c = cnt.setdefault(m["camp_id"], {"n": 0, "done": 0})
         c["n"] += 1
@@ -316,6 +319,9 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
         m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), start,
                             "engage" if m["from_id"] else c["kind"], _is_staff(m, staff))     # from_id: đưa sang từ chiến dịch tương tác
         m["phase"] = gift_phase(m["steps"]) if c["kind"] == "gift" else eng_phase(m["stage"])
+    hidden = sum(1 for m in ms if m["kind"] == "staff")         # nhân viên công ty: không thuộc Khách tiềm năng, chỉ báo số đã ẩn
+    ms = [m for m in ms if m["kind"] != "staff"]
+    cids = [m["customer_id"] for m in ms]
     if c["kind"] == "gift":
         anchors = [m["anchor_d"] or start for m in ms] or [start]
         f = (date.fromisoformat(min(anchors)) - timedelta(days=win)).isoformat()
@@ -332,8 +338,7 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
             n = len(rows)
             o = {"n": n, "cost": round(sum(m["cost"] or 0 for m in rows)), "rev_before": sum(m["rev_before"] for m in rows),
                  "rev_after": sum(m["rev_after"] for m in rows), "bought": sum(1 for m in rows if m["n_after"]),
-                 "linked": sum(1 for m in rows if m["customer_id"]), "staff": sum(1 for m in rows if m["kind"] == "staff"),
-                 "other": sum(1 for m in rows if m["kind"] == "other")}
+                 "linked": sum(1 for m in rows if m["customer_id"]), "other": sum(1 for m in rows if m["kind"] == "other")}
             for k in steps:
                 o[k] = sum(1 for m in rows if m["steps"].get(k))
             o["diff"] = o["rev_after"] - o["rev_before"]
@@ -353,7 +358,7 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
     for m in ms:
         by.setdefault(m["sale"] or "(Chưa gán)", []).append(m)
     by_sale = [dict(agg(v), sale=k) for k, v in sorted(by.items(), key=lambda kv: -len(kv[1]))]
-    return {"camp": c, "members": ms, "summary": agg(ms), "by_sale": by_sale, "win": win, "today": today.isoformat(),
+    return {"camp": c, "members": ms, "summary": dict(agg(ms), staff_hidden=hidden), "by_sale": by_sale, "win": win, "today": today.isoformat(),
             "can_edit": is_mgr(user) or c["created_by"] == user["username"]}
 
 
@@ -712,9 +717,10 @@ def people(sale: str = None, user=Depends(current_user)):
         p["kind"] = kind_of(p["ctype"], p["customer_id"], first.get(p["customer_id"]), p["since"], "gift" if only_gift else "engage", p["staff"])
         ph = [x["phase"] for x in p["camps"]]
         p["phase"] = "da" if p["kind"] == "won" else max(ph, key=PHASE_RANK.get) if ph else ""
+    rows = [p for p in rows if p["kind"] != "staff"]          # nhân viên công ty không thuộc Khách tiềm năng
     order = {"dang": 0, "se": 1, "da": 2, "": 3, "dung": 4}
     rows.sort(key=lambda p: (order[p["phase"]], _nm(p["name"])))
-    summ = {"n": len(rows), "kind": {k: sum(1 for p in rows if p["kind"] == k) for k in KIND_LABEL},
+    summ = {"n": len(rows), "kind": {k: sum(1 for p in rows if p["kind"] == k) for k in KIND_LABEL if k != "staff"},
             "phase": {k: sum(1 for p in rows if p["phase"] == k) for k, _ in PHASES}, "none": sum(1 for p in rows if not p["phase"]),
             "profiles": sum(1 for p in rows if p["has_profile"])}
     return {"rows": rows, "summary": summ, "total_fields": len(PF_KEYS),
@@ -783,6 +789,7 @@ def engage(camp: int = 0, closed: int = 0, sale: str = None, user=Depends(curren
         m["days_open"] = None if z else _days(m["first"], today)
         m["n_before_zalo"] = sum(1 for t in tl if z and t["d"][:10] <= z)
         m["can_edit"] = bool(_can_row(user, m["sale"], m["created_by"]))
+    ms = [m for m in ms if m["kind"] != "staff"]
     _auto_order(ms, {m["id"]: camps[m["camp_id"]]["start_d"] or m["created"] or today for m in ms})
     zs = [m for m in ms if m["days_zalo"] is not None]
     live = [m for m in ms if m["stage"] != "drop"]
