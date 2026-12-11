@@ -817,7 +817,7 @@ let navWasMob=navMob.matches;const navMode=()=>{if(navMob.matches!==navWasMob){n
 navMob.addEventListener('change',navMode);addEventListener('resize',navMode);
 function topbar(title,{dates=true,sale=true,extra='',exportKey=null}={}){
   const SL=saleList();const saleSel=sale&&state.user.scope!=='own'?`<div class="msel" id="fSaleBox"><button type="button" class="btn" id="fSaleBtn" title="Chọn một hoặc nhiều sale">${esc(saleLabel())} ▾</button><div class="mselp" id="fSaleP" hidden><input class="f" id="fSaleQ" placeholder="Tìm sale" style="width:100%"><div class="msell">${state.sales.map(s=>`<label><input type="checkbox" value="${esc(s)}" ${SL.includes(s)?'checked':''}> <span>${esc(s)}</span></label>`).join('')}</div><div class="row"><button type="button" class="btn small" id="fSaleClr">Tất cả sale</button><span style="flex:1"></span><button type="button" class="btn small primary" id="fSaleOk">Áp dụng</button></div></div></div>`:'';
-  const dateIn=dates?`<div class="chips" id="quick">${['Tháng này','Tháng trước','7 ngày','30 ngày','Quý này','Năm nay'].map(q=>`<span class="chip">${q}</span>`).join('')}</div>
+  const dateIn=dates?`<div class="chips" id="quick">${['Hôm nay','Tháng này','Tháng trước','7 ngày','30 ngày','Quý này','Năm nay'].map(q=>`<span class="chip">${q}</span>`).join('')}</div>
     <input type="date" id="fFrom" value="${state.from}"> <span class="muted">→</span> <input type="date" id="fTo" value="${state.to}">`:'';
   return `<div class="topbar"><h1>${pgIco(state.page,1)}<span>${title}</span></h1><div class="filters">${dateIn}${saleSel}${extra}${exportKey&&can('export')?`<button class="btn" id="btnExport">⬇ Excel</button>`:''}</div></div>`;
 }
@@ -832,7 +832,7 @@ function bindTopbar(exportKey,xp={}){
     $('#fSaleOk').onclick=()=>{state.sale=[...P.querySelectorAll('.msell input:checked')].map(i=>i.value).join('|');loadPage()};
     $('#fSaleClr').onclick=()=>{state.sale='';loadPage()}}
   document.querySelectorAll('#quick .chip').forEach(c=>c.onclick=()=>{const t=new Date();let f,e=t;
-    switch(c.textContent){case 'Tháng này':f=new Date(t.getFullYear(),t.getMonth(),1);break;case 'Tháng trước':f=new Date(t.getFullYear(),t.getMonth()-1,1);e=new Date(t.getFullYear(),t.getMonth(),0);break;
+    switch(c.textContent){case 'Hôm nay':f=t;break;case 'Tháng này':f=new Date(t.getFullYear(),t.getMonth(),1);break;case 'Tháng trước':f=new Date(t.getFullYear(),t.getMonth()-1,1);e=new Date(t.getFullYear(),t.getMonth(),0);break;
       case '7 ngày':f=new Date(t-6*864e5);break;case '30 ngày':f=new Date(t-29*864e5);break;case 'Quý này':f=new Date(t.getFullYear(),Math.floor(t.getMonth()/3)*3,1);break;case 'Năm nay':f=new Date(t.getFullYear(),0,1)}
     state.from=iso(f);state.to=iso(e);loadPage()});
   if(exportKey&&$('#btnExport'))$('#btnExport').onclick=()=>{window.location=`/api/export/${exportKey}?${qs(typeof xp==='function'?xp():xp)}`};
