@@ -1,0 +1,55 @@
+"""Cài đặt và sao lưu: gộp / ẩn tên sale, cài đặt phòng giao việc, danh sách bảng / khoá được sao lưu."""
+import json
+import re
+
+from app import backup, db, reports
+
+
+def test_gop_va_an_ten_sale(admin):
+    r = admin.post("/api/sales/map", json={"set": {"Sale X": "Sales Gộp", "Sale Cũ": ""}})
+    assert r.status_code == 200, r.text
+    assert admin.get("/api/sales/map").json() == {"Sale X": "Sales Gộp", "Sale Cũ": ""}
+    assert reports.hidden_sales() == ["Sale Cũ"]          # tên mới rỗng = ẩn
+    admin.post("/api/sales/map", json={"remove": ["Sale Cũ"]})
+    assert reports.hidden_sales() == []
+
+
+def test_nguoi_ban_bi_an_ve_chua_gan(admin):
+    admin.post("/api/sales/map", json={"set": {"Sale Nghỉ": ""}})
+    with db.cursor() as con:
+        con.execute("INSERT INTO invoices(id,code,sold_by_name) VALUES(1,'HD1','Sale Nghỉ'),(2,'HD2','Sale B'),(3,'HD3','')")
+    got = {r["code"]: r["s"] for r in db.rows(f"SELECT i.code, {reports.inv_seller('i')} s FROM invoices i")}
+    assert got == {"HD1": "(Chưa gán)", "HD2": "Sale B", "HD3": "(Không rõ)"}
+
+
+def test_luu_cai_dat_phong_giu_gia_tri_khong_hien_tren_form(admin):
+    """Lỗi cũ: form Cài đặt giao việc không gửi keep_days / bonus_pct nên mỗi lần Lưu hai giá trị này về mặc định."""
+    base = {"code": "MKT", "name": "Marketing", "prefix": "MKT", "active": True}
+    r = admin.post("/api/work/depts", json={**base, "cfg": {"keep_days": 45, "bonus_pct": 15, "day_hours": 8}})
+    assert r.status_code == 200, r.text
+    # đúng những trường form wkCfgSave() gửi lên
+    form = {"sheet_id": "", "sheet_tab": "GIAO VIỆC", "recur_tab": "", "day_hours": "7", "sat_hours": "4", "manager_pct": "20",
+            "revise_pct": "10", "late": "1; 0,8; 0,6", "due_time": "23:59", "no_approve": True}
+    assert admin.post("/api/work/depts", json={**base, "cfg": form}).status_code == 200
+    cfg = json.loads(db.one("SELECT cfg FROM work_depts WHERE code='MKT'")["cfg"])
+    assert cfg["keep_days"] == 45 and cfg["bonus_pct"] == 15
+    assert cfg["day_hours"] == 7 and cfg["no_approve"] is True
+
+
+def test_moi_bang_sao_luu_deu_ton_tai(client):
+    have = {r["name"] for r in db.rows("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert set(backup.TABLES) <= have
+
+
+def test_khoa_cai_dat_dung_trong_code_deu_duoc_sao_luu():
+    """Khoá meta do người dùng đặt (set_meta với tên cố định) phải nằm trong backup.SETTING_KEYS, nếu không sẽ mất sau mỗi lần deploy.
+    Các khoá chỉ là trạng thái / dấu đã chạy thì ghi vào NOT_SETTINGS bên dưới."""
+    from pathlib import Path
+    src = "\n".join(p.read_text(encoding="utf-8") for p in (Path(__file__).parent.parent / "app").glob("*.py"))
+    used = set(re.findall(r"set_meta\(\s*[\"']([a-z0-9_]+)[\"']", src))
+    NOT_SETTINGS = {"last_sync", "last_verify", "last_verify_report", "db_snapshot_at", "db_snapshot_bytes", "db_restored_at",
+                    # trạng thái đồng bộ KiotViet / Base: đi cùng dữ liệu KiotViet trong bản chụp 6 giờ, không phải cài đặt
+                    "base_synced_at", "base_synced_n", "base_wf_name", "cashflow_filled", "returns_filled", "trade_mark_filled",
+                    "verified_v1", "cust_full_day", "cn_last_hook"}
+    missing = sorted(k for k in used if k not in backup.SETTING_KEYS and k not in NOT_SETTINGS)
+    assert not missing, f"Khoá meta chưa sao lưu (thêm vào backup.SETTING_KEYS hoặc NOT_SETTINGS): {missing}"

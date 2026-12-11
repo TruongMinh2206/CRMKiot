@@ -906,6 +906,9 @@ async def depts_save(request: Request, user=Depends(current_user)):
     if not code:
         raise HTTPException(400, "Thiếu mã phòng")
     cfg = dict(DEFAULT_CFG)
+    old = db.one("SELECT cfg FROM work_depts WHERE code=?", (code,))
+    if old:                                   # giá trị không có trên form (keep_days, bonus_pct…) giữ nguyên, không về mặc định
+        cfg.update({k: v for k, v in json.loads(old["cfg"] or "{}").items() if k in DEFAULT_CFG})
     cfg.update({k: v for k, v in (b.get("cfg") or {}).items() if k in DEFAULT_CFG})
     cfg["sheet_id"] = _sheet_id(str(cfg.get("sheet_id") or ""))
     cfg["sheet_tab"] = str(cfg.get("sheet_tab") or "GIAO VIỆC").strip()
