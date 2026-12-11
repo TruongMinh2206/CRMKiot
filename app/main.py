@@ -794,6 +794,12 @@ def startup():
     rooms.seed()
     timesheet.seed()
     events.upgrade()
+    try:
+        n = care.upgrade()            # khách mới từ sự kiện → chiến dịch đi tương tác (chạy lại không sinh trùng)
+        if n:
+            logging.info("care.upgrade: chuyển %d khách từ sự kiện sang chiến dịch đi tương tác", n)
+    except Exception:
+        logging.exception("care.upgrade")
     cd = db.get_meta("churn_days")
     if cd:
         config.CHURN_DAYS = int(cd)

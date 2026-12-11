@@ -210,10 +210,15 @@ CREATE TABLE IF NOT EXISTS care_campaigns (
 CREATE TABLE IF NOT EXISTS care_members (
   id INTEGER PRIMARY KEY AUTOINCREMENT, camp_id INTEGER, customer_id INTEGER, code TEXT, name TEXT, phone TEXT, address TEXT,
   sale TEXT, ctype TEXT, brand TEXT, link TEXT, gift TEXT, cost REAL DEFAULT 0, stage TEXT, steps TEXT, anchor_d TEXT,
-  note TEXT, data TEXT, lead_id INTEGER, from_id INTEGER, created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
+  note TEXT, data TEXT, lead_id INTEGER, from_id INTEGER, created TEXT, created_by TEXT, updated TEXT, updated_by TEXT,
+  src TEXT                 -- 'fb:<id>' = chuyển từ bảng care_fb cũ
 );
 CREATE INDEX IF NOT EXISTS ix_care_m_camp ON care_members(camp_id);
--- Khách mới từ sự kiện / Facebook (app/care.py, phần /fb)
+-- Mỗi lần một người vào tương tác với khách trong chiến dịch đi tương tác (thả tim, bình luận, nhắn tin, gọi / gặp)
+CREATE TABLE IF NOT EXISTS care_touch (id INTEGER PRIMARY KEY AUTOINCREMENT, member_id INTEGER, username TEXT, name TEXT, kind TEXT, d TEXT,
+  note TEXT, created TEXT);
+CREATE INDEX IF NOT EXISTS ix_care_touch ON care_touch(member_id);
+-- Khách mới từ sự kiện / Facebook — bảng cũ, đã chuyển sang chiến dịch đi tương tác (care.upgrade); giữ lại để đối chiếu
 CREATE TABLE IF NOT EXISTS care_fb (id INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT, name TEXT, profile TEXT, event TEXT, phone TEXT, zalo TEXT,
   zalo_at TEXT, sale TEXT, assigned_at TEXT, gift TEXT, gift_at TEXT, status TEXT DEFAULT 'open', data TEXT, note TEXT,
   created TEXT, created_by TEXT, created_name TEXT, updated TEXT);
@@ -390,6 +395,7 @@ def init():
             con.execute("ALTER TABLE invoice_details ADD COLUMN trade_mark TEXT")
         for t, adds in (("crm_users", ("dept TEXT", "active INTEGER DEFAULT 1", "ver INTEGER DEFAULT 0", "created TEXT", "last_login TEXT")),
                         ("campaign_entries", ("year_end TEXT",)),
+                        ("care_members", ("src TEXT",)),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT"))):
