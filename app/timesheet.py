@@ -816,6 +816,19 @@ def _reg_locks():
         return {}
 
 
+def _reg_wlocks():
+    """Các tuần đang khoá: {ngày thứ 2 của tuần: 1}."""
+    try:
+        return json.loads(db.get_meta("ts_reg_lock_w") or "{}")
+    except ValueError:
+        return {}
+
+
+def _monday(ds):
+    d = date.fromisoformat(ds)
+    return (d - timedelta(days=d.weekday())).isoformat()
+
+
 def _reg_autofill(today):
     """Tự tạo lịch tháng này (từ hôm nay) và tháng sau cho người đang làm mà chưa có ô nào trong tháng đó.
     Mã mỗi thứ lấy theo thói quen 5 tuần gần nhất của chính người đó (vd. Kho làm cả thứ 7), không có thì T2–T6 F, T7 S, CN NT; ngày lễ = L."""
@@ -885,7 +898,7 @@ def reg_view(month: str = None, d1: str = None, d2: str = None, user=Depends(cur
                     "form": p.get("form") or "", "username": p.get("username") or "", "active": p.get("active"), "cells": c, "work": t[0], "paid": t[1], "unpaid": t[2], "trip": t[3], "sum": sum(t)})
     return {"mgr": mgr(user), "me": me["id"] if me else None, "d1": a.isoformat(), "d2": b.isoformat(), "today": now().date().isoformat(),
             "days": days, "people": out, "codes": {k: {"label": v[0], "tone": v[5]} for k, v in REG.items()},
-            "locks": [k for k, v in _reg_locks().items() if v], "auto": (db.get_meta("ts_reg_auto", "1") or "1") == "1",
+            "locks": [k for k, v in _reg_locks().items() if v], "wlocks": [k for k, v in _reg_wlocks().items() if v], "auto": (db.get_meta("ts_reg_auto", "1") or "1") == "1",
             "users": (db.rows("""SELECT username, display_name, dept FROM crm_users WHERE COALESCE(active,1)=1
                                  AND username NOT IN (SELECT username FROM ts_people WHERE username IS NOT NULL) ORDER BY display_name""")
                       if mgr(user) else [])}
@@ -898,6 +911,17 @@ async def reg_lock(request: Request, user=Depends(current_user)):
     b = await request.json()
     if "auto" in b:
         db.set_meta("ts_reg_auto", "1" if b.get("auto") else "0")
+    if b.get("week"):                       # khoá / mở một tuần (T2–CN), truyền ngày bất kỳ trong tuần
+        try:
+            w = _monday(str(b["week"])[:10])
+        except ValueError:
+            raise HTTPException(400, "Tuần chưa đúng")
+        W = _reg_wlocks()
+        if b.get("lock"):
+            W[w] = 1
+        else:
+            W.pop(w, None)
+        db.set_meta("ts_reg_lock_w", json.dumps(W))
     if b.get("month"):
         m = str(b["month"])[:7]
         if not re.fullmatch(r"\d{4}-\d{2}", m):
@@ -908,7 +932,7 @@ async def reg_lock(request: Request, user=Depends(current_user)):
         else:
             L.pop(m, None)
         db.set_meta("ts_reg_lock", json.dumps(L))
-    return {"ok": True, "locks": [k for k, v in _reg_locks().items() if v]}
+    return {"ok": True, "locks": [k for k, v in _reg_locks().items() if v], "wlocks": [k for k, v in _reg_wlocks().items() if v]}
 
 
 @router.post("/reg/person")
@@ -954,7 +978,7 @@ async def reg_save(request: Request, user=Depends(current_user)):
     """{cells: [{person_id, d, code}]} — code rỗng = xoá. Nhân viên chỉ đăng ký ô của chính mình, từ hôm nay trở đi; HCNS sửa mọi ô."""
     b = await request.json()
     me, m, today, t = _person_of(user), mgr(user), now().date().isoformat(), now().isoformat(timespec="minutes")
-    n, locks = 0, _reg_locks()
+    n, locks, wlocks = 0, _reg_locks(), _reg_wlocks()
     with db.cursor() as con:
         for c in (b.get("cells") or [])[:2000]:
             try:
@@ -968,6 +992,8 @@ async def reg_save(request: Request, user=Depends(current_user)):
                     raise HTTPException(403, "Ngày đã qua — nhờ HCNS sửa giúp")
                 if locks.get(d[:7]):
                     raise HTTPException(403, f"HCNS đã khoá đăng ký tháng {d[5:7]}/{d[:4]} — nhờ HCNS sửa giúp")
+                if wlocks.get(_monday(d)):
+                    raise HTTPException(403, f"HCNS đã khoá đăng ký tuần có ngày {d[8:10]}/{d[5:7]} — nhờ HCNS sửa giúp")
             raw = str(c.get("code") or "").strip()
             if not raw:
                 con.execute("DELETE FROM ts_reg WHERE person_id=? AND d=?", (pid, d))
