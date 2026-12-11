@@ -64,7 +64,7 @@ def test_luong_su_kien_sep_chia_sale_zalo(client):
     assert w.post(f"/api/care/members/{mid}/touch", json={"kind": "msg"}).json()["stage"] == "touch"
     assert w.post(f"/api/care/members/{mid}/step", json={"stage": "zalo", "d": "2026-12-11"}).status_code == 200
     m = _row(w, mid)
-    assert m["stage"] == "zalo" and m["n_touch"] == 3 and m["sale"] == "Sales W" and m["phase"] == "dang"
+    assert m["stage"] == "zalo" and m["n_touch"] == 3 and m["sale"] == "Sales W" and m["phase"] == "se"     # khách mới chưa có đơn = Sẽ
     assert m["days_zalo"] == 0 and m["n_before_zalo"] == 3
 
 
@@ -110,9 +110,7 @@ def test_buoc_tang_qua_co_lam_banner(admin):
     mid = admin.post(f"/api/care/camps/{g}/members", json={"name": "Khách C"}).json()["id"]
     assert admin.post(f"/api/care/members/{mid}/step", json={"key": "banner", "on": True}).status_code == 200
     m = admin.get(f"/api/care/camps/{g}").json()["members"][0]
-    assert m["steps"]["banner"] and m["phase"] == "dang"
-    admin.post(f"/api/care/members/{mid}/step", json={"key": "met", "on": True})
-    assert admin.get(f"/api/care/camps/{g}").json()["members"][0]["phase"] == "da"
+    assert m["steps"]["banner"] and m["phase"] == "dang"            # đối tác / khách cũ trong tệp quà luôn là Đang chăm
 
 
 def test_danh_sach_khach_chung_moi_cu_se_dang_da(admin):
@@ -215,3 +213,18 @@ def test_chia_deu_khach_cho_sale(client):
     assert rows[ids[0]]["sale"] == "Sales Cũ"
     assert all(rows[i]["stage"] == "assign" for i in ids[1:])
     assert login(client, "sale.v").post("/api/care/members/claim_bulk", json={"ids": ids, "sales": ["Sales V"]}).status_code == 403
+
+
+def test_trang_thai_cham_theo_loai_khach(admin):
+    """Khách cũ / đối tác luôn Đang chăm; khách mới là Sẽ tới khi có đơn đầu tiên (Đã); khách mới bỏ theo là Dừng."""
+    _cust(7, "Khách Ruột", "0907000007", first_buy="2025-01-01")
+    e, g = _camp(admin, "engage"), _camp(admin, "gift", "Quà Tết")
+    admin.post(f"/api/care/camps/{g}/members", json={"name": "Khách Ruột", "phone": "0907000007"})
+    a = admin.post(f"/api/care/camps/{e}/members", json={"name": "Shop Mới"}).json()["id"]
+    b = admin.post(f"/api/care/camps/{e}/members", json={"name": "Shop Bỏ"}).json()["id"]
+    admin.post(f"/api/care/members/{a}/step", json={"stage": "talk"})
+    admin.post(f"/api/care/members/{b}/step", json={"stage": "drop"})
+    P = {p["name"]: p["phase"] for p in admin.get("/api/care/people").json()["rows"]}
+    assert P == {"Khách Ruột": "dang", "Shop Mới": "se", "Shop Bỏ": "dung"}
+    rows = admin.get("/api/care/people").json()["rows"]
+    assert rows[0]["name"] == "Shop Mới"                                   # khách mới cần làm quen lên đầu

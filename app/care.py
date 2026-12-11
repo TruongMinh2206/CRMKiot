@@ -49,6 +49,16 @@ def gift_phase(steps):
     return "da" if steps.get("met") else "dang" if any(steps.get(k) for k, _ in GIFT_STEPS) else "se"
 
 
+def phase_of(kind, stage=""):
+    """Trạng thái chăm của khách: khách cũ / đối tác luôn là Đang chăm. Khách mới (gom link Facebook, chia sale làm quen)
+    là Sẽ cho tới khi có đơn đầu tiên → Đã (thành khách); khách mới bỏ theo → Dừng."""
+    if kind in ("old", "other", "staff"):
+        return "dang"
+    if kind == "won" or stage == "order":
+        return "da"
+    return "dung" if stage == "drop" else "se"
+
+
 def _first_buy(cids):
     """Ngày mua đầu tiên của từng khách KiotViet."""
     out, cids = {}, [c for c in set(cids) if c]
@@ -318,7 +328,7 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
     for m in ms:
         m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), start,
                             "engage" if m["from_id"] else c["kind"], _is_staff(m, staff))     # from_id: đưa sang từ chiến dịch tương tác
-        m["phase"] = gift_phase(m["steps"]) if c["kind"] == "gift" else eng_phase(m["stage"])
+        m["phase"] = phase_of(m["kind"], m["stage"] if c["kind"] == "engage" else "")
     hidden = sum(1 for m in ms if m["kind"] == "staff")         # nhân viên công ty: không thuộc Khách tiềm năng, chỉ báo số đã ẩn
     ms = [m for m in ms if m["kind"] != "staff"]
     cids = [m["customer_id"] for m in ms]
@@ -647,7 +657,6 @@ async def profile_import(request: Request, user=Depends(current_user)):
 # Danh sách khách chung (tab Chân dung KH): mỗi khách một dòng. Khách cũ có chân dung 26 mục; khách mới lấy chân dung rút gọn
 # ghi khi đi tương tác. Kèm loại khách (mới / cũ) và trạng thái chăm (sẽ / đang / đã / dừng) gộp qua mọi chiến dịch.
 # ===========================================================================
-PHASE_RANK = {"dung": 0, "se": 1, "dang": 2, "da": 3}
 
 
 def _sees(m, seen, sale, me):
@@ -715,13 +724,14 @@ def people(sale: str = None, user=Depends(current_user)):
         p["last_d"], p["rev90"] = b.get("last_d") or "", round(b.get("rev90") or 0)
         only_gift = bool(p["camps"]) and all(x["kind"] == "gift" for x in p["camps"])
         p["kind"] = kind_of(p["ctype"], p["customer_id"], first.get(p["customer_id"]), p["since"], "gift" if only_gift else "engage", p["staff"])
-        ph = [x["phase"] for x in p["camps"]]
-        p["phase"] = "da" if p["kind"] == "won" else max(ph, key=PHASE_RANK.get) if ph else ""
+        eng = [x["stage"] for x in p["camps"] if x["kind"] == "engage"]
+        dropped = bool(eng) and len(eng) == len(p["camps"]) and all(st == "drop" for st in eng)
+        p["phase"] = phase_of(p["kind"], "drop" if dropped else "order" if "order" in eng else "")
     rows = [p for p in rows if p["kind"] != "staff"]          # nhân viên công ty không thuộc Khách tiềm năng
-    order = {"dang": 0, "se": 1, "da": 2, "": 3, "dung": 4}
+    order = {"se": 0, "dang": 1, "da": 2, "dung": 3}          # khách mới cần làm quen lên đầu
     rows.sort(key=lambda p: (order[p["phase"]], _nm(p["name"])))
     summ = {"n": len(rows), "kind": {k: sum(1 for p in rows if p["kind"] == k) for k in KIND_LABEL if k != "staff"},
-            "phase": {k: sum(1 for p in rows if p["phase"] == k) for k, _ in PHASES}, "none": sum(1 for p in rows if not p["phase"]),
+            "phase": {k: sum(1 for p in rows if p["phase"] == k) for k, _ in PHASES},
             "profiles": sum(1 for p in rows if p["has_profile"])}
     return {"rows": rows, "summary": summ, "total_fields": len(PF_KEYS),
             "customers": db.one("SELECT COUNT(*) n FROM customers WHERE is_active=1")["n"]}
@@ -778,7 +788,7 @@ def engage(camp: int = 0, closed: int = 0, sale: str = None, user=Depends(curren
         m["stage"] = ENG_OLD.get(m["stage"], m["stage"]) or "plan"
         m["camp"] = c["name"]
         m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), c["start_d"], "engage", _is_staff(m, staff))
-        m["phase"] = eng_phase(m["stage"])
+        m["phase"] = phase_of(m["kind"], m["stage"])
         tl = T.get(m["id"], [])
         m["touches"], m["n_touch"] = tl, len(tl)
         m["who"] = sorted({t["name"] for t in tl})
