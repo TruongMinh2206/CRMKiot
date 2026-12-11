@@ -11,6 +11,7 @@ import base64
 import calendar
 import csv
 import io
+import json
 import re
 import unicodedata
 from datetime import date, datetime, time, timedelta
@@ -804,10 +805,67 @@ def _reg_range(month, d1, d2):
     return _month(month)
 
 
+REG_DEFAULT = ["F", "F", "F", "F", "F", "S", "NT"]          # T2 … CN
+_REG_HABIT = ("F", "S", "C", "NT", "ON", "N")
+
+
+def _reg_locks():
+    try:
+        return json.loads(db.get_meta("ts_reg_lock") or "{}")
+    except ValueError:
+        return {}
+
+
+def _reg_autofill(today):
+    """Tự tạo lịch tháng này (từ hôm nay) và tháng sau cho người đang làm mà chưa có ô nào trong tháng đó.
+    Mã mỗi thứ lấy theo thói quen 5 tuần gần nhất của chính người đó (vd. Kho làm cả thứ 7), không có thì T2–T6 F, T7 S, CN NT; ngày lễ = L."""
+    if (db.get_meta("ts_reg_auto", "1") or "1") != "1":
+        return 0
+    m1 = today.replace(day=1)
+    m2 = (m1 + timedelta(days=32)).replace(day=1)
+    n = 0
+    for ms in (m1, m2):
+        me = ms.replace(day=calendar.monthrange(ms.year, ms.month)[1])
+        key = f"ts_reg_auto:{ms.isoformat()[:7]}"
+        start = max(ms, today)
+        have = {r["person_id"] for r in db.rows("SELECT DISTINCT person_id FROM ts_reg WHERE d BETWEEN ? AND ?", (ms.isoformat(), me.isoformat()))}
+        todo = [p for p in db.rows("SELECT id FROM ts_people WHERE active=1") if p["id"] not in have]
+        if not todo or start > me:
+            continue
+        hol = {h["d"] for h in db.rows("SELECT d FROM ts_holidays WHERE d BETWEEN ? AND ?", (ms.isoformat(), me.isoformat()))}
+        t = now().isoformat(timespec="minutes")
+        with db.cursor() as con:
+            for p in todo:
+                seen = [{} for _ in range(7)]
+                for r in con.execute("SELECT d, code FROM ts_reg WHERE person_id=? AND d BETWEEN ? AND ?",
+                                     (p["id"], (start - timedelta(days=35)).isoformat(), (start - timedelta(days=1)).isoformat())).fetchall():
+                    if r["code"] in _REG_HABIT:
+                        w = date.fromisoformat(r["d"]).weekday()
+                        seen[w][r["code"]] = seen[w].get(r["code"], 0) + 1
+                pat = [max(seen[w], key=seen[w].get) if seen[w] else REG_DEFAULT[w] for w in range(7)]
+                d = start
+                while d <= me:
+                    con.execute("INSERT OR IGNORE INTO ts_reg(person_id,d,code,updated_by,updated) VALUES(?,?,?,?,?)",
+                                (p["id"], d.isoformat(), "L" if d.isoformat() in hol else pat[d.weekday()], "Tự động", t))
+                    d += timedelta(days=1)
+                    n += 1
+        db.set_meta(key, t)
+    return n
+
+
 @router.get("/reg")
 def reg_view(month: str = None, d1: str = None, d2: str = None, user=Depends(current_user)):
     a, b = _reg_range(month, d1, d2)
-    people = db.rows("SELECT id,name,username,dept,code,level,form,position FROM ts_people WHERE active=1 ORDER BY position, name")
+    today = now().date()
+    if b >= today.replace(day=1):
+        _reg_autofill(today)
+    people = db.rows("""SELECT id,name,username,dept,code,level,form,position,active FROM ts_people
+                        WHERE active=1 OR id IN (SELECT person_id FROM ts_reg WHERE d BETWEEN ? AND ?) ORDER BY position, name""",
+                     (a.isoformat(), b.isoformat()))
+    order = {}
+    for p in people:
+        order.setdefault(p.get("dept") or "", len(order))
+    people.sort(key=lambda p: order[p.get("dept") or ""])
     cells = {}
     for r in db.rows("SELECT person_id, d, code FROM ts_reg WHERE d BETWEEN ? AND ?", (a.isoformat(), b.isoformat())):
         cells.setdefault(r["person_id"], {})[r["d"]] = r["code"]
@@ -824,9 +882,71 @@ def reg_view(month: str = None, d1: str = None, d2: str = None, user=Depends(cur
             for i in range(4):
                 t[i] += REG[code][i + 1] if code in REG else 0
         out.append({"id": p["id"], "name": p["name"], "dept": p.get("dept") or "", "code": p.get("code") or "", "level": p.get("level") or "",
-                    "form": p.get("form") or "", "cells": c, "work": t[0], "paid": t[1], "unpaid": t[2], "trip": t[3], "sum": sum(t)})
+                    "form": p.get("form") or "", "username": p.get("username") or "", "active": p.get("active"), "cells": c, "work": t[0], "paid": t[1], "unpaid": t[2], "trip": t[3], "sum": sum(t)})
     return {"mgr": mgr(user), "me": me["id"] if me else None, "d1": a.isoformat(), "d2": b.isoformat(), "today": now().date().isoformat(),
-            "days": days, "people": out, "codes": {k: {"label": v[0], "tone": v[5]} for k, v in REG.items()}}
+            "days": days, "people": out, "codes": {k: {"label": v[0], "tone": v[5]} for k, v in REG.items()},
+            "locks": [k for k, v in _reg_locks().items() if v], "auto": (db.get_meta("ts_reg_auto", "1") or "1") == "1",
+            "users": (db.rows("""SELECT username, display_name, dept FROM crm_users WHERE COALESCE(active,1)=1
+                                 AND username NOT IN (SELECT username FROM ts_people WHERE username IS NOT NULL) ORDER BY display_name""")
+                      if mgr(user) else [])}
+
+
+@router.post("/reg/lock")
+async def reg_lock(request: Request, user=Depends(current_user)):
+    """{month: "2026-12", lock: true/false} — khoá thì nhân viên không tự sửa lịch tháng đó (HCNS vẫn sửa được). {auto: true/false} bật/tắt tự tạo lịch tháng sau."""
+    _need_mgr(user)
+    b = await request.json()
+    if "auto" in b:
+        db.set_meta("ts_reg_auto", "1" if b.get("auto") else "0")
+    if b.get("month"):
+        m = str(b["month"])[:7]
+        if not re.fullmatch(r"\d{4}-\d{2}", m):
+            raise HTTPException(400, "Tháng chưa đúng")
+        L = _reg_locks()
+        if b.get("lock"):
+            L[m] = 1
+        else:
+            L.pop(m, None)
+        db.set_meta("ts_reg_lock", json.dumps(L))
+    return {"ok": True, "locks": [k for k, v in _reg_locks().items() if v]}
+
+
+@router.post("/reg/person")
+async def reg_person(request: Request, user=Depends(current_user)):
+    """Thêm / sửa / bỏ một người trong bảng đăng ký lịch làm (cũng là danh sách nhân sự của Bảng công).
+    {id?, name, dept, code, level, form, username} · {id, remove: true} = ngừng theo dõi (giữ lịch cũ)."""
+    _need_mgr(user)
+    b = await request.json()
+    pid = int(b.get("id") or 0)
+    with db.cursor() as con:
+        if b.get("remove"):
+            con.execute("UPDATE ts_people SET active=0 WHERE id=?", (pid,))
+            con.execute("DELETE FROM ts_reg WHERE person_id=? AND d>?", (pid, now().date().isoformat()))
+            return {"ok": True}
+        name, dept = (b.get("name") or "").strip(), (b.get("dept") or "").strip()
+        if not name:
+            raise HTTPException(400, "Thiếu họ tên")
+        un = (b.get("username") or "").strip() or None
+        if un and con.execute("SELECT 1 FROM ts_people WHERE username=? AND id<>?", (un, pid)).fetchone():
+            raise HTTPException(400, "Tài khoản này đã gắn với người khác")
+        f = (name, dept, (b.get("code") or "").strip(), (b.get("level") or "").strip(), (b.get("form") or "").strip() or "Full-Time", un)
+        if pid:
+            old = con.execute("SELECT dept FROM ts_people WHERE id=?", (pid,)).fetchone()
+            con.execute("UPDATE ts_people SET name=?, dept=?, code=?, level=?, form=?, username=?, active=1 WHERE id=?", f + (pid,))
+            if old and (old["dept"] or "") != dept:
+                pos = con.execute("SELECT MAX(position) m FROM ts_people WHERE dept=? AND id<>?", (dept, pid)).fetchone()["m"]
+                if pos is not None:
+                    con.execute("UPDATE ts_people SET position=? WHERE id=?", (pos, pid))
+        else:
+            if con.execute("SELECT 1 FROM ts_people WHERE active=1 AND name=? AND COALESCE(dept,'')=?", (name, dept)).fetchone():
+                raise HTTPException(400, "Người này đã có trong bộ phận")
+            pos = con.execute("SELECT MAX(position) m FROM ts_people WHERE dept=?", (dept,)).fetchone()["m"]
+            if pos is None:
+                pos = (con.execute("SELECT MAX(position) m FROM ts_people").fetchone()["m"] or 0) + 1
+            sh = con.execute("SELECT id FROM ts_shifts WHERE active=1 ORDER BY id").fetchone()
+            pid = con.execute("""INSERT INTO ts_people(name,dept,code,level,form,username,shift_id,workdays,active,kiot_name,leave_quota,position)
+                                 VALUES(?,?,?,?,?,?,?,?,1,'',12,?)""", f + (sh["id"] if sh else None, "123456", pos)).lastrowid
+    return {"ok": True, "id": pid}
 
 
 @router.post("/reg")
@@ -834,7 +954,7 @@ async def reg_save(request: Request, user=Depends(current_user)):
     """{cells: [{person_id, d, code}]} — code rỗng = xoá. Nhân viên chỉ đăng ký ô của chính mình, từ hôm nay trở đi; HCNS sửa mọi ô."""
     b = await request.json()
     me, m, today, t = _person_of(user), mgr(user), now().date().isoformat(), now().isoformat(timespec="minutes")
-    n = 0
+    n, locks = 0, _reg_locks()
     with db.cursor() as con:
         for c in (b.get("cells") or [])[:2000]:
             try:
@@ -846,6 +966,8 @@ async def reg_save(request: Request, user=Depends(current_user)):
                     raise HTTPException(403, "Bạn chỉ đăng ký lịch của chính mình")
                 if d < today:
                     raise HTTPException(403, "Ngày đã qua — nhờ HCNS sửa giúp")
+                if locks.get(d[:7]):
+                    raise HTTPException(403, f"HCNS đã khoá đăng ký tháng {d[5:7]}/{d[:4]} — nhờ HCNS sửa giúp")
             raw = str(c.get("code") or "").strip()
             if not raw:
                 con.execute("DELETE FROM ts_reg WHERE person_id=? AND d=?", (pid, d))
