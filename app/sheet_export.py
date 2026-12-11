@@ -134,7 +134,7 @@ def _pct(v, tg, text=False):
     """Phần trăm. text=True thêm dấu ' để Google Sheet giữ nguyên chuỗi, không đổi thành số."""
     if not tg:
         return ""
-    return f"{'\'' if text else ''}{round(v / tg * 100)}%"
+    return ("'" if text else "") + f"{round(v / tg * 100)}%"
 
 
 def _st(v, tg):
