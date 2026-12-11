@@ -87,7 +87,7 @@ def test_khach_moi_co_don_tu_chuyen_buoc_co_don(admin):
     a = admin.post(f"/api/care/camps/{cid}/members", json={"name": "Spa Mới", "phone": "0901000001"}).json()["id"]
     b = admin.post(f"/api/care/camps/{cid}/members", json={"name": "Đại lý Cũ", "phone": "0901000002"}).json()["id"]
     ma, mb = _row(admin, a), _row(admin, b)
-    assert (ma["kind"], ma["stage"], ma["phase"]) == ("won", "order", "da")
+    assert (ma["kind"], ma["stage"], ma["phase"]) == ("won", "order", "dang")
     assert (mb["kind"], mb["stage"]) == ("old", "plan")
     s = admin.get("/api/care/engage").json()["stats"]
     assert s["won"] == 1 and s["won_rev"] == 1000
@@ -216,7 +216,7 @@ def test_chia_deu_khach_cho_sale(client):
 
 
 def test_trang_thai_cham_theo_loai_khach(admin):
-    """Khách cũ / đối tác luôn Đang chăm; khách mới là Sẽ tới khi có đơn đầu tiên (Đã); khách mới bỏ theo là Dừng."""
+    """Chỉ có Sẽ (khách mới chưa có đơn, kể cả đã dừng theo) và Đang (khách cũ, đối tác, khách mới đã có đơn)."""
     _cust(7, "Khách Ruột", "0907000007", first_buy="2025-01-01")
     e, g = _camp(admin, "engage"), _camp(admin, "gift", "Quà Tết")
     admin.post(f"/api/care/camps/{g}/members", json={"name": "Khách Ruột", "phone": "0907000007"})
@@ -225,6 +225,7 @@ def test_trang_thai_cham_theo_loai_khach(admin):
     admin.post(f"/api/care/members/{a}/step", json={"stage": "talk"})
     admin.post(f"/api/care/members/{b}/step", json={"stage": "drop"})
     P = {p["name"]: p["phase"] for p in admin.get("/api/care/people").json()["rows"]}
-    assert P == {"Khách Ruột": "dang", "Shop Mới": "se", "Shop Bỏ": "dung"}
+    assert P == {"Khách Ruột": "dang", "Shop Mới": "se", "Shop Bỏ": "se"}
+    assert [p["dropped"] for p in admin.get("/api/care/people").json()["rows"]] == [False, True, False]
     rows = admin.get("/api/care/people").json()["rows"]
     assert rows[0]["name"] == "Shop Mới"                                   # khách mới cần làm quen lên đầu

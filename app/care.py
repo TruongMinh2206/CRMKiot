@@ -35,7 +35,7 @@ TOUCH_KINDS = [("like", "Thả tim / like"), ("cmt", "Bình luận"), ("msg", "N
 ENG_PF = [("who", "Khách là ai (spa, shop, KOL, đại lý…)"), ("area", "Khu vực"), ("scale", "Quy mô / kênh bán"),
           ("need", "Quan tâm sản phẩm gì"), ("potential", "Mức tiềm năng")]
 POTENTIAL = ["Cao", "Trung bình", "Thấp"]
-PHASES = [("se", "Sẽ"), ("dang", "Đang"), ("da", "Đã"), ("dung", "Dừng")]
+PHASES = [("se", "Sẽ"), ("dang", "Đang")]
 KIND_LABEL = {"new": "Khách mới", "won": "Mới → đã có đơn", "old": "Khách cũ", "staff": "Nhân viên", "other": "Đối tác / khác"}
 CTYPES = ("new", "old", "staff", "other")       # loại sale chọn tay khi thêm / sửa khách (rỗng = CRM tự nhận)
 KINDS = ("gift", "engage")
@@ -49,14 +49,10 @@ def gift_phase(steps):
     return "da" if steps.get("met") else "dang" if any(steps.get(k) for k, _ in GIFT_STEPS) else "se"
 
 
-def phase_of(kind, stage=""):
-    """Trạng thái chăm của khách: khách cũ / đối tác luôn là Đang chăm. Khách mới (gom link Facebook, chia sale làm quen)
-    là Sẽ cho tới khi có đơn đầu tiên → Đã (thành khách); khách mới bỏ theo → Dừng."""
-    if kind in ("old", "other", "staff"):
-        return "dang"
-    if kind == "won" or stage == "order":
-        return "da"
-    return "dung" if stage == "drop" else "se"
+def phase_of(kind):
+    """Trạng thái chăm chỉ có hai: Sẽ = khách mới (gom link Facebook, chia sale làm quen) chưa có đơn;
+    Đang = khách cũ, đối tác, và khách mới đã có đơn đầu tiên."""
+    return "se" if kind == "new" else "dang"
 
 
 def _first_buy(cids):
@@ -302,7 +298,7 @@ def _auto_order(ms, since):
         lst = sorted(S.get(m["customer_id"]) or [])
         m["rev_since"], m["n_since"] = _win(lst, since[m["id"]][:10], today)
         if m["n_since"] and m["kind"] != "old" and m["stage"] not in ("order", "drop"):
-            m["stage"], m["phase"] = "order", "da"
+            m["stage"] = "order"
             m["steps"]["order"] = next((d for d, v, k in lst if k and d >= since[m["id"]][:10]), today)
             upd.append((json.dumps(m["steps"]), m["id"]))
     if upd:
@@ -328,7 +324,7 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
     for m in ms:
         m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), start,
                             "engage" if m["from_id"] else c["kind"], _is_staff(m, staff))     # from_id: đưa sang từ chiến dịch tương tác
-        m["phase"] = phase_of(m["kind"], m["stage"] if c["kind"] == "engage" else "")
+        m["phase"] = phase_of(m["kind"])
     hidden = sum(1 for m in ms if m["kind"] == "staff")         # nhân viên công ty: không thuộc Khách tiềm năng, chỉ báo số đã ẩn
     ms = [m for m in ms if m["kind"] != "staff"]
     cids = [m["customer_id"] for m in ms]
@@ -726,10 +722,10 @@ def people(sale: str = None, user=Depends(current_user)):
         p["kind"] = kind_of(p["ctype"], p["customer_id"], first.get(p["customer_id"]), p["since"], "gift" if only_gift else "engage", p["staff"])
         eng = [x["stage"] for x in p["camps"] if x["kind"] == "engage"]
         dropped = bool(eng) and len(eng) == len(p["camps"]) and all(st == "drop" for st in eng)
-        p["phase"] = phase_of(p["kind"], "drop" if dropped else "order" if "order" in eng else "")
+        p["phase"], p["dropped"] = phase_of(p["kind"]), dropped
     rows = [p for p in rows if p["kind"] != "staff"]          # nhân viên công ty không thuộc Khách tiềm năng
-    order = {"se": 0, "dang": 1, "da": 2, "dung": 3}          # khách mới cần làm quen lên đầu
-    rows.sort(key=lambda p: (order[p["phase"]], _nm(p["name"])))
+    order = {"se": 0, "dang": 1}                                # khách mới cần làm quen lên đầu
+    rows.sort(key=lambda p: (order[p["phase"]], p["dropped"], _nm(p["name"])))
     summ = {"n": len(rows), "kind": {k: sum(1 for p in rows if p["kind"] == k) for k in KIND_LABEL if k != "staff"},
             "phase": {k: sum(1 for p in rows if p["phase"] == k) for k, _ in PHASES},
             "profiles": sum(1 for p in rows if p["has_profile"])}
@@ -788,7 +784,7 @@ def engage(camp: int = 0, closed: int = 0, sale: str = None, user=Depends(curren
         m["stage"] = ENG_OLD.get(m["stage"], m["stage"]) or "plan"
         m["camp"] = c["name"]
         m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), c["start_d"], "engage", _is_staff(m, staff))
-        m["phase"] = phase_of(m["kind"], m["stage"])
+        m["phase"] = phase_of(m["kind"])
         tl = T.get(m["id"], [])
         m["touches"], m["n_touch"] = tl, len(tl)
         m["who"] = sorted({t["name"] for t in tl})
@@ -805,9 +801,10 @@ def engage(camp: int = 0, closed: int = 0, sale: str = None, user=Depends(curren
     live = [m for m in ms if m["stage"] != "drop"]
     by = {}
     for m in ms:
-        o = by.setdefault(m["sale"] or "(Chưa chia)", {"n": 0, "se": 0, "dang": 0, "da": 0, "dung": 0, "won": 0, "rev": 0, "touch": 0})
+        o = by.setdefault(m["sale"] or "(Chưa chia)", {"n": 0, "se": 0, "dang": 0, "drop": 0, "won": 0, "rev": 0, "touch": 0})
         o["n"] += 1
         o[m["phase"]] += 1
+        o["drop"] += m["stage"] == "drop"
         o["touch"] += m["n_touch"]
         if m["kind"] == "won":
             o["won"] += 1
