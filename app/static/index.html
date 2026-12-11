@@ -3267,7 +3267,7 @@ async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{}
 // Bảng công & lịch làm việc — mỗi người xem của mình; phòng HCNS quản lý (sửa công, duyệt đơn, nhập file chấm công)
 // ============================================================================
 const TS_TONE={ok:'good',late:'late',missing:'warn',none:'bad',absent:'bad',leave:'info',unpaid:'mute',trip:'info',holiday:'hol',off:'off',future:'fut',today:'fut',extra:'good'};
-const TS_CODE=o=>({ok:'✓',late:'M',missing:'!',none:'—',absent:'KP',leave:o.kind==='P2'?'P½':'P',unpaid:'KL',trip:'CT',holiday:'L',off:'',future:'·',today:'·',extra:'+'}[o.state]??'');
+const TS_CODE=o=>o.code||({ok:'✓',late:'M',missing:'!',none:'—',absent:'KP',leave:o.kind==='P2'?'P½':'P',unpaid:'KL',trip:'CT',holiday:'L',off:'',future:'·',today:'·',extra:'+'}[o.state]??'');
 const TS_ST=[['ok','Đúng giờ'],['late','Đi muộn / về sớm'],['missing','Chấm công thiếu'],['none','Chưa chấm công'],['leave','Nghỉ phép / công tác'],['holiday','Nghỉ lễ']];
 const tsMin=m=>m>=60?`${Math.floor(m/60)}g${m%60?String(m%60).padStart(2,'0'):''}`:`${m}p`;
 const tsNum=x=>String(Math.round(x*10)/10).replace('.',',');

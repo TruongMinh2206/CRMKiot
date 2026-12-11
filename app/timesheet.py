@@ -29,6 +29,7 @@ KINDS = {"P": "Nghỉ phép", "P2": "Nghỉ nửa ngày (phép)", "KL": "Nghỉ 
 REQ_KINDS = {"P": "Nghỉ phép", "P2": "Nghỉ nửa ngày", "KL": "Nghỉ không lương", "CT": "Công tác",
              "LATE": "Xin đi muộn", "EARLY": "Xin về sớm", "FIX": "Quên chấm công"}
 DOW = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+REQ_REG = {"P": "P", "KL": "N", "CT": "CT"}      # đơn đã duyệt → mã đăng ký lịch làm
 
 
 def seed():
@@ -89,18 +90,29 @@ def _ctx(d1, d2, pids=None):
         q += f" AND person_id IN ({','.join('?' * len(pids)) or 'NULL'})"
         p += list(pids)
     days = {(r["person_id"], r["d"]): r for r in db.rows(q, p)}
+    rq = "SELECT person_id, d, code FROM ts_reg" + q[len("SELECT * FROM ts_days"):]
+    reg = {(r["person_id"], r["d"]): r["code"] for r in db.rows(rq, p)}
     grace = int(db.get_meta("ts_grace", "0") or 0)
-    return shifts, hol, days, grace
+    return shifts, hol, days, grace, reg
 
 
-def calc(person, d, row, shifts, hol, grace, today):
-    """Một ngày của một người → trạng thái, công, phút đi muộn / về sớm / làm thêm."""
+# Lịch đăng ký (ts_reg) đọc vào bảng công khi ngày đó HCNS chưa đặt loại ngày (sửa tay / đơn đã duyệt luôn được ưu tiên):
+REG_OFF = ("NT", "NB", "OF")                 # ngày nghỉ: không xếp ca, không báo "Chưa chấm công"
+REG_AWAY = ("ON", "T", "CT", "CTT", "KK")    # làm ở nơi khác, không cần chấm công: công theo bảng REG
+REG_HALF = ("S", "C", "PS", "PC")            # làm nửa ngày: không tính đi muộn / về sớm
+REG_LEAVE = {"N": "unpaid", "P": "leave", "Ô": "leave", "CĐ": "leave", "TS": "leave", "L": "holiday"}   # nghỉ cả ngày
+
+
+def calc(person, d, row, shifts, hol, grace, today, reg=None):
+    """Một ngày của một người → trạng thái, công, phút đi muộn / về sớm / làm thêm.
+    reg = mã đăng ký lịch làm của ngày đó (nếu có)."""
     row = row or {}
     ds = d.isoformat()
     kind = row.get("kind") or ""
+    reg = reg if reg in REG and not kind else None
     sid = row.get("shift_id") or person.get("shift_id")
-    work_day = str(d.isoweekday()) in (person.get("workdays") or "123456")
-    scheduled = bool(sid) and (bool(row.get("shift_id")) or (work_day and ds not in hol)) and kind != "OFF"
+    work_day = str(d.isoweekday()) in (person.get("workdays") or "123456") or reg == "F"     # đăng ký F ngày nghỉ = đi làm
+    scheduled = bool(sid) and (bool(row.get("shift_id")) or (work_day and ds not in hol)) and kind != "OFF" and reg not in REG_OFF
     sh = shifts.get(sid) if scheduled else None
     cin, cout = row.get("cin"), row.get("cout")
     ex = row.get("excuse") or ""
@@ -119,6 +131,24 @@ def calc(person, d, row, shifts, hol, grace, today):
     elif cin and cout:                                   # làm ngoài ca (ngày nghỉ / chưa xếp ca)
         o["work"] = 1.0
         o["ot"] = max(0, _min(cout) - _min(cin))
+    o["reg"] = reg or ""
+    if reg:
+        name = REG[reg][0]
+        if reg in REG_AWAY:
+            o.update(state="trip", label=name, code=reg, work=float(REG[reg][1]), late=0, early=0)
+            return o
+        if reg in REG_LEAVE and not (cin or cout):
+            o.update(state=REG_LEAVE[reg], label=name, code=reg, work=0.0, leave=1.0 if reg == "P" else 0.0)
+            return o
+        if reg in REG_HALF:
+            paid = reg in ("PS", "PC")
+            o.update(late=0, early=0, leave=0.5 if paid else 0.0, code=reg)
+            if cin and cout:
+                o.update(work=0.5, state="leave" if paid else "ok", label=name)
+                return o
+            if paid and not cin and not cout:
+                o.update(work=0.0, state="leave", label=name)
+                return o
     if kind == "P":
         o.update(leave=1.0, work=0.0, state="leave", label="Nghỉ phép")
     elif kind == "P2":
@@ -150,6 +180,8 @@ def calc(person, d, row, shifts, hol, grace, today):
         o.update(state="today", label="Chưa chấm công")
     else:
         o.update(state="none", label="Chưa chấm công")
+    if (reg in REG_OFF and o["state"] == "off") or (reg in REG_HALF and o["state"] == "future"):
+        o.update(label=REG[reg][0], code=reg)
     return o
 
 
@@ -175,18 +207,23 @@ def _sum(days):
 
 
 def _leave_year(pid, year):
+    """Ngày phép năm đã dùng: loại ngày P / P2 trên bảng công + phép đăng ký trên lịch làm (P, PS, PC) ở ngày chưa đặt loại ngày."""
     r = db.one("SELECT SUM(CASE kind WHEN 'P' THEN 1 WHEN 'P2' THEN 0.5 ELSE 0 END) n FROM ts_days WHERE person_id=? AND d LIKE ?",
                (pid, f"{year}-%"))
-    return (r or {}).get("n") or 0
+    g = db.one("""SELECT SUM(CASE r.code WHEN 'P' THEN 1 WHEN 'PS' THEN 0.5 WHEN 'PC' THEN 0.5 ELSE 0 END) n FROM ts_reg r
+                  LEFT JOIN ts_days t ON t.person_id=r.person_id AND t.d=r.d
+                  WHERE r.person_id=? AND r.d LIKE ? AND COALESCE(t.kind,'')=''""", (pid, f"{year}-%"))
+    return ((r or {}).get("n") or 0) + ((g or {}).get("n") or 0)
 
 
 def person_month(person, d1, d2):
-    shifts, hol, rows, grace = _ctx(d1, d2, [person["id"]])
+    shifts, hol, rows, grace, reg = _ctx(d1, d2, [person["id"]])
     today = now().date()
     out = []
     d = d1
     while d <= d2:
-        out.append(calc(person, d, rows.get((person["id"], d.isoformat())), shifts, hol, grace, today))
+        k = (person["id"], d.isoformat())
+        out.append(calc(person, d, rows.get(k), shifts, hol, grace, today, reg.get(k)))
         d += timedelta(days=1)
     return out
 
@@ -221,14 +258,15 @@ def grid(month: str = None, user=Depends(current_user)):
     _need_mgr(user)
     d1, d2 = _month(month)
     people = db.rows("SELECT * FROM ts_people WHERE active=1 ORDER BY position, name")
-    shifts, hol, rows, grace = _ctx(d1, d2)
+    shifts, hol, rows, grace, reg = _ctx(d1, d2)
     today = now().date()
     out = []
     for p in people:
         days = []
         d = d1
         while d <= d2:
-            days.append(calc(p, d, rows.get((p["id"], d.isoformat())), shifts, hol, grace, today))
+            k = (p["id"], d.isoformat())
+            days.append(calc(p, d, rows.get(k), shifts, hol, grace, today, reg.get(k)))
             d += timedelta(days=1)
         out.append({"id": p["id"], "name": p["name"], "username": p["username"], "days": days, "total": _sum(days)})
     return {"month": d1.isoformat()[:7], "people": out, "holidays": hol,
@@ -394,6 +432,8 @@ async def save_holiday(request: Request, user=Depends(current_user)):
                 con.execute("DELETE FROM ts_holidays WHERE d=?", (d.isoformat(),))
             else:
                 con.execute("INSERT OR REPLACE INTO ts_holidays(d,name) VALUES(?,?)", (d.isoformat(), (b.get("name") or "Nghỉ lễ").strip()[:60]))
+                # lịch làm CRM tự điền trước khi có ngày lễ này → đổi thành L (ô người dùng tự đăng ký thì giữ nguyên)
+                con.execute("UPDATE ts_reg SET code='L' WHERE d=? AND updated_by='Tự động'", (d.isoformat(),))
             d += timedelta(days=1)
     return {"ok": True}
 
@@ -464,6 +504,10 @@ def _apply(con, r, by):
         if r["kind"] in ("P", "KL", "CT", "P2"):
             if r["kind"] == "P2" or str(d.isoweekday()) in (p.get("workdays") or "123456"):
                 _upsert(con, p["id"], ds, by, kind=r["kind"], note=f"Đơn #{r['id']}")
+                if r["kind"] in REQ_REG:            # lịch đăng ký đổi theo đơn đã duyệt (nửa ngày: không rõ sáng / chiều nên giữ nguyên)
+                    con.execute("""INSERT INTO ts_reg(person_id,d,code,updated_by,updated) VALUES(?,?,?,?,?)
+                                   ON CONFLICT(person_id,d) DO UPDATE SET code=excluded.code, updated_by=excluded.updated_by, updated=excluded.updated""",
+                                (p["id"], ds, REQ_REG[r["kind"]], by, now().isoformat(timespec="minutes")))
         else:
             cur = con.execute("SELECT * FROM ts_days WHERE person_id=? AND d=?", (p["id"], ds)).fetchone()
             cur = dict(cur) if cur else {}
@@ -829,40 +873,63 @@ def _monday(ds):
     return (d - timedelta(days=d.weekday())).isoformat()
 
 
+def _reg_tails():
+    """Các tháng đã điền nốt ngày cuối tháng: {"2026-12": 1}."""
+    try:
+        return json.loads(db.get_meta("ts_reg_tail") or "{}")
+    except ValueError:
+        return {}
+
+
 def _reg_autofill(today):
     """Tự tạo lịch tháng này (từ hôm nay) và tháng sau cho người đang làm mà chưa có ô nào trong tháng đó.
-    Mã mỗi thứ lấy theo thói quen 5 tuần gần nhất của chính người đó (vd. Kho làm cả thứ 7), không có thì T2–T6 F, T7 S, CN NT; ngày lễ = L."""
+    Mã mỗi thứ lấy theo thói quen 5 tuần gần nhất của chính người đó (vd. Kho làm cả thứ 7), không có thì T2–T6 F, T7 S, CN NT; ngày lễ = L.
+    Người đã có lịch trong tháng nhưng trống mấy ngày cuối (sheet cũ chỉ đến 30/12) thì điền nốt — mỗi tháng một lần, để ai cố ý xoá thì không điền lại.
+    Người có mã gần nhất là OF (nghỉ việc) thì không tạo lịch."""
     if (db.get_meta("ts_reg_auto", "1") or "1") != "1":
         return 0
     m1 = today.replace(day=1)
     m2 = (m1 + timedelta(days=32)).replace(day=1)
+    tails = _reg_tails()
     n = 0
     for ms in (m1, m2):
         me = ms.replace(day=calendar.monthrange(ms.year, ms.month)[1])
-        key = f"ts_reg_auto:{ms.isoformat()[:7]}"
+        ym = ms.isoformat()[:7]
         start = max(ms, today)
-        have = {r["person_id"] for r in db.rows("SELECT DISTINCT person_id FROM ts_reg WHERE d BETWEEN ? AND ?", (ms.isoformat(), me.isoformat()))}
-        todo = [p for p in db.rows("SELECT id FROM ts_people WHERE active=1") if p["id"] not in have]
-        if not todo or start > me:
+        if start > me:
             continue
+        last = {r["person_id"]: r["d"] for r in db.rows("SELECT person_id, MAX(d) d FROM ts_reg WHERE d BETWEEN ? AND ? GROUP BY person_id",
+                                                         (ms.isoformat(), me.isoformat()))}
+        todo = {}                                       # person_id -> ngày bắt đầu điền
+        for p in db.rows("SELECT id FROM ts_people WHERE active=1"):
+            if p["id"] not in last:
+                todo[p["id"]] = start
+            elif not tails.get(ym) and last[p["id"]] < me.isoformat():
+                todo[p["id"]] = max(start, date.fromisoformat(last[p["id"]]) + timedelta(days=1))
         hol = {h["d"] for h in db.rows("SELECT d FROM ts_holidays WHERE d BETWEEN ? AND ?", (ms.isoformat(), me.isoformat()))}
         t = now().isoformat(timespec="minutes")
         with db.cursor() as con:
-            for p in todo:
+            for pid, d in todo.items():
+                prev = con.execute("SELECT code FROM ts_reg WHERE person_id=? AND d<? ORDER BY d DESC LIMIT 1", (pid, d.isoformat())).fetchone()
+                if prev and prev["code"] == "OF":
+                    continue
                 seen = [{} for _ in range(7)]
                 for r in con.execute("SELECT d, code FROM ts_reg WHERE person_id=? AND d BETWEEN ? AND ?",
-                                     (p["id"], (start - timedelta(days=35)).isoformat(), (start - timedelta(days=1)).isoformat())).fetchall():
+                                     (pid, (start - timedelta(days=35)).isoformat(), (start - timedelta(days=1)).isoformat())).fetchall():
                     if r["code"] in _REG_HABIT:
                         w = date.fromisoformat(r["d"]).weekday()
                         seen[w][r["code"]] = seen[w].get(r["code"], 0) + 1
                 pat = [max(seen[w], key=seen[w].get) if seen[w] else REG_DEFAULT[w] for w in range(7)]
-                d = start
                 while d <= me:
                     con.execute("INSERT OR IGNORE INTO ts_reg(person_id,d,code,updated_by,updated) VALUES(?,?,?,?,?)",
-                                (p["id"], d.isoformat(), "L" if d.isoformat() in hol else pat[d.weekday()], "Tự động", t))
+                                (pid, d.isoformat(), "L" if d.isoformat() in hol else pat[d.weekday()], "Tự động", t))
                     d += timedelta(days=1)
                     n += 1
-        db.set_meta(key, t)
+        if todo:
+            db.set_meta(f"ts_reg_auto:{ym}", t)
+        if not tails.get(ym):
+            tails[ym] = 1
+            db.set_meta("ts_reg_tail", json.dumps(tails))
     return n
 
 
