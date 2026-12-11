@@ -36,7 +36,8 @@ ENG_PF = [("who", "Khách là ai (spa, shop, KOL, đại lý…)"), ("area", "Kh
           ("need", "Quan tâm sản phẩm gì"), ("potential", "Mức tiềm năng")]
 POTENTIAL = ["Cao", "Trung bình", "Thấp"]
 PHASES = [("se", "Sẽ"), ("dang", "Đang"), ("da", "Đã"), ("dung", "Dừng")]
-KIND_LABEL = {"new": "Khách mới", "won": "Mới → đã có đơn", "old": "Khách cũ"}
+KIND_LABEL = {"new": "Khách mới", "won": "Mới → đã có đơn", "old": "Khách cũ", "staff": "Nhân viên", "other": "Đối tác / khác"}
+CTYPES = ("new", "old", "staff", "other")       # loại sale chọn tay khi thêm / sửa khách (rỗng = CRM tự nhận)
 KINDS = ("gift", "engage")
 
 
@@ -59,12 +60,30 @@ def _first_buy(cids):
     return out
 
 
-def kind_of(ctype, customer_id, first_d, since):
+def kind_of(ctype, customer_id, first_d, since, camp_kind="engage", staff=False):
     """Khách cũ = đã có đơn trên KiotViet trước khi vào chiến dịch; khách mới có đơn đầu tiên sau đó = 'won' (tính là khách cũ).
-    Chưa ghép được KiotViet thì theo loại sale chọn khi thêm (mặc định khách mới)."""
+    Nhân viên công ty (sale ghi NỘI BỘ / tên trùng danh sách nhân sự) = 'staff'. Chưa ghép được KiotViet: ở chiến dịch đi tương tác
+    là khách mới; ở chiến dịch tặng quà là đối tác / khác (KOL, mối quan hệ của sếp…) — tặng quà chỉ gồm khách cũ và nhân viên."""
+    if ctype in ("staff", "other"):
+        return ctype
+    if staff:
+        return "staff"
     if customer_id and first_d:
         return "old" if not since or first_d < since[:10] else "won"
-    return "old" if ctype == "old" else "new"
+    if ctype == "old":
+        return "old"
+    return "other" if camp_kind == "gift" else "new"
+
+
+def _staff_names():
+    """Tên nhân viên (bảng công + tài khoản CRM), chỉ lấy tên từ 2 chữ trở lên để tránh trùng nhầm."""
+    names = {_nm(r["name"]) for r in db.rows("SELECT name FROM ts_people")}
+    names |= {_nm(r["display_name"]) for r in db.rows("SELECT display_name FROM crm_users")}
+    return {n for n in names if len(n.split()) >= 2}
+
+
+def _is_staff(m, names):
+    return _nm(m["sale"]) == "noi bo" or (not m["customer_id"] and _nm(m["name"]) in names)
 
 
 def _now():
@@ -292,9 +311,10 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
         m["steps"] = json.loads(m["steps"] or "{}")
         m["data"] = json.loads(m["data"] or "{}")
     cids = [m["customer_id"] for m in ms]
-    first = _first_buy(cids)
+    first, staff = _first_buy(cids), _staff_names()
     for m in ms:
-        m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), start)
+        m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), start,
+                            "engage" if m["from_id"] else c["kind"], _is_staff(m, staff))     # from_id: đưa sang từ chiến dịch tương tác
         m["phase"] = gift_phase(m["steps"]) if c["kind"] == "gift" else eng_phase(m["stage"])
     if c["kind"] == "gift":
         anchors = [m["anchor_d"] or start for m in ms] or [start]
@@ -312,7 +332,8 @@ def camp_detail(cid: int, sale: str = None, win: int = 30, user=Depends(current_
             n = len(rows)
             o = {"n": n, "cost": round(sum(m["cost"] or 0 for m in rows)), "rev_before": sum(m["rev_before"] for m in rows),
                  "rev_after": sum(m["rev_after"] for m in rows), "bought": sum(1 for m in rows if m["n_after"]),
-                 "linked": sum(1 for m in rows if m["customer_id"])}
+                 "linked": sum(1 for m in rows if m["customer_id"]), "staff": sum(1 for m in rows if m["kind"] == "staff"),
+                 "other": sum(1 for m in rows if m["kind"] == "other")}
             for k in steps:
                 o[k] = sum(1 for m in rows if m["steps"].get(k))
             o["diff"] = o["rev_after"] - o["rev_before"]
@@ -350,6 +371,8 @@ def _member_vals(b, user, camp, old=None):
         v["address"] = v["address"] or c["address"] or ""
         v["sale"] = v["sale"] or (c["sale"] if c["sale"] != "(Chưa gán)" else "")
     v["sale"] = v["sale"] or (_my_sale(user) if not old else "") or ""     # nhận khách chưa chia: dùng nút Tôi nhận chăm (/claim)
+    if v["ctype"] not in CTYPES:
+        v["ctype"] = ""
     if not v["ctype"]:
         v["ctype"] = "old" if c and (c["total_invoiced"] or 0) > 0 else "new"
     v["cost"] = _num(b["cost"]) if b.get("cost") is not None else (old or {}).get("cost") or 0
@@ -642,20 +665,22 @@ def people(sale: str = None, user=Depends(current_user)):
         p = P.get(k)
         if not p:
             p = P[k] = {"key": k, "customer_id": cid, "code": "", "name": name or "", "phone": phone or "", "sale": "",
-                        "camps": [], "ctype": "", "since": "", "filled": 0, "has_profile": False, "pf": {}}
+                        "camps": [], "ctype": "", "since": "", "filled": 0, "has_profile": False, "pf": {}, "staff": False}
         p["sale"] = p["sale"] or sale_ or ""
         p["code"] = p["code"] or code or ""
         return p
 
+    staff = _staff_names()
     for m in ms:
         c = camps[m["camp_id"]]
         p = person(m["customer_id"], m["code"], m["phone"], m["name"], m["sale"])
+        p["staff"] = p["staff"] or _is_staff(m, staff)
         steps, data = json.loads(m["steps"] or "{}"), json.loads(m["data"] or "{}")
         stage = ENG_OLD.get(m["stage"], m["stage"]) or "plan"
         p["camps"].append({"id": m["id"], "camp_id": c["id"], "camp": c["name"], "kind": c["kind"], "closed": c["closed"],
                            "phase": gift_phase(steps) if c["kind"] == "gift" else eng_phase(stage), "stage": stage, "steps": steps,
                            "start_d": c["start_d"] or "", "sale": m["sale"] or "", "note": m["note"] or "", "gift": m["gift"] or ""})
-        p["ctype"] = "old" if "old" in (p["ctype"], m["ctype"]) else (m["ctype"] or p["ctype"])
+        p["ctype"] = next((k for k in ("staff", "other", "old") if k in (p["ctype"], m["ctype"])), m["ctype"] or p["ctype"])
         p["since"] = min(x for x in (p["since"], c["start_d"] or "9") if x)
         for k in [k for k, _ in ENG_PF] + ["address"]:
             v = data.get(k) if k != "address" else m["address"]
@@ -683,7 +708,8 @@ def people(sale: str = None, user=Depends(current_user)):
         p["since"] = "" if p["since"] == "9" else p["since"]
         b = buy.get(p["customer_id"]) or {}
         p["last_d"], p["rev90"] = b.get("last_d") or "", round(b.get("rev90") or 0)
-        p["kind"] = kind_of(p["ctype"], p["customer_id"], first.get(p["customer_id"]), p["since"])
+        only_gift = bool(p["camps"]) and all(x["kind"] == "gift" for x in p["camps"])
+        p["kind"] = kind_of(p["ctype"], p["customer_id"], first.get(p["customer_id"]), p["since"], "gift" if only_gift else "engage", p["staff"])
         ph = [x["phase"] for x in p["camps"]]
         p["phase"] = "da" if p["kind"] == "won" else max(ph, key=PHASE_RANK.get) if ph else ""
     order = {"dang": 0, "se": 1, "da": 2, "": 3, "dung": 4}
@@ -738,14 +764,14 @@ def engage(camp: int = 0, closed: int = 0, sale: str = None, user=Depends(curren
         part = ids[i:i + 500]
         for t in db.rows(f"SELECT * FROM care_touch WHERE member_id IN ({','.join('?' * len(part))}) ORDER BY d, id", part):
             T.setdefault(t["member_id"], []).append(t)
-    first = _first_buy([m["customer_id"] for m in ms])
+    first, staff = _first_buy([m["customer_id"] for m in ms]), _staff_names()
     today = _today().isoformat()
     for m in ms:
         c = camps[m["camp_id"]]
         m["steps"], m["data"] = json.loads(m["steps"] or "{}"), json.loads(m["data"] or "{}")
         m["stage"] = ENG_OLD.get(m["stage"], m["stage"]) or "plan"
         m["camp"] = c["name"]
-        m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), c["start_d"])
+        m["kind"] = kind_of(m["ctype"], m["customer_id"], first.get(m["customer_id"]), c["start_d"], "engage", _is_staff(m, staff))
         m["phase"] = eng_phase(m["stage"])
         tl = T.get(m["id"], [])
         m["touches"], m["n_touch"] = tl, len(tl)
@@ -791,6 +817,8 @@ async def add_links(cid: int, request: Request, user=Depends(current_user)):
         raise HTTPException(400, "Chỉ chiến dịch đi tương tác mới nhận link")
     b = await request.json()
     note = str(b.get("note") or "").strip()[:500]
+    today = _today().isoformat()
+    boss = bool(b.get("boss"))               # sếp đã vào thả tim / bình luận các bài này trước khi gom link
     added, dups, bad = [], [], []
     with db.cursor() as con:
         have = {r["link"]: dict(r) for r in con.execute("""SELECT m.id, m.name, m.link, c.name camp FROM care_members m JOIN care_campaigns c
@@ -810,7 +838,7 @@ async def add_links(cid: int, request: Request, user=Depends(current_user)):
             name = (re.sub(r"https?://\S+", "", line).strip(" -–|\t,;") or str(b.get("name") or "").strip())[:120]
             v = {k: "" for k in M_COLS}
             v.update(name=name or "(chưa có tên)", link=link, note=note, ctype="new", customer_id=None, code="", cost=0, anchor_d="", data="{}")
-            added.append(_insert(con, camp, v, user))
+            added.append(_insert(con, camp, v, user, steps={"plan": today, "boss": today} if boss else None, stage="boss" if boss else None))
             have[link] = {"id": added[-1], "name": name, "camp": camp["name"]}
     return {"ok": True, "added": len(added), "ids": added, "dups": dups, "bad": bad}
 
@@ -920,3 +948,29 @@ def upgrade():
                             [(mid, t["username"], t["name"], t["kind"], t["d"], t["note"], t["created"]) for t in tl])
             n += 1
     return n
+
+
+@router.post("/members/claim_bulk")
+async def member_claim_bulk(request: Request, user=Depends(current_user)):
+    """Chia đều nhiều khách chưa có ai chăm cho các sale (quản lý): {ids: [...], sales: ["Sales A", "Sales B"]}."""
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ quản lý chia khách hàng loạt")
+    b = await request.json()
+    ids = [int(x) for x in (b.get("ids") or [])][:2000]
+    sales = list(dict.fromkeys(str(s).strip()[:80] for s in (b.get("sales") or []) if str(s).strip()))
+    if not ids or not sales:
+        raise HTTPException(400, "Chọn khách và ít nhất một sale")
+    today, by = _today().isoformat(), {s: 0 for s in sales}
+    with db.cursor() as con:
+        rows = con.execute(f"""SELECT m.* FROM care_members m JOIN care_campaigns c ON c.id=m.camp_id WHERE c.kind='engage'
+                               AND m.id IN ({','.join('?' * len(ids))}) AND COALESCE(m.sale,'')='' AND COALESCE(m.stage,'') NOT IN ('order','drop')
+                               ORDER BY m.id""", ids).fetchall()
+        for i, m in enumerate(rows):
+            sale = sales[i % len(sales)]
+            stage, steps = ENG_OLD.get(m["stage"], m["stage"]) or "plan", json.loads(m["steps"] or "{}")
+            if stage in ("plan", "boss"):
+                stage, steps["assign"] = "assign", today
+            con.execute("UPDATE care_members SET sale=?, stage=?, steps=?, updated=?, updated_by=? WHERE id=?",
+                        (sale, stage, json.dumps(steps), _now(), user["username"], m["id"]))
+            by[sale] += 1
+    return {"ok": True, "n": len(rows), "by": by}

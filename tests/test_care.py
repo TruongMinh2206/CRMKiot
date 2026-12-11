@@ -165,3 +165,50 @@ def test_ma_buoc_cu_duoc_doi(client):
             con.execute("INSERT INTO care_members(id,camp_id,name,stage,steps) VALUES(?,9,'K','" + st + "','{}')", (i,))
     care.upgrade()
     assert [r["stage"] for r in db.rows("SELECT stage FROM care_members ORDER BY id")] == ["touch", "touch", "talk", "order"]
+
+
+# ---------------------------------------------------------------------------
+# Nhân viên / đối tác trong danh sách tặng quà; gom link sau khi sếp đã tương tác; chia khách hàng loạt
+def test_tang_qua_phan_biet_nhan_vien_doi_tac(admin):
+    from conftest import add_person
+    add_person("Nguyễn Thị Nhân Viên")
+    _cust(5, "Đại lý Ruột", "0905000005", first_buy="2025-01-01")
+    g = _camp(admin, "gift", "Quà Tết")
+    for b in ({"name": "Đại lý Ruột", "phone": "0905000005"}, {"name": "Nguyễn Thị Nhân Viên"}, {"name": "Bạn Sếp", "sale": "NỘI BỘ"},
+              {"name": "Live KOL A", "sale": "Sales V"}, {"name": "Chọn tay", "ctype": "staff"}):
+        assert admin.post(f"/api/care/camps/{g}/members", json=b).status_code == 200
+    d = admin.get(f"/api/care/camps/{g}").json()
+    K = {m["name"]: m["kind"] for m in d["members"]}
+    assert K == {"Đại lý Ruột": "old", "Nguyễn Thị Nhân Viên": "staff", "Bạn Sếp": "staff", "Live KOL A": "other", "Chọn tay": "staff"}
+    assert d["summary"]["staff"] == 3 and d["summary"]["other"] == 1
+    P = {p["name"]: p["kind"] for p in admin.get("/api/care/people").json()["rows"]}
+    assert P["Live KOL A"] == "other" and P["Bạn Sếp"] == "staff"
+
+
+def test_khach_moi_dua_sang_tep_qua_van_la_khach_moi(admin):
+    e, g = _camp(admin, "engage"), _camp(admin, "gift", "Banner hẹn gặp")
+    mid = admin.post(f"/api/care/camps/{e}/members", json={"name": "Spa Mới Toanh"}).json()["id"]
+    admin.post(f"/api/care/members/{mid}/copy", json={"camp_id": g})
+    assert admin.get(f"/api/care/camps/{g}").json()["members"][0]["kind"] == "new"
+
+
+def test_gom_link_sau_khi_sep_da_tuong_tac(admin):
+    cid = _camp(admin, "engage")
+    ids = admin.post(f"/api/care/camps/{cid}/links", json={"links": "https://www.facebook.com/q/posts/1", "boss": True}).json()["ids"]
+    m = _row(admin, ids[0])
+    assert m["stage"] == "boss" and m["steps"]["boss"] == "2026-12-11"
+
+
+def test_chia_deu_khach_cho_sale(client):
+    add_user("sale.v", sale_name="Sales V")
+    a = login(client, "admin", "admin-test")
+    cid = _camp(a, "engage")
+    links = "\n".join(f"https://www.facebook.com/p/posts/{i}" for i in range(5))
+    ids = a.post(f"/api/care/camps/{cid}/links", json={"links": links, "boss": True}).json()["ids"]
+    a.post(f"/api/care/members/{ids[0]}/claim", json={"sale": "Sales Cũ"})         # đã có người chăm → không chia lại
+    r = a.post("/api/care/members/claim_bulk", json={"ids": ids, "sales": ["Sales A", "Sales B"]}).json()
+    assert r["n"] == 4 and r["by"] == {"Sales A": 2, "Sales B": 2}
+    rows = {m["id"]: m for m in a.get("/api/care/engage").json()["rows"]}
+    assert rows[ids[0]]["sale"] == "Sales Cũ"
+    assert all(rows[i]["stage"] == "assign" for i in ids[1:])
+    assert login(client, "sale.v").post("/api/care/members/claim_bulk", json={"ids": ids, "sales": ["Sales V"]}).status_code == 403
