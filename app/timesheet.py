@@ -769,3 +769,167 @@ async def hr_save(request: Request, user=Depends(current_user)):
         _hr_put(con, "hr:" + d, doc, user["username"])
     k = doc.get("kiot") or {}
     return {"ok": True, "d": d, "n": len(k.get("rows") or []), "new": ((k.get("sends") or [{}])[-1]).get("new", 0)}
+
+
+# ---------------------------------------------------------------------------
+# Đăng ký lịch làm (thay bảng Google Sheet "ĐĂNG KÝ LỊCH LÀM LB"): mỗi người một mã cho mỗi ngày.
+# Cách cộng theo đúng bảng cũ: công / nghỉ có lương / không lương / kiểm kê – công tác tỉnh.
+# mã: (tên, công, có lương, không lương, kiểm kê-CT tỉnh, tông màu)
+REG = {"F": ("Làm cả ngày", 1, 0, 0, 0, "good"), "N": ("Nghỉ cả ngày KL (không lương)", 0, 0, 1, 0, "bad"),
+       "S": ("Làm sáng, nghỉ chiều KL", .5, 0, .5, 0, "late"), "C": ("Làm chiều, nghỉ sáng KL", .5, 0, .5, 0, "late"),
+       "P": ("Nghỉ phép cả ngày", 0, 1, 0, 0, "info"), "PS": ("Nghỉ sáng tính phép", .5, .5, 0, 0, "info"),
+       "PC": ("Nghỉ chiều tính phép", .5, .5, 0, 0, "info"), "KK": ("Kiểm kho", 0, 0, 0, 1, "warn"),
+       "ON": ("Làm online tại nhà", 1, 0, 0, 0, "good"), "Ô": ("Ốm, điều dưỡng", 0, 1, 0, 0, "info"),
+       "CĐ": ("Nghỉ chế độ hiếu hỉ", 0, 1, 0, 0, "info"), "TS": ("Thai sản", 0, 1, 0, 0, "info"),
+       "L": ("Nghỉ lễ", 0, 1, 0, 0, "hol"), "NB": ("Nghỉ bù", 0, 0, 1, 0, "mute"),
+       "T": ("Teambuilding, du lịch", 1, 0, 0, 0, "good"), "CT": ("Công tác, sự kiện, học tập", 1, 0, 0, 0, "good"),
+       "NT": ("Nghỉ tuần", 0, 0, 1, 0, "mute"), "CTT": ("Công tác tỉnh", 0, 0, 0, 1, "warn"),
+       "OF": ("Nghỉ việc", 0, 0, 0, 0, "mute")}
+_REG_ALIAS = {"O": "Ô", "CD": "CĐ", "OFF": "OF", "ONL": "ON", "ONLINE": "ON"}
+
+
+def _reg_code(s):
+    c = unicodedata.normalize("NFC", str(s or "")).strip().upper()
+    c = _REG_ALIAS.get(c, c)
+    return c if c in REG else None
+
+
+def _reg_range(month, d1, d2):
+    try:
+        a, b = date.fromisoformat(d1), date.fromisoformat(d2)
+        if a <= b and (b - a).days <= 62:
+            return a, b
+    except (TypeError, ValueError):
+        pass
+    return _month(month)
+
+
+@router.get("/reg")
+def reg_view(month: str = None, d1: str = None, d2: str = None, user=Depends(current_user)):
+    a, b = _reg_range(month, d1, d2)
+    people = db.rows("SELECT id,name,username,dept,code,level,form,position FROM ts_people WHERE active=1 ORDER BY position, name")
+    cells = {}
+    for r in db.rows("SELECT person_id, d, code FROM ts_reg WHERE d BETWEEN ? AND ?", (a.isoformat(), b.isoformat())):
+        cells.setdefault(r["person_id"], {})[r["d"]] = r["code"]
+    me = _person_of(user)
+    days, d = [], a
+    while d <= b:
+        days.append({"d": d.isoformat(), "dow": DOW[d.weekday()]})
+        d += timedelta(days=1)
+    out = []
+    for p in people:
+        c = cells.get(p["id"], {})
+        t = [0.0, 0.0, 0.0, 0.0]
+        for code in c.values():
+            for i in range(4):
+                t[i] += REG[code][i + 1] if code in REG else 0
+        out.append({"id": p["id"], "name": p["name"], "dept": p.get("dept") or "", "code": p.get("code") or "", "level": p.get("level") or "",
+                    "form": p.get("form") or "", "cells": c, "work": t[0], "paid": t[1], "unpaid": t[2], "trip": t[3], "sum": sum(t)})
+    return {"mgr": mgr(user), "me": me["id"] if me else None, "d1": a.isoformat(), "d2": b.isoformat(), "today": now().date().isoformat(),
+            "days": days, "people": out, "codes": {k: {"label": v[0], "tone": v[5]} for k, v in REG.items()}}
+
+
+@router.post("/reg")
+async def reg_save(request: Request, user=Depends(current_user)):
+    """{cells: [{person_id, d, code}]} — code rỗng = xoá. Nhân viên chỉ đăng ký ô của chính mình, từ hôm nay trở đi; HCNS sửa mọi ô."""
+    b = await request.json()
+    me, m, today, t = _person_of(user), mgr(user), now().date().isoformat(), now().isoformat(timespec="minutes")
+    n = 0
+    with db.cursor() as con:
+        for c in (b.get("cells") or [])[:2000]:
+            try:
+                pid, d = int(c.get("person_id")), date.fromisoformat(str(c.get("d"))).isoformat()
+            except (TypeError, ValueError):
+                raise HTTPException(400, "Ô chưa đúng")
+            if not m:
+                if not me or me["id"] != pid:
+                    raise HTTPException(403, "Bạn chỉ đăng ký lịch của chính mình")
+                if d < today:
+                    raise HTTPException(403, "Ngày đã qua — nhờ HCNS sửa giúp")
+            raw = str(c.get("code") or "").strip()
+            if not raw:
+                con.execute("DELETE FROM ts_reg WHERE person_id=? AND d=?", (pid, d))
+            else:
+                code = _reg_code(raw)
+                if not code:
+                    raise HTTPException(400, f"Mã '{raw}' không có trong bảng ghi chú")
+                con.execute("""INSERT INTO ts_reg(person_id,d,code,updated_by,updated) VALUES(?,?,?,?,?)
+                               ON CONFLICT(person_id,d) DO UPDATE SET code=excluded.code, updated_by=excluded.updated_by, updated=excluded.updated""",
+                            (pid, d, code, user["username"], t))
+            n += 1
+    return {"ok": True, "n": n}
+
+
+@router.post("/reg/import")
+async def reg_import(request: Request, user=Depends(current_user)):
+    """Nhập một tab tháng của bảng Google Sheet đăng ký lịch làm: {rows: [[...]], year, dry}.
+    Dòng tiêu đề có cột "Tên" và các cột ngày dạng d/m. Người chưa có trong Bảng công thì thêm mới (ghép tài khoản CRM theo họ tên)."""
+    _need_mgr(user)
+    b = await request.json()
+    rows, year = b.get("rows") or [], int(b.get("year") or now().year)
+    h = next((i for i, r in enumerate(rows[:10]) if any(_norm(x) == "ten" for x in r)), None)
+    if h is None:
+        raise HTTPException(400, "Không thấy dòng tiêu đề có cột Tên")
+    head = [str(x).strip() for x in rows[h]]
+    col = {_norm(x): i for i, x in enumerate(head) if x}
+    dates = {}
+    for i, x in enumerate(head):
+        m = re.fullmatch(r"(\d{1,2})/(\d{1,2})", x)
+        if m:
+            dd, mm = int(m.group(1)), int(m.group(2))
+            dates[i] = date(year, mm, dd)
+    if not dates:
+        raise HTTPException(400, "Không thấy cột ngày (dạng 1/12)")
+    if {d.month for d in dates.values()} == {1, 12}:           # tab vắt qua năm: tháng 12 thuộc năm trước
+        dates = {i: (d.replace(year=year - 1) if d.month == 12 else d) for i, d in dates.items()}
+    g = lambda r, k: (str(r[col[k]]).strip() if k in col and col[k] < len(r) else "")
+    users = db.rows("SELECT username, display_name FROM crm_users WHERE COALESCE(active,1)=1")
+    sh = db.one("SELECT id FROM ts_shifts WHERE active=1 ORDER BY id")
+    t = now().isoformat(timespec="minutes")
+    res = {"people_new": 0, "people_upd": 0, "cells": 0, "unknown": {}, "linked": 0, "names": [], "from": min(dates.values()).isoformat(),
+           "to": max(dates.values()).isoformat()}
+    dept, pos = "", 0
+    with db.cursor() as con:
+        P = {_norm(r["name"]): dict(r) for r in con.execute("SELECT * FROM ts_people").fetchall()}
+        used = {r["username"] for r in P.values() if r.get("username")}
+        for r in rows[h + 1:]:
+            name = g(r, "ten")
+            if g(r, "bo phan"):
+                dept = g(r, "bo phan")
+            if not name or _norm(name) in ("tong", "ghi chu") or _norm(g(r, "bo phan")).startswith("ghi chu"):
+                if _norm(str(r[0]) if r else "").startswith("ghi chu"):
+                    break
+                continue
+            codes = {i: str(r[i]).strip() for i in dates if i < len(r) and str(r[i]).strip()}
+            pos += 1
+            p = P.get(_norm(name))
+            f = {"dept": dept, "code": g(r, "ma nv"), "level": g(r, "cap bac"), "form": g(r, "hinh thuc lam viec"), "position": pos}
+            if not b.get("dry"):
+                if p:
+                    con.execute("UPDATE ts_people SET dept=?, code=?, level=?, form=?, position=? WHERE id=?",
+                                (f["dept"], f["code"], f["level"], f["form"], pos, p["id"]))
+                    res["people_upd"] += 1
+                else:
+                    un = [u["username"] for u in users if _norm(u["display_name"]) == _norm(name) and u["username"] not in used]
+                    un = un[0] if len(un) == 1 else None
+                    if un:
+                        used.add(un)
+                        res["linked"] += 1
+                    cur = con.execute("""INSERT INTO ts_people(name,username,shift_id,workdays,active,kiot_name,leave_quota,dept,code,level,form,position)
+                                         VALUES(?,?,?,?,1,'',12,?,?,?,?,?)""",
+                                      (name, un, sh["id"] if sh else None, "123456", f["dept"], f["code"], f["level"], f["form"], pos))
+                    p = {"id": cur.lastrowid, "name": name}
+                    P[_norm(name)] = p
+                    res["people_new"] += 1
+            res["names"].append(name)
+            for i, raw in codes.items():
+                code = _reg_code(raw)
+                if not code:
+                    res["unknown"][raw] = res["unknown"].get(raw, 0) + 1
+                    continue
+                res["cells"] += 1
+                if not b.get("dry") and p:
+                    con.execute("""INSERT INTO ts_reg(person_id,d,code,updated_by,updated) VALUES(?,?,?,?,?)
+                                   ON CONFLICT(person_id,d) DO UPDATE SET code=excluded.code, updated_by=excluded.updated_by, updated=excluded.updated""",
+                                (p["id"], dates[i].isoformat(), code, "Google Sheet", t))
+    return res

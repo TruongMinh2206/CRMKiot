@@ -15,7 +15,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets",
           "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",
-          "ts_shifts", "ts_people", "ts_days", "ts_holidays", "ts_requests",
+          "ts_shifts", "ts_people", "ts_days", "ts_holidays", "ts_requests", "ts_reg",
           "cust_profiles", "care_campaigns", "care_members", "care_fb", "care_fb_touch", "kpi_goals", "kpi_vals", "dept_docs", "kpi_logs", "kpi_board",
           "hr_profiles", "hr_contracts", "hr_jobs", "hr_candidates", "hr_reviews", "hr_review_items"]
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",

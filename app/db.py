@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS ts_people (
   workdays TEXT DEFAULT '123456',  -- thứ làm việc: 1 = T2 … 7 = CN
   active INTEGER DEFAULT 1, position INTEGER DEFAULT 0, kiot_name TEXT, leave_quota REAL DEFAULT 12
 );
+CREATE TABLE IF NOT EXISTS ts_reg (person_id INTEGER, d TEXT, code TEXT, updated_by TEXT, updated TEXT, PRIMARY KEY(person_id, d));
 CREATE TABLE IF NOT EXISTS ts_days (
   person_id INTEGER, d TEXT, shift_id INTEGER, cin TEXT, cout TEXT,
   kind TEXT,                       -- '' | P | P2 | KL | KP | CT | L | OFF
@@ -351,6 +352,10 @@ def init():
     with connect() as con:
         con.executescript(SCHEMA)
         # nâng cấp nhẹ cho DB cũ
+        tcols = [r[1] for r in con.execute("PRAGMA table_info(ts_people)")]
+        for c in ("code", "level", "form"):        # mã NV, cấp bậc, hình thức làm việc (bảng Đăng ký lịch làm)
+            if c not in tcols:
+                con.execute(f"ALTER TABLE ts_people ADD COLUMN {c} TEXT")
         cols = [r[1] for r in con.execute("PRAGMA table_info(notes)")]
         if "lead_id" not in cols:
             con.execute("ALTER TABLE notes ADD COLUMN lead_id INTEGER")
