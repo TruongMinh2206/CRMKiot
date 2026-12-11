@@ -583,6 +583,10 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 .tsg th.tscn,.tsg th.tstd{color:var(--brand)}.tsg .tsn{position:sticky;left:0;background:var(--surface);text-align:left;white-space:nowrap;padding-right:10px;z-index:1}
 .tsg td.tsx{min-width:26px;cursor:pointer;font-weight:700;background:var(--tb);color:var(--tc);border:1px solid var(--surface)}.tsg td.tsx:hover{outline:2px solid var(--brand);outline-offset:-2px}
 .tsg td.r,.tsg th.r{text-align:right;white-space:nowrap;padding-left:8px}
+.tsrg td.tsx{min-width:30px;font-size:12px}.tsrg td.tsro{cursor:default}.tsrg td.tsro:hover{outline:none}.tsrg tr.tsrgd td{background:var(--bg);font-weight:700;text-align:left;padding:6px 8px;font-size:12.5px}
+.tsrg tr.tsrgme td.tsn{color:var(--brand);font-weight:700}.tsrg th.r{white-space:normal;min-width:58px;font-size:11.5px;line-height:1.2}
+.tsrgc{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.tsrgc .chip{background:var(--tb);color:var(--tc);border:1px solid color-mix(in srgb,var(--tc) 30%,transparent);font-weight:500}.tsrgc .chip.on{outline:2px solid var(--brand);outline-offset:1px}
+.tsrgw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}@media(max-width:640px){.tsrgw{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tsppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px;max-height:300px;overflow:auto;padding:4px 0}
 .tsset>.card{min-width:0;overflow-x:auto}.tshol{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.tsset table input.f{width:100%;min-width:0}#hrWrap .tablewrap{max-height:none}.hrt td.name{min-width:0;white-space:nowrap}.hrt td:nth-child(4) select.f{max-width:175px}.hrt td{vertical-align:top}.hrt .f{min-width:0}.hrt select.f{max-width:200px}.hrt td:nth-child(2) select.f{width:120px}.hrt td:nth-child(6) .f{width:100%;min-width:180px}tr.hrneed td{background:color-mix(in srgb,var(--info,#2f6fed) 12%,var(--surface))}tr.hrc-none td{background:color-mix(in srgb,var(--bad) 13%,var(--surface))}tr.hrc-late td{background:color-mix(in srgb,#f5c400 20%,var(--surface))}@media (max-width:900px){#hrWrap{grid-template-columns:1fr!important}}
 .tsol{margin:6px 0 10px 18px;line-height:1.7}
@@ -3268,14 +3272,14 @@ const tsNum=x=>String(Math.round(x*10)/10).replace('.',',');
 const tsMonthAdd=(m,n)=>{const d=new Date(m+'-01T00:00');d.setMonth(d.getMonth()+n);return iso(d).slice(0,7)};
 async function timesheet(){const S=state.ts=state.ts||{month:iso(new Date()).slice(0,7),tab:'me',person:null};let kv=null;try{kv=sessionStorage.getItem('kvts')}catch(e){}if(kv)S.tab='hr';
   const d=await api(`/ts?month=${S.month}${S.person?'&person='+S.person:''}`);state.tsData=d;
-  if(!d.mgr&&S.tab!=='req')S.tab='me';
-  const tabs=[['me',d.mgr&&S.person&&d.person&&(!d.me||d.person.id!==d.me.id)?'Bảng công: '+d.person.name:'Của tôi'],['req','Đơn từ',d.mgr?d.pending:null]].concat(d.mgr?[['hr','Báo cáo ngày'],['grid','Cả công ty'],['import','Nhập file chấm công'],['setup','Cài đặt']]:[]);
-  const mnav=['me','grid'].includes(S.tab)?`<div class="row tsmnav"><button class="btn small icon" onclick="tsMonth(-1)" aria-label="Tháng trước">‹</button><b>Tháng ${S.month.slice(5)}/${S.month.slice(0,4)}</b><button class="btn small icon" onclick="tsMonth(1)" aria-label="Tháng sau">›</button>${S.month!==d.today.slice(0,7)?'<button class="btn small" onclick="tsMonth(0)">Tháng này</button>':''}</div>`:'';
+  if(!d.mgr&&!['req','reg'].includes(S.tab))S.tab='me';
+  const tabs=[['me',d.mgr&&S.person&&d.person&&(!d.me||d.person.id!==d.me.id)?'Bảng công: '+d.person.name:'Của tôi'],['req','Đơn từ',d.mgr?d.pending:null],['reg','Đăng ký lịch làm']].concat(d.mgr?[['hr','Báo cáo ngày'],['grid','Cả công ty'],['import','Nhập file chấm công'],['setup','Cài đặt']]:[]);
+  const mnav=['me','grid','reg'].includes(S.tab)?`<div class="row tsmnav"><button class="btn small icon" onclick="tsMonth(-1)" aria-label="Tháng trước">‹</button><b>Tháng ${S.month.slice(5)}/${S.month.slice(0,4)}</b><button class="btn small icon" onclick="tsMonth(1)" aria-label="Tháng sau">›</button>${S.month!==d.today.slice(0,7)?'<button class="btn small" onclick="tsMonth(0)">Tháng này</button>':''}</div>`:'';
   $('#main').innerHTML=topbar('Bảng công',{dates:false,sale:false,extra:mnav})+
     `<div class="tktabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.ts.tab='${k}';timesheet()">${esc(l)}${n?`<span class="tkn warn">${n}</span>`:''}</button>`).join('')}</div><div id="tsBody"></div>`;
   bindTopbar();
-  await ({me:tsMe,req:tsReq,hr:tsHr,grid:tsGrid,import:tsImport,setup:tsSetup}[S.tab]||tsMe)(d)}
-function tsMonth(n){const S=state.ts;S.month=n?tsMonthAdd(S.month,n):iso(new Date()).slice(0,7);timesheet()}
+  await ({me:tsMe,req:tsReq,reg:tsReg,hr:tsHr,grid:tsGrid,import:tsImport,setup:tsSetup}[S.tab]||tsMe)(d)}
+function tsMonth(n){const S=state.ts;S.rd1=S.rd2='';S.month=n?tsMonthAdd(S.month,n):iso(new Date()).slice(0,7);timesheet()}
 function tsTiles(t,ly){const tile=(h,v,s,cls='')=>`<div class="card tile ${cls}"><h3>${h}</h3><div class="v">${v}</div><div class="d">${s}</div></div>`;
   return `<div class="grid g4 g5 tstiles">${tile('Công thực tế',tsNum(t.work),`/ ${t.planned} ngày theo lịch${t.trip?` · ${t.trip} ngày công tác`:''}`)}
     ${tile('Nghỉ phép',tsNum(t.leave),ly?`Cả năm đã dùng ${tsNum(ly.used)}/${tsNum(ly.quota)} ngày`:'',t.unpaid||t.absent?'':'')}
@@ -3438,6 +3442,42 @@ async function tsGrid(){const S=state.ts,g=await api(`/ts/grid?month=${S.month}`
         <td class="r"><b>${tsNum(p.total.work)}</b>/${p.total.planned}</td><td class="r">${p.total.leave?tsNum(p.total.leave):''}</td><td class="r">${p.total.late_n?`${p.total.late_n}<span class="muted small"> · ${tsMin(p.total.late)}</span>`:''}</td>
         <td class="r">${p.total.early_n?`${p.total.early_n}<span class="muted small"> · ${tsMin(p.total.early)}</span>`:''}</td><td class="r">${p.total.ot?tsMin(p.total.ot):''}</td><td class="r">${p.total.missing+p.total.none||''}</td></tr>`).join('')}</tbody></table></div></div>`
     :'<div class="card empty">Chưa có nhân sự nào trong bảng công — vào tab <b>Cài đặt</b> để thêm.</div>'}`}
+async function tsReg(){const S=state.ts,g=await api(`/ts/reg?month=${S.month}${S.rd1&&S.rd2?`&d1=${S.rd1}&d2=${S.rd2}`:''}`);state.tsReg=g;const q=(S.rq||'').toLowerCase();
+  const can=p=>g.mgr||p.id===g.me,num=v=>v?tsNum(v):'';let last=null;
+  const rows=g.people.map((p,i)=>{const head=p.dept!==last?`<tr class="tsrgd"><td class="tsn" colspan="${g.days.length+6}">${esc(p.dept||'Chưa xếp bộ phận')}</td></tr>`:'';last=p.dept;
+    return head+`<tr data-n="${esc((p.name+' '+p.code+' '+p.dept).toLowerCase())}" class="${p.id===g.me?'tsrgme':''}"><td class="tsn" title="${esc([p.code,p.level,p.form].filter(Boolean).join(' · '))}">${esc(p.name)}${p.code?` <span class="muted small">${esc(p.code)}</span>`:''}</td>
+      ${g.days.map((o,j)=>{const c=p.cells[o.d]||'',K=g.codes[c];return `<td class="tsx ts-${K?K.tone:'fut'}${can(p)?'':' tsro'}" ${can(p)?`onclick="tsRegCell(${i},${j})"`:''} title="${o.dow} ${dmy(o.d).slice(0,5)}${K?' · '+esc(K.label):''}">${esc(c)}</td>`}).join('')}
+      <td class="r">${num(p.trip)}</td><td class="r">${num(p.paid)}</td><td class="r">${num(p.unpaid)}</td><td class="r"><b>${num(p.work)}</b></td><td class="r muted">${num(p.sum)}</td></tr>`}).join('');
+  $('#tsBody').innerHTML=`<div class="toolbar"><input class="f" id="tsRq" placeholder="Tìm tên, mã NV, bộ phận" style="max-width:240px" value="${esc(S.rq||'')}" oninput="state.ts.rq=this.value;tsRegFilter()">
+      <label class="small muted" style="display:inline-flex;gap:6px;align-items:center">Kỳ từ <input class="f" type="date" id="tsRd1" value="${g.d1}" style="width:150px"> đến <input class="f" type="date" id="tsRd2" value="${g.d2}" style="width:150px"><button class="btn small" onclick="state.ts.rd1=$('#tsRd1').value;state.ts.rd2=$('#tsRd2').value;timesheet()">Xem</button></label>
+      <span style="flex:1"></span>${g.me||g.mgr?`<button class="btn primary" onclick="tsRegFill(${g.mgr?'null':g.me})">Đăng ký nhanh cả kỳ</button>`:''}<button class="btn" onclick="tsRegCsv()">⬇ Tải CSV</button></div>
+    <div class="tslegend small">${Object.entries(g.codes).map(([c,k])=>`<span><i class="ts-${k.tone}">${esc(c)}</i>${esc(k.label)}</span>`).join('')}</div>
+    <p class="small muted" style="margin:0 0 8px">${g.mgr?'Bấm vào ô để sửa lịch của bất kỳ ai.':g.me?'Bấm vào ô ở dòng của bạn để đăng ký (từ hôm nay trở đi; ngày đã qua nhờ HCNS sửa).':'Tài khoản của bạn chưa gắn với tên trong danh sách — nhờ HCNS gắn ở tab Cài đặt để tự đăng ký.'}</p>
+    ${g.people.length?`<div class="card tsgw"><div class="tablewrap"><table class="tsg tsrg" id="tsRG"><thead><tr><th class="tsn">Nhân sự</th>${g.days.map(o=>`<th class="${o.dow==='CN'?'tscn':''}${o.d===g.today?' tstd':''}">${+o.d.slice(8)}/${+o.d.slice(5,7)}<br><span>${o.dow}</span></th>`).join('')}
+      <th class="r" title="Tổng ngày kiểm kê, công tác tỉnh">KK / CT tỉnh</th><th class="r" title="Tổng ngày nghỉ phép / nghỉ có lương">Có lương</th><th class="r" title="Tổng ngày nghỉ không lương">Không lương</th><th class="r">Ngày công</th><th class="r">Cộng</th></tr></thead><tbody>${rows}</tbody></table></div></div>`
+    :'<div class="card empty">Chưa có nhân sự nào — HCNS thêm ở tab <b>Cài đặt</b>.</div>'}`;tsRegFilter()}
+function tsRegFilter(){const q=(state.ts.rq||'').toLowerCase();document.querySelectorAll('#tsRG tbody tr[data-n]').forEach(r=>r.hidden=!!q&&!r.dataset.n.includes(q))}
+function tsRegChips(id,cur){const g=state.tsReg;return `<div class="tsrgc" id="${id}">${Object.entries(g.codes).map(([c,k])=>`<button type="button" class="chip ts-${k.tone}${c===cur?' on':''}" data-c="${esc(c)}" onclick="this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===this))"><b>${esc(c)}</b> ${esc(k.label)}</button>`).join('')}</div>`}
+function tsRegCell(i,j){const g=state.tsReg,p=g.people[i],o=g.days[j],cur=p.cells[o.d]||'';if(!g.mgr&&o.d<g.today)return toast('Ngày đã qua — nhờ HCNS sửa giúp');
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(p.name)} · ${o.dow} ${dmy(o.d)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    ${tsRegChips('tsRc',cur)}<div class="row" style="margin-top:14px"><button class="btn primary" onclick="evRun(this,()=>tsRegSave([{person_id:${p.id},d:'${o.d}',code:(document.querySelector('#tsRc .chip.on')||{dataset:{}}).dataset.c||''}]))">Lưu</button>${cur?`<button class="btn" onclick="evRun(this,()=>tsRegSave([{person_id:${p.id},d:'${o.d}',code:''}]))">Xoá đăng ký ngày này</button>`:''}</div>`)}
+async function tsRegSave(cells){if(!cells.length)return toast('Không có ô nào để lưu');const r=await api('/ts/reg',{method:'POST',body:{cells}});closeModal();toast(`Đã lưu ${r.n} ô`);await tsReg()}
+function tsRegFill(pid){const g=state.tsReg,from=g.mgr?g.d1:(g.today>g.d1?g.today:g.d1),W=['T2','T3','T4','T5','T6','T7','CN'],def=['F','F','F','F','F','S','NT'],opts=c=>`<option value="">(bỏ qua)</option>`+Object.keys(g.codes).map(k=>`<option ${k===c?'selected':''}>${esc(k)}</option>`).join('');
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Đăng ký nhanh cả kỳ</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="evgrid" style="margin-top:12px">${g.mgr?`<label class="lb" style="grid-column:1/-1">Nhân sự<select class="f" id="tfP">${g.people.map(p=>`<option value="${p.id}" ${p.id===g.me?'selected':''}>${esc(p.name)}${p.dept?' — '+esc(p.dept):''}</option>`).join('')}</select></label>`:''}
+    <label class="lb">Từ ngày<input class="f" type="date" id="tfA" value="${from}" min="${g.mgr?'':g.today}"></label><label class="lb">Đến ngày<input class="f" type="date" id="tfB" value="${g.d2}"></label></div>
+    <p class="small muted" style="margin:10px 0 6px">Chọn mã cho từng thứ trong tuần. Sau đó bấm vào ô riêng để sửa những ngày khác lịch thường (nghỉ phép, công tác…).</p>
+    <div class="tsrgw">${W.map((w,i)=>`<label class="lb">${w}<select class="f tfW">${opts(def[i])}</select></label>`).join('')}</div>
+    <label class="lb evcheck" style="margin-top:8px"><span><input type="checkbox" id="tfK" checked> Giữ nguyên những ngày đã đăng ký</span></label>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,()=>tsRegFillSave(${pid||'null'}))">Đăng ký</button></div>`)}
+async function tsRegFillSave(pid){const g=state.tsReg;pid=pid||+$('#tfP').value;const p=g.people.find(x=>x.id===pid),a=$('#tfA').value,b=$('#tfB').value,W=[...document.querySelectorAll('.tfW')].map(x=>x.value),keep=$('#tfK').checked;
+  if(!p||!a||!b||a>b)return toast('Chọn khoảng ngày');const cells=[];for(let d=new Date(a+'T00:00');iso(d)<=b&&cells.length<70;d.setDate(d.getDate()+1)){const ds=iso(d),c=W[(d.getDay()+6)%7];if(c&&!(keep&&p.cells[ds]))cells.push({person_id:pid,d:ds,code:c})}
+  await tsRegSave(cells)}
+function tsRegCsv(){const g=state.tsReg;if(!g||!g.people.length)return;
+  const rows=[['Bộ phận','Mã NV','Tên','Cấp bậc','Hình thức làm việc',...g.days.map(o=>+o.d.slice(8)+'/'+ +o.d.slice(5,7)),'Tổng ngày kiểm kê, công tác tỉnh','Tổng ngày nghỉ phép/nghỉ có lương','Tổng ngày nghỉ không lương','Tổng ngày công','Cộng']]
+    .concat(g.people.map(p=>[p.dept,p.code,p.name,p.level,p.form,...g.days.map(o=>p.cells[o.d]||''),p.trip,p.paid,p.unpaid,p.work,p.sum]));
+  const csv='\ufeff'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`dang-ky-lich-lam-${g.d1}_${g.d2}.csv`;a.click()}
 function tsCell(i,j){const g=state.tsGrid,p=g.people[i],o=p.days[j];state.tsData=Object.assign({},state.tsData,{person:{id:p.id,name:p.name},days:p.days,shifts:g.shifts.filter(s=>s.active)});tsDay(o.d)}
 function tsCsv(){const g=state.tsGrid;if(!g||!g.people.length)return;const days=g.people[0].days;
   const rows=[['Nhân sự',...days.map(o=>o.d.slice(8)+'/'+o.d.slice(5,7)),'Công','Ngày theo lịch','Phép','Đi muộn (lần)','Đi muộn (phút)','Về sớm (lần)','Về sớm (phút)','Làm thêm (phút)','Thiếu / chưa chấm']]
