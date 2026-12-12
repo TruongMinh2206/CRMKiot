@@ -18,6 +18,12 @@ from . import db, work
 from .main_auth import current_user, can, is_mgr
 
 router = APIRouter(prefix="/api/camnghi")
+def _fold(s):
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(s or "").lower()).replace("đ", "d")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
 ZALO_API = "https://bot-api.zaloplatforms.com/bot"
 URL_RE = re.compile(r"https?://\S+", re.I)
 VIDEO_RE = re.compile(r"https?://\S*(tiktok\.com|douyin\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch)\S*", re.I)
@@ -80,6 +86,15 @@ def take(msg):
         return "empty"                                     # ảnh / tin thoại: bot không đọc được nội dung
     chat_id, zid = str(chat.get("id") or ""), str(frm.get("id") or "")
     zname = str(frm.get("display_name") or frm.get("name") or frm.get("first_name") or "").strip()
+    dm = chat_id == zid or str(chat.get("chat_type") or chat.get("type") or "").upper() in ("PRIVATE", "USER")
+    if dm and chat_id and re.sub(r"[^a-z]", "", _fold(raw)) in ("bantin", "nhanbantin", "dangkybantin"):
+        from . import ai_brief                             # nhắn riêng "bản tin" cho bot → nhận bản tin sáng của trợ lý qua Zalo
+        new = ai_brief.zalo_register(chat_id, zname)
+        tok = db.get_meta("cn_token") or ""
+        if tok:
+            _zalo(tok, "sendMessage", {"chat_id": chat_id, "text": "Đã đăng ký nhận bản tin sáng của Trợ lý ảo LB. Mỗi sáng em sẽ gửi tóm tắt số liệu và cảnh báo vào đây."
+                                       if new else "Cuộc trò chuyện này đã đăng ký nhận bản tin sáng rồi ạ."})
+        return "brief"
     locked = db.get_meta("cn_chat_id") or ""
     mention = raw.startswith("@") or bool(re.search(r"(?i)[@#]\s*c[aả]m\s*_?\s*ngh[iĩỉ]", raw))
     is_group = chat_id != zid and str(chat.get("chat_type") or chat.get("type") or "").upper() not in ("PRIVATE", "USER")

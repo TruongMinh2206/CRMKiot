@@ -23,6 +23,10 @@ Bối cảnh đầy đủ, lịch sử quyết định và việc tồn: xem `HA
 - API báo cáo có bộ nhớ đệm `_RC` 120 giây – khi kiểm tra sau khi ghi, thêm `?_=timestamp`.
 - Sale hiệu lực = `COALESCE(sale_manual, sale_name, '(Chưa gán)')` (`reports.sale_expr`); gộp/ẩn tên qua meta `sale_map`.
 - Khoá bí mật (Claude API, bot Zalo, service account Google) nằm ở bảng `meta`, do quản trị dán trên giao diện – không đưa vào code/env mẫu.
+- Trợ lý ảo LB: `app/ai.py` (vòng hỏi – đáp, gọi Claude bằng SDK `anthropic`, model do quản trị chọn), `app/ai_view.py` (công cụ `crm_view`:
+  gọi GET API của trang bằng phiên người hỏi + sổ tay CRM), `app/ai_brief.py` (cảnh báo chỉ số, bản tin sáng, gửi Zalo), `app/ai_act.py` (thao tác soạn sẵn).
+  Thêm trang / báo cáo mới → khai báo trong `ai_view.VIEWS` (trang nội bộ thêm vào `INTERNAL`) và cập nhật `SO_TAY` nếu có cách tính mới.
+  Kiểm tra trợ lý bằng Claude giả lập (`tests/test_ai.py`), không gọi API thật.
 
 ## Chạy trên máy
 ```bash

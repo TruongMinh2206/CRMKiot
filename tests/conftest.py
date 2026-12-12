@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import config, db, sync, timesheet, work  # noqa: E402
+from app import ai_brief, config, db, sync, timesheet, work  # noqa: E402
 from app.main import app  # noqa: E402
 from app.main_auth import hash_pw  # noqa: E402
 
@@ -43,6 +43,7 @@ def client(tmp_path, monkeypatch, clock):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "crm.db"))
     monkeypatch.setattr(sync, "start_scheduler", lambda: None)
     monkeypatch.setattr(sync, "reapply_async", lambda: "started")
+    monkeypatch.setattr(ai_brief, "start", lambda: None)
     with TestClient(app) as c:
         yield c
 

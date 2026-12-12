@@ -16,13 +16,14 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",
           "ts_shifts", "ts_people", "ts_days", "ts_holidays", "ts_requests", "ts_reg",
-          "cust_profiles", "care_campaigns", "care_members", "care_fb", "care_fb_touch", "care_touch","kpi_goals", "kpi_vals", "dept_docs", "kpi_logs", "kpi_board",
+          "cust_profiles", "care_campaigns", "care_members", "care_fb", "care_fb_touch", "care_touch", "ai_brief", "kpi_goals", "kpi_vals", "dept_docs", "kpi_logs", "kpi_board",
           "hr_profiles", "hr_contracts", "hr_jobs", "hr_candidates", "hr_reviews", "hr_review_items"]
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map",
                 "work_name_map", "work_recur_from_HCNS", "cn_token", "cn_hook_key", "cn_hook_on", "cn_bot_name", "cn_chat_id",
                 "ai_key", "ai_model", "ai_users", "ai_limit", "ai_rules", "ts_grace", "post_bosses",
-                "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto"]
+                "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
+                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web"]
 SNAPSHOT_EVERY_HOURS = int(os.getenv("SNAPSHOT_EVERY_HOURS", "6"))
 _lock = threading.Lock()
 _db_lock = threading.Lock()

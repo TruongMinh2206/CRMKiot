@@ -460,6 +460,14 @@ nav a.item.active{box-shadow:inset 3px 0 0 var(--brand)}
 .aimsg.a th{background:var(--surface)}.aimsg.a p{margin:0 0 6px}.aimsg.a p:last-child{margin:0}.aimsg.a ul,.aimsg.a ol{margin:4px 0;padding-left:20px}
 .aimsg.a h4{margin:6px 0 4px;font-size:15.5px}.aimsg .tl{display:block;margin-top:6px;font-size:12.5px;color:var(--muted)}
 .aimsg.err{background:var(--bad-2);color:var(--bad-ink)}
+.aip.wide{width:min(940px,calc(100vw - 32px));height:min(820px,calc(100vh - 36px))}.aip.wide .aimsg{max-width:96%}
+.aichart{margin:8px 0;background:var(--surface);border-radius:8px;padding:8px}.aichart b{display:block;font-size:13.5px;margin-bottom:4px}
+.aichart .cv{position:relative;height:220px}.aip.wide .aichart .cv{height:300px}
+.aixl{font-size:12.5px;margin:4px 0 0;cursor:pointer;background:none;border:0;color:var(--brand);padding:0;font-weight:600}
+.aimsg.a a{color:var(--brand);text-decoration:underline;overflow-wrap:anywhere}.aimsg.a pre{white-space:pre-wrap;font-size:13px;background:var(--surface);padding:6px;border-radius:6px}
+.aial{display:block;padding:6px 9px;border-radius:8px;margin:4px 0;font-size:14px;background:var(--surface);border-left:3px solid var(--brand)}
+.aial.bad{border-left-color:var(--bad)}.aial.warn{border-left-color:var(--warn)}.aial .small{display:block}
+.aih .aitx{font-size:15px;line-height:1}
 .aidots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--muted);animation:aib 1s infinite}
 .aidots span:nth-child(2){animation-delay:.15s}.aidots span:nth-child(3){animation-delay:.3s}
 @keyframes aib{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
@@ -3178,43 +3186,76 @@ api('/status').then(s=>state.churn=s.churn_days).catch(()=>{});
 // Trợ lý số liệu (Claude) — chỉ tài khoản được quản trị cho phép
 // ============================================================================
 const AI={st:null,msgs:[],busy:false,who:''};
-const AI_SUG=['Đặt phòng họp 14h chiều nay','Doanh số tháng này của từng team?','Top 10 khách mua nhiều nhất tháng này','Hàng độc quyền mới tháng trước bán được bao nhiêu?','Khách nào nợ quá hạn nhiều nhất?','So sánh doanh số tuần này với tuần trước'];
-const AI_SUG_INT=['Hôm nay tôi có việc gì đến hạn?','Việc nào của tôi đang quá hạn?','Phòng họp nào trống chiều nay?','KPI giờ tháng này của phòng tôi'];
+const AI_SUG=['Hôm nay có gì cần chú ý?','Doanh số tháng này của từng team so với chỉ tiêu, vẽ biểu đồ','Vì sao doanh số tháng này thấp hơn tháng trước?','Khách nào sắp đạt vé Hàn Quốc chương trình Nạ Krlab?','Xu hướng thị trường mỹ phẩm Việt Nam gần đây?','KPI chỉ tiêu tháng này của phòng Marketing','Khách nào nợ quá hạn nhiều nhất?','Đặt phòng họp 14h chiều nay'];
+const AI_SUG_INT=['Hôm nay có gì cần chú ý?','Hôm nay tôi có việc gì đến hạn?','Việc nào của tôi đang quá hạn?','KPI chỉ tiêu tháng này của phòng tôi','Lịch làm tuần này của phòng tôi','Phòng họp nào trống chiều nay?'];
 async function aiMount(){if(!state.user){aiUnmount();return}
   if(AI.who!==state.user.username){aiUnmount();AI.who=state.user.username;AI.msgs=[];try{const r=await fetch('/api/ai');AI.st=r.ok?await r.json():null}catch(e){AI.st=null}}
   if(!AI.st||!AI.st.allowed||document.getElementById('aiFab'))return;
   const b=document.createElement('button');b.id='aiFab';b.className='aifab';b.innerHTML=`${ic('sparkle')}<span class="lbl">Trợ lý ảo LB</span>`;b.title='Hỏi số liệu CRM / KiotViet';b.onclick=aiOpen;document.body.appendChild(b);
   const p=document.createElement('section');p.id='aiP';p.className='aip';p.hidden=true;p.setAttribute('aria-label','Trợ lý ảo LB');
-  p.innerHTML=`<div class="aih">${ic('sparkle')}<b>Trợ lý ảo LB <span class="x" id="aiUse"></span></b>${AI.st.admin?`<button id="aiCfg" title="Cài đặt trợ lý">${ic('settings')}</button>`:''}<button id="aiNew" title="Cuộc hỏi mới">${ic('plus')}</button><button id="aiX" title="Đóng" aria-label="Đóng">${ic('x')}</button></div>
+  p.innerHTML=`<div class="aih">${ic('sparkle')}<b>Trợ lý ảo LB <span class="x" id="aiUse"></span></b><button id="aiBr" title="${AI.st.brief?'Bản tin sáng & cảnh báo':'Cảnh báo cần chú ý'}"><span class="aitx">${AI.st.brief?'📰':'🔔'}</span></button><button id="aiWide" title="Mở rộng / thu nhỏ khung"><span class="aitx">⤢</span></button>${AI.st.admin?`<button id="aiCfg" title="Cài đặt trợ lý">${ic('settings')}</button>`:''}<button id="aiNew" title="Cuộc hỏi mới">${ic('plus')}</button><button id="aiX" title="Đóng" aria-label="Đóng">${ic('x')}</button></div>
     <div class="aim" id="aiM" aria-live="polite"></div><div class="aif"><textarea id="aiT" rows="1" placeholder="${AI.st.biz===false?'Hỏi về việc được giao, hoặc nhờ đặt phòng, giao việc…':'Hỏi số liệu, hoặc nhờ đặt phòng, giao việc…'}"></textarea><button id="aiS">Gửi</button></div><div class="aiq">${AI.st.biz===false?'Với tài khoản này trợ lý chỉ hỗ trợ việc nội bộ: giao việc, KPI giờ, phòng họp.':'Số liệu lấy trực tiếp từ CRM. Kiểm tra lại trước khi dùng cho quyết định quan trọng.'}</div>`;
   document.body.appendChild(p);
   $('#aiX').onclick=()=>{p.hidden=true;b.hidden=false};$('#aiNew').onclick=()=>{AI.msgs=[];aiDraw()};$('#aiS').onclick=()=>aiSend();
+  $('#aiBr').onclick=()=>aiBrief(false);$('#aiWide').onclick=()=>{p.classList.toggle('wide');try{localStorage.setItem('aiWide',p.classList.contains('wide')?'1':'')}catch(e){}aiCharts()};
+  try{if(localStorage.getItem('aiWide'))p.classList.add('wide')}catch(e){}
   const t=$('#aiT');t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiSend()}if(e.key==='Escape'){p.hidden=true;b.hidden=false;b.focus()}};t.oninput=()=>{t.style.height='auto';t.style.height=Math.min(120,t.scrollHeight)+'px'};
   if(AI.st.admin)$('#aiCfg').onclick=aiSetup;aiDraw()}
 function aiUnmount(){['aiFab','aiP'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove()});AI.who='';AI.st=null}
-function aiOpen(){$('#aiP').hidden=false;$('#aiFab').hidden=true;$('#aiT').focus();if(AI.st&&AI.st.admin&&!AI.st.ready)aiSetup()}
-function aiMd(t){const lines=esc(t).split('\n');let h='',i=0;const inl=x=>x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+function aiOpen(){$('#aiP').hidden=false;$('#aiFab').hidden=true;$('#aiT').focus();if(AI.st&&AI.st.admin&&!AI.st.ready)aiSetup();
+  else if(AI.st&&AI.st.brief&&!AI.briefShown&&!AI.msgs.length){AI.briefShown=1;aiBrief(true)}}
+// Bản tin sáng (người nhận) + cảnh báo chỉ số hiện tại. auto = mở khung lần đầu: chỉ hiện khi đã có bản tin hôm nay
+async function aiBrief(auto){let br=null,al=[];
+  try{if(AI.st.brief){const r=await api('/ai/brief',{quiet:true});const it=(r.items||[])[0];if(it&&(!auto||it.d===iso(new Date())))br=it}}catch(e){}
+  if(auto&&!br)return;
+  try{al=await api('/ai/alerts',{quiet:true})}catch(e){}
+  const L=al.map(a=>`- ${a.level==='bad'?'🔴':a.level==='warn'?'🟠':'🔵'} **${a.title}**${a.n?`: ${a.n}`:''}${a.amount?` (${fmtK(a.amount)})`:''}${a.note?` — ${a.note}`:''}`).join('\n');
+  const t=(br?`📰 **Bản tin sáng ${dmy(br.d)}**\n\n${br.text}\n\n`:'')+(L?`**Cảnh báo hiện tại** (${al.length})\n${L}`:'✅ Hiện không có cảnh báo nào.');
+  AI.msgs.push({role:'assistant',text:t,brief:1,canMake:AI.st.brief});aiDraw()}
+async function aiBriefMake(btn){btn.disabled=true;btn.textContent='Đang viết bản tin…';
+  try{const r=await api('/ai/brief',{method:'POST',body:{}});AI.msgs.push({role:'assistant',text:`📰 **Bản tin sáng ${dmy(r.item.d)}**\n\n${r.item.text}`,brief:1});aiDraw()}catch(e){btn.disabled=false;btn.textContent='Tạo bản tin mới'}}
+function aiMd(t){let h='';const P=String(t||'').split(/```(\w*)[ \t]*\n([\s\S]*?)```/);
+  for(let k=0;k<P.length;k+=3){h+=aiMdText(P[k]);if(k+2>=P.length)continue;const lang=P[k+1],body=P[k+2];
+    if(lang==='chart'){try{const sp=JSON.parse(body);const i=AI.charts.push(sp)-1;h+=`<div class="aichart">${sp.title?`<b>${esc(sp.title)}</b>`:''}<div class="cv"><canvas data-ch="${i}"></canvas></div></div>`;continue}catch(e){}}
+    h+=`<pre>${esc(body)}</pre>`}
+  return h}
+function aiMdText(t){const lines=esc(t).split('\n');let h='',i=0;
+  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g,'$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   while(i<lines.length){const l=lines[i];
     if(/^\s*\|/.test(l)){const rows=[];while(i<lines.length&&/^\s*\|/.test(lines[i]))rows.push(lines[i++]);const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
-      const body=rows.filter(r=>!/^\s*\|?\s*:?-{2,}/.test(r));h+='<table>'+body.map((r,k)=>'<tr>'+cells(r).map(c=>k===0?`<th>${inl(c)}</th>`:`<td>${inl(c)}</td>`).join('')+'</tr>').join('')+'</table>';continue}
+      const body=rows.filter(r=>!/^\s*\|?\s*:?-{2,}/.test(r));const ti=AI.tables.push(body.map(cells))-1;h+='<table>'+body.map((r,k)=>'<tr>'+cells(r).map(c=>k===0?`<th>${inl(c)}</th>`:`<td>${inl(c)}</td>`).join('')+'</tr>').join('')+`</table><button class="aixl" data-xl="${ti}">⬇ Tải bảng ra Excel</button>`;continue}
     if(/^\s*[-*•]\s+/.test(l)){h+='<ul>';while(i<lines.length&&/^\s*[-*•]\s+/.test(lines[i]))h+='<li>'+inl(lines[i++].replace(/^\s*[-*•]\s+/,''))+'</li>';h+='</ul>';continue}
     if(/^\s*\d+[.)]\s+/.test(l)){h+='<ol>';while(i<lines.length&&/^\s*\d+[.)]\s+/.test(lines[i]))h+='<li>'+inl(lines[i++].replace(/^\s*\d+[.)]\s+/,''))+'</li>';h+='</ol>';continue}
     if(/^#{1,4}\s/.test(l)){h+='<h4>'+inl(l.replace(/^#+\s/,''))+'</h4>';i++;continue}
     if(l.trim())h+='<p>'+inl(l)+'</p>';i++}
   return h}
-const AI_TOOL={sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc',work_tasks:'Giao việc',rooms_schedule:'Lịch phòng họp',book_room:'Đặt phòng',cancel_room:'Huỷ phòng',assign_work:'Giao việc',update_work:'Cập nhật việc',create_customer_task:'Việc chăm sóc khách',add_customer_note:'Ghi chú khách',add_lead:'Khách tiềm năng'};
-function aiDraw(){const m=$('#aiM');if(!m)return;const st=AI.st||{};
+const AI_TOOL={crm_view:'Trang CRM',canh_bao:'Cảnh báo',web_search:'Internet',sql_query:'tra CSDL',sales_board:'Bảng doanh số',revenue_summary:'Tổng quan',customers_by_sale:'Khách theo sale',top_customers:'Doanh thu theo khách',products:'Hàng nhanh/chậm',exclusive:'Hàng độc quyền',debts:'Công nợ',customer:'Hồ sơ khách',work_kpi:'KPI giao việc',work_tasks:'Giao việc',rooms_schedule:'Lịch phòng họp',book_room:'Đặt phòng',cancel_room:'Huỷ phòng',assign_work:'Giao việc',update_work:'Cập nhật việc',create_customer_task:'Việc chăm sóc khách',add_customer_note:'Ghi chú khách',add_lead:'Khách tiềm năng'};
+function aiXl(i){const dec=x=>{const d=document.createElement('textarea');d.innerHTML=x;return d.value.replace(/\*\*/g,'')};
+  const csv='\ufeff'+(AI.tables[i]||[]).map(r=>r.map(c=>{c=dec(c);return /[",;\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`tro-ly-lb-${iso(new Date())}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+function aiCharts(){(AI.cobj||[]).forEach(c=>{try{c.destroy()}catch(e){}});AI.cobj=[];if(!window.Chart)return;
+  const pal=['--s1','--s2','--s3','--s4','--s5','--s6','--s7','--s8'].map(css);
+  document.querySelectorAll('#aiM canvas[data-ch]').forEach(cv=>{const s=AI.charts[+cv.dataset.ch];if(!s)return;const ty=['bar','line','pie','doughnut'].includes(s.type)?s.type:'bar',pie=ty==='pie'||ty==='doughnut',u=s.unit||'';
+    const f=v=>u==='đ'?fmtK(v):u==='%'?(+v).toLocaleString('vi-VN')+'%':fmt(v);
+    const ds=(s.datasets||[]).map((d,i)=>({label:d.label||'',data:(d.data||[]).map(Number),backgroundColor:pie?(s.labels||[]).map((_,j)=>pal[j%pal.length]):pal[i%pal.length],
+      borderColor:pie?css('--surface'):pal[i%pal.length],borderWidth:2,tension:.3,borderRadius:ty==='bar'?4:0}));
+    try{AI.cobj.push(new Chart(cv,{type:ty,data:{labels:s.labels||[],datasets:ds},options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:pie||ds.length>1,position:'bottom'},tooltip:{callbacks:{label:c=>' '+(c.dataset.label?c.dataset.label+': ':'')+f(pie?c.raw:(c.parsed.y??c.raw))}}},
+      scales:pie?{}:{y:{beginAtZero:true,ticks:{callback:v=>f(v)}},x:{ticks:{autoSkip:true,maxRotation:45}}}}}))}catch(e){}})}
+function aiDraw(){const m=$('#aiM');if(!m)return;const st=AI.st||{};AI.charts=[];AI.tables=[];
   $('#aiUse').textContent=st.admin?'':`· ${st.used||0}/${st.limit||0} câu hôm nay`;
   m.innerHTML=(AI.msgs.length?'':`<div class="aimsg a"><p>Chào ${esc(state.user.display_name)}, em là <b>trợ lý ảo LB</b>. ${st.biz===false?'Em tra giúp việc được giao, việc quá hạn, KPI giờ của phòng mình, lịch phòng họp; và làm giúp: đặt phòng họp, giao việc, nhận / báo xong / duyệt việc (anh/chị bấm Xác nhận thì em mới làm).':'Em tra được doanh số, khách, công nợ, hàng hoá, KPI… và làm giúp: đặt phòng họp, giao việc, nhận / báo xong / duyệt việc, tạo việc chăm sóc khách, ghi chú khách, thêm khách tiềm năng (anh/chị bấm Xác nhận thì em mới làm).'}</p>${st.ready?'':'<p><b>Chưa có khoá API</b> — quản trị cần nhập khoá ở nút ⚙.</p>'}</div><div class="aisug">${(st.biz===false?AI_SUG_INT:AI_SUG).map(q=>`<button>${esc(q)}</button>`).join('')}</div>`)+
-    AI.msgs.map((x,i)=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}${(x.actions||[]).map((a,j)=>aiActCard(a,i,j)).join('')}${x.id?aiFb(x,i):''}</div>`).join('')+
-    (AI.busy?'<div class="aimsg a"><span class="aidots"><span></span><span></span><span></span></span> Đang tra số liệu…</div>':'');
-  m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>aiAct(+b.dataset.i,+b.dataset.j,b.dataset.act==='1',b));m.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,+b.dataset.fb));m.querySelectorAll('.aifbs').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,-1,b.parentElement.querySelector('input').value));m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
+    AI.msgs.map((x,i)=>x.role==='user'?`<div class="aimsg u">${esc(x.text)}</div>`:`<div class="aimsg a${x.err?' err':''}">${x.err?esc(x.text):aiMd(x.text)}${x.canMake?`<div class="row" style="margin-top:8px"><button class="btn small" data-mk="1">Tạo bản tin mới</button></div>`:''}${x.tools&&x.tools.length?`<span class="tl">Nguồn: ${[...new Set(x.tools)].map(t=>AI_TOOL[t]||t).join(', ')}</span>`:''}${(x.actions||[]).map((a,j)=>aiActCard(a,i,j)).join('')}${x.id?aiFb(x,i):''}</div>`).join('')+
+    (AI.busy?'<div class="aimsg a"><span class="aidots"><span></span><span></span><span></span></span> Đang tra số liệu… <span class="muted small" id="aiSec"></span></div>':'');
+  m.querySelectorAll('.aisug button').forEach(b=>b.onclick=()=>aiSend(b.textContent));m.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>aiAct(+b.dataset.i,+b.dataset.j,b.dataset.act==='1',b));m.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,+b.dataset.fb));m.querySelectorAll('.aifbs').forEach(b=>b.onclick=()=>aiRate(+b.dataset.i,-1,b.parentElement.querySelector('input').value));
+  m.querySelectorAll('[data-xl]').forEach(b=>b.onclick=()=>aiXl(+b.dataset.xl));m.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>aiBriefMake(b));aiCharts();m.scrollTop=m.scrollHeight;$('#aiS').disabled=AI.busy}
 async function aiSend(q){const t=$('#aiT');q=(q||t.value).trim();if(!q||AI.busy)return;t.value='';t.style.height='auto';
-  const history=AI.msgs.filter(x=>!x.err).slice(-6).map(x=>({role:x.role,text:x.text}));AI.msgs.push({role:'user',text:q});AI.busy=true;aiDraw();
+  const history=AI.msgs.filter(x=>!x.err&&!x.brief).slice(-20).map(x=>({role:x.role,text:x.text}));AI.msgs.push({role:'user',text:q});AI.busy=true;aiDraw();
+  const t0=Date.now(),tick=setInterval(()=>{const e=$('#aiSec');if(e)e.textContent=Math.round((Date.now()-t0)/1000)+' giây';},1000);
   try{const r=await fetch('/api/ai/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,history})});const d=await r.json().catch(()=>({}));
     if(!r.ok)AI.msgs.push({role:'assistant',text:d.detail||'Lỗi',err:1});else{AI.msgs.push({role:'assistant',text:d.answer,tools:d.tools,id:d.id,actions:d.actions||[]});AI.st.used=d.used;AI.st.limit=d.limit}}
   catch(e){AI.msgs.push({role:'assistant',text:'Không kết nối được máy chủ',err:1})}
-  AI.busy=false;aiDraw();$('#aiT').focus()}
+  clearInterval(tick);AI.busy=false;aiDraw();$('#aiT').focus()}
 
 
 function aiActCard(a,i,j){const st=a.status,L=a.lines||[];
@@ -3251,11 +3292,23 @@ async function aiSetup(){const st=await api('/ai');AI.st=Object.assign(AI.st||{}
   <div class="aibad">${su.bad.map(r=>`<div class="aibadi${r.fixed?' done':''}" data-id="${r.id}"><div class="small muted">${esc(r.at.slice(5,16).replace('T',' '))} · ${esc(r.username)}${r.fixed?' · đã xử lý':''}</div><div><b>Hỏi:</b> ${esc(r.question)}</div><div class="small"><b>Trả lời:</b> ${esc((r.answer||'').slice(0,260))}${(r.answer||'').length>260?'…':''}</div>${r.feedback?`<div class="small" style="color:var(--bad-ink)"><b>Góp ý:</b> ${esc(r.feedback)}</div>`:''}<div class="row" style="gap:6px;margin-top:6px">${r.feedback?`<button class="btn small" data-add="${esc(r.feedback)}">+ Thêm góp ý vào kiến thức</button>`:''}${r.fixed?'':`<button class="btn small" data-fix="${r.id}">Đã xử lý</button>`}</div></div>`).join('')}</div>`:`<div class="small muted" style="margin:14px 0 0">Câu trả lời bị chê 👎: chưa có. Khi người dùng bấm 👎 dưới câu trả lời, câu đó hiện ở đây kèm nút "+ Thêm góp ý vào kiến thức".</div>`}
   <div class="small" style="margin:14px 0 6px"><b>Tài khoản được dùng</b> <span class="muted">(quản trị luôn dùng được)</span></div>
   <div style="max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px">${(su.people||[]).map(p=>`<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="aiU" value="${esc(p.username)}" ${(su.users||[]).includes(p.username)?'checked':''}>${esc(p.name)} <span class="muted">${esc(p.username)}</span></label>`).join('')}</div>
+  ${(()=>{const br=su.brief||{users:[],zalo:[]};return `<div class="small" style="margin:16px 0 6px"><b>Tìm kiếm Internet & bản tin sáng</b></div>
+  <label class="small" style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" id="aiWeb" ${su.web?'checked':''}><span>Cho trợ lý tìm trên Internet khi hỏi về thị trường mỹ phẩm, đối thủ, xu hướng (Anthropic tính thêm phí theo lượt tìm; tổ chức phải bật Web search trong console.anthropic.com)</span></label>
+  <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center"><label class="small"><input type="checkbox" id="aiBOn" ${br.on?'checked':''}> Bản tin sáng lúc</label><select class="f" id="aiBH" style="width:auto">${[6,7,8,9,10].map(h=>`<option value="${h}" ${h===br.hour?'selected':''}>${h} giờ</option>`).join('')}</select><span class="small muted">thứ 2 – thứ 7 · doanh số, chỉ tiêu, cảnh báo, việc nên làm</span></div>
+  <div class="small" style="margin:8px 0 4px">Người nhận bản tin <span class="muted">(thấy bản tin trong khung trợ lý, nút 📰)</span></div>
+  <div style="max-height:160px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px">${(su.people||[]).map(p=>`<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="aiBU" value="${esc(p.username)}" ${br.users.includes(p.username)?'checked':''}>${esc(p.name)}</label>`).join('')}</div>
+  <div class="small" style="margin:10px 0 4px">Zalo nhận bản tin (bản tin của người nhận đầu tiên): ${br.zalo.length?br.zalo.map(c=>`<span class="tag">${esc(c.name)} <a href="#" data-zrm="${esc(c.chat_id)}" title="Bỏ">✕</a></span>`).join(' '):'<span class="muted">chưa có</span>'}</div>
+  <p class="small muted" style="margin:0">${!br.zalo_bot?'Chưa có bot Zalo — dán token bot ở trang Công việc → tab Cảm nghĩ video.':!br.zalo_hook?'Bot Zalo chưa bật nhận tin — bật ở trang Công việc → tab Cảm nghĩ video.':'Người muốn nhận: mở Zalo, nhắn riêng chữ “bản tin” cho bot là đăng ký xong.'}</p>
+  <div class="row" style="margin-top:8px"><button class="btn small" id="aiBNow">Tạo bản tin ngay${br.zalo.length?' và gửi Zalo':''}</button></div>`})()}
   <p class="small muted" style="margin:10px 0">Tháng này: ${fmt(mo.n||0)} câu hỏi · ${fmt(mo.i||0)} token vào · ${fmt(mo.o||0)} token ra.</p>
   <div class="row" style="gap:8px"><button class="btn primary" id="aiSave">Lưu</button><button class="btn" id="aiLog">Xem lịch sử hỏi</button>${su.key?'<button class="btn" id="aiDel" style="margin-left:auto">Gỡ khoá</button>':''}</div><div id="aiLogBox"></div>`);
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const t=$('#aiR');t.value=(t.value.trim()?t.value.replace(/\s+$/,'')+'\n':'')+'- '+b.dataset.add;t.focus();t.scrollTop=t.scrollHeight;toast('Đã thêm vào ô kiến thức — sửa lại câu chữ nếu cần rồi bấm Lưu')});
   document.querySelectorAll('[data-fix]').forEach(b=>b.onclick=async()=>{await api('/ai/setup',{method:'POST',body:{fixed:+b.dataset.fix}});const it=b.closest('.aibadi');it.classList.add('done');b.remove()});
-  $('#aiSave').onclick=async()=>{const body={rules:$('#aiR').value,model:$('#aiMo').value,limit:+$('#aiL').value||30,users:[...document.querySelectorAll('.aiU:checked')].map(x=>x.value)};const k=$('#aiK').value.trim();if(k)body.key=k;
+  document.querySelectorAll('[data-zrm]').forEach(a=>a.onclick=async e=>{e.preventDefault();if(!confirm('Bỏ cuộc trò chuyện Zalo này khỏi danh sách nhận bản tin?'))return;await api('/ai/setup',{method:'POST',body:{brief:{zalo_remove:a.dataset.zrm}}});aiSetup()});
+  $('#aiBNow').onclick=()=>evRun($('#aiBNow'),async()=>{const u=[...document.querySelectorAll('.aiBU:checked')].map(x=>x.value)[0];const r=await api('/ai/brief',{method:'POST',body:{username:u||state.user.username,zalo:true}});
+    toast(r.zalo_sent?`Đã tạo bản tin và gửi ${r.zalo_sent} cuộc trò chuyện Zalo`:'Đã tạo bản tin','ok');closeModal();AI.msgs.push({role:'assistant',text:`📰 **Bản tin sáng ${dmy(r.item.d)}**\n\n${r.item.text}`,brief:1});aiOpen();aiDraw()});
+  $('#aiSave').onclick=async()=>{const body={rules:$('#aiR').value,model:$('#aiMo').value,limit:+$('#aiL').value||30,users:[...document.querySelectorAll('.aiU:checked')].map(x=>x.value),
+    web:$('#aiWeb').checked,brief:{on:$('#aiBOn').checked,hour:+$('#aiBH').value,users:[...document.querySelectorAll('.aiBU:checked')].map(x=>x.value)}};const k=$('#aiK').value.trim();if(k)body.key=k;
     $('#aiSave').disabled=true;try{const r=await api('/ai/setup',{method:'POST',body});AI.st=Object.assign(AI.st,r);toast('Đã lưu cài đặt trợ lý');closeModal();aiDraw()}catch(e){$('#aiSave').disabled=false}};
   const dl=$('#aiDel');if(dl)dl.onclick=async()=>{if(!confirm('Gỡ khoá API? Trợ lý sẽ ngừng trả lời.'))return;const r=await api('/ai/setup',{method:'POST',body:{remove_key:1}});AI.st=Object.assign(AI.st,r);closeModal();aiDraw()};
   $('#aiLog').onclick=async()=>{const L=await api('/ai/log?limit=100');$('#aiLogBox').innerHTML=`<div class="tablewrap" style="margin-top:12px;max-height:320px;overflow:auto"><table><thead><tr><th>Lúc</th><th>Ai</th><th>Câu hỏi</th><th>Trả lời</th><th>Token</th></tr></thead><tbody>${L.map(r=>`<tr><td class="small">${esc(r.at.slice(5,16).replace('T',' '))}</td><td class="small">${esc(r.username)}</td><td class="small">${esc(r.question)}</td><td class="small" style="max-width:280px">${esc((r.answer||'').slice(0,200))}${r.ok?'':' ⚠'}</td><td class="small">${fmt((r.in_tok||0)+(r.out_tok||0))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có câu hỏi</td></tr>'}</tbody></table></div>`}}

@@ -339,6 +339,9 @@ CREATE TABLE IF NOT EXISTS hr_review_items (id INTEGER PRIMARY KEY AUTOINCREMENT
   self TEXT, mgr TEXT, self_at TEXT, mgr_at TEXT, status TEXT, score REAL, rank TEXT, kpi REAL, final_note TEXT, updated TEXT);
 
 -- Thao tác trợ lý soạn sẵn, chờ người dùng bấm Xác nhận (app/ai_act.py)
+-- Bản tin sáng của trợ lý (app/ai_brief.py): mỗi người nhận một bản / ngày (bấm "Tạo lại" thì thêm bản mới)
+CREATE TABLE IF NOT EXISTS ai_brief (id INTEGER PRIMARY KEY AUTOINCREMENT, d TEXT, username TEXT, text TEXT, data TEXT, created TEXT);
+CREATE INDEX IF NOT EXISTS ix_ai_brief ON ai_brief(username, d);
 CREATE TABLE IF NOT EXISTS ai_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, tool TEXT, summary TEXT, method TEXT, path TEXT,
   body TEXT, status TEXT DEFAULT 'pending', result TEXT, created TEXT, done_at TEXT);
 """

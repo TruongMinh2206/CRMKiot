@@ -1,0 +1,202 @@
+"""Công cụ crm_view của Trợ lý ảo LB: đọc đúng số liệu của mọi trang CRM.
+
+Trợ lý gọi chính API mà trang đó dùng, bằng phiên đăng nhập của người đang hỏi (gọi nội bộ qua ASGI, không ra mạng), nên:
+- số liệu khớp 100% với màn hình (cùng hàm tính, cùng bộ đệm báo cáo);
+- quyền xem giống hệt khi người đó tự mở trang (sale chỉ thấy khách của mình, trang không được cấp thì bị chặn).
+Chỉ gọi GET (đọc). Danh sách VIEWS là các trang được phép; trang cài đặt, tài khoản, khoá… không có ở đây.
+"""
+import asyncio
+import json
+import unicodedata
+
+import httpx
+
+from .main_auth import COOKIE
+
+# khoá: (đường dẫn API, mô tả, tham số được phép)
+VIEWS = {
+    # --- Bán hàng & khách
+    "tong_quan": ("/api/overview", "Trang Tổng quan: doanh thu, số đơn, số khách, khách mới trong kỳ, so kỳ trước", ["from", "to", "sale"]),
+    "canh_bao_tong_quan": ("/api/alerts", "Cảnh báo đầu ngày ở trang Tổng quan (nợ quá hạn, cận date, hết hàng, khách ngừng mua…)", []),
+    "bang_doanh_so": ("/api/board", "Bảng doanh số theo sale / team như file kế toán: khách sếp / khách sale, nhóm hàng, chỉ tiêu, % KPI, ĐẠT/K ĐẠT, so kỳ trước",
+                      ["from", "to", "basis", "weekly"]),
+    "kpi_sale": ("/api/kpi", "KPI sale theo tháng: chỉ tiêu doanh số / khách mới / khách mua, % đạt, dự báo cuối tháng, xếp hạng", ["ym"]),
+    "khach_theo_sale": ("/api/report/sales", "Khách theo sale: tổng khách, khách mới, khách mua, khách rời bỏ, doanh thu, so kỳ trước", ["from", "to"]),
+    "bien_dong_khach": ("/api/report/trend", "Biến động khách theo tháng (khách mới, mua lần đầu, có mua, quay lại, ngừng mua)", ["months", "sale"]),
+    "bien_dong_khach_ds": ("/api/report/trend/list", "Danh sách khách của một ô biến động: kind = new | first | active | returning | lost", ["ym", "kind", "sale"]),
+    "doanh_so_khach": ("/api/report/customers", "Doanh số từng khách trong kỳ, phân nhóm VIP / giảm mua / ngừng mua / mua lần đầu", ["from", "to", "sale"]),
+    "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
+    "hang_can_date": ("/api/report/products/expiry", "Lô hàng cận date / hết hạn, hàng tồn lâu, giá trị tồn", []),
+    "hang_doc_quyen": ("/api/report/products/exclusive", "Hàng độc quyền mới / cũ theo tháng, team, sale, nhãn hàng; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
+    "hanh_trinh_don": ("/api/report/journey", "Hành trình đơn: đặt hàng → hoá đơn → giao hàng, đơn kẹt, ghép Base Workflow", ["from", "to", "sale"]),
+    "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
+    "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),
+    "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
+    "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
+    "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
+    "ho_so_khach": ("/api/customers/{id}", "Hồ sơ mua hàng một khách: hoá đơn, hàng hay mua, doanh thu theo tháng, ghi chú", []),
+    "khach_sep": ("/api/boss", "Danh sách khách sếp", []),
+    "teams": ("/api/teams", "Xếp sale vào team", []),
+    "danh_sach_sale": ("/api/sales", "Tên các sale đang có trên dữ liệu", []),
+    "thuong_chien_dich": ("/api/campaign", "Thưởng chiến dịch nhãn hàng: tiến độ từng khách (số set / tiền đã lấy, mốc thưởng, quà đăng ký, còn thiếu bao nhiêu)",
+                          ["until"]),
+    "thuong_chien_dich_chi_tiet": ("/api/campaign/detail", "Chi tiết hoá đơn tính thưởng của một khách trong một chương trình (grp, program lấy từ thuong_chien_dich)",
+                                   ["grp", "program", "until"]),
+    # --- Khách tiềm năng
+    "khach_tiem_nang": ("/api/care/people", "Chân dung KH: mọi khách trong chương trình chăm (khách cũ / mới / đối tác), trạng thái Sẽ / Đang, chiến dịch đang tham gia", ["sale"]),
+    "di_tuong_tac": ("/api/care/engage", "Đi tương tác: khách mới gom từ Facebook theo bước (sẽ tương tác → sếp tương tác → chia sale → làm quen → Zalo → trao đổi → có đơn), "
+                     "số lần tương tác, theo sale; camp = id chiến dịch (0 = mọi chiến dịch đang mở)", ["camp", "closed", "sale"]),
+    "chien_dich_cham": ("/api/care/camps", "Danh sách chiến dịch tặng quà (kind=gift) hoặc đi tương tác (kind=engage)", ["kind"]),
+    "chien_dich_cham_chi_tiet": ("/api/care/camps/{id}", "Một chiến dịch tặng quà / tương tác: khách, bước chăm, chi phí quà, doanh số trước / sau khi tặng (win = 30|60|90 ngày)",
+                                 ["sale", "win"]),
+    "pheu_lead": ("/api/leads", "Phễu lead cũ: khách tiềm năng theo trạng thái", ["status", "sale", "q"]),
+    "pheu_lead_thong_ke": ("/api/leads/stats", "Thống kê phễu lead theo nguồn, sale, tỉ lệ chốt", ["from_d", "to_d", "sale"]),
+    "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
+    "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
+    # --- Nội bộ
+    "giao_viec": ("/api/work", "Việc giao nội bộ (Giao việc & KPI). view = mine | team | given; state = active | review | all; who = tài khoản; dept = mã phòng",
+                  ["view", "who", "dept", "state", "keep"]),
+    "kpi_nang_suat": ("/api/work/kpi", "KPI năng suất theo giờ của một phòng trong kỳ (giờ khoán, giờ hoàn thành, hệ số hạn, % đạt)", ["dept", "from_d", "to_d"]),
+    "kpi_nang_suat_ca_nhan": ("/api/work/kpi/detail", "Chi tiết KPI năng suất một người (who = tài khoản): từng việc, giờ, hệ số", ["who", "dept", "from_d", "to_d"]),
+    "kpi_chi_tieu": ("/api/wkgoal", "KPI chỉ tiêu theo tuần của một phòng trong tháng: mục tiêu, kết quả từng tuần, % hoàn thành, điểm, xếp loại, KPI tháng",
+                     ["dept", "ym"]),
+    "nhat_ky_kpi": ("/api/wkgoal/logs", "Nhật ký minh chứng / lỗi trừ điểm của KPI chỉ tiêu", ["dept", "ym", "goal_id"]),
+    "diem_danh_dang_bai": ("/api/wkgoal/board", "Điểm danh đăng bài theo kênh, theo người trong tháng", ["dept", "ym"]),
+    "phan_cong": ("/api/wkgoal/assign", "Bảng phân công mảng việc × vị trí của phòng", ["dept"]),
+    "bang_cong_ca_nhan": ("/api/ts", "Bảng công một người trong tháng (person = id nhân sự; bỏ trống = của tôi)", ["month", "person"]),
+    "bang_cong_cong_ty": ("/api/ts/grid", "Bảng công cả công ty trong tháng: công, đi muộn, về sớm, nghỉ phép, không lương", ["month"]),
+    "lich_lam": ("/api/ts/reg", "Đăng ký lịch làm theo bộ phận: mã từng ngày, tổng công / có lương / không lương", ["month", "d1", "d2"]),
+    "don_tu": ("/api/ts/requests", "Đơn từ: nghỉ phép, đi muộn, về sớm, quên chấm công; status = pending | approved | rejected", ["status", "mine"]),
+    "bao_cao_nhan_su_ngay": ("/api/ts/hr", "Báo cáo nhân sự trong ngày (đi muộn, nghỉ, quên chấm công)", ["d"]),
+    "nhan_su_tong_quan": ("/api/hr/dashboard", "Tổng quan nhân lực: số nhân sự theo phòng / trạng thái, sinh nhật, hợp đồng sắp hết hạn", []),
+    "ho_so_nhan_su": ("/api/hr/profiles", "Danh sách hồ sơ nhân sự", []),
+    "hop_dong": ("/api/hr/contracts", "Hợp đồng lao động, ngày hết hạn", []),
+    "tuyen_dung": ("/api/hr/jobs", "Tin tuyển dụng", []),
+    "ung_vien": ("/api/hr/candidates", "Ứng viên theo tin tuyển (job = id) / kho tiềm năng (pool=1)", ["job", "pool"]),
+    "danh_gia": ("/api/hr/reviews", "Các đợt đánh giá định kỳ", []),
+    "danh_gia_chi_tiet": ("/api/hr/review/{id}", "Kết quả một đợt đánh giá: điểm, xếp loại từng người", []),
+    "su_kien": ("/api/events", "Sự kiện liên phòng ban: tiến độ, ngân sách", []),
+    "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
+    "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
+    "cong_cu": ("/api/tools", "Danh sách công cụ ngoại vi (link các công cụ công ty dùng)", []),
+    "cam_nghi": ("/api/camnghi", "Cảm nghĩ video hằng tuần của nhân viên (week = YYYY-Www)", ["week"]),
+}
+
+
+# Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
+INTERNAL = {"giao_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
+            "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su",
+            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
+
+
+def tool_def(internal=False):
+    keys = [k for k in VIEWS if not internal or k in INTERNAL]
+    lines = [f"- {k}: {VIEWS[k][1]} | tham số: {', '.join(VIEWS[k][2]) if VIEWS[k][2] else 'không'}{' | cần id' if '{id}' in VIEWS[k][0] else ''}"
+             for k in keys]
+    return {"name": "crm_view",
+            "description": ("Đọc số liệu của một trang CRM, đúng như người đang hỏi tự mở trang đó (cùng cách tính, cùng quyền xem). "
+                            "Dùng cho mọi câu hỏi về số liệu / báo cáo mà các công cụ chuyên biệt không có. Ngày dạng YYYY-MM-DD, tháng YYYY-MM. "
+                            "Kết quả dài được rút gọn: dùng find để lọc theo tên / mã (không dấu cũng được), limit để lấy nhiều dòng hơn.\n"
+                            "Các trang:\n" + "\n".join(lines)),
+            "input_schema": {"type": "object", "properties": {
+                "page": {"type": "string", "enum": keys},
+                "params": {"type": "object", "description": "tham số của trang, vd {\"from\": \"2026-12-01\", \"to\": \"2026-12-11\"}"},
+                "id": {"type": "integer", "description": "chỉ dùng cho trang 'cần id'"},
+                "find": {"type": "string", "description": "chỉ giữ các dòng có chứa chữ này (tên khách, tên sale, mã…)"},
+                "limit": {"type": "integer", "description": "số dòng tối đa mỗi danh sách (mặc định 40, tối đa 300)"}},
+                "required": ["page"]}}
+
+
+def _fold(s):
+    s = unicodedata.normalize("NFD", str(s or "").lower()).replace("đ", "d")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+HIDE = {"raw", "password", "ver", "photo", "files", "docs"}
+
+
+def _find(obj, text):
+    """Giữ các phần tử danh sách có chứa text (so không dấu); các trường khác giữ nguyên."""
+    if isinstance(obj, list):
+        if obj and all(isinstance(x, dict) for x in obj):
+            return [x for x in obj if text in _fold(json.dumps(x, ensure_ascii=False, default=str))]
+        return [_find(x, text) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _find(v, text) for k, v in obj.items()}
+    return obj
+
+
+def _slim(obj, limit, depth=0):
+    if isinstance(obj, dict):
+        return {k: _slim(v, limit, depth + 1) for k, v in obj.items() if k not in HIDE}
+    if isinstance(obj, list):
+        n = limit if depth <= 1 else max(10, limit // 4)
+        out = [_slim(x, limit, depth + 1) for x in obj[:n]]
+        if len(obj) > n:
+            out.append({"_con_lai": len(obj) - n, "_goi_y": "dùng find để lọc hoặc tăng limit"})
+        return out
+    if isinstance(obj, str) and len(obj) > 600:
+        return obj[:600] + "…"
+    return obj
+
+
+async def _get(path, params, cookie):
+    from .main import app
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://crm.local",
+                                 cookies={COOKIE: cookie or ""}, timeout=60) as cl:
+        return await cl.get(path, params=params)
+
+
+def run(cookie, page=None, params=None, id=None, find=None, limit=40):
+    v = VIEWS.get(page or "")
+    if not v:
+        return {"error": "Không có trang này", "pages": list(VIEWS)}
+    path, _, allow = v
+    if "{id}" in path:
+        if not id:
+            return {"error": "Trang này cần id (lấy từ trang danh sách tương ứng)"}
+        path = path.replace("{id}", str(int(id)))
+    q = {k: ("1" if val is True else "0" if val is False else str(val)) for k, val in (params or {}).items()
+         if k in allow and val not in (None, "")}
+    try:
+        r = asyncio.run(_get(path, q, cookie))
+    except Exception as e:                      # noqa
+        return {"error": f"Không đọc được trang: {str(e)[:200]}"}
+    if r.status_code != 200:
+        try:
+            d = r.json().get("detail")
+        except Exception:
+            d = r.text[:200]
+        return {"error": f"Trang trả lỗi {r.status_code}: {d}"}
+    try:
+        data = r.json()
+    except ValueError:
+        return {"error": "Trang không trả dữ liệu dạng bảng"}
+    if find:
+        data = _find(data, _fold(find).strip())
+    return _slim(data, max(5, min(int(limit or 40), 300)))
+
+
+SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ số tính thế nào; số liệu cụ thể thì luôn tra crm_view hoặc công cụ khác):
+- Tổng quan: doanh thu, đơn, khách trong kỳ + cảnh báo đầu ngày. Bảng doanh số: như file Excel của kế toán — theo sale / team, tách khách sếp / khách sale,
+  nhóm hàng thường / độc quyền mới / độc quyền cũ / tồn lâu – cận date, % KPI và ĐẠT / K ĐẠT; mặc định tính "như kế toán" (khách sale theo người bán
+  trên hoá đơn, khách sếp theo sale phụ trách; hàng trả chỉ trừ ở khách sếp).
+- KPI sale: chỉ tiêu theo tháng (doanh số, khách mới, khách mua), % đạt, dự báo. Khách "ngừng mua" = quá số ngày cài đặt (mặc định 90) không mua.
+- Thưởng chiến dịch: CRM tự tính tiến độ thưởng từng khách theo hoá đơn KiotViet cho các chương trình của nhãn hàng; chương trình Nạ Krlab tính theo
+  quà khách đăng ký (cột THƯỞNG): 6.600 set = 1 vé Hàn Quốc, 10.000 set = iPhone 18 Pro Max 512GB, 12.000 set = iPhone 18 Pro Max 1TB.
+- Khách tiềm năng có 3 bảng: Chân dung KH, Tặng quà (mỗi đợt quà là một chiến dịch, bước: làm banner → gửi quà → nhắn chúc → hẹn gặp → đã gặp;
+  so doanh số trước / sau khi nhận quà), Đi tương tác (khách mới gom link Facebook sau sự kiện: sẽ tương tác → sếp đã tương tác → đã chia sale →
+  sale đang làm quen → đã có Zalo → đang trao đổi bán hàng → có đơn). Loại khách: khách cũ (đã có đơn KiotViet), khách mới, đối tác / khác.
+  Trạng thái chăm: Sẽ = khách mới chưa có đơn; Đang = khách cũ, đối tác, khách mới đã có đơn. Nhân viên công ty không tính ở phần này.
+- Công việc: việc chăm sóc khách của sale + gợi ý (sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua).
+- Giao việc & KPI: việc nội bộ các phòng (mới giao → đang làm → chờ duyệt → đã duyệt; cần sửa, tạm dừng, dừng). KPI năng suất theo giờ: giờ khoán
+  8h thứ 2–6, 4h thứ 7; hệ số hạn đúng hạn 1, trễ ≤ 1 ngày 0,8, trễ hơn 0,6; mỗi lần phải sửa trừ 10%; quản lý được cộng 20% giờ việc đã giao
+  (mỗi phòng chỉnh được). KPI chỉ tiêu theo tuần: tuần thứ 2–thứ 7, tuần vắt tháng thuộc tháng chứa thứ 5; % hoàn thành tối đa 130%;
+  ≥ 85% Đạt, ≥ 70% Cần cải thiện; người có Tổng CV cao nhất được +10 điểm; KPI trưởng phòng = bình quân nhân viên;
+  KPI tháng = 50% chỉ tiêu + 50% năng suất.
+- Bảng công: chấm công thực tế, đơn từ (phép, nửa ngày, không lương, công tác, đi muộn, về sớm, quên chấm công → HCNS duyệt), báo cáo ngày.
+  Đăng ký lịch làm: F làm cả ngày; S làm sáng / C làm chiều (nghỉ nửa còn lại không lương); N nghỉ không lương; P phép; PS / PC nửa ngày phép;
+  KK kiểm kho, CTT công tác tỉnh (tính cột riêng); ON online, T teambuilding, CT công tác (tính công); L lễ, Ô ốm, CĐ chế độ, TS thai sản (có lương);
+  NT nghỉ tuần, NB nghỉ bù; OF nghỉ việc. HCNS khoá đăng ký theo tuần / tháng.
+- Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
+- Sự kiện liên phòng ban 6 bước, ngân sách, khách sau sự kiện, bài đăng. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng."""
