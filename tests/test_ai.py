@@ -103,7 +103,7 @@ def test_tra_song_song_roi_tra_loi(admin, fake):
     c = fake([([_text("Em tra nhé"), _tool(1, "crm_view", {"page": "tong_quan"}), _tool(2, "canh_bao", {})], "tool_use"),
               ([_text("Doanh thu tháng này 0 đ.\n```chart\n{\"type\":\"bar\",\"labels\":[\"A\"],\"datasets\":[{\"data\":[1]}]}\n```")], "end_turn")])
     from app.main_auth import resolve
-    text, used, model, tin, tout, ms, actions = ai.ask(resolve(None, env=True), [], "Doanh thu tháng này?", _cookie(admin))
+    text, used, model, tin, tout, ms, actions, cached = ai.ask(resolve(None, env=True), [], "Doanh thu tháng này?", _cookie(admin))
     assert text.startswith("Doanh thu tháng này") and "```chart" in text
     assert [u["tool"] for u in used] == ["crm_view", "canh_bao"]
     sent = c.calls[1]["messages"]
@@ -111,6 +111,7 @@ def test_tra_song_song_roi_tra_loi(admin, fake):
     assert [r["tool_use_id"] for r in results] == ["t1", "t2"]                        # cả hai kết quả trong cùng một lượt
     assert "revenue" in results[0]["content"]
     assert c.calls[0]["output_config"] == {"effort": "high"}
+    assert c.calls[0]["cache_control"] == {"type": "ephemeral"}                       # lưu đệm cả phần hội thoại đã gửi
     assert any(t.get("name") == "web_search" for t in c.calls[0]["tools"])           # thị trường: có tìm kiếm Internet
     assert tin == 200 and tout == 40
 

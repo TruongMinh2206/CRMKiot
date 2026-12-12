@@ -568,7 +568,7 @@ def complete(system, text, max_tokens=3000):
 def _usage(r):
     u = r.usage
     g = lambda k: getattr(u, k, 0) or 0          # noqa: E731
-    return g("input_tokens") + g("cache_read_input_tokens") + g("cache_creation_input_tokens"), g("output_tokens")
+    return g("input_tokens") + g("cache_read_input_tokens") + g("cache_creation_input_tokens"), g("output_tokens"), g("cache_read_input_tokens")
 
 
 def _run_one(user, cookie, c, actions):
@@ -602,14 +602,15 @@ def ask(user, history, question, cookie=""):
     while msgs and msgs[0]["role"] != "user":
         msgs.pop(0)
     msgs.append({"role": "user", "content": question[:4000]})
-    used, tin, tout, t0, actions = [], 0, 0, time.time(), []
+    used, tin, tout, tc, t0, actions = [], 0, 0, 0, time.time(), []
     system, tools = _system(user), _tool_defs(user, model)
-    done = lambda text: (text, used, model, tin, tout, int((time.time() - t0) * 1000), actions)     # noqa: E731
+    done = lambda text: (text, used, model, tin, tout, int((time.time() - t0) * 1000), actions, tc)     # noqa: E731
     for step in range(MAX_STEPS + 3):
+        # cache_control: lưu đệm cả phần hội thoại / kết quả tra đã gửi → các bước sau đọc lại chỉ tính ~10% giá
         r = _create(key, {"model": model, "max_tokens": 16000, "system": system, "tools": _tool_defs(user, model) if model in _NOWEB else tools,
-                          "messages": msgs})
-        a, b = _usage(r)
-        tin, tout = tin + a, tout + b
+                          "messages": msgs, "cache_control": {"type": "ephemeral"}})
+        a, b, c = _usage(r)
+        tin, tout, tc = tin + a, tout + b, tc + c
         content, stop = [_dump(c) for c in r.content], r.stop_reason
         for c in content:
             if c.get("type") == "server_tool_use":
@@ -658,7 +659,7 @@ def status(user=Depends(current_user)):
                         "key": ("…" + db.get_meta("ai_key")[-4:]) if db.get_meta("ai_key") else "",
                         "people": [{"username": u["username"], "name": u["display_name"], "role": u["role"]}
                                    for u in db.rows("SELECT username, display_name, role FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY display_name")],
-                        "month": db.one("SELECT COUNT(*) n, SUM(in_tok) i, SUM(out_tok) o FROM ai_log WHERE at>=?",
+                        "month": db.one("SELECT COUNT(*) n, SUM(in_tok) i, SUM(out_tok) o, SUM(cache_tok) c FROM ai_log WHERE at>=?",
                                         (date.today().replace(day=1).isoformat(),)),
                         "web": (db.get_meta("ai_web") or "1") == "1",
                         "brief": {"on": (db.get_meta("brief_on") or "1") == "1", "hour": ai_brief.hour(), "users": ai_brief.recipients(),
@@ -678,14 +679,14 @@ async def ask_ep(request: Request, user=Depends(current_user)):
         raise HTTPException(429, f"Hôm nay đã hỏi đủ {lim} câu, mai hỏi tiếp nhé")
     import asyncio
     try:
-        text, used, model, tin, tout, ms, actions = await asyncio.to_thread(ask, user, b.get("history"), q, request.cookies.get(COOKIE, ""))
+        text, used, model, tin, tout, ms, actions, tc = await asyncio.to_thread(ask, user, b.get("history"), q, request.cookies.get(COOKIE, ""))
         ok = 1
     except HTTPException as e:
-        text, used, model, tin, tout, ms, ok, actions = str(e.detail), [], db.get_meta("ai_model") or "", 0, 0, 0, 0, []
+        text, used, model, tin, tout, ms, ok, actions, tc = str(e.detail), [], db.get_meta("ai_model") or "", 0, 0, 0, 0, [], 0
     with db.cursor() as con:
-        cur = con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        cur = con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok,cache_tok) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                           (datetime.now().isoformat(timespec="seconds"), user["username"], q, text,
-                           json.dumps(used, ensure_ascii=False), model, tin, tout, ms, ok))
+                           json.dumps(used, ensure_ascii=False), model, tin, tout, ms, ok, tc))
         lid = cur.lastrowid
     if not ok:
         raise HTTPException(502, text)
@@ -778,7 +779,7 @@ def log(username: str = None, limit: int = 100, user=Depends(current_user)):
     else:
         _need(user)
         w, p = "WHERE username=?", (user["username"],)
-    return db.rows(f"SELECT id, at, username, question, answer, tools, model, in_tok, out_tok, ms, ok, rating, feedback FROM ai_log {w} ORDER BY id DESC LIMIT ?",
+    return db.rows(f"SELECT id, at, username, question, answer, tools, model, in_tok, out_tok, cache_tok, ms, ok, rating, feedback FROM ai_log {w} ORDER BY id DESC LIMIT ?",
                    p + (max(1, min(limit, 500)),))
 
 

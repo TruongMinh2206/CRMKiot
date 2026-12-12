@@ -388,7 +388,7 @@ def init():
         if "boss_no_kpi" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN boss_no_kpi INTEGER DEFAULT 0")
         acols = [r[1] for r in con.execute("PRAGMA table_info(ai_log)")]
-        for a in ("rating INTEGER", "feedback TEXT", "fixed INTEGER DEFAULT 0"):
+        for a in ("rating INTEGER", "feedback TEXT", "fixed INTEGER DEFAULT 0", "cache_tok INTEGER DEFAULT 0"):
             if a.split()[0] not in acols:
                 con.execute(f"ALTER TABLE ai_log ADD COLUMN {a}")
         if "sheet_on" not in [r[1] for r in con.execute("PRAGMA table_info(work_recurring)")]:
