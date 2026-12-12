@@ -96,14 +96,18 @@ def tool_def(internal=False):
     return {"name": "crm_view",
             "description": ("Đọc số liệu của một trang CRM, đúng như người đang hỏi tự mở trang đó (cùng cách tính, cùng quyền xem). "
                             "Dùng cho mọi câu hỏi về số liệu / báo cáo mà các công cụ chuyên biệt không có. Ngày dạng YYYY-MM-DD, tháng YYYY-MM. "
-                            "Kết quả dài được rút gọn: dùng find để lọc theo tên / mã (không dấu cũng được), limit để lấy nhiều dòng hơn.\n"
+                            "Kết quả được rút gọn cho vừa: trang có danh sách dài thì gọi một lần không fields để xem tên cột, rồi gọi lại với fields chỉ gồm "
+                            "các cột cần thiết để lấy ĐỦ mọi dòng trong một lần; find để lọc theo tên / mã (không dấu cũng được). "
+                            "Thấy \"_con_lai\" nghĩa là còn dòng chưa hiện. Tránh gọi lặp lại cùng một trang nhiều lần.\n"
                             "Các trang:\n" + "\n".join(lines)),
             "input_schema": {"type": "object", "properties": {
                 "page": {"type": "string", "enum": keys},
                 "params": {"type": "object", "description": "tham số của trang, vd {\"from\": \"2026-12-01\", \"to\": \"2026-12-11\"}"},
                 "id": {"type": "integer", "description": "chỉ dùng cho trang 'cần id'"},
                 "find": {"type": "string", "description": "chỉ giữ các dòng có chứa chữ này (tên khách, tên sale, mã…)"},
-                "limit": {"type": "integer", "description": "số dòng tối đa mỗi danh sách (mặc định 40, tối đa 300)"}},
+                "fields": {"type": "array", "items": {"type": "string"},
+                           "description": "chỉ lấy các cột này ở mọi cấp (vd [\"grp\", \"owner\", \"program\", \"pct\"]) — dùng khi danh sách dài để lấy đủ mọi dòng trong một lần"},
+                "limit": {"type": "integer", "description": "số dòng tối đa mỗi danh sách (bỏ trống = tự lấy nhiều nhất có thể)"}},
                 "required": ["page"]}}
 
 
@@ -124,6 +128,26 @@ def _find(obj, text):
     if isinstance(obj, dict):
         return {k: _find(v, text) for k, v in obj.items()}
     return obj
+
+
+def _pick(obj, keep):
+    """Chỉ giữ các cột trong keep (mọi cấp); cột chứa danh sách / nhóm con được giữ nếu bên trong còn cột cần."""
+    if isinstance(obj, list):
+        return [_pick(x, keep) for x in obj]
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k in keep:
+                out[k] = v
+            elif isinstance(v, (list, dict)):
+                pv = _pick(v, keep)
+                if pv and (not isinstance(pv, list) or any(pv)):
+                    out[k] = pv
+        return out
+    return obj
+
+
+BUDGET = 22000          # ký tự tối đa trả về một lần (khoảng 7 nghìn token)
 
 
 def _slim(obj, limit, depth=0):
@@ -147,7 +171,7 @@ async def _get(path, params, cookie):
         return await cl.get(path, params=params)
 
 
-def run(cookie, page=None, params=None, id=None, find=None, limit=40):
+def run(cookie, page=None, params=None, id=None, find=None, limit=None, fields=None):
     v = VIEWS.get(page or "")
     if not v:
         return {"error": "Không có trang này", "pages": list(VIEWS)}
@@ -174,7 +198,16 @@ def run(cookie, page=None, params=None, id=None, find=None, limit=40):
         return {"error": "Trang không trả dữ liệu dạng bảng"}
     if find:
         data = _find(data, _fold(find).strip())
-    return _slim(data, max(5, min(int(limit or 40), 300)))
+    if fields:
+        data = _pick(data, {str(f) for f in fields})
+    if limit:
+        return _slim(data, max(5, min(int(limit), 300)))
+    lim = 300                                      # tự lấy nhiều dòng nhất vừa ngân sách
+    while True:
+        out = _slim(data, lim)
+        if lim <= 10 or len(json.dumps(out, ensure_ascii=False, default=str)) <= BUDGET:
+            return out
+        lim = lim * 2 // 3
 
 
 SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ số tính thế nào; số liệu cụ thể thì luôn tra crm_view hoặc công cụ khác):

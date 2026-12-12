@@ -209,3 +209,22 @@ def test_tao_ban_tin_ngay_qua_api(client):
     assert r.status_code == 200 and r.json()["item"]["text"]
     assert login(client, "sale.a").post("/api/ai/brief", json={}).status_code == 403   # không phải người nhận bản tin
     assert login(client, "bgd.a").get("/api/ai/brief").json()["recipient"] is True
+
+
+def _fake_page(monkeypatch, data):
+    async def get(path, params, cookie):
+        return SimpleNamespace(status_code=200, json=lambda: data, text="")
+    monkeypatch.setattr(ai_view, "_get", get)
+
+
+def test_trang_dai_tu_lay_vua_ngan_sach_va_chon_cot(monkeypatch):
+    """Như trang Thưởng chiến dịch thật: 95 nhóm khách, mỗi nhóm vài chương trình, nhiều cột."""
+    groups = [{"grp": f"Khách {i}", "owner": "Sales A", "note": "x" * 300,
+               "rows": [{"program": p, "qty": i * 10, "need": 6600, "pct": i, "detail": "y" * 200} for p in ("krlab", "nghe", "eundan")]}
+              for i in range(95)]
+    _fake_page(monkeypatch, {"groups": groups, "totals": {"tickets": 3}})
+    r = ai_view.run("c", page="thuong_chien_dich")
+    assert len(json.dumps(r, ensure_ascii=False)) <= ai_view.BUDGET and r["groups"][-1]["_con_lai"] > 0     # tự rút cho vừa
+    r = ai_view.run("c", page="thuong_chien_dich", fields=["grp", "program", "pct"])
+    assert len(r["groups"]) == 95 and "_con_lai" not in r["groups"][-1]                                      # chọn cột → đủ 95 khách
+    assert r["groups"][0] == {"grp": "Khách 0", "rows": [{"program": "krlab", "pct": 0}, {"program": "nghe", "pct": 0}, {"program": "eundan", "pct": 0}]}

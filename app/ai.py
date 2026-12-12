@@ -580,7 +580,7 @@ def _run_one(user, cookie, c, actions):
     if name == "crm_view":
         if not biz(user) and args.get("page") not in ai_view.INTERNAL:
             return json.dumps({"error": "Tài khoản này không có quyền xem phần này"}, ensure_ascii=False)
-        return _fit(ai_view.run(cookie, **{k: args.get(k) for k in ("page", "params", "id", "find", "limit")}))
+        return _fit(ai_view.run(cookie, **{k: args.get(k) for k in ("page", "params", "id", "find", "limit", "fields")}))
     if name == "canh_bao":
         return _fit(ai_brief.metric_alerts(user))
     if name in ai_act.ACT_TOOLS or name in ai_act.READ_TOOLS:
