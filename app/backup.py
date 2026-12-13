@@ -3,6 +3,7 @@
 SQLite vẫn là nơi làm việc chính; Postgres chỉ giữ bản sao bền của các bảng nhập tay,
 để Render gói Free (ổ đĩa tạm) không làm mất KPI / việc / lead / ghi chú / tài khoản.
 """
+import hashlib
 import json
 import logging
 import os
@@ -24,7 +25,14 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
                 "ai_key", "ai_model", "ai_users", "ai_limit", "ai_rules", "ts_grace", "post_bosses",
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
                 "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web"]
-SNAPSHOT_EVERY_HOURS = int(os.getenv("SNAPSHOT_EVERY_HOURS", "6"))
+# Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
+# tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
+# và gom các lần lưu sát nhau thành một lần gửi.
+SNAPSHOT_EVERY_HOURS = max(24, int(os.getenv("SNAPSHOT_EVERY_HOURS", "24") or 24))
+SAVE_DELAY = 8                 # giây chờ sau lần ghi cuối rồi mới gửi
+_sent = {}                     # bảng -> mã băm nội dung đã gửi lên Postgres trong phiên chạy này
+_timer = [None]
+_tlock = threading.Lock()
 _lock = threading.Lock()
 _db_lock = threading.Lock()
 _snapshot_ts = None   # thời điểm của bản sao toàn bộ DB vừa được nạp lại lúc khởi động (nếu có)
@@ -44,37 +52,57 @@ def _ensure(cur):
         tbl TEXT NOT NULL, rows JSONB NOT NULL, updated TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (tbl))""")
 
 
-def save(tables=None):
-    """Chép toàn bộ các bảng nhập tay từ SQLite lên Postgres (chạy nền)."""
+def save(tables=None, delay=SAVE_DELAY):
+    """Hẹn sao lưu các bảng nhập tay sang Postgres sau `delay` giây (lần ghi mới trong lúc chờ thì hẹn lại từ đầu)."""
     if not enabled():
         return
-    tables = tables or TABLES
+    with _tlock:
+        if _timer[0]:
+            _timer[0].cancel()
+        t = threading.Timer(delay, save_now)
+        t.daemon = True
+        _timer[0] = t
+        t.start()
 
-    def run():
-        with _lock:
-            try:
-                with db.cursor() as con:
-                    payload = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}").fetchall()] for t in tables}
-                    payload["customer_manual"] = [dict(r) for r in con.execute(
-                        "SELECT id, sale_manual FROM customers WHERE sale_manual IS NOT NULL AND sale_manual<>''").fetchall()]
-                    payload["customer_boss"] = [dict(r) for r in con.execute(
-                        "SELECT id, COALESCE(boss_no_kpi,0) boss_no_kpi FROM customers WHERE COALESCE(is_boss,0)=1").fetchall()]
-                    q = ",".join("?" * len(SETTING_KEYS))
-                    payload["settings"] = [dict(r) for r in con.execute(
-                        f"SELECT key, value FROM meta WHERE key IN ({q})", SETTING_KEYS).fetchall()]
-                pg = _pg()
-                cur = pg.cursor()
-                _ensure(cur)
-                for t, rows in payload.items():
-                    cur.execute("""INSERT INTO crm_backup(tbl, rows, updated) VALUES (%s, %s, now())
-                                   ON CONFLICT (tbl) DO UPDATE SET rows=EXCLUDED.rows, updated=now()""", (t, json.dumps(rows, ensure_ascii=False)))
-                pg.commit()
-                pg.close()
-                log.info("backup saved: %s", {t: len(r) for t, r in payload.items()})
-            except Exception:
-                log.exception("backup save failed")
 
-    threading.Thread(target=run, daemon=True).start()
+def save_now():
+    """Gửi lên Postgres những bảng có nội dung khác lần gửi trước (lần đầu sau khi khởi động thì gửi tất cả)."""
+    if not enabled():
+        return 0
+    with _lock:
+        try:
+            with db.cursor() as con:
+                payload = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}").fetchall()] for t in TABLES}
+                payload["customer_manual"] = [dict(r) for r in con.execute(
+                    "SELECT id, sale_manual FROM customers WHERE sale_manual IS NOT NULL AND sale_manual<>''").fetchall()]
+                payload["customer_boss"] = [dict(r) for r in con.execute(
+                    "SELECT id, COALESCE(boss_no_kpi,0) boss_no_kpi FROM customers WHERE COALESCE(is_boss,0)=1").fetchall()]
+                q = ",".join("?" * len(SETTING_KEYS))
+                payload["settings"] = [dict(r) for r in con.execute(
+                    f"SELECT key, value FROM meta WHERE key IN ({q})", SETTING_KEYS).fetchall()]
+            todo = {}
+            for t, rows in payload.items():
+                s = json.dumps(rows, ensure_ascii=False, default=str)
+                h = hashlib.md5(s.encode("utf-8")).hexdigest()
+                if _sent.get(t) != h:
+                    todo[t] = (s, h)
+            if not todo:
+                return 0
+            pg = _pg()
+            cur = pg.cursor()
+            _ensure(cur)
+            for t, (s, _) in todo.items():
+                cur.execute("""INSERT INTO crm_backup(tbl, rows, updated) VALUES (%s, %s, now())
+                               ON CONFLICT (tbl) DO UPDATE SET rows=EXCLUDED.rows, updated=now()""", (t, s))
+            pg.commit()
+            pg.close()
+            for t, (_, h) in todo.items():
+                _sent[t] = h
+            log.info("backup saved %d bảng: %s (%.0f KB)", len(todo), list(todo), sum(len(v[0]) for v in todo.values()) / 1024)
+            return len(todo)
+        except Exception:
+            log.exception("backup save failed")
+            return -1
 
 
 def restore():
