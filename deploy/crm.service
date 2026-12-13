@@ -1,0 +1,17 @@
+[Unit]
+Description=CRM LB Global (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=crm
+Group=crm
+WorkingDirectory=/opt/crm
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/crm/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

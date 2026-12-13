@@ -1,0 +1,8 @@
+# Caddy: HTTPS tự động (Let's Encrypt) + chuyển tiếp vào CRM (uvicorn 127.0.0.1:8000).
+# {DOMAIN} được setup.sh thay bằng tên miền thật.
+{DOMAIN} {
+	# nén trang / dữ liệu, trừ kênh cập nhật tức thì (SSE) để tin không bị giữ lại
+	@nen not path /api/live*
+	encode @nen zstd gzip
+	reverse_proxy 127.0.0.1:8000
+}
