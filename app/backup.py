@@ -30,6 +30,7 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
 # và gom các lần lưu sát nhau thành một lần gửi.
 SNAPSHOT_EVERY_HOURS = max(24, int(os.getenv("SNAPSHOT_EVERY_HOURS", "24") or 24))
 SAVE_DELAY = 8                 # giây chờ sau lần ghi cuối rồi mới gửi
+LIMITS = {"ai_log": " WHERE at >= date('now', '-90 day')"}      # bảng nhật ký lớn dần: chỉ giữ phần gần đây trong bản sao lưu
 _sent = {}                     # bảng -> mã băm nội dung đã gửi lên Postgres trong phiên chạy này
 _timer = [None]
 _tlock = threading.Lock()
@@ -72,7 +73,7 @@ def save_now():
     with _lock:
         try:
             with db.cursor() as con:
-                payload = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}").fetchall()] for t in TABLES}
+                payload = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}" + LIMITS.get(t, "")).fetchall()] for t in TABLES}
                 payload["customer_manual"] = [dict(r) for r in con.execute(
                     "SELECT id, sale_manual FROM customers WHERE sale_manual IS NOT NULL AND sale_manual<>''").fetchall()]
                 payload["customer_boss"] = [dict(r) for r in con.execute(
