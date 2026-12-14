@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db, excel, reports
+from . import db, excel, reports, pos_import
 from .main_auth import current_user, is_mgr, can, scope
 
 router = APIRouter(prefix="/api/pos")
@@ -176,6 +176,31 @@ def pos_products(q: str = "", user=Depends(current_user)):
     like = f"%{q}%"
     return db.rows("""SELECT code, name, base_price price, cost FROM products WHERE is_active=1 AND (code LIKE ? OR name LIKE ?)
                       ORDER BY (code LIKE ?) DESC, name LIMIT 30""", (like, like, like))
+
+
+@router.get("/import")
+def pos_import_info(user=Depends(current_user)):
+    """Email tài khoản dịch vụ Google để người dùng chia sẻ 3 file sheet cũ."""
+    from . import gsheet
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ quản lý được nhập dữ liệu cũ")
+    return {"client_email": gsheet.status()["client_email"], "tabs": pos_import.TABS}
+
+
+@router.post("/import")
+async def pos_import_run(request: Request, user=Depends(current_user)):
+    """Nhập (hoặc nhập lại) dữ liệu cũ từ 3 file Google Sheet; nhập lại không tạo trùng."""
+    from . import gsheet
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ quản lý được nhập dữ liệu cũ")
+    b = await request.json()
+    links = {k: b.get(k) for k in pos_import.TABS if (b.get(k) or "").strip()}
+    if not links:
+        raise HTTPException(400, "Dán link ít nhất một file")
+    try:
+        return pos_import.run(links, user["username"])
+    except gsheet.ConfigError as e:
+        raise HTTPException(400, str(e))
 
 
 @router.get("/{pid}")
