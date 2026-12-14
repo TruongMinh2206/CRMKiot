@@ -6,20 +6,20 @@ from app import db, pos_import
 
 STORE = [
     ["STT", "Ngày", "Người phụ trách", "Khách hàng", "Mã", "Tên sản phẩm", "Nhóm hàng hóa", "Số lượng quà", "Giá", "Thành tiền", "Tổng", "Chi phí phát sinh", "Số tiền"],
-    ["1", "29/08/2026", "TLL", "KH000001 Khách A", "SP000001", "Mặt nạ Dermaxilic", "Dermaxilic", "16", "108.000", "1.728.000", "1.728.000", "Tiền xăng xe", "300.000"],
-    ["2", "13/09/2026", "TLL", "KH000002 - Khách B", "SP000001", "Mặt nạ Dermaxilic", "Dermaxilic + wb", "10", "108.000", "1.080.000", "", "Tiền xăng xe", "300.000"],
+    ["1", "29/08/2026", "Sale 1", "KH000001 Khách A", "SP000001", "Mặt nạ Dermaxilic", "Dermaxilic", "16", "108.000", "1.728.000", "1.728.000", "Tiền xăng xe", "300.000"],
+    ["2", "13/09/2026", "Sale 1", "KH000002 - Khách B", "SP000001", "Mặt nạ Dermaxilic", "Dermaxilic + wb", "10", "108.000", "1.080.000", "", "Tiền xăng xe", "300.000"],
     ["", "", "", "", "SP000002", "Túi Dermaxilic", "", "50", "4.800", "240.000", "", "Chân standee", "275.000"],
-    ["3", "5/10/2026", "TLL", "KH000003 - Khách C", "", "sp mang đi sự kiện đang để giá bán", "", "", "", "", "", "Tiền xe", "3.320.000"],
+    ["3", "5/10/2026", "Sale 1", "KH000003 - Khách C", "", "sp mang đi sự kiện đang để giá bán", "", "", "", "", "", "Tiền xe", "3.320.000"],
     ["", "", "", "", "", "", "", "", "", "", "", "Tiền ăn trưa", "210.000"],
-    ["4", "12/12/2026", "Linh", "KH000004 - Khách D"],          # chưa có quà / chi phí
+    ["4", "12/12/2026", "Sale 3", "KH000004 - Khách D"],          # chưa có quà / chi phí
     ["5"],
 ]
 GIFT = [
     ["cập nhật đến hết 03/12"],
     ["STT", "Ngày", "Người phụ trách", "Khách hàng", "Mã/ Tên sản phẩm", "Nhóm hàng hóa", "Số lượng quà", "Giá", "Thành tiền"],
-    ["1", "23/06/2026", "Vân Anh", "Hồng Nhung\nTặng khách trải nghiệm", "Toner Wonder Bath", "Wonder Bath", "1", "385.000", "385.000"],
+    ["1", "23/06/2026", "Sale 2", "Hồng Nhung\nTặng khách trải nghiệm", "Toner Wonder Bath", "Wonder Bath", "1", "385.000", "385.000"],
     ["", "", "", "", "Túi Dermaxilic (D)", "", "1", "0", "0"],
-    ["2", "27/07/2026", "TLL", "Gửi tặng Khách F live", "Kem Dermaxilic", "Dermaxilic", "1", "295.000", "295.000"],
+    ["2", "27/07/2026", "Sale 1", "Gửi tặng Khách F live", "Kem Dermaxilic", "Dermaxilic", "1", "295.000", "295.000"],
     ["3", "10/11/2026", "KT", "KH000005 - Khách G", "Gội Dermaxilic (Hàng Mẫu)", "Dermaxilic", "1", "", "0"],
 ]
 OFFICE = [
@@ -28,13 +28,13 @@ OFFICE = [
     ["", "Ngày", "Người phụ trách", "Khách hàng", "Người đi kèm ", "Mã/ Tên sản phẩm ", "Số lượng quà", "Giá", "Thành tiền", "Nội dung ", "Thành tiền",
      "Người Phụ trách", "Nội dung chi tiêu", "Thành tiền"],
     ["Tháng 4", "TLLinh 4 lần"],
-    ["1", "03/04/2026", "TL Linh", "1. Khách H\n2. Khách I (không đến)", "", "Thạch nghệ", "6", "700.000", "4.200.000", "Hoa tươi", "2.700.000", "Sếp", "Tiền ăn", "13.098.942"],
+    ["1", "03/04/2026", "Sale 1", "1. Khách H\n2. Khách I (không đến)", "", "Thạch nghệ", "6", "700.000", "4.200.000", "Hoa tươi", "2.700.000", "Sếp", "Tiền ăn", "13.098.942"],
     ["", "", "", "", "", "", "", "", "", "Trái Cây", "577.000"],
-    ["2", "27/08/2026", "TL Linh", "Team Khách K", "Khách L, Khách M", "MN Dermaxilic", "25", "108.000", "2.700.000", "5 bó hoa", "1.017.000"],
+    ["2", "27/08/2026", "Sale 1", "Team Khách K", "Khách L, Khách M", "MN Dermaxilic", "25", "108.000", "2.700.000", "5 bó hoa", "1.017.000"],
     ["", "", "", "", "", "Hộp Dermaxilic", "5", "19.000", "", "Chi phí nhân công", "500.000"],
-    ["3", "28/08/2026", "TL Linh", "", "Lần gặp 2", "Kem Dermaxilic", "1", "250.000", "250.000"],
+    ["3", "28/08/2026", "Sale 1", "", "Lần gặp 2", "Kem Dermaxilic", "1", "250.000", "250.000"],
     ["Tháng 12"],
-    ["1", "02/12/2026", "Huyền", "Khách N", "Lần gặp 1", "retinal krlab", "1", "210.000", "", "hoa + ship", "169.000"],
+    ["1", "02/12/2026", "Sale 3", "Khách N", "Lần gặp 1", "retinal krlab", "1", "210.000", "", "hoa + ship", "169.000"],
 ]
 
 

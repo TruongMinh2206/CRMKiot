@@ -142,17 +142,10 @@ def parse(kind, rows):
 
 
 def _guess(name, custs):
-    """Khách KiotViet có tên chứa đúng tên ghi trong sheet — chỉ khi khớp đúng một khách (tránh nối nhầm)."""
-    from .pos import _fold
-    n = re.sub(r"^(chi|c|anh|a|em|team|nhom kh|nhom|khach hang|khach|kh|mp)\s+", "", _fold(name)).strip(" .-")
-    n = re.sub(r"\s+", " ", n)
-    if len(n.split()) >= 2:
-        pat = re.compile(r"(^|[^a-z0-9])" + re.escape(n) + r"($|[^a-z0-9])")
-        hits = [c for c in custs if pat.search(c["f"])]
-    elif len(n) >= 5:
-        hits = [c for c in custs if n in c["f"]]
-    else:
-        return None
+    """Khách KiotViet có tên chứa đúng tên ghi trong sheet — chỉ khi khớp đúng một khách (tránh nối nhầm).
+    Tên khớp nhiều khách thì giữ tên: trang Hỗ trợ khách cộng chung doanh số cả nhóm mang tên đó."""
+    from .pos import match_name, name_key
+    hits = match_name(name_key(name), custs)
     return hits[0] if len(hits) == 1 else None
 
 

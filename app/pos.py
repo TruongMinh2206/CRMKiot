@@ -64,6 +64,46 @@ def _cust_map(codes):
     return {c["code"]: c for c in db.rows(f"SELECT id, code, name, {reports.sale_expr()} sale FROM customers c WHERE c.code IN ({q})", tuple(codes))}
 
 
+GROUP_MAX = 30          # tên ghi tay khớp quá nhiều khách thì coi là tên chung chung, không ghép
+
+
+def name_key(name):
+    """Tên ghi trong sheet -> phần để dò tên khách KiotViet (bỏ chị / c / team / vip / live / N7…)."""
+    n, old = re.sub(r"\s+", " ", _fold(name)).strip(" .-"), None
+    while n != old:
+        old = n
+        n = re.sub(r"^(chi|c|anh|a|em|team|nhom kh|nhom|khach hang|khach|kh|mp|vip|vvip|live|nt|n\d+)\s+", "", n).strip(" .-")
+    return n
+
+
+def match_name(key, custs):
+    """Khách KiotViet có tên chứa đúng cụm tên này (2 chữ trở lên khớp nguyên cụm; 1 chữ thì từ 5 ký tự)."""
+    if len(key.split()) >= 2:
+        pat = re.compile(r"(^|[^a-z0-9])" + re.escape(key) + r"($|[^a-z0-9])")
+        return [c for c in custs if pat.search(c["f"])]
+    return [c for c in custs if c["f"].find(key) >= 0] if len(key) >= 5 else []
+
+
+def _by_name(names):
+    """Khách ghi bằng tên (không có mã) -> mọi khách KiotViet mang tên đó (cả nhóm / team), để cộng chung doanh số.
+    Ô ghi nhiều người cách nhau dấu " - " (vd "Mai Anh - Thu Hà") thì dò từng người."""
+    if not names:
+        return {}
+    custs = db.rows(f"SELECT id, code, name, {reports.sale_expr()} sale FROM customers c WHERE c.is_active=1")
+    for c in custs:
+        c["f"] = _fold(c["name"])
+    out = {}
+    for n in names:
+        hits = {}
+        for part in re.split(r"\s+[-–]\s+|\s*;\s*", n):
+            got = match_name(name_key(part), custs)
+            if len(got) <= GROUP_MAX:
+                hits.update((c["id"], c) for c in got)
+        if hits:
+            out[n] = [{k: c[k] for k in ("id", "code", "name", "sale")} for c in hits.values()]
+    return out
+
+
 def _lines(ids, since):
     """Dòng hàng có tiền (bán: +, trả: −) của các khách từ ngày since; kèm nhãn hiệu KiotViet để xét hàng độc quyền mới."""
     if not ids:
@@ -96,18 +136,26 @@ def compute(rows, with_lines=False):
     rows = [_load(dict(r)) for r in rows]
     codes = sorted({c["code"] for r in rows for c in r["customers"] if c.get("code")})
     cust = _cust_map(codes)
+    groups = _by_name(sorted({c["name"] for r in rows for c in r["customers"] if not c.get("code") and c.get("name")}))
     since = min((r["day"] for r in rows if r.get("day")), default=None)
-    ids = sorted({c["id"] for c in cust.values()})
+    ids = sorted({c["id"] for c in cust.values()} | {g["id"] for L in groups.values() for g in L})
     lines = _lines(ids, since) if since else []
     cmap = reports.cat_map()
     today = date.today().isoformat()
     for r in rows:
-        mine = {cust[c["code"]]["id"] for c in r["customers"] if c.get("code") in cust}
+        mine, sales = set(), set()
         for c in r["customers"]:
             k = cust.get(c.get("code"))
             c["sale"] = k["sale"] if k else ""
             c["linked"] = bool(k)
-        r["sales"] = sorted({c["sale"] for c in r["customers"] if c["sale"]})
+            c["group"] = [] if c.get("code") else [{x: g[x] for x in ("code", "name", "sale")} for g in groups.get(c.get("name"), [])]
+            if k:
+                mine.add(k["id"])
+                sales.add(k["sale"])
+            for g in groups.get(c.get("name"), []) if not c.get("code") else []:
+                mine.add(g["id"])
+                sales.add(g["sale"])
+        r["sales"] = sorted(x for x in sales if x)
         got, run, reached = [], 0, None
         for ln in lines:
             if ln["cid"] not in mine or (ln["d"] or "")[:10] < r["day"] or (r.get("end_day") and (ln["d"] or "")[:10] > r["end_day"]):
