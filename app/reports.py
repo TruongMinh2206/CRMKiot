@@ -207,6 +207,22 @@ def customer_revenue(from_d, to_d, sale=None, limit=4000):
     return rows
 
 
+def customer_counts(from_d, to_d, sale=None):
+    """Số khách cho trang Doanh số KH: cùng điều kiện với customer_revenue nhưng không giới hạn số dòng."""
+    f, t, pf, pt = _period(from_d, to_d)
+    sf, sp = _sale_filter(sale)
+    year_ago = (date.today() - timedelta(days=365)).isoformat()
+    r = db.one(f"""
+    WITH cur AS (SELECT DISTINCT customer_id FROM invoices i WHERE {INV_OK} AND purchase_date BETWEEN ? AND ?),
+    prev AS (SELECT DISTINCT customer_id FROM invoices i WHERE {INV_OK} AND purchase_date BETWEEN ? AND ?),
+    last AS (SELECT customer_id, MAX(purchase_date) d FROM invoices i WHERE {INV_OK} GROUP BY 1)
+    SELECT COUNT(*) listed, COUNT(cur.customer_id) buyers
+    FROM customers c LEFT JOIN cur ON cur.customer_id=c.id LEFT JOIN prev ON prev.customer_id=c.id LEFT JOIN last ON last.customer_id=c.id
+    WHERE c.is_active=1 AND (cur.customer_id IS NOT NULL OR prev.customer_id IS NOT NULL OR last.d >= ?) {sf}""", (f, t, pf, pt, year_ago) + sp)
+    total = db.one(f"SELECT COUNT(*) n FROM customers c WHERE c.is_active=1 {sf}", sp)["n"]
+    return {"total": total, "listed": r["listed"], "buyers": r["buyers"]}
+
+
 def _segment(r):
     d = r.get("days_since_last")
     if r["lifetime_invoices"] == 0:

@@ -335,6 +335,12 @@ def r_customers(from_d: str = Query(None, alias="from"), to_d: str = Query(None,
     return reports.customer_revenue(f, t, sale_scope(user, sale))
 
 
+@app.get("/api/report/customers/total")
+def r_customers_total(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, user=Depends(current_user)):
+    f, t = _dates(from_d, to_d)
+    return reports.customer_counts(f, t, sale_scope(user, sale))
+
+
 @app.get("/api/report/products")
 def r_products(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
