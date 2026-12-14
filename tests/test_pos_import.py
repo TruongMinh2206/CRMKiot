@@ -1,5 +1,8 @@
 """Nhập dữ liệu cũ của trang Hỗ trợ khách từ 3 bố cục Google Sheet (dữ liệu giả, cùng cấu trúc file thật)."""
-from app import db, gsheet, pos_import
+import base64
+from io import BytesIO
+
+from app import db, pos_import
 
 STORE = [
     ["STT", "Ngày", "Người phụ trách", "Khách hàng", "Mã", "Tên sản phẩm", "Nhóm hàng hóa", "Số lượng quà", "Giá", "Thành tiền", "Tổng", "Chi phí phát sinh", "Số tiền"],
@@ -14,7 +17,7 @@ STORE = [
 GIFT = [
     ["cập nhật đến hết 03/12"],
     ["STT", "Ngày", "Người phụ trách", "Khách hàng", "Mã/ Tên sản phẩm", "Nhóm hàng hóa", "Số lượng quà", "Giá", "Thành tiền"],
-    ["1", "23/06/2026", "Vân Anh", "Khách E\nTặng khách trải nghiệm", "Toner Wonder Bath", "Wonder Bath", "1", "385.000", "385.000"],
+    ["1", "23/06/2026", "Vân Anh", "Hồng Nhung\nTặng khách trải nghiệm", "Toner Wonder Bath", "Wonder Bath", "1", "385.000", "385.000"],
     ["", "", "", "", "Túi Dermaxilic (D)", "", "1", "0", "0"],
     ["2", "27/07/2026", "TLL", "Gửi tặng Khách F live", "Kem Dermaxilic", "Dermaxilic", "1", "295.000", "295.000"],
     ["3", "10/11/2026", "KT", "KH000005 - Khách G", "Gội Dermaxilic (Hàng Mẫu)", "Dermaxilic", "1", "", "0"],
@@ -45,7 +48,7 @@ def test_doc_ba_bo_cuc():
     assert any("Dòng 7" in x for x in w)                       # khách D chưa có quà / chi phí
 
     g, _ = pos_import.parse("gift", GIFT)
-    assert g[0]["customers"] == [{"code": "", "name": "Khách E"}] and g[0]["title"] == "Tặng khách trải nghiệm"
+    assert g[0]["customers"] == [{"code": "", "name": "Hồng Nhung"}] and g[0]["title"] == "Tặng khách trải nghiệm"
     assert g[1]["customers"] == [{"code": "", "name": "Gửi tặng Khách F live"}]
     assert g[2]["gifts"] == [{"code": "", "name": "Gội Dermaxilic (Hàng Mẫu)", "qty": 1, "price": 0}]
 
@@ -60,16 +63,35 @@ def test_doc_ba_bo_cuc():
     assert o[2]["title"] == "Lần gặp 1" and o[2]["brands"] == "Krlab" and o[2]["dqm"] == 1
 
 
-def test_nhap_lai_khong_trung(admin, monkeypatch):
+def _xlsx(tab, rows):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = tab
+    for r in rows:
+        ws.append(r)
+    buf = BytesIO()
+    wb.save(buf)
+    return {"name": "x.xlsx", "data": base64.b64encode(buf.getvalue()).decode()}
+
+
+def test_nhap_lai_khong_trung_va_tu_noi_ten(admin):
     with db.cursor() as con:
         con.execute("INSERT INTO customers(id,code,name,is_active) VALUES(1,'KH000001','Khách A trên KiotViet',1)")
-    monkeypatch.setattr(gsheet, "read_values", lambda sid, rng: STORE)
-    link = "https://docs.google.com/spreadsheets/d/AAAAAAAAAAAAAAAAAAAAAAAAAA/edit"
-    r = admin.post("/api/pos/import", json={"store": link}).json()
+        con.execute("INSERT INTO customers(id,code,name,is_active) VALUES(2,'KH000050','N7 Vip Hồng Nhung Hà Nội - TLL',1)")
+        con.execute("INSERT INTO customers(id,code,name,is_active) VALUES(3,'KH000060','Vip Khách H Đông Anh',1)")
+        con.execute("INSERT INTO customers(id,code,name,is_active) VALUES(4,'KH000061','Live Khách H Hà Đông',1)")
+    body = {"store": _xlsx("THEO DÕI DS SAU SỰ KIỆN", STORE), "gift": _xlsx("CHI PHÍ", GIFT)}
+    r = admin.post("/api/pos/import", json=body).json()
     assert (r["store"]["added"], r["store"]["updated"], r["store"]["unlinked"]) == (3, 0, 2)    # KH000002, KH000003 không có trên KiotViet
-    r = admin.post("/api/pos/import", json={"store": link}).json()
+    assert r["gift"]["auto"] == ["Hồng Nhung → KH000050 N7 Vip Hồng Nhung Hà Nội - TLL"]              # khớp đúng một khách
+    r = admin.post("/api/pos/import", json=body).json()
     assert (r["store"]["added"], r["store"]["updated"]) == (0, 3)
     rows = admin.get("/api/pos").json()["rows"]
-    assert len(rows) == 3
+    assert len(rows) == 6
     first = next(x for x in rows if x["day"] == "2026-08-29")
     assert first["customers"][0]["name"] == "Khách A trên KiotViet" and first["total"] == 1728000 + 300000
+    # khách H khớp 2 khách KiotViet → không tự nối
+    o = admin.post("/api/pos/import", json={"office": _xlsx("CHI PHÍ", OFFICE)}).json()["office"]
+    assert not any(x.startswith("Khách H ") for x in o["auto"])
+    assert admin.post("/api/pos/import", json={"store": _xlsx("Sai tab", STORE)}).status_code == 400

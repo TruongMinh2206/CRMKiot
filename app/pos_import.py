@@ -1,4 +1,4 @@
-"""Nhập dữ liệu cũ của trang Hỗ trợ khách từ 3 file Google Sheet đang theo dõi tay.
+"""Nhập dữ liệu cũ của trang Hỗ trợ khách từ 3 file Google Sheet đang theo dõi tay (tải về dạng .xlsx rồi tải lên CRM).
 
 Mỗi file một bố cục; một lần hỗ trợ bắt đầu ở dòng có STT + ngày, các dòng sau (STT trống) là thêm quà / chi phí / khách.
   * store  — "SUPPORT KHÁCH TẠI ĐIỂM BÁN", tab THEO DÕI DS SAU SỰ KIỆN:
@@ -22,11 +22,6 @@ COLS = {"store": {"owner": 2, "cust": 3, "code": 4, "name": 5, "brand": 6, "qty"
         "gift": {"owner": 2, "cust": 3, "name": 4, "brand": 5, "qty": 6, "price": 7, "amt": 8, "costs": []},
         "office": {"owner": 2, "cust": 3, "with": 4, "name": 5, "qty": 6, "price": 7, "amt": 8, "costs": [(9, 10), (12, 13)]}}
 BRAND_ALIAS = {"wb": "Wonder Bath", "dmxl": "Dermaxilic", "nghe": "Nghệ"}
-
-
-def sheet_id(link):
-    m = re.search(r"/d/([A-Za-z0-9_-]{20,})", link or "")
-    return m.group(1) if m else (link or "").strip()
 
 
 def _cell(row, i):
@@ -146,6 +141,21 @@ def parse(kind, rows):
     return out, warn
 
 
+def _guess(name, custs):
+    """Khách KiotViet có tên chứa đúng tên ghi trong sheet — chỉ khi khớp đúng một khách (tránh nối nhầm)."""
+    from .pos import _fold
+    n = re.sub(r"^(chi|c|anh|a|em|team|nhom kh|nhom|khach hang|khach|kh|mp)\s+", "", _fold(name)).strip(" .-")
+    n = re.sub(r"\s+", " ", n)
+    if len(n.split()) >= 2:
+        pat = re.compile(r"(^|[^a-z0-9])" + re.escape(n) + r"($|[^a-z0-9])")
+        hits = [c for c in custs if pat.search(c["f"])]
+    elif len(n) >= 5:
+        hits = [c for c in custs if n in c["f"]]
+    else:
+        return None
+    return hits[0] if len(hits) == 1 else None
+
+
 def save(kind, sid, recs, by):
     """Ghi vào pos_support; nhập lại cùng file thì cập nhật đúng dòng cũ (khoá src = loại:file:dòng)."""
     codes = {c["code"] for r in recs for c in r["customers"] if c["code"]}
@@ -153,8 +163,11 @@ def save(kind, sid, recs, by):
     if codes:
         q = ",".join("?" * len(codes))
         known = {r["code"]: r["name"] for r in db.rows(f"SELECT code, name FROM customers WHERE code IN ({q})", tuple(codes))}
+    from .pos import _fold
+    custs = [dict(c, f=_fold(c["name"])) for c in db.rows("SELECT code, name FROM customers WHERE is_active=1")]
     now = datetime.now().isoformat(timespec="seconds")
     added = updated = unlinked = 0
+    auto = []
     with db.cursor() as con:
         for r in recs:
             for c in r["customers"]:
@@ -162,6 +175,11 @@ def save(kind, sid, recs, by):
                     c["name"], c["code"] = c["name"] or c["code"], ""
                 elif c["code"]:
                     c["name"] = known[c["code"]]
+                if not c["code"]:
+                    g = _guess(c["name"], custs)
+                    if g:
+                        auto.append(f"{c['name']} → {g['code']} {g['name']}")
+                        c["code"], c["name"] = g["code"], g["name"]
             unlinked += sum(1 for c in r["customers"] if not c["code"])
             src = f"{kind}:{sid}:{r['row']}"
             v = {"kind": kind, "day": r["day"], "owner": r["owner"], "title": r["title"],
@@ -175,18 +193,37 @@ def save(kind, sid, recs, by):
                 v.update(src=src, factor=100, created_by=by, created=now)
                 con.execute(f"INSERT INTO pos_support({','.join(v)}) VALUES({','.join('?' * len(v))})", tuple(v.values()))
                 added += 1
-    return {"added": added, "updated": updated, "unlinked": unlinked}
+    return {"added": added, "updated": updated, "unlinked": unlinked, "auto": auto}
 
 
-def run(links, by):
-    """links: {store|gift|office: link file}. Đọc bằng service account Google của CRM."""
-    from . import gsheet
+def _txt(v):
+    """Giá trị ô Excel -> chữ giống Google Sheet hiển thị (ngày dd/mm/yyyy, số không có phần lẻ thừa)."""
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v.strftime("%d/%m/%Y")
+    if isinstance(v, float):
+        return str(int(round(v))) if v.is_integer() or abs(v) >= 100 else str(v)
+    return str(v)
+
+
+def rows_from_xlsx(data, kind):
+    """File Excel tải từ Google Sheet (Tệp → Tải xuống → .xlsx) -> các dòng của tab cần đọc."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(BytesIO(data), read_only=True, data_only=True)
+    except Exception:
+        raise ValueError("File không phải Excel (.xlsx)")
+    if TABS[kind] not in wb.sheetnames:
+        raise ValueError(f"File không có tab \"{TABS[kind]}\"")
+    return [[_txt(v) for v in row] for row in wb[TABS[kind]].iter_rows(max_col=19, values_only=True)]
+
+
+def run(files, by):
+    """files: {store|gift|office: nội dung file .xlsx}. Nhập lại cùng loại chỉ cập nhật đúng dòng cũ."""
     out = {}
-    for kind, link in links.items():
-        if kind not in TABS or not (link or "").strip():
-            continue
-        sid = sheet_id(link)
-        rows = gsheet.read_values(sid, f"'{TABS[kind]}'!A1:S3000")
-        recs, warn = parse(kind, rows)
-        out[kind] = {**save(kind, sid, recs, by), "warn": warn[:30]}
+    for kind, data in files.items():
+        recs, warn = parse(kind, rows_from_xlsx(data, kind))
+        out[kind] = {**save(kind, "xlsx", recs, by), "n": len(recs), "warn": warn[:30]}
     return out

@@ -178,28 +178,27 @@ def pos_products(q: str = "", user=Depends(current_user)):
                       ORDER BY (code LIKE ?) DESC, name LIMIT 30""", (like, like, like))
 
 
-@router.get("/import")
-def pos_import_info(user=Depends(current_user)):
-    """Email tài khoản dịch vụ Google để người dùng chia sẻ 3 file sheet cũ."""
-    from . import gsheet
-    if not is_mgr(user):
-        raise HTTPException(403, "Chỉ quản lý được nhập dữ liệu cũ")
-    return {"client_email": gsheet.status()["client_email"], "tabs": pos_import.TABS}
-
-
 @router.post("/import")
 async def pos_import_run(request: Request, user=Depends(current_user)):
-    """Nhập (hoặc nhập lại) dữ liệu cũ từ 3 file Google Sheet; nhập lại không tạo trùng."""
-    from . import gsheet
+    """Nhập (hoặc nhập lại) dữ liệu cũ từ file Excel của 3 sheet cũ; nhập lại không tạo trùng."""
+    import base64
     if not is_mgr(user):
         raise HTTPException(403, "Chỉ quản lý được nhập dữ liệu cũ")
     b = await request.json()
-    links = {k: b.get(k) for k in pos_import.TABS if (b.get(k) or "").strip()}
-    if not links:
-        raise HTTPException(400, "Dán link ít nhất một file")
+    files = {}
+    for k in pos_import.TABS:
+        if (b.get(k) or {}).get("data"):
+            try:
+                files[k] = base64.b64decode(b[k]["data"], validate=True)
+            except Exception:
+                raise HTTPException(400, "File tải lên không hợp lệ")
+            if len(files[k]) > 15_000_000:
+                raise HTTPException(400, "File lớn hơn 15 MB")
+    if not files:
+        raise HTTPException(400, "Chọn ít nhất một file")
     try:
-        return pos_import.run(links, user["username"])
-    except gsheet.ConfigError as e:
+        return pos_import.run(files, user["username"])
+    except ValueError as e:
         raise HTTPException(400, str(e))
 
 

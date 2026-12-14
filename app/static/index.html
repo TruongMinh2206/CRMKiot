@@ -1333,7 +1333,7 @@ async function customers(){
 const POS_TAG={run:'info',done:'good',expired:'bad',stopped:''};
 async function pos(){
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const s=d.summary,m=$('#main');
-  m.innerHTML=topbar('Hỗ trợ khách',{dates:false,extra:`<button class="btn primary" onclick="posEdit()">${ic('plus')} Thêm lần hỗ trợ</button>${can('manage')?`<button class="btn" onclick="posImport()">Nhập từ Google Sheet</button>`:''}${can('export')?`<a class="btn" href="/api/pos/export/xlsx?${sq}" download>⬇ Excel</a>`:''}`})+
+  m.innerHTML=topbar('Hỗ trợ khách',{dates:false,extra:`<button class="btn primary" onclick="posEdit()">${ic('plus')} Thêm lần hỗ trợ</button>${can('manage')?`<button class="btn" onclick="posImport()">Nhập dữ liệu cũ</button>`:''}${can('export')?`<a class="btn" href="/api/pos/export/xlsx?${sq}" download>⬇ Excel</a>`:''}`})+
   `<div class="grid g4">${[['Tổng chi phí',fmt(s.cost),`${s.n} lần hỗ trợ · ${s.done} lần đã đạt`],['Doanh thu cần bán',fmt(s.target),'tổng chi phí × hệ số (mặc định 100)'],['Doanh số sau hỗ trợ',fmt(s.revenue),'hoá đơn KiotViet, đúng nhóm hàng đã chọn'],['Tỷ lệ chuyển đổi',s.pct==null?'–':hv(s.pct)+'%','doanh số sau hỗ trợ ÷ doanh thu cần bán']].map(([h,v,t])=>`<div class="card tile"><h3>${h}</h3><div class="v">${v}</div><div class="d">${t}</div></div>`).join('')}</div>
   <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="chips tkchips" id="posSt" style="margin:0"></div>
     <select id="posKind" class="f" style="width:auto" aria-label="Loại hỗ trợ"><option value="">Mọi loại</option>${Object.entries(d.kinds).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
@@ -1374,16 +1374,22 @@ async function posOpen(id){const r=await api('/pos/'+id);
     <h3 style="margin:12px 0 6px">Chi phí phát sinh</h3>${tb(r.costs.map(c=>`<tr><td>${esc(c.name)}</td><td class="r">${fmt(c.amount)}</td></tr>`),[['Khoản'],['Số tiền','r']],'Không có chi phí phát sinh.')}
     <h3 style="margin:12px 0 6px">Hoá đơn được tính (${r.lines.length} dòng)</h3>${tb(r.lines.map(x=>`<tr><td class="small">${dmy(x.d)}</td><td class="small muted">${esc(x.code)}</td><td>${esc(x.pn)}${x.kind==='return'?' <span class="tag bad">trả hàng</span>':''}</td><td class="r">${hv(x.q)}</td><td class="r">${fmt(x.amt)}</td><td class="r"><b>${fmt(x.running)}</b></td></tr>`),[['Ngày'],['Hoá đơn'],['Hàng'],['SL','r'],['Tiền','r'],['Luỹ kế','r']],'Chưa có hoá đơn nào đúng nhóm hàng từ ngày hỗ trợ.')}`);
   $('#modalBody').style.width='min(960px,100%)'}
-// Nhập dữ liệu cũ từ 3 file Google Sheet (điểm bán / tặng quà / khách lên VP); nhập lại không tạo trùng
-async function posImport(){const d=await api('/pos/import'),K=(state.posD||{}).kinds||{};
-  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Nhập dữ liệu cũ từ Google Sheet</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
-    <p class="small" style="margin:12px 0">Chia sẻ quyền <b>Xem</b> cả 3 file cho <b>${esc(d.client_email||'(chưa cài tài khoản dịch vụ Google ở Cài đặt)')}</b>, rồi dán link từng file. CRM đọc tab ghi bên cạnh, mỗi lần hỗ trợ thành một dòng; doanh số tự tính lại từ KiotViet. Nhập lại lần nữa chỉ cập nhật, không tạo trùng.</p>
-    ${Object.entries(d.tabs).map(([k,t])=>`<label class="lb">${esc(K[k]||k)} <span class="muted">(tab ${esc(t)})</span><input class="f" id="pi_${k}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>`).join('')}
+// Nhập dữ liệu cũ: file Excel tải từ 3 sheet cũ (điểm bán / tặng quà / khách lên VP); nhập lại không tạo trùng
+const POS_TABS={store:'THEO DÕI DS SAU SỰ KIỆN',gift:'CHI PHÍ',office:'CHI PHÍ'};
+function posImport(){const K=(state.posD||{}).kinds||{};
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Nhập dữ liệu cũ từ file Excel</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <p class="small" style="margin:12px 0">Mở từng file Google Sheet cũ → <b>Tệp → Tải xuống → Microsoft Excel (.xlsx)</b>, rồi chọn file vào ô tương ứng. CRM đọc tab ghi bên cạnh, mỗi lần hỗ trợ thành một dòng; doanh số tự tính lại từ KiotViet. Khách chỉ có tên thì CRM tự nối khi tên khớp đúng một khách KiotViet. Nhập lại chỉ cập nhật, không tạo trùng.</p>
+    ${Object.entries(POS_TABS).map(([k,t])=>`<label class="lb">${esc(K[k]||k)} <span class="muted">(tab ${esc(t)})</span><input class="f" type="file" accept=".xlsx" id="pi_${k}"></label>`).join('')}
     <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,posImportRun)">Nhập</button></div><div id="pi_res" style="margin-top:12px"></div>`)}
-async function posImportRun(){const b={};Object.keys((await api('/pos/import')).tabs).forEach(k=>b[k]=$('#pi_'+k).value.trim());
-  const r=await api('/pos/import',{method:'POST',body:b}),K=(state.posD||{}).kinds||{};
-  $('#pi_res').innerHTML=Object.entries(r).map(([k,x])=>`<div class="card" style="box-shadow:none;margin-bottom:8px"><b>${esc(K[k]||k)}</b>: thêm ${x.added}, cập nhật ${x.updated}${x.unlinked?` · ${x.unlinked} khách chỉ có tên (chưa nối KiotViet — bấm Sửa để chọn lại khách)`:''}${x.warn.length?`<ul class="small muted" style="margin:6px 0 0">${x.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}</div>`).join('');
-  toast('Đã nhập dữ liệu cũ');const st=state.posF;await pos();state.posF=st}
+async function posImportRun(){const b={},K=(state.posD||{}).kinds||{};
+  for(const k of Object.keys(POS_TABS)){const f=$('#pi_'+k).files[0];if(!f)continue;if(f.size>15e6)return toast('File quá lớn');
+    b[k]={name:f.name,data:await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)})}}
+  if(!Object.keys(b).length)return toast('Chọn ít nhất một file');
+  const r=await api('/pos/import',{method:'POST',body:b});
+  $('#pi_res').innerHTML=Object.entries(r).map(([k,x])=>`<div class="card" style="box-shadow:none;margin-bottom:8px"><b>${esc(K[k]||k)}</b>: ${x.n} lần hỗ trợ — thêm ${x.added}, cập nhật ${x.updated}${x.unlinked?` · <span class="wkwarn">${x.unlinked} khách chỉ có tên</span> (chưa nối KiotViet — bấm Sửa để chọn khách)`:''}
+    ${x.auto.length?`<details class="small"><summary>Tự nối ${x.auto.length} khách theo tên — kiểm tra lại</summary><ul style="margin:6px 0">${x.auto.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:''}
+    ${x.warn.length?`<ul class="small muted" style="margin:6px 0 0">${x.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}</div>`).join('');
+  toast('Đã nhập dữ liệu cũ');await pos()}
 async function posDel(id){if(!confirm('Xoá lần hỗ trợ này? Không khôi phục được.'))return;await api(`/pos/${id}/delete`,{method:'POST',body:{}});closeModal();toast('Đã xoá');pos()}
 async function posEdit(id){const r=id?await api('/pos/'+id):null,today=new Date().toLocaleDateString('sv');
   state.posE=r?{id:r.id,kind:r.kind,day:r.day,end_day:r.end_day||'',owner:r.owner||'',title:r.title||'',customers:r.customers.map(c=>({code:c.code,name:c.name})),gifts:r.gifts,costs:r.costs,factor:r.factor,brands:r.brands.join(', '),dqm:!!r.dqm,stopped:!!r.stopped,_bt:1}
