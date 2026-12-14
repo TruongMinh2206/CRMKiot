@@ -640,6 +640,29 @@ def split_hours(r, d1, d2):
     r["hours_in"] = round((r["hours"] or 0) * inside / total, 4) if inside else 0
 
 
+GROUPS = {"done": "Đã làm", "doing": "Đang làm", "over": "Quá hạn", "new": "Chưa nhận"}
+GROUP_ORDER = ("over", "doing", "new", "done")
+
+
+def _group(r, s1, s2, end):
+    """Nhóm của việc trong báo cáo kỳ [s1, s2): đã làm (báo xong / có giờ trong kỳ), còn dở lúc cuối kỳ thì quá hạn / chưa nhận / đang làm.
+    None = không thuộc kỳ (giao sau kỳ, xong trước kỳ, không duyệt, chờ duyệt giao)."""
+    done_at = r.get("done_at") or ""
+    if r["status"] in DONE and (r.get("hours_in") or s1 <= done_at < s2):
+        return "done"
+    if (r.get("assigned_at") or "") >= s2:
+        return None
+    if r["status"] in DONE and done_at >= s2:      # xong sau kỳ → lúc cuối kỳ vẫn đang làm
+        status = "doing"
+    elif r["status"] in OPEN:
+        status = r["status"]
+    else:
+        return None
+    if status != "paused" and r.get("due_at") and _dt(r["due_at"]) < end:
+        return "over"
+    return "new" if status == "new" else "doing"
+
+
 def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
     t = t or now()
     cfg = _cfg(dept)
@@ -651,9 +674,11 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
     khoan = round(cfg["day_hours"] * days, 2)
     s1, s2 = d1.isoformat(), (d2 + timedelta(days=1)).isoformat()
     rows = db.rows("SELECT * FROM work_items WHERE dept=? AND status<>'stopped'", (dept,))
+    end = min(t, datetime.combine(d2 + timedelta(days=1), datetime.min.time()))     # cuối kỳ (hoặc bây giờ nếu kỳ chưa hết)
     for r in rows:
         enrich(r, None, None, cfg, t)
         split_hours(r, d1, d2)
+        r["group"] = _group(r, s1, s2, end)
 
     def calc(u):
         mine = [r for r in rows if r["assignee"] == u]
@@ -665,21 +690,26 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         h = sum(r["hours_in"] for r in span)
         ha = sum(r["hours_in"] for r in span_a)
         ontime = sum(1 for r in appr if r["due_state"] == "Đúng hạn")
-        over = [r for r in mine if r["status"] in ("new", "doing", "revise") and r["due_at"] and s1 <= r["due_at"] < s2 and _dt(r["due_at"]) < t]
-        unacc = [r for r in mine if r["status"] == "new" and r["assigned_at"] and s1 <= r["assigned_at"] < s2]
+        # báo cáo kỳ: mỗi việc thuộc đúng một nhóm → số đếm luôn khớp bảng chi tiết
+        period = [r for r in mine if r["group"]]
+        over = [r for r in period if r["group"] == "over"]
+        unacc = [r for r in period if r["group"] == "new"]
         res = {"tasks": len(appr), "ontime": ontime, "late": len(appr) - ontime,
                 "ontime_pct": round(ontime / len(appr) * 100, 1) if appr else None,
+                "n_done": sum(1 for r in period if r["group"] == "done"), "n_doing": sum(1 for r in period if r["group"] == "doing"),
+                "n_total": len(period),
                 "overdue_open": len(over), "not_accepted": len(unacc), "unaccepted_hours": round(sum(r["hours"] for r in unacc), 2),
                 "hours_done": round(ha, 2), "hours_review": round(h - ha, 2),          # KPI chỉ tính giờ việc ĐÃ DUYỆT
                 "level": round(sum(r["hours_in"] * r["diff_eff"] for r in span_a) / ha, 2) if ha else None,
                 "points_std": round(sum(r["points_std"] for r in appr), 2), "points_real": round(sum(r["points_real"] or 0 for r in appr), 2)}
         if detail:
             keys = ("id", "code", "title", "difficulty", "diff_eff", "hours", "status", "status_vn", "due_state", "assigned_at", "due_at",
-                    "done_at", "approved_at", "good", "revisions", "late_hours", "assigner", "hours_in", "days_in", "days_all", "start_at")
+                    "done_at", "approved_at", "good", "revisions", "late_hours", "assigner", "hours_in", "days_in", "days_all", "start_at", "group")
 
             def pick(L):
                 return [{k: r.get(k) for k in keys} for r in sorted(L, key=lambda r: r.get("done_at") or r.get("due_at") or "")]
             res["items_done"], res["items_over"], res["items_unacc"] = pick(span), pick(over), pick(unacc)
+            res["items_all"] = sorted(pick(period), key=lambda r: (GROUP_ORDER.index(r["group"]), r.get("due_at") or r.get("done_at") or ""))
         return res
 
     staff = [p for p in allm if not p["manager"]]
@@ -724,9 +754,10 @@ def kpi_detail(who: str, dept: str = None, from_d: str = None, to_d: str = None,
         raise HTTPException(404, "Không thấy nhân sự trong phòng này")
     names = _names()
     r = rows[0]
-    for k in ("items_done", "items_over", "items_unacc"):
+    for k in ("items_done", "items_over", "items_unacc", "items_all"):
         for it in r[k]:
             it["assigner_name"] = names.get(it["assigner"], it["assigner"] or "")
+            it["group_vn"] = GROUPS.get(it.get("group"), "")
     for it in (r.get("mgr_given") or {}).get("items", []):
         it["assignee_name"] = names.get(it["assignee"], it["assignee"])
     return {"dept": dept, "from": d1.isoformat(), "to": d2.isoformat(), "row": r, "cfg": _cfg(dept)}
@@ -734,7 +765,8 @@ def kpi_detail(who: str, dept: str = None, from_d: str = None, to_d: str = None,
 
 @router.get("/kpi/export")
 def kpi_export(dept: str = None, who: str = None, from_d: str = None, to_d: str = None, user=Depends(current_user)):
-    """Excel KPI năng suất: tổng hợp từng người + từng việc được tính, quá hạn, chưa nhận (để đối chiếu)."""
+    """Excel KPI năng suất: MỘT trang tính — tổng hợp từng người (đã làm / đang làm / quá hạn / chưa nhận / tổng việc, giờ, KPI)
+    rồi bảng chi tiết mọi việc trong kỳ; số đếm ở bảng tổng hợp bằng đúng số dòng chi tiết của từng người."""
     from fastapi.responses import StreamingResponse
     from urllib.parse import quote
     from . import excel
@@ -750,39 +782,46 @@ def kpi_export(dept: str = None, who: str = None, from_d: str = None, to_d: str 
     if not rows:
         raise HTTPException(404, "Không có nhân sự nào")
     names = _names()
-    summ, done, over, unacc = [], [], [], []
+
+    def hm(s):
+        return (s or "")[:16].replace("T", " ")
+    summ, items = [], []
     for r in rows:
-        summ.append({"name": r["name"], "role": "Quản lý" if r.get("manager") else "Nhân viên", "tasks": r["tasks"], "ontime": r["ontime"], "late": r["late"],
-                     "ontime_pct": (r["ontime_pct"] or 0) / 100 if r["ontime_pct"] is not None else None, "over": r["overdue_open"],
-                     "unacc": r["not_accepted"], "unacc_h": r["unaccepted_hours"], "khoan": r.get("khoan"), "done": r["hours_done"],
-                     "mgr": r.get("mgr_hours") or 0, "review": r["hours_review"], "kpi": (r["kpi_pct"] or 0) / 100 if r["kpi_pct"] is not None else None,
+        summ.append({"name": r["name"], "role": "Quản lý" if r.get("manager") else "Nhân viên", "n_done": r["n_done"], "n_doing": r["n_doing"],
+                     "over": r["overdue_open"], "unacc": r["not_accepted"], "total": r["n_total"], "tasks": r["tasks"],
+                     "ontime_pct": (r["ontime_pct"] or 0) / 100 if r["ontime_pct"] is not None else None, "khoan": r.get("khoan"),
+                     "done": r["hours_done"], "mgr": r.get("mgr_hours") or 0, "review": r["hours_review"],
+                     "kpi": (r["kpi_pct"] or 0) / 100 if r["kpi_pct"] is not None else None,
                      "rank": r.get("rank") or "", "level": r["level"], "level_rank": r.get("level_rank") or ""})
-        for it in r["items_done"]:
-            done.append({"name": r["name"], "code": it["code"], "title": it["title"], "assigner": names.get(it["assigner"], it["assigner"] or ""),
-                         "start": (it.get("start_at") or "")[:16].replace("T", " "), "due": (it.get("due_at") or "")[:16].replace("T", " "),
-                         "done_at": (it.get("done_at") or "")[:16].replace("T", " "), "due_state": it.get("due_state") or "",
-                         "late_h": it.get("late_hours") or None, "hours": it["hours"], "hours_in": round(it.get("hours_in") or 0, 2),
-                         "days": f"{it.get('days_in') or ''}/{it.get('days_all') or ''}", "diff": it["difficulty"], "diff_eff": it.get("diff_eff"),
-                         "good": "Tốt +1" if it.get("good") else "", "rev": it.get("revisions") or 0, "status": it.get("status_vn") or "",
-                         "counted": "Có" if it.get("status") == "approved" else "Chưa (chờ duyệt)"})
-        for it in r["items_over"]:
-            over.append({"name": r["name"], "code": it["code"], "title": it["title"], "due": (it.get("due_at") or "")[:16].replace("T", " "),
-                         "status": it.get("status_vn") or "", "hours": it["hours"]})
-        for it in r["items_unacc"]:
-            unacc.append({"name": r["name"], "code": it["code"], "title": it["title"], "assigned": (it.get("assigned_at") or "")[:16].replace("T", " "),
-                          "due": (it.get("due_at") or "")[:16].replace("T", " "), "hours": it["hours"]})
+        for it in r["items_all"]:
+            items.append({"name": r["name"], "group": GROUPS.get(it["group"], ""), "code": it["code"], "title": it["title"],
+                          "assigner": names.get(it["assigner"], it["assigner"] or ""), "assigned": hm(it.get("assigned_at")),
+                          "due": hm(it.get("due_at")), "done_at": hm(it.get("done_at")), "status": it.get("status_vn") or "",
+                          "due_state": it.get("due_state") or "", "hours": it["hours"],
+                          "hours_in": round(it.get("hours_in") or 0, 2) if it["group"] == "done" else None, "diff": it["difficulty"],
+                          "counted": ("Có" if it.get("status") == "approved" else "Chưa (chờ duyệt)") if it["group"] == "done" else ""})
+    if len(summ) > 1:
+        summ.append({"name": "Cộng", **{k: sum(x[k] or 0 for x in summ) for k in
+                                        ("n_done", "n_doing", "over", "unacc", "total", "tasks", "khoan", "done", "mgr", "review")}})
     H, P = "#,##0.00", "0.0%"
-    sheets = [("Tong hop", [("name", "Nhân sự"), ("role", "Vai trò"), ("tasks", "Việc đã duyệt"), ("ontime", "Đúng hạn"), ("late", "Trễ"),
-                            ("ontime_pct", "% đúng hạn", P), ("over", "Quá hạn chưa xong"), ("unacc", "Chưa nhận"), ("unacc_h", "Giờ chưa nhận", H),
-                            ("khoan", "Giờ khoán", H), ("done", "Giờ đã duyệt", H), ("mgr", "Giờ quản lý", H), ("review", "Giờ chờ duyệt (chưa tính)", H),
-                            ("kpi", "KPI năng suất", P), ("rank", "Xếp loại"), ("level", "Năng lực", "0.00"), ("level_rank", "Bậc")], summ),
-              ("Viec tinh KPI", [("name", "Nhân sự"), ("code", "Mã"), ("title", "Việc"), ("assigner", "Người giao"), ("start", "Nhận"), ("due", "Hạn"),
-                                 ("done_at", "Báo xong"), ("due_state", "Đúng hạn?"), ("late_h", "Trễ (giờ)", H), ("hours", "Giờ việc", H),
-                                 ("hours_in", "Giờ tính trong kỳ", H), ("days", "Ngày trong kỳ / tổng"), ("diff", "Độ khó"), ("diff_eff", "Độ khó tính"),
-                                 ("good", "Hoàn thành tốt"), ("rev", "Số lần sửa"), ("status", "Trạng thái"), ("counted", "Đã tính KPI")], done),
-              ("Qua han chua xong", [("name", "Nhân sự"), ("code", "Mã"), ("title", "Việc"), ("due", "Hạn"), ("status", "Trạng thái"), ("hours", "Giờ", H)], over),
-              ("Chua nhan", [("name", "Nhân sự"), ("code", "Mã"), ("title", "Việc"), ("assigned", "Giao lúc"), ("due", "Hạn"), ("hours", "Giờ", H)], unacc)]
-    buf = excel.to_xlsx(sheets)
+    sum_cols = [("name", "Nhân sự"), ("role", "Vai trò"), ("n_done", "Đã làm"), ("n_doing", "Đang làm"), ("over", "Quá hạn"),
+                ("unacc", "Chưa nhận"), ("total", "Tổng việc"), ("tasks", "Việc đã duyệt"), ("ontime_pct", "% đúng hạn", P),
+                ("khoan", "Giờ khoán", H), ("done", "Giờ đã duyệt", H), ("mgr", "Giờ quản lý", H), ("review", "Giờ chờ duyệt (chưa tính)", H),
+                ("kpi", "KPI năng suất", P), ("rank", "Xếp loại"), ("level", "Năng lực", "0.00"), ("level_rank", "Bậc")]
+    item_cols = ([("name", "Nhân sự")] if not who else []) + [
+                ("group", "Nhóm"), ("code", "Mã"), ("title", "Việc"), ("assigner", "Người giao"), ("assigned", "Giao lúc"), ("due", "Hạn"),
+                ("done_at", "Báo xong"), ("status", "Trạng thái"), ("due_state", "Đúng hạn?"), ("hours", "Giờ việc", H),
+                ("hours_in", "Giờ tính trong kỳ", H), ("diff", "Độ khó"), ("counted", "Đã tính KPI")]
+    dname = next((d["name"] for d in depts() if d["code"] == dept), dept)
+    info = [("Phòng", dname), ("Kỳ", f"{d1.strftime('%d/%m/%Y')} → {d2.strftime('%d/%m/%Y')}")]
+    if who:
+        r = rows[0]
+        info += [("Nhân sự", r["name"]),
+                 ("Tổng việc", f"{r['n_total']} = {r['n_done']} đã làm + {r['n_doing']} đang làm + {r['overdue_open']} quá hạn + {r['not_accepted']} chưa nhận"),
+                 ("KPI năng suất", "–" if r["kpi_pct"] is None else f"{r['kpi_pct']}% · xếp loại {r.get('rank') or '–'}")]
+    info.append(("Xuất lúc", t.strftime("%d/%m/%Y %H:%M")))
+    buf = excel.to_report("KPI nang suat", f"Báo cáo công việc & KPI năng suất – {rows[0]['name'] if who else dname}", info,
+                          [("Tổng hợp", sum_cols, summ), (f"Chi tiết việc trong kỳ ({len(items)} việc)", item_cols, items)])
     fn = f"KPI-nang-suat-{dept}-{rows[0]['name'] + '-' if who else ''}{d1.strftime('%d%m')}-{d2.strftime('%d%m%Y')}.xlsx"
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"})

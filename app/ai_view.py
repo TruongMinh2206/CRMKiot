@@ -57,7 +57,7 @@ VIEWS = {
     "giao_viec": ("/api/work", "Việc giao nội bộ (Giao việc & KPI). view = mine | team | given; state = active | review | all; who = tài khoản; dept = mã phòng",
                   ["view", "who", "dept", "state", "keep"]),
     "kpi_nang_suat": ("/api/work/kpi", "KPI năng suất theo giờ của một phòng trong kỳ (giờ khoán, giờ hoàn thành, hệ số hạn, % đạt)", ["dept", "from_d", "to_d"]),
-    "kpi_nang_suat_ca_nhan": ("/api/work/kpi/detail", "Chi tiết KPI năng suất một người (who = tài khoản): từng việc, giờ, hệ số", ["who", "dept", "from_d", "to_d"]),
+    "kpi_nang_suat_ca_nhan": ("/api/work/kpi/detail", "Chi tiết KPI năng suất một người (who = tài khoản): items_all = mọi việc trong kỳ, mỗi việc một nhóm (done đã làm / doing đang làm / over quá hạn / new chưa nhận), giờ, hệ số", ["who", "dept", "from_d", "to_d"]),
     "kpi_chi_tieu": ("/api/wkgoal", "KPI chỉ tiêu theo tuần của một phòng trong tháng: mục tiêu, kết quả từng tuần, % hoàn thành, điểm, xếp loại, KPI tháng",
                      ["dept", "ym"]),
     "nhat_ky_kpi": ("/api/wkgoal/logs", "Nhật ký minh chứng / lỗi trừ điểm của KPI chỉ tiêu", ["dept", "ym", "goal_id"]),
