@@ -1,0 +1,308 @@
+"""Hỗ trợ khách: chi phí bỏ ra cho khách và doanh số khách mua lại sau đó.
+
+Thay 3 file Google Sheet đang theo dõi tay:
+  * đi điểm bán / cửa hàng của khách (support tại điểm bán),
+  * tặng quà cho khách trải nghiệm sản phẩm,
+  * mời khách lên văn phòng ký hợp đồng (một buổi có thể nhiều khách).
+
+Mỗi lần hỗ trợ: quà tặng (mã hàng × số lượng × đơn giá) + chi phí phát sinh (xăng xe, ăn uống, hoa…) = tổng chi phí.
+Doanh số cần bán = tổng chi phí × hệ số (mặc định 100, tức chi phí chiếm 1% doanh số).
+Doanh số sau hỗ trợ lấy từ hoá đơn KiotViet của các khách đó, từ ngày hỗ trợ, chỉ tính nhóm hàng đã chọn
+(mặc định nhóm hàng đã tặng: tặng gì tính doanh số hàng ấy), trừ hàng trả, bỏ dòng hàng tặng 0 đồng.
+"""
+import json
+import re
+import unicodedata
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from . import db, excel, reports
+from .main_auth import current_user, is_mgr, can, scope
+
+router = APIRouter(prefix="/api/pos")
+
+KINDS = {"store": "Đi điểm bán", "gift": "Tặng quà trải nghiệm", "office": "Khách lên VP ký HĐ"}
+STATUS = {"run": "Đang theo dõi", "done": "Đạt", "expired": "Hết hạn", "stopped": "Đã dừng"}
+FACTOR = 100
+COUNTED = (1, 3)                   # hoá đơn hoàn thành (giống Thưởng chiến dịch)
+# Nhóm hàng hay tặng: giao diện tự gợi ý từ tên mã hàng tặng (khớp theo tên hàng, giống Thưởng chiến dịch)
+BRANDS = ["Dermaxilic", "Wonder Bath", "Krlab", "Eundan", "Nghệ"]
+
+
+def _fold(s):
+    s = unicodedata.normalize("NFD", str(s or "").lower()).replace("đ", "d")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", "").replace(" ", "") or 0) if not isinstance(v, (int, float)) else float(v)
+    except ValueError:
+        raise HTTPException(400, f"Số chưa đúng: {v}")
+
+
+def _load(r):
+    for k in ("customers", "gifts", "costs"):
+        try:
+            r[k] = json.loads(r.get(k) or "[]")
+        except ValueError:
+            r[k] = []
+    r["brands"] = [b.strip() for b in (r.get("brands") or "").split(",") if b.strip()]
+    r["gift_total"] = round(sum((g.get("qty") or 0) * (g.get("price") or 0) for g in r["gifts"]))
+    r["cost_total"] = round(sum(c.get("amount") or 0 for c in r["costs"]))
+    r["total"] = r["gift_total"] + r["cost_total"]
+    r["target"] = round(r["total"] * (r.get("factor") or FACTOR))
+    r["kind_vn"] = KINDS.get(r["kind"], r["kind"])
+    return r
+
+
+def _cust_map(codes):
+    if not codes:
+        return {}
+    q = ",".join("?" * len(codes))
+    return {c["code"]: c for c in db.rows(f"SELECT id, code, name, {reports.sale_expr()} sale FROM customers c WHERE c.code IN ({q})", tuple(codes))}
+
+
+def _lines(ids, since):
+    """Dòng hàng có tiền (bán: +, trả: −) của các khách từ ngày since; kèm nhãn hiệu KiotViet để xét hàng độc quyền mới."""
+    if not ids:
+        return []
+    q = ",".join("?" * len(ids))
+    out = db.rows(f"""SELECT i.customer_id cid, i.code, i.purchase_date d, d.product_code pc, d.product_name pn, d.quantity q, d.sub_total amt,
+            COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '') tm, 'sale' kind
+        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id LEFT JOIN products p ON p.id=d.product_id
+        WHERE i.status IN ({",".join(map(str, COUNTED))}) AND i.customer_id IN ({q}) AND d.sub_total > 0 AND i.purchase_date >= ?""",
+                  tuple(ids) + (since,))
+    out += db.rows(f"""SELECT x.customer_id cid, x.code, x.return_date d, rd.product_code pc, rd.product_name pn, -rd.quantity q, -rd.sub_total amt,
+            COALESCE(NULLIF(rd.trade_mark,''), p.trade_mark, '') tm, 'return' kind
+        FROM return_details rd JOIN returns x ON x.id=rd.return_id LEFT JOIN products p ON p.id=rd.product_id
+        WHERE x.customer_id IN ({q}) AND rd.sub_total > 0 AND x.return_date >= ?""", tuple(ids) + (since,))
+    return sorted(out, key=lambda r: r["d"] or "")
+
+
+def _match(line, brands, dqm, cmap):
+    """Dòng hàng có tính vào doanh số sau hỗ trợ không: không chọn nhóm nào = mọi mặt hàng."""
+    if not brands and not dqm:
+        return True
+    n = _fold(line["pn"])
+    if any(_fold(b) in n for b in brands):
+        return True
+    return bool(dqm) and cmap.get(line["tm"] or "") == "excl_new"
+
+
+def compute(rows, with_lines=False):
+    """Tính doanh số sau hỗ trợ, % đạt, ngày đạt và trạng thái cho từng lần hỗ trợ."""
+    rows = [_load(dict(r)) for r in rows]
+    codes = sorted({c["code"] for r in rows for c in r["customers"] if c.get("code")})
+    cust = _cust_map(codes)
+    since = min((r["day"] for r in rows if r.get("day")), default=None)
+    ids = sorted({c["id"] for c in cust.values()})
+    lines = _lines(ids, since) if since else []
+    cmap = reports.cat_map()
+    today = date.today().isoformat()
+    for r in rows:
+        mine = {cust[c["code"]]["id"] for c in r["customers"] if c.get("code") in cust}
+        for c in r["customers"]:
+            k = cust.get(c.get("code"))
+            c["sale"] = k["sale"] if k else ""
+            c["linked"] = bool(k)
+        r["sales"] = sorted({c["sale"] for c in r["customers"] if c["sale"]})
+        got, run, reached = [], 0, None
+        for ln in lines:
+            if ln["cid"] not in mine or (ln["d"] or "")[:10] < r["day"] or (r.get("end_day") and (ln["d"] or "")[:10] > r["end_day"]):
+                continue
+            if not _match(ln, r["brands"], r.get("dqm"), cmap):
+                continue
+            run += ln["amt"] or 0
+            if reached is None and r["target"] and run >= r["target"]:
+                reached = (ln["d"] or "")[:10]
+            if with_lines:
+                got.append(dict(ln, running=round(run)))
+        r["revenue"] = round(run)
+        r["pct"] = round(run / r["target"] * 100, 1) if r["target"] else None
+        r["missing"] = max(0, r["target"] - r["revenue"])
+        r["reached_at"] = reached if r["target"] and run >= r["target"] else None
+        r["status"] = ("stopped" if r.get("stopped") else "done" if r["reached_at"] else
+                       "expired" if r.get("end_day") and today > r["end_day"] else "run")
+        r["status_vn"] = STATUS[r["status"]]
+        if with_lines:
+            r["lines"] = got
+    return rows
+
+
+def _visible(user, r, sc):
+    """Người xem thấy lần hỗ trợ này không: phạm vi sale của khách, hoặc chính mình tạo / phụ trách."""
+    if r.get("created_by") == user["username"]:
+        return True
+    if sc is None:
+        return True
+    names = [sc] if isinstance(sc, str) else list(sc)
+    return any(s in names for s in r["sales"]) or (r.get("owner") or "") in names
+
+
+def _can_edit(user, r):
+    return is_mgr(user) or r.get("created_by") == user["username"]
+
+
+def _list(user, sale=None):
+    sc = scope(user, sale)
+    rows = compute(db.rows("SELECT * FROM pos_support ORDER BY day DESC, id DESC"))
+    out = []
+    for r in rows:
+        if _visible(user, r, sc):
+            r["can_edit"] = _can_edit(user, r)
+            out.append(r)
+    return out
+
+
+@router.get("")
+def pos_list(sale: str = None, user=Depends(current_user)):
+    rows = _list(user, sale)
+    tot = sum(r["total"] for r in rows)
+    rev = sum(r["revenue"] for r in rows)
+    need = sum(r["target"] for r in rows)
+    return {"rows": rows, "kinds": KINDS, "status": STATUS, "factor": FACTOR, "brands": BRANDS,
+            "summary": {"n": len(rows), "done": sum(1 for r in rows if r["status"] == "done"), "cost": tot, "target": need,
+                        "revenue": rev, "pct": round(rev / need * 100, 1) if need else None}}
+
+
+@router.get("/products")
+def pos_products(q: str = "", user=Depends(current_user)):
+    """Tìm mã hàng để ghi quà tặng (đơn giá gợi ý = giá bán KiotViet, sửa được)."""
+    q = q.strip()
+    if len(q) < 2:
+        return []
+    like = f"%{q}%"
+    return db.rows("""SELECT code, name, base_price price, cost FROM products WHERE is_active=1 AND (code LIKE ? OR name LIKE ?)
+                      ORDER BY (code LIKE ?) DESC, name LIMIT 30""", (like, like, like))
+
+
+@router.get("/{pid}")
+def pos_detail(pid: int, user=Depends(current_user)):
+    r = db.one("SELECT * FROM pos_support WHERE id=?", (pid,))
+    if not r:
+        raise HTTPException(404, "Không thấy lần hỗ trợ này")
+    r = compute([r], with_lines=True)[0]
+    if not _visible(user, r, scope(user)):
+        raise HTTPException(403, "Không có quyền xem lần hỗ trợ này")
+    r["can_edit"] = _can_edit(user, r)
+    return r
+
+
+def _clean(b):
+    kind = b.get("kind")
+    if kind not in KINDS:
+        raise HTTPException(400, "Chọn loại hỗ trợ")
+    day = (b.get("day") or "")[:10]
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(400, "Ngày chưa đúng")
+    end_day = (b.get("end_day") or "")[:10] or None
+    if end_day:
+        try:
+            date.fromisoformat(end_day)
+        except ValueError:
+            raise HTTPException(400, "Hạn chưa đúng")
+        if end_day < day:
+            raise HTTPException(400, "Hạn phải sau ngày hỗ trợ")
+    customers = []
+    for c in b.get("customers") or []:
+        code, name = str(c.get("code") or "").strip(), str(c.get("name") or "").strip()
+        if code or name:
+            customers.append({"code": code, "name": name})
+    if not customers:
+        raise HTTPException(400, "Nhập ít nhất một khách")
+    known = _cust_map([c["code"] for c in customers if c["code"]])
+    for c in customers:
+        if c["code"] and c["code"] not in known:
+            raise HTTPException(400, f"Không thấy khách mã {c['code']} trên KiotViet")
+        if c["code"]:
+            c["name"] = known[c["code"]]["name"]
+    gifts = []
+    for g in b.get("gifts") or []:
+        name = str(g.get("name") or "").strip()
+        if not name and not g.get("code"):
+            continue
+        qty, price = _num(g.get("qty") or 0), _num(g.get("price") or 0)
+        if qty < 0 or price < 0:
+            raise HTTPException(400, "Số lượng / đơn giá không được âm")
+        gifts.append({"code": str(g.get("code") or "").strip(), "name": name, "qty": qty, "price": price})
+    costs = []
+    for c in b.get("costs") or []:
+        name = str(c.get("name") or "").strip()
+        amount = _num(c.get("amount") or 0)
+        if not name and not amount:
+            continue
+        if amount < 0:
+            raise HTTPException(400, "Chi phí không được âm")
+        costs.append({"name": name or "Chi phí khác", "amount": amount})
+    factor = _num(b.get("factor") or FACTOR)
+    if factor <= 0:
+        raise HTTPException(400, "Hệ số phải lớn hơn 0")
+    brands = ",".join(x.strip() for x in re.split(r"[,;\n]", str(b.get("brands") or "")) if x.strip())
+    return {"kind": kind, "day": day, "end_day": end_day, "owner": str(b.get("owner") or "").strip(), "title": str(b.get("title") or "").strip(),
+            "customers": json.dumps(customers, ensure_ascii=False), "gifts": json.dumps(gifts, ensure_ascii=False),
+            "costs": json.dumps(costs, ensure_ascii=False), "factor": factor, "brands": brands, "dqm": 1 if b.get("dqm") else 0,
+            "stopped": 1 if b.get("stopped") else 0}
+
+
+@router.post("")
+async def pos_save(request: Request, user=Depends(current_user)):
+    b = await request.json()
+    v = _clean(b)
+    now = datetime.now().isoformat(timespec="seconds")
+    pid = b.get("id")
+    with db.cursor() as con:
+        if pid:
+            old = con.execute("SELECT * FROM pos_support WHERE id=?", (pid,)).fetchone()
+            if not old:
+                raise HTTPException(404, "Không thấy lần hỗ trợ này")
+            if not _can_edit(user, dict(old)):
+                raise HTTPException(403, "Chỉ người tạo hoặc quản lý được sửa")
+            con.execute(f"UPDATE pos_support SET {','.join(k + '=?' for k in v)}, updated=? WHERE id=?", tuple(v.values()) + (now, pid))
+        else:
+            v.update(created_by=user["username"], created=now, updated=now)
+            pid = con.execute(f"INSERT INTO pos_support({','.join(v)}) VALUES({','.join('?' * len(v))})", tuple(v.values())).lastrowid
+    return {"ok": True, "id": pid}
+
+
+@router.post("/{pid}/delete")
+def pos_delete(pid: int, user=Depends(current_user)):
+    r = db.one("SELECT * FROM pos_support WHERE id=?", (pid,))
+    if not r:
+        raise HTTPException(404, "Không thấy lần hỗ trợ này")
+    if not _can_edit(user, r):
+        raise HTTPException(403, "Chỉ người tạo hoặc quản lý được xoá")
+    with db.cursor() as con:
+        con.execute("DELETE FROM pos_support WHERE id=?", (pid,))
+    return {"ok": True}
+
+
+@router.get("/export/xlsx")
+def pos_export(sale: str = None, user=Depends(current_user)):
+    """Excel một trang tính: mỗi lần hỗ trợ một dòng, đủ quà, chi phí, doanh số cần bán / đã bán."""
+    from fastapi.responses import StreamingResponse
+    from urllib.parse import quote
+    if not can(user, "export"):
+        raise HTTPException(403, "Chưa được cấp quyền xuất Excel")
+    rows = _list(user, sale)
+    data = [{"day": r["day"], "kind": r["kind_vn"], "owner": r["owner"], "cust": "; ".join(c["name"] or c["code"] for c in r["customers"]),
+             "sale": ", ".join(r["sales"]), "title": r["title"] or "",
+             "gifts": "; ".join(f"{g['name'] or g['code']} × {g['qty']:g}" for g in r["gifts"]), "gift_total": r["gift_total"],
+             "costs": "; ".join(f"{c['name']} {c['amount']:,.0f}" for c in r["costs"]), "cost_total": r["cost_total"],
+             "total": r["total"], "factor": r["factor"], "target": r["target"],
+             "brands": ", ".join(r["brands"] + (["Hàng độc quyền mới"] if r.get("dqm") else [])) or "Mọi mặt hàng",
+             "revenue": r["revenue"], "pct": (r["pct"] or 0) / 100 if r["pct"] is not None else None, "missing": r["missing"],
+             "status": r["status_vn"], "reached": r["reached_at"] or ""} for r in rows]
+    M, P = excel.MONEY, "0.0%"
+    cols = [("day", "Ngày"), ("kind", "Loại"), ("owner", "Người phụ trách"), ("cust", "Khách hàng"), ("sale", "Sale của khách"), ("title", "Nội dung"),
+            ("gifts", "Quà tặng"), ("gift_total", "Tiền quà", M), ("costs", "Chi phí phát sinh"), ("cost_total", "Tiền chi phí", M),
+            ("total", "Tổng chi phí", M), ("factor", "Hệ số"), ("target", "Doanh thu cần bán", M), ("brands", "Tính doanh số nhóm hàng"),
+            ("revenue", "Doanh số sau hỗ trợ", M), ("pct", "Tỷ lệ chuyển đổi", P), ("missing", "Còn thiếu", M), ("status", "Trạng thái"),
+            ("reached", "Ngày đạt")]
+    buf = excel.to_xlsx([("Ho tro khach", cols, data)])
+    fn = f"Ho-tro-khach-{date.today().strftime('%d%m%Y')}.xlsx"
+    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"})

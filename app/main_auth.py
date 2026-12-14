@@ -15,7 +15,7 @@ COOKIE = "crm_session"
 # Quản trị chỉnh trong Cài đặt → Phân quyền. Quyền đọc lại từ DB mỗi lần gọi API, nên đổi quyền /
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
-PAGES = ["overview", "board", "tasks", "kpi", "campaign", "events", "leads", "sales", "trend", "customers",
+PAGES = ["overview", "board", "tasks", "kpi", "campaign", "pos", "events", "leads", "sales", "trend", "customers",
          "debts", "products", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
@@ -42,12 +42,12 @@ ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "
 API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
-             ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"),
+             ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
              ("/api/events", "events"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
-CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "trend", "journey", "kpi")
+CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "pos", "trend", "journey", "kpi")
 PBKDF2_ROUNDS = 120_000
 
 
@@ -115,6 +115,13 @@ def seed_roles():
                 if "tasks" in pg:
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps([x for x in pg if x != "tasks"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('tasks_page_v1','1')")
+        # Một lần: trang Hỗ trợ khách mở cho các nhóm đang xem Thưởng chiến dịch (sale, trưởng nhóm, kế toán, BGĐ…)
+        if not con.execute("SELECT 1 FROM meta WHERE key='pos_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "campaign" in pg and "pos" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["pos"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('pos_page_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")

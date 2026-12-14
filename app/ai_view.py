@@ -40,6 +40,9 @@ VIEWS = {
     "danh_sach_sale": ("/api/sales", "Tên các sale đang có trên dữ liệu", []),
     "thuong_chien_dich": ("/api/campaign", "Thưởng chiến dịch nhãn hàng: tiến độ từng khách (số set / tiền đã lấy, mốc thưởng, quà đăng ký, còn thiếu bao nhiêu)",
                           ["until"]),
+    "ho_tro_khach": ("/api/pos", "Hỗ trợ khách (đi điểm bán, tặng quà trải nghiệm, khách lên VP ký HĐ): chi phí quà + phát sinh, doanh thu cần bán = chi phí × 100, "
+                     "doanh số KiotViet sau hỗ trợ theo nhóm hàng, % đạt, còn thiếu, trạng thái", ["sale"]),
+    "ho_tro_khach_chi_tiet": ("/api/pos/{id}", "Một lần hỗ trợ khách (id lấy từ ho_tro_khach): quà, chi phí, từng hoá đơn được tính, luỹ kế", []),
     "thuong_chien_dich_chi_tiet": ("/api/campaign/detail", "Chi tiết hoá đơn tính thưởng của một khách trong một chương trình (grp, program lấy từ thuong_chien_dich)",
                                    ["grp", "program", "until"]),
     # --- Khách tiềm năng
@@ -215,6 +218,9 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   nhóm hàng thường / độc quyền mới / độc quyền cũ / tồn lâu – cận date, % KPI và ĐẠT / K ĐẠT; mặc định tính "như kế toán" (khách sale theo người bán
   trên hoá đơn, khách sếp theo sale phụ trách; hàng trả chỉ trừ ở khách sếp).
 - KPI sale: chỉ tiêu theo tháng (doanh số, khách mới, khách mua), % đạt, dự báo. Khách "ngừng mua" = quá số ngày cài đặt (mặc định 90) không mua.
+- Hỗ trợ khách: mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
+  = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
+  (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
 - Thưởng chiến dịch: CRM tự tính tiến độ thưởng từng khách theo hoá đơn KiotViet cho các chương trình của nhãn hàng; chương trình Nạ Krlab tính theo
   quà khách đăng ký (cột THƯỞNG): 6.600 set = 1 vé Hàn Quốc, 10.000 set = iPhone 18 Pro Max 512GB, 12.000 set = iPhone 18 Pro Max 1TB.
 - Khách tiềm năng có 3 bảng: Chân dung KH, Tặng quà (mỗi đợt quà là một chiến dịch, bước: làm banner → gửi quà → nhắn chúc → hẹn gặp → đã gặp;

@@ -139,6 +139,12 @@ CREATE TABLE IF NOT EXISTS campaign_entries (
   sheet_value REAL, sheet_last TEXT
 );
 
+CREATE TABLE IF NOT EXISTS pos_support (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, day TEXT, end_day TEXT, owner TEXT, title TEXT,
+  customers TEXT, gifts TEXT, costs TEXT,       -- JSON: [{code,name}], [{code,name,qty,price}], [{name,amount}]
+  factor REAL DEFAULT 100, brands TEXT, dqm INTEGER DEFAULT 0, stopped INTEGER DEFAULT 0,
+  created_by TEXT, created TEXT, updated TEXT
+);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, date TEXT, place TEXT, hashtag TEXT,
   phase INTEGER DEFAULT 0, created TEXT, created_by TEXT,

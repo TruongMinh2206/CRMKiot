@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for)
-from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +53,7 @@ async def report_cache(request: Request, call_next):
     return resp
 app.include_router(extras.router)
 app.include_router(campaign.router)
+app.include_router(pos.router)
 app.include_router(events.router)
 from . import files  # noqa: E402
 app.include_router(files.router)

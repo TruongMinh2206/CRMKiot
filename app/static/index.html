@@ -777,9 +777,9 @@ const isAdmin=()=>state.user.role==='admin';
 const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canPage=k=>k==='tools'||k==='work'||k==='timesheet'||k==='hrm'||(state.user.pages||[]).includes(k);   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['events','Sự kiện','calendar'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign'],['Công việc','tasks work timesheet hrm events'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',campaign:'#d6409f',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
@@ -864,7 +864,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,events,tools,work,timesheet,hrm}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -1328,6 +1328,106 @@ async function customers(){
   const top=rows.slice(0,15);
   chart('c1',{type:'bar',data:{labels:top.map(r=>r.name),datasets:[{data:top.map(r=>r.revenue),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},options:Object.assign(gridOpt(true,true),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+top[c.dataIndex].invoices+' HĐ · '+top[c.dataIndex].sale}}}})});
 }
+
+// Hỗ trợ khách: đi điểm bán, tặng quà trải nghiệm, khách lên VP ký HĐ — tổng chi phí × hệ số = doanh thu cần bán, theo dõi doanh số KiotViet sau đó
+const POS_TAG={run:'info',done:'good',expired:'bad',stopped:''};
+async function pos(){
+  const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const s=d.summary,m=$('#main');
+  m.innerHTML=topbar('Hỗ trợ khách',{dates:false,extra:`<button class="btn primary" onclick="posEdit()">${ic('plus')} Thêm lần hỗ trợ</button>${can('export')?`<a class="btn" href="/api/pos/export/xlsx?${sq}" download>⬇ Excel</a>`:''}`})+
+  `<div class="grid g4">${[['Tổng chi phí',fmt(s.cost),`${s.n} lần hỗ trợ · ${s.done} lần đã đạt`],['Doanh thu cần bán',fmt(s.target),'tổng chi phí × hệ số (mặc định 100)'],['Doanh số sau hỗ trợ',fmt(s.revenue),'hoá đơn KiotViet, đúng nhóm hàng đã chọn'],['Tỷ lệ chuyển đổi',s.pct==null?'–':hv(s.pct)+'%','doanh số sau hỗ trợ ÷ doanh thu cần bán']].map(([h,v,t])=>`<div class="card tile"><h3>${h}</h3><div class="v">${v}</div><div class="d">${t}</div></div>`).join('')}</div>
+  <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="chips tkchips" id="posSt" style="margin:0"></div>
+    <select id="posKind" class="f" style="width:auto" aria-label="Loại hỗ trợ"><option value="">Mọi loại</option>${Object.entries(d.kinds).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <input id="posQ" class="f" style="width:240px" placeholder="Tìm khách / người phụ trách" aria-label="Tìm"><span id="posN" class="small muted"></span></div><div id="posT"></div></div>
+  <details class="wkhow"><summary>Cách tính</summary><ul>
+    <li><b>Tổng chi phí</b> = quà tặng (số lượng × đơn giá) + chi phí phát sinh (xăng xe, đón khách, ăn uống, hoa…).</li>
+    <li><b>Doanh thu cần bán</b> = tổng chi phí × hệ số (mặc định 100, tức chi phí chiếm 1% doanh số).</li>
+    <li><b>Doanh số sau hỗ trợ</b> = hoá đơn KiotViet của các khách đó từ ngày hỗ trợ, chỉ tính nhóm hàng đã chọn (mặc định nhóm hàng đã tặng: tặng gì tính doanh số hàng ấy), trừ hàng trả, không tính dòng hàng tặng 0 đồng.</li>
+    <li>Đủ doanh thu cần bán → <b>Đạt</b> (ghi ngày đạt). Có đặt hạn mà quá hạn chưa đủ → <b>Hết hạn</b>.</li>
+    <li>Khách ghi bằng tên (không có mã KiotViet), ví dụ KOC/KOL, thì chỉ tính chi phí, không có doanh số.</li></ul></details>`;
+  bindTopbar(null);
+  $('#posKind').value=state.posF.kind;$('#posQ').value=state.posF.q;
+  $('#posKind').onchange=e=>{state.posF.kind=e.target.value;posDraw()};$('#posQ').oninput=e=>{state.posF.q=e.target.value;posDraw()};posDraw()}
+function posDraw(){const d=state.posD,F=state.posF,q=evNoAcc(F.q);
+  const L=d.rows.filter(r=>(!F.st||r.status===F.st)&&(!F.kind||r.kind===F.kind)&&(!q||evNoAcc(r.customers.map(c=>c.name+' '+c.code).join(' ')+' '+(r.owner||'')+' '+(r.title||'')+' '+r.sales.join(' ')).includes(q)));
+  const cnt=k=>d.rows.filter(r=>!k||r.status===k).length;
+  $('#posSt').innerHTML=[['','Tất cả'],['run','Đang theo dõi'],['done','Đạt'],['expired','Hết hạn'],['stopped','Đã dừng']].map(([k,l])=>`<button class="chip ${F.st===k?'on':''}" onclick="state.posF.st='${k}';posDraw()">${l} <span class="tkn">${cnt(k)}</span></button>`).join('');
+  $('#posN').textContent=`${L.length} lần hỗ trợ`;
+  const bar=r=>r.pct==null?'<span class="small muted">chưa có chi phí</span>':`<div class="row" style="gap:6px"><div class="prog" style="flex:1"><i class="${r.pct<30?'low':r.pct<100?'mid':''}" style="width:${Math.min(100,r.pct)}%"></i></div><b style="width:52px;text-align:right">${hv(r.pct)}%</b></div>${r.missing?`<div class="small muted">còn thiếu ${fmt(r.missing)}</div>`:''}`;
+  $('#posT').innerHTML=L.length?`<div class="tablewrap"><table><thead><tr><th>Ngày</th><th>Khách</th><th>Loại</th><th>Phụ trách</th><th class="r">Tổng chi phí</th><th class="r">Cần bán</th><th class="r">Đã bán</th><th style="min-width:170px">Tiến độ</th><th>Trạng thái</th><th></th></tr></thead>
+    <tbody>${L.map(r=>`<tr><td class="small">${dmy(r.day)}</td><td>${r.customers.map(c=>c.linked?`<b>${esc(c.name)}</b>`:`${esc(c.name)} <span class="small muted">(ngoài KiotViet)</span>`).join('<br>')}${r.title?`<div class="small muted">${esc(r.title)}</div>`:''}</td>
+      <td class="small">${esc(r.kind_vn)}</td><td class="small">${esc(r.owner||'')}${r.sales.length?`<div class="muted">khách của ${esc(r.sales.join(', '))}</div>`:''}</td>
+      <td class="r">${fmt(r.total)}</td><td class="r">${fmt(r.target)}</td><td class="r"><b>${fmt(r.revenue)}</b></td><td>${bar(r)}</td>
+      <td><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?`<div class="small muted">ngày ${dmy(r.reached_at)}</div>`:''}</td><td><button class="btn small" onclick="posOpen(${r.id})">Chi tiết</button></td></tr>`).join('')}</tbody></table></div>`
+    :'<div class="empty">Chưa có lần hỗ trợ nào. Bấm <b>Thêm lần hỗ trợ</b> để ghi.</div>'}
+async function posOpen(id){const r=await api('/pos/'+id);
+  const tb=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:320px"><table><thead><tr>${cols.map(([h,c])=>`<th class="${c||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
+  const grp=[...r.brands,...(r.dqm?['Hàng độc quyền mới']:[])];
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(r.kind_vn)} · ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="card" style="margin:12px 0;box-shadow:none"><div class="kv">
+      <b>Khách</b><span>${r.customers.map(c=>c.linked?`<b>${esc(c.name)}</b> <span class="small muted">${esc(c.code)} · ${esc(c.sale)}</span>`:`${esc(c.name)} <span class="small muted">(ngoài KiotViet, không tính doanh số)</span>`).join('<br>')}</span>
+      <b>Phụ trách</b><span>${esc(r.owner||'')}${r.title?` · ${esc(r.title)}`:''}</span>
+      <b>Tổng chi phí</b><span>quà ${fmt(r.gift_total)} + chi phí phát sinh ${fmt(r.cost_total)} = <b>${fmt(r.total)}</b></span>
+      <b>Cần bán</b><span>${fmt(r.total)} × ${hv(r.factor)} = <b>${fmt(r.target)}</b>${r.end_day?` · hạn ${dmy(r.end_day)}`:''}</span>
+      <b>Tính nhóm hàng</b><span>${grp.length?esc(grp.join(', ')):'Mọi mặt hàng'}</span>
+      <b>Đã bán</b><span><b>${fmt(r.revenue)}</b> = ${r.pct==null?'–':hv(r.pct)+'%'} · <span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?` ngày ${dmy(r.reached_at)}`:r.missing?` · còn thiếu ${fmt(r.missing)}`:''}</span></div></div>
+    <h3 style="margin:12px 0 6px">Quà tặng</h3>${tb(r.gifts.map(g=>`<tr><td class="small muted">${esc(g.code)}</td><td>${esc(g.name)}</td><td class="r">${hv(g.qty)}</td><td class="r">${fmt(g.price)}</td><td class="r">${fmt(g.qty*g.price)}</td></tr>`),[['Mã'],['Hàng'],['SL','r'],['Đơn giá','r'],['Thành tiền','r']],'Không có quà.')}
+    <h3 style="margin:12px 0 6px">Chi phí phát sinh</h3>${tb(r.costs.map(c=>`<tr><td>${esc(c.name)}</td><td class="r">${fmt(c.amount)}</td></tr>`),[['Khoản'],['Số tiền','r']],'Không có chi phí phát sinh.')}
+    <h3 style="margin:12px 0 6px">Hoá đơn được tính (${r.lines.length} dòng)</h3>${tb(r.lines.map(x=>`<tr><td class="small">${dmy(x.d)}</td><td class="small muted">${esc(x.code)}</td><td>${esc(x.pn)}${x.kind==='return'?' <span class="tag bad">trả hàng</span>':''}</td><td class="r">${hv(x.q)}</td><td class="r">${fmt(x.amt)}</td><td class="r"><b>${fmt(x.running)}</b></td></tr>`),[['Ngày'],['Hoá đơn'],['Hàng'],['SL','r'],['Tiền','r'],['Luỹ kế','r']],'Chưa có hoá đơn nào đúng nhóm hàng từ ngày hỗ trợ.')}`);
+  $('#modalBody').style.width='min(960px,100%)'}
+async function posDel(id){if(!confirm('Xoá lần hỗ trợ này? Không khôi phục được.'))return;await api(`/pos/${id}/delete`,{method:'POST',body:{}});closeModal();toast('Đã xoá');pos()}
+async function posEdit(id){const r=id?await api('/pos/'+id):null,today=new Date().toLocaleDateString('sv');
+  state.posE=r?{id:r.id,kind:r.kind,day:r.day,end_day:r.end_day||'',owner:r.owner||'',title:r.title||'',customers:r.customers.map(c=>({code:c.code,name:c.name})),gifts:r.gifts,costs:r.costs,factor:r.factor,brands:r.brands.join(', '),dqm:!!r.dqm,stopped:!!r.stopped,_bt:1}
+    :{kind:'store',day:today,end_day:'',owner:state.user.sale_name||state.user.display_name||'',title:'',customers:[],gifts:[],costs:[],factor:(state.posD||{}).factor||100,brands:'',dqm:false,stopped:false,_bt:0};
+  const E=state.posE,K=(state.posD||{}).kinds||{store:'Đi điểm bán',gift:'Tặng quà trải nghiệm',office:'Khách lên VP ký HĐ'};
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${id?'Sửa lần hỗ trợ':'Thêm lần hỗ trợ'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="evgrid" style="margin-top:12px"><label class="lb">Loại<select class="f" id="pe_kind">${Object.entries(K).map(([k,l])=>`<option value="${k}" ${E.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="lb">Ngày hỗ trợ<input class="f" type="date" id="pe_day" value="${E.day}"></label>
+      <label class="lb">Người phụ trách<input class="f" id="pe_owner" value="${esc(E.owner)}"></label>
+      <label class="lb">Nội dung / ghi chú<input class="f" id="pe_title" value="${esc(E.title)}" placeholder="vd Khai trương, sự kiện soi da"></label></div>
+    <h3 style="margin:14px 0 6px">Khách <span class="small muted">(buổi lên văn phòng có thể nhiều khách)</span></h3><div id="pe_cust"></div>
+    <div class="row" style="gap:6px"><input class="f" id="pe_cq" list="pe_cl" placeholder="Gõ tên / mã / SĐT khách KiotViet rồi chọn" style="flex:1"><datalist id="pe_cl"></datalist><button class="btn" onclick="posAddName()">Thêm tên ngoài KiotViet</button></div>
+    <h3 style="margin:14px 0 6px">Quà tặng</h3><div id="pe_gift"></div>
+    <div class="row" style="gap:6px"><input class="f" id="pe_gq" list="pe_gl" placeholder="Gõ mã / tên hàng tặng rồi chọn" style="flex:1"><datalist id="pe_gl"></datalist><button class="btn" onclick="state.posE.gifts.push({code:'',name:'',qty:1,price:0});posFormDraw()">Thêm dòng tự ghi</button></div>
+    <h3 style="margin:14px 0 6px">Chi phí phát sinh <span class="small muted">(xăng xe, đón khách, ăn uống, hoa, standee…)</span></h3><div id="pe_cost"></div>
+    <button class="btn" onclick="state.posE.costs.push({name:'',amount:0});posFormDraw()">＋ Thêm khoản chi</button>
+    <div class="evgrid" style="margin-top:14px"><label class="lb">Hệ số doanh thu cần bán<input class="f" id="pe_factor" type="number" min="1" step="1" value="${E.factor}"></label>
+      <label class="lb">Hạn đạt <span class="muted">(để trống = theo dõi đến khi đạt)</span><input class="f" type="date" id="pe_end" value="${E.end_day}"></label>
+      <label class="lb" style="grid-column:1/-1">Tính doanh số nhóm hàng <span class="muted">(tên hàng có chứa; cách nhau dấu phẩy; để trống và bỏ tích bên dưới = mọi mặt hàng)</span><input class="f" id="pe_brands" value="${esc(E.brands)}" placeholder="vd Dermaxilic, Wonder Bath"></label>
+      <label class="lb evcheck"><span><input type="checkbox" id="pe_dqm" ${E.dqm?'checked':''}> Tính cả hàng độc quyền mới (theo nhãn hiệu KiotViet)</span></label>
+      ${id?`<label class="lb evcheck"><span><input type="checkbox" id="pe_stop" ${E.stopped?'checked':''}> Dừng theo dõi</span></label>`:''}</div>
+    <div class="card" id="pe_sum" style="margin:14px 0;box-shadow:none"></div>
+    <div class="row"><button class="btn primary" onclick="evRun(this,posSave)">Lưu</button></div>`);
+  $('#modalBody').style.width='min(900px,100%)';
+  const bind=(sel,k,fn)=>{$(sel).oninput=e=>{state.posE[k]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(fn)fn();posSum()}};
+  bind('#pe_day','day');bind('#pe_owner','owner');bind('#pe_title','title');bind('#pe_factor','factor');bind('#pe_end','end_day');bind('#pe_dqm','dqm');if(id)bind('#pe_stop','stopped');
+  bind('#pe_brands','brands',()=>{state.posE._bt=1});
+  $('#pe_kind').onchange=e=>{const E=state.posE;E.kind=e.target.value;if(!E._bt&&E.kind==='office'){E.dqm=true;$('#pe_dqm').checked=true;E.brands='Krlab';$('#pe_brands').value=E.brands}else posAutoBrands()};
+  const cq=$('#pe_cq');cq.oninput=async()=>{const q=cq.value.trim(),mm=q.match(/\[(\S+)\]$/);
+    if(mm){const c=(cq._r||[]).find(x=>x.code===mm[1]);if(c&&!state.posE.customers.some(x=>x.code===c.code))state.posE.customers.push({code:c.code,name:c.name});cq.value='';posFormDraw();return}
+    if(q.length<2)return;cq._r=await api('/customers/search?q='+encodeURIComponent(q),{quiet:true});if(q!==cq.value.trim())return;$('#pe_cl').innerHTML=cq._r.slice(0,20).map(c=>`<option value="${esc(c.name)} [${esc(c.code)}]">`).join('')};
+  const gq=$('#pe_gq');gq.oninput=async()=>{const q=gq.value.trim(),mm=q.match(/\[(\S+)\]$/);
+    if(mm){const p=(gq._r||[]).find(x=>x.code===mm[1]);if(p)state.posE.gifts.push({code:p.code,name:p.name,qty:1,price:Math.round(p.price||0)});gq.value='';posAutoBrands();posFormDraw();return}
+    if(q.length<2)return;gq._r=await api('/pos/products?q='+encodeURIComponent(q),{quiet:true});if(q!==gq.value.trim())return;$('#pe_gl').innerHTML=gq._r.map(p=>`<option value="${esc(p.name)} [${esc(p.code)}]">`).join('')};
+  posFormDraw();cq.focus()}
+function posAddName(){const cq=$('#pe_cq'),n=cq.value.trim();if(!n)return toast('Gõ tên khách trước');state.posE.customers.push({code:'',name:n});cq.value='';posFormDraw()}
+// Nhóm hàng tính doanh số: tự gợi ý từ tên hàng tặng cho tới khi người dùng tự sửa ô này
+function posAutoBrands(){const E=state.posE;if(E._bt||E.kind==='office')return;const B=(state.posD||{}).brands||[],names=evNoAcc(E.gifts.map(g=>g.name).join(' '));
+  E.brands=B.filter(b=>names.includes(evNoAcc(b))).join(', ');const i=$('#pe_brands');if(i)i.value=E.brands}
+function posFormDraw(){const E=state.posE;
+  $('#pe_cust').innerHTML=E.customers.length?E.customers.map((c,i)=>`<span class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">${esc(c.name)}${c.code?` <span class="small muted">${esc(c.code)}</span>`:' <span class="small muted">(ngoài KiotViet)</span>'}<button class="btn small" aria-label="Bỏ khách" onclick="state.posE.customers.splice(${i},1);posFormDraw()">✕</button></span>`).join(''):'<p class="small muted" style="margin:0 0 6px">Chưa có khách.</p>';
+  $('#pe_gift').innerHTML=E.gifts.length?`<div class="tablewrap" style="max-height:none;margin-bottom:6px"><table><thead><tr><th>Hàng tặng</th><th class="r" style="width:90px">SL</th><th class="r" style="width:130px">Đơn giá</th><th class="r">Thành tiền</th><th></th></tr></thead><tbody>${E.gifts.map((g,i)=>`<tr>
+      <td>${g.code?`${esc(g.name)} <span class="small muted">${esc(g.code)}</span>`:`<input class="f" value="${esc(g.name)}" placeholder="Tên quà" oninput="state.posE.gifts[${i}].name=this.value;posAutoBrands()">`}</td>
+      <td><input class="f r" type="number" min="0" step="1" value="${g.qty}" oninput="state.posE.gifts[${i}].qty=+this.value||0;posRowTot(${i})"></td>
+      <td><input class="f r" type="number" min="0" step="1000" value="${g.price}" oninput="state.posE.gifts[${i}].price=+this.value||0;posRowTot(${i})"></td>
+      <td class="r" id="pe_gt${i}">${fmt(g.qty*g.price)}</td><td><button class="btn small" aria-label="Xoá dòng" onclick="state.posE.gifts.splice(${i},1);posAutoBrands();posFormDraw()">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small muted" style="margin:0 0 6px">Chưa có quà.</p>';
+  $('#pe_cost').innerHTML=E.costs.map((c,i)=>`<div class="row" style="gap:6px;margin-bottom:6px"><input class="f" style="flex:1" value="${esc(c.name)}" placeholder="Khoản chi, vd Tiền xăng xe" oninput="state.posE.costs[${i}].name=this.value">
+      <input class="f r" style="width:150px" type="number" min="0" step="1000" value="${c.amount}" placeholder="Số tiền" oninput="state.posE.costs[${i}].amount=+this.value||0;posSum()"><button class="btn small" aria-label="Xoá khoản chi" onclick="state.posE.costs.splice(${i},1);posFormDraw()">✕</button></div>`).join('');
+  posSum()}
+function posRowTot(i){const g=state.posE.gifts[i];$('#pe_gt'+i).textContent=fmt(g.qty*g.price);posSum()}
+function posSum(){const E=state.posE,gt=E.gifts.reduce((a,g)=>a+g.qty*g.price,0),ct=E.costs.reduce((a,c)=>a+(+c.amount||0),0),f=+E.factor||0;
+  $('#pe_sum').innerHTML=`<div class="kv"><b>Tổng chi phí</b><span>quà ${fmt(gt)} + chi phí ${fmt(ct)} = <b>${fmt(gt+ct)}</b></span><b>Doanh thu cần bán</b><span>${fmt(gt+ct)} × ${hv(f)} = <b>${fmt((gt+ct)*f)}</b></span></div>`}
+async function posSave(){const E=state.posE;if(!E.customers.length)return evErr('pe_cq','Chọn ít nhất một khách');
+  const r=await api('/pos',{method:'POST',body:E});closeModal();toast('Đã lưu');await pos();posOpen(r.id)}
 
 async function products(){
   if(state.prodTab==='excl')return exclusive();
