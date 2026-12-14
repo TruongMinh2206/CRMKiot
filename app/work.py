@@ -345,6 +345,7 @@ def items(view: str = "mine", who: str = None, dept: str = None, state: str = "a
         keep = (t - timedelta(days=min(max(keep, 1), 400) if keep else 30 if view == "mine" else 7)).strftime("%Y-%m-%d")     # việc đã xong: cá nhân 30 ngày, cả phòng 7 ngày (đổi được ở ô lọc)
         cond += f" AND (w.status IN ({','.join('?' * len(OPEN + DONE[:1] + ('proposed',)))}) OR w.updated>=?)"
         p += OPEN + DONE[:1] + ("proposed", keep)
+        cond += " AND w.status<>'stopped'"         # việc đã xoá (Đã dừng) không hiện trên bảng; vẫn giữ trong dữ liệu để tra lịch sử
     elif state == "review":
         cond += " AND w.status IN ('review','proposed')"
     rows = db.rows(f"SELECT * FROM work_items w WHERE 1=1 {cond} ORDER BY CASE w.status WHEN 'proposed' THEN 0 WHEN 'review' THEN 0 WHEN 'revise' THEN 1 WHEN 'new' THEN 2 WHEN 'doing' THEN 3 WHEN 'paused' THEN 4 ELSE 5 END, w.due_at", p)

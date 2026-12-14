@@ -53,3 +53,13 @@ def test_khoa_cai_dat_dung_trong_code_deu_duoc_sao_luu():
                     "verified_v1", "cust_full_day", "cn_last_hook"}
     missing = sorted(k for k in used if k not in backup.SETTING_KEYS and k not in NOT_SETTINGS)
     assert not missing, f"Khoá meta chưa sao lưu (thêm vào backup.SETTING_KEYS hoặc NOT_SETTINGS): {missing}"
+
+
+def test_viec_da_xoa_khong_hien_tren_bang_giao_viec(admin):
+    """Xoá việc = chuyển 'Đã dừng'; bảng việc không hiện nữa (kể cả việc lấy từ sheet vừa được đồng bộ lại)."""
+    with db.cursor() as con:
+        for code, st in (("V1", "doing"), ("V2", "approved"), ("V3", "stopped")):
+            con.execute("INSERT INTO work_items(code,dept,title,assignee,assigner,status,updated) VALUES(?,'HCNS',?,'x','admin',?,'2026-12-11T08:00')",
+                        (code, "Việc " + code, st))
+    codes = {i["code"] for i in admin.get("/api/work?view=team").json()["items"]}
+    assert codes == {"V1", "V2"}
