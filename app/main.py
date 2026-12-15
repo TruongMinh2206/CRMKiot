@@ -488,6 +488,28 @@ def _admin_only(user):
         raise HTTPException(403, "Chỉ quản trị được quản lý tài khoản và phân quyền")
 
 
+@app.get("/api/cashbook/day")
+def cashbook_day(d: str, user=Depends(current_user)):
+    """Tổng sổ quỹ một ngày (mọi loại phiếu) để đối chiếu với màn Sổ quỹ của KiotViet. Chỉ người quản lý dữ liệu."""
+    if not (is_admin(user) or can(user, "manage")):
+        raise HTTPException(403, "Chỉ kế toán / ban giám đốc / quản trị")
+    d = d[:10]
+    w = "trans_date BETWEEN ? AND ? AND COALESCE(status,0)=0"
+    a = (d, d + " 23:59:59")
+    tot = db.one(f"""SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) thu,
+                     COALESCE(SUM(CASE WHEN amount<0 THEN amount END),0) chi FROM cashbook WHERE {w}""", a)
+    return {"d": d, "total": tot, "synced_at": db.get_meta("cashbook_at"),
+            "by_type": db.rows(f"""SELECT COALESCE(partner_type,'') partner_type, COALESCE(cash_group,'') cash_group, COUNT(*) n,
+                                   COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) thu, COALESCE(SUM(CASE WHEN amount<0 THEN amount END),0) chi
+                                   FROM cashbook WHERE {w} GROUP BY 1,2 ORDER BY ABS(SUM(amount)) DESC""", a),
+            "by_branch": db.rows("""SELECT b.branch_id, COALESCE(br.name,'') branch, COUNT(*) n,
+                                     COALESCE(SUM(CASE WHEN b.amount>0 THEN b.amount END),0) thu, COALESCE(SUM(CASE WHEN b.amount<0 THEN b.amount END),0) chi
+                                     FROM cashbook b LEFT JOIN branches br ON br.id=b.branch_id
+                                     WHERE b.trans_date BETWEEN ? AND ? AND COALESCE(b.status,0)=0 GROUP BY 1,2""", a),
+            "cancelled": db.one("SELECT COUNT(*) n FROM cashbook WHERE trans_date BETWEEN ? AND ? AND COALESCE(status,0)<>0", a)["n"],
+            "keys": sorted(json.loads((db.one("SELECT raw FROM cashbook ORDER BY id DESC LIMIT 1") or {}).get("raw") or "{}").keys())}
+
+
 @app.get("/api/users")
 def users_list(user=Depends(current_user)):
     _admin_only(user)

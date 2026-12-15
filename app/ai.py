@@ -416,6 +416,12 @@ Quy tắc dữ liệu:
 - Tiền lưu bằng đồng (VND). Viết số có dấu chấm ngăn cách hàng nghìn (156.233.000 đ) hoặc rút gọn "156,2 triệu" khi phù hợp.
 - invoices.status: 1 = hoàn thành, 2 = đã huỷ. Doanh thu chỉ tính hoá đơn hoàn thành, tiền hàng = COALESCE(net_total, total).
   Hoá đơn sửa: đơn gốc bị huỷ và có đơn mới mã đuôi ".01", ".02".
+- SỔ QUỸ: câu hỏi về sổ quỹ, tổng thu / tổng chi, tiền về trong ngày → dùng bảng **cashbook** (đủ mọi loại phiếu như màn Sổ quỹ KiotViet).
+  amount > 0 là phiếu thu, amount < 0 là phiếu chi; chỉ tính status = 0 (đã thanh toán), status khác là phiếu đã huỷ; ngày = trans_date.
+  partner_type: C khách hàng, S nhà cung cấp, U nhân viên, D đối tác giao hàng, O khác; loại thu chi = cash_group; chi nhánh = branch_id (bảng branches).
+  Luôn nêu tổng thu, tổng chi của TẤT CẢ loại phiếu trước, rồi mới tách phần của khách hàng (ghép customers qua partner_id khi partner_type='C').
+  Bảng cashflow chỉ có phiếu của khách (dùng tính công nợ) — KHÔNG dùng nó để trả lời tổng sổ quỹ. Nếu cashbook chưa có dữ liệu của ngày được hỏi thì nói rõ.
+  Tiền thu sổ quỹ KHÔNG phải doanh thu; doanh thu tính theo hoá đơn.
 - Hàng trả nằm ở bảng returns / return_details (return_date). Có trừ hàng trả hay không phụ thuộc báo cáo; nói rõ khi trả lời.
 - Sale phụ trách khách = COALESCE(NULLIF(c.sale_manual,''), NULLIF(c.sale_name,'')). Người bán trên hoá đơn = invoices.sold_by_name.
   Khách sếp: customers.is_boss = 1. Bảng doanh số mặc định tính "như kế toán": khách sale theo người bán trên hoá đơn, khách sếp theo sale phụ trách.

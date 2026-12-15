@@ -304,6 +304,14 @@ CREATE TABLE IF NOT EXISTS cashflow (
   cash_group TEXT, status INTEGER, status_value TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_cashflow_partner ON cashflow(partner_id, trans_date);
+-- Sổ quỹ đầy đủ (mọi loại phiếu thu / chi như màn Sổ quỹ của KiotViet). Bảng cashflow ở trên chỉ giữ phiếu của khách để tính công nợ.
+CREATE TABLE IF NOT EXISTS cashbook (
+  id INTEGER PRIMARY KEY, code TEXT, trans_date TEXT, amount REAL,
+  partner_type TEXT,           -- C khách hàng · S nhà cung cấp · U nhân viên · D đối tác giao hàng · O khác
+  partner_id INTEGER, partner_name TEXT, method TEXT, cash_group TEXT, description TEXT,
+  branch_id INTEGER, user_name TEXT, for_report INTEGER, status INTEGER, status_value TEXT, raw TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cashbook_date ON cashbook(trans_date);
 -- Lô / hạn sử dụng của hàng hoá trên KiotViet (nạp lại toàn bộ mỗi lần đồng bộ)
 CREATE TABLE IF NOT EXISTS product_batches (
   batch_id INTEGER, product_id INTEGER, batch_name TEXT, expire_date TEXT, on_hand REAL, branch_id INTEGER

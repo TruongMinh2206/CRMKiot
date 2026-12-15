@@ -299,6 +299,11 @@ def sync_all(full=False):
             _sync_cashflow(k)
         except Exception:
             log.exception("cashflow sync failed (bỏ qua)")
+        state["progress"] = "Sổ quỹ"
+        try:
+            _sync_cashbook(k)
+        except Exception:
+            log.exception("cashbook sync failed (bỏ qua)")
 
         try:
             from . import base as base_wf
@@ -428,6 +433,38 @@ def _sync_cashflow(k):
         con.execute("DELETE FROM cashflow WHERE trans_date >= ?", (start,))
         con.executemany("INSERT OR REPLACE INTO cashflow(id,code,trans_date,amount,partner_id,method,cash_group,status,status_value) VALUES(?,?,?,?,?,?,?,?,?)", rows)
     db.set_meta("cashflow_filled", "1")
+    return len(rows)
+
+
+def _sync_cashbook(k):
+    """Sổ quỹ đầy đủ: mọi phiếu thu / chi (khách, nhà cung cấp, nhân viên, đối tác giao hàng, khác) để số trên CRM khớp
+    màn Sổ quỹ của KiotViet. Tải riêng, không đụng bảng cashflow (công nợ khách). Lần đầu 120 ngày, sau đó 40 ngày gần nhất."""
+    first = db.get_meta("cashbook_filled") != "1"
+    start = (datetime.now() - timedelta(days=120 if first else 40)).strftime("%Y-%m-%d")
+    end = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        items = list(k.cashflow(start, end, partner_type=None, extra={"includeAccount": "true", "includeBranch": "true", "includeUser": "true"}))
+    except Exception:
+        log.warning("cashbook: tải kèm chi nhánh / người lập không được, tải lại dạng gọn")
+        items = list(k.cashflow(start, end, partner_type=None))
+    def name(x):
+        return x.get("name") or x.get("givenName") or x.get("userName") if isinstance(x, dict) else x
+    rows = []
+    for v in items:
+        grp = v.get("cashGroup") or v.get("cashFlowGroupName") or name(v.get("cashFlowGroup"))
+        rows.append((v["id"], v.get("code"), _d(v.get("transDate")), _m(v.get("amount")), v.get("partnerType"), v.get("partnerId"),
+                     v.get("partnerName"), v.get("method"), grp, v.get("description"), v.get("branchId"),
+                     name(v.get("user")) or v.get("userName") or v.get("createdByName"),
+                     None if v.get("usedForFinancialReporting") is None else int(bool(v.get("usedForFinancialReporting"))),
+                     v.get("status"), v.get("statusValue"), json.dumps(v, ensure_ascii=False)))
+    if not rows and not first:
+        return 0                                  # KiotViet trả rỗng bất thường: giữ số cũ, không xoá
+    with db.cursor() as con:
+        con.execute("DELETE FROM cashbook WHERE trans_date >= ?", (start,))
+        con.executemany("""INSERT OR REPLACE INTO cashbook(id,code,trans_date,amount,partner_type,partner_id,partner_name,method,cash_group,
+                           description,branch_id,user_name,for_report,status,status_value,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
+    db.set_meta("cashbook_filled", "1")
+    db.set_meta("cashbook_at", datetime.now().isoformat(timespec="seconds"))
     return len(rows)
 
 

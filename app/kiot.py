@@ -152,13 +152,14 @@ class KiotClient:
             p["toPurchaseDate"] = to_date
         return self.iter_pages("orders", p)
 
-    def cashflow(self, start_date, end_date, partner_type="C", page_size=100):
+    def cashflow(self, start_date, end_date, partner_type="C", page_size=100, extra=None):
         """Phiếu thu / chi trên sổ quỹ trong khoảng ngày (yyyy-mm-dd), mặc định chỉ của khách hàng.
         API này không nhận orderBy (báo 400) nên tự lật trang theo thứ tự mặc định (mới nhất trước);
         lùi lại vài dòng mỗi trang để phiếu vừa lập trong lúc tải không làm sót phiếu."""
         p = {"includeTotal": "true", "startDate": start_date, "endDate": end_date, "pageSize": page_size}
         if partner_type:
             p["partnerType"] = partner_type
+        p.update(extra or {})
         seen, current = set(), 0
         while True:
             p["currentItem"] = max(0, current - 5)
