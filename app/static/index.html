@@ -1331,8 +1331,9 @@ async function customers(){
 
 // Hỗ trợ khách: đi điểm bán, tặng quà trải nghiệm, khách lên VP ký HĐ — tổng chi phí × hệ số = doanh thu cần bán, theo dõi doanh số KiotViet sau đó
 const POS_TAG={run:'info',done:'good',expired:'bad',stopped:''};
-// Khách ghi bằng tên: cộng chung doanh số mọi khách KiotViet mang tên đó (cả nhóm / team)
-const posCustTxt=c=>c.linked?`<b>${esc(c.name)}</b>`:(c.group||[]).length?`<b>${esc(c.name)}</b> <span class="small muted">(chung ${c.group.length} khách KiotViet)</span>`:`${esc(c.name)} <span class="small muted">(chưa thấy trên KiotViet)</span>`;
+// Khách ghi bằng tên: mỗi tên ghép đúng một khách KiotViet mang tên đó; trùng tên thì chọn khách mua nhiều nhất (cần kiểm tra)
+const posDup=g=>g.dup>1?` <span class="tag warn" title="Có ${g.dup} khách trùng tên, đã chọn khách mua nhiều nhất — bấm Sửa để chọn đúng khách">trùng tên</span>`:'';
+const posCustTxt=c=>c.linked?`<b>${esc(c.name)}</b>`:(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">(ghép từ tên "${esc(g.part)}")</span>${posDup(g)}`).join('<br>'):`${esc(c.name)} <span class="small muted">(chưa thấy trên KiotViet)</span>`;
 async function pos(){
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const s=d.summary,m=$('#main');
   m.innerHTML=topbar('Hỗ trợ khách',{dates:false,extra:`<button class="btn primary" onclick="posEdit()">${ic('plus')} Thêm lần hỗ trợ</button>${can('manage')?`<button class="btn" onclick="posImport()">Nhập dữ liệu cũ</button>`:''}${can('export')?`<a class="btn" href="/api/pos/export/xlsx?${sq}" download>⬇ Excel</a>`:''}`})+
@@ -1345,7 +1346,7 @@ async function pos(){
     <li><b>Doanh thu cần bán</b> = tổng chi phí × hệ số (mặc định 100, tức chi phí chiếm 1% doanh số).</li>
     <li><b>Doanh số sau hỗ trợ</b> = hoá đơn KiotViet của các khách đó từ ngày hỗ trợ, chỉ tính nhóm hàng đã chọn (mặc định nhóm hàng đã tặng: tặng gì tính doanh số hàng ấy), trừ hàng trả, không tính dòng hàng tặng 0 đồng.</li>
     <li>Đủ doanh thu cần bán → <b>Đạt</b> (ghi ngày đạt). Có đặt hạn mà quá hạn chưa đủ → <b>Hết hạn</b>.</li>
-    <li>Khách ghi bằng tên (không chọn mã KiotViet): CRM cộng chung doanh số mọi khách KiotViet có tên chứa tên đó (cả nhóm / team, vd "Mai Anh"); ô ghi nhiều người cách nhau dấu " - " thì dò từng người. Không thấy khách nào (vd KOC/KOL) thì chỉ tính chi phí.</li></ul></details>`;
+    <li>Khách ghi bằng tên (không chọn mã KiotViet): CRM ghép với khách KiotViet mang đúng tên đó, mỗi tên một khách (không tính khách kiểu "Team C &lt;tên&gt;"); trùng tên thì chọn khách mua nhiều nhất và gắn nhãn <b>trùng tên</b> để kiểm tra. Ô ghi nhiều người cách nhau " - " thì ghép từng người; doanh số của lần hỗ trợ = tổng các khách đó. Không thấy khách nào (vd KOC/KOL) thì chỉ tính chi phí.</li></ul></details>`;
   bindTopbar(null);
   $('#posKind').value=state.posF.kind;$('#posQ').value=state.posF.q;
   $('#posKind').onchange=e=>{state.posF.kind=e.target.value;posDraw()};$('#posQ').oninput=e=>{state.posF.q=e.target.value;posDraw()};posDraw()}
@@ -1367,7 +1368,7 @@ async function posOpen(id){const r=await api('/pos/'+id);
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(r.kind_vn)} · ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <div class="card" style="margin:12px 0;box-shadow:none"><div class="kv">
       <b>Khách</b><span>${r.customers.map(c=>c.linked?`<b>${esc(c.name)}</b> <span class="small muted">${esc(c.code)} · ${esc(c.sale)}</span>`
-        :(c.group||[]).length?`<b>${esc(c.name)}</b> <span class="small muted">— cộng chung ${c.group.length} khách KiotViet mang tên này:</span><div class="small muted">${c.group.map(g=>`${esc(g.name)} (${esc(g.code)} · ${esc(g.sale)})`).join('<br>')}</div>`
+        :(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">${esc(g.code)} · ${esc(g.sale)} — ghép từ tên "${esc(g.part)}"</span>${posDup(g)}`).join('<br>')
         :`${esc(c.name)} <span class="small muted">(chưa thấy khách KiotViet mang tên này — bấm Sửa để chọn khách, chưa tính doanh số)</span>`).join('<br>')}</span>
       <b>Phụ trách</b><span>${esc(r.owner||'')}${r.title?` · ${esc(r.title)}`:''}</span>
       <b>Tổng chi phí</b><span>quà ${fmt(r.gift_total)} + chi phí phát sinh ${fmt(r.cost_total)} = <b>${fmt(r.total)}</b></span>
@@ -1434,7 +1435,7 @@ function posAddName(){const cq=$('#pe_cq'),n=cq.value.trim();if(!n)return toast(
 function posAutoBrands(){const E=state.posE;if(E._bt||E.kind==='office')return;const B=(state.posD||{}).brands||[],names=evNoAcc(E.gifts.map(g=>g.name).join(' '));
   E.brands=B.filter(b=>names.includes(evNoAcc(b))).join(', ');const i=$('#pe_brands');if(i)i.value=E.brands}
 function posFormDraw(){const E=state.posE;
-  $('#pe_cust').innerHTML=E.customers.length?E.customers.map((c,i)=>`<span class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">${esc(c.name)}${c.code?` <span class="small muted">${esc(c.code)}</span>`:' <span class="small muted">(theo tên)</span>'}<button class="btn small" aria-label="Bỏ khách" onclick="state.posE.customers.splice(${i},1);posFormDraw()">✕</button></span>`).join(''):'<p class="small muted" style="margin:0 0 6px">Chưa có khách. Gõ tên không chọn mã thì CRM cộng chung mọi khách KiotViet mang tên đó.</p>';
+  $('#pe_cust').innerHTML=E.customers.length?E.customers.map((c,i)=>`<span class="chip" style="display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">${esc(c.name)}${c.code?` <span class="small muted">${esc(c.code)}</span>`:' <span class="small muted">(theo tên)</span>'}<button class="btn small" aria-label="Bỏ khách" onclick="state.posE.customers.splice(${i},1);posFormDraw()">✕</button></span>`).join(''):'<p class="small muted" style="margin:0 0 6px">Chưa có khách. Gõ tên không chọn mã thì CRM tự ghép với khách KiotViet mang đúng tên đó.</p>';
   $('#pe_gift').innerHTML=E.gifts.length?`<div class="tablewrap" style="max-height:none;margin-bottom:6px"><table><thead><tr><th>Hàng tặng</th><th class="r" style="width:90px">SL</th><th class="r" style="width:130px">Đơn giá</th><th class="r">Thành tiền</th><th></th></tr></thead><tbody>${E.gifts.map((g,i)=>`<tr>
       <td>${g.code?`${esc(g.name)} <span class="small muted">${esc(g.code)}</span>`:`<input class="f" value="${esc(g.name)}" placeholder="Tên quà" oninput="state.posE.gifts[${i}].name=this.value;posAutoBrands()">`}</td>
       <td><input class="f r" type="number" min="0" step="1" value="${g.qty}" oninput="state.posE.gifts[${i}].qty=+this.value||0;posRowTot(${i})"></td>

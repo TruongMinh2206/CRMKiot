@@ -142,11 +142,11 @@ def parse(kind, rows):
 
 
 def _guess(name, custs):
-    """Khách KiotViet có tên chứa đúng tên ghi trong sheet — chỉ khi khớp đúng một khách (tránh nối nhầm).
-    Tên khớp nhiều khách thì giữ tên: trang Hỗ trợ khách cộng chung doanh số cả nhóm mang tên đó."""
-    from .pos import match_name, name_key
-    hits = match_name(name_key(name), custs)
-    return hits[0] if len(hits) == 1 else None
+    """Khách KiotViet mang đúng tên ghi trong sheet — chỉ nối hẳn khi chắc chắn (một khách, không tính kiểu "Team C <tên>").
+    Còn trùng tên thì giữ tên: trang Hỗ trợ khách tự chọn khách mua nhiều nhất và đánh dấu để kiểm tra."""
+    from .pos import pick_name, name_key
+    c, dup = pick_name(name_key(name), custs)
+    return c if dup == 1 else None
 
 
 def save(kind, sid, recs, by):

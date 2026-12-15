@@ -64,9 +64,6 @@ def _cust_map(codes):
     return {c["code"]: c for c in db.rows(f"SELECT id, code, name, {reports.sale_expr()} sale FROM customers c WHERE c.code IN ({q})", tuple(codes))}
 
 
-GROUP_MAX = 30          # tên ghi tay khớp quá nhiều khách thì coi là tên chung chung, không ghép
-
-
 def name_key(name):
     """Tên ghi trong sheet -> phần để dò tên khách KiotViet (bỏ chị / c / team / vip / live / N7…)."""
     n, old = re.sub(r"\s+", " ", _fold(name)).strip(" .-"), None
@@ -84,23 +81,36 @@ def match_name(key, custs):
     return [c for c in custs if c["f"].find(key) >= 0] if len(key) >= 5 else []
 
 
+def pick_name(key, custs):
+    """Tên ghi trong sheet -> đúng một khách KiotViet: bỏ khách chỉ mang tên đó kiểu "Team C <tên>"; còn nhiều khách trùng tên
+    thì chọn khách mua nhiều nhất. Trả (khách, số khách trùng tên) hoặc (None, 0)."""
+    hits = match_name(key, custs)
+    if len(hits) > 1:
+        team = re.compile(r"(team|nhom)\s+((c|chi|a|anh|em)\s+)?" + re.escape(key))
+        own = [c for c in hits if not team.search(c["f"])]
+        hits = own or hits
+    if not hits:
+        return None, 0
+    return max(hits, key=lambda c: c.get("total_revenue") or 0), len(hits)
+
+
 def _by_name(names):
-    """Khách ghi bằng tên (không có mã) -> mọi khách KiotViet mang tên đó (cả nhóm / team), để cộng chung doanh số.
-    Ô ghi nhiều người cách nhau dấu " - " (vd "Mai Anh - Thu Hà") thì dò từng người."""
+    """Khách ghi bằng tên (không có mã) -> khách KiotViet mang đúng tên đó (mỗi tên một khách).
+    Ô ghi nhiều người cách nhau dấu " - " (vd "Mai Anh - Thu Hà") thì ghép từng người."""
     if not names:
         return {}
-    custs = db.rows(f"SELECT id, code, name, {reports.sale_expr()} sale FROM customers c WHERE c.is_active=1")
+    custs = db.rows(f"SELECT id, code, name, total_revenue, {reports.sale_expr()} sale FROM customers c WHERE c.is_active=1")
     for c in custs:
         c["f"] = _fold(c["name"])
     out = {}
     for n in names:
-        hits = {}
+        got = {}
         for part in re.split(r"\s+[-–]\s+|\s*;\s*", n):
-            got = match_name(name_key(part), custs)
-            if len(got) <= GROUP_MAX:
-                hits.update((c["id"], c) for c in got)
-        if hits:
-            out[n] = [{k: c[k] for k in ("id", "code", "name", "sale")} for c in hits.values()]
+            c, dup = pick_name(name_key(part), custs)
+            if c and c["id"] not in got:
+                got[c["id"]] = {"id": c["id"], "code": c["code"], "name": c["name"], "sale": c["sale"], "part": part.strip(), "dup": dup}
+        if got:
+            out[n] = list(got.values())
     return out
 
 
@@ -148,7 +158,7 @@ def compute(rows, with_lines=False):
             k = cust.get(c.get("code"))
             c["sale"] = k["sale"] if k else ""
             c["linked"] = bool(k)
-            c["group"] = [] if c.get("code") else [{x: g[x] for x in ("code", "name", "sale")} for g in groups.get(c.get("name"), [])]
+            c["group"] = [] if c.get("code") else [{x: g[x] for x in ("code", "name", "sale", "part", "dup")} for g in groups.get(c.get("name"), [])]
             if k:
                 mine.add(k["id"])
                 sales.add(k["sale"])

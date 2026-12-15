@@ -70,16 +70,18 @@ def test_sale_chi_thay_va_sua_cua_minh(admin, client):
     assert s.post(f"/api/pos/{mine}/delete").status_code == 200
 
 
-def test_khach_ghi_ten_cong_chung_ca_nhom(admin):
-    """Khách chỉ ghi tên (vd "Mai Anh") -> cộng chung mọi khách KiotViet mang tên đó; ô nhiều người cách " - " thì dò từng người."""
+def test_khach_ghi_ten_tinh_dung_nguoi_do(admin):
+    """Khách chỉ ghi tên -> đúng khách KiotViet mang tên đó (không tính "Team C <tên>"); ô nhiều người cách " - " thì ghép từng người;
+    trùng tên thì chọn khách mua nhiều nhất và báo trùng."""
     with db.cursor() as con:
-        for cid, name in ((11, "N7 Vip C Mai Anh HN - TLL"), (12, "Lan Beauty (Team C Mai Anh)"),
-                          (13, "N15 Live Bảo Ngọc"), (14, "Khách Anh Khác")):
-            con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(?,?,?,1,'Sale A')", (cid, f"KH{cid}", name))
-        for iid, cid, amt in ((21, 11, 30_000_000), (22, 12, 20_000_000), (23, 13, 5_000_000), (24, 14, 99_000_000)):
+        for cid, name, tr in ((11, "N7 Vip C Mai Anh HN - TLL", 900), (12, "Lan Beauty (Team C Mai Anh)", 50),
+                              (13, "N15 Live Bảo Ngọc", 10), (15, "Thu Hà Hải Phòng", 100), (16, "Vip Thu Hà Nam Định", 500)):
+            con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,total_revenue) VALUES(?,?,?,1,'Sale A',?)", (cid, f"KH{cid}", name, tr))
+        for iid, cid, amt in ((21, 11, 30_000_000), (22, 12, 20_000_000), (23, 13, 5_000_000), (25, 15, 7_000_000), (26, 16, 8_000_000)):
             con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(?,?,?,'2026-12-03 10:00:00',1,0)", (iid, f"HD{iid}", cid))
             con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total) VALUES(?,1,'Kem Dermaxilic',1,?)", (iid, amt))
-    pid = admin.post("/api/pos", json={**BODY, "kind": "office", "customers": [{"name": "Mai Anh - Bảo Ngọc"}]}).json()["id"]
+    pid = admin.post("/api/pos", json={**BODY, "kind": "office", "customers": [{"name": "Mai Anh - Bảo Ngọc"}, {"name": "Thu Hà"}]}).json()["id"]
     r = admin.get(f"/api/pos/{pid}").json()
-    assert r["revenue"] == 30_000_000 + 20_000_000 + 5_000_000
-    assert sorted(g["code"] for g in r["customers"][0]["group"]) == ["KH11", "KH12", "KH13"]
+    assert [g["code"] for g in r["customers"][0]["group"]] == ["KH11", "KH13"]          # không cộng "Team C Mai Anh"
+    assert [(g["code"], g["dup"]) for g in r["customers"][1]["group"]] == [("KH16", 2)]   # trùng tên: khách mua nhiều nhất
+    assert r["revenue"] == 30_000_000 + 5_000_000 + 8_000_000
