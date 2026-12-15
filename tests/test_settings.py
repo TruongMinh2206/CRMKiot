@@ -82,3 +82,19 @@ def test_gan_sao_viec_da_duyet(admin, client):
     assert admin.post(f"/api/work/{i10}/act", json={"action": "star", "good": True}).status_code == 409
     add_user("x", role="sale", dept="HCNS")
     assert login(client, "x").post(f"/api/work/{i9}/act", json={"action": "star", "good": True}).status_code == 403
+
+
+def test_bo_qua_nguoi_da_nghi_khi_dong_bo_sheet(admin):
+    """Ghép tên = "-" (người đã nghỉ): việc của họ lấy từ sheet về để Đã dừng (ẩn), lần đồng bộ sau vẫn ẩn, không báo chưa khớp."""
+    from app import work
+    rows = [["Mã CV", "Người giao", "Người nhận", "Tên công việc", "Trạng thái", "Ngày giao", "Hạn hoàn thành"],
+            ["MKT-1", "admin", "Người Nghỉ", "Viết bài", "ĐANG LÀM", "01/12/2026", "05/12/2026"]]
+    res = work.import_rows("MKT", rows)
+    assert res["created"] == 1 and res["unmatched"].get("Người Nghỉ") == 1
+    r = admin.post("/api/work/names", json={"map": {"Người Nghỉ": "-"}}).json()
+    assert r["hidden"] == 1
+    assert db.one("SELECT status FROM work_items WHERE assignee='Người Nghỉ'")["status"] == "stopped"
+    res = work.import_rows("MKT", rows)
+    assert "Người Nghỉ" not in res["unmatched"] and res.get("ignored") == 1
+    assert db.one("SELECT status FROM work_items WHERE assignee='Người Nghỉ'")["status"] == "stopped"
+    assert all(u["name"] != "Người Nghỉ" for u in admin.get("/api/work/names").json()["unmatched"])

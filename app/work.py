@@ -1006,6 +1006,14 @@ def name_map():
         return {}
 
 
+SKIP = "-"      # ghép tên = "-": người đã nghỉ / không theo dõi — việc của họ lấy từ sheet về để ở trạng thái Đã dừng (ẩn, không tính KPI)
+
+
+def skipped_name(raw, M=None):
+    M = name_map() if M is None else M
+    return M.get(_norm(raw)) == SKIP
+
+
 def match_name(raw, P, M=None, dept=None):
     """Tên trong sheet → tên đăng nhập (None = chưa khớp). Trùng tên nhiều người thì lấy người của đúng phòng."""
     n = _norm(raw)
@@ -1013,7 +1021,7 @@ def match_name(raw, P, M=None, dept=None):
         return None
     M = name_map() if M is None else M
     if n in M:
-        return M[n] or None
+        return M[n] if M[n] and M[n] != SKIP else None
     exact = [p for p in P if n in (_norm(p["name"]), _norm(p["username"]))]
     if len(exact) == 1:
         return exact[0]["username"]
@@ -1074,11 +1082,14 @@ def import_rows(dept, rows, recur_rows=None, t=None):
             taker_raw, giver_raw = g(r, "taker"), g(r, "giver")
             taker = match_name(taker_raw, P, M, dept)
             giver = match_name(giver_raw, P, M) or giver_raw
+            ign = skipped_name(taker_raw, M)
+            if ign:
+                res["ignored"] = res.get("ignored", 0) + 1
             if not taker:
-                if taker_raw:
+                if taker_raw and not ign:
                     res["unmatched"][taker_raw] = res["unmatched"].get(taker_raw, 0) + 1
                 taker = taker_raw
-            if giver == giver_raw and giver_raw and not match_name(giver_raw, P, M):
+            if giver == giver_raw and giver_raw and not match_name(giver_raw, P, M) and not skipped_name(giver_raw, M):
                 res["unmatched"].setdefault(giver_raw, 0)
             assigned, due, acc, done = _sheet_dt(g(r, "assigned")), _sheet_dt(g(r, "due")), _sheet_dt(g(r, "accepted")), _sheet_dt(g(r, "done"))
             note = g(r, "note")
@@ -1097,6 +1108,8 @@ def import_rows(dept, rows, recur_rows=None, t=None):
                    "source": "self" if "tự tạo" in note.lower() else "recurring" if "định kỳ" in note.lower() else "assign",
                    "origin": "sheet", "created_by": "Google Sheet",
                    "updated": max([x for x in (assigned, acc, done) if x] or [_iso(t)])}
+            if ign:                                   # người đã nghỉ: giữ việc nhưng ẩn (Đã dừng)
+                row["status"] = "stopped"
             key = f"gs:{dept}:{code}|{assigned or ''}"
             if rf and row["source"] == "recurring" and (assigned or "")[:10] >= rf:
                 seen.add(key)                 # CRM đã tự giao việc định kỳ từ ngày này: không lấy việc định kỳ do sheet sinh ra (tránh trùng)
@@ -1313,23 +1326,29 @@ def names_get(user=Depends(current_user)):
         for k, v in ((last_sync(d["code"]) or {}).get("unmatched") or {}).items():
             raw[k] = raw.get(k, 0) + v
     P, M = people(), name_map()
-    return {"unmatched": [{"name": k, "tasks": v} for k, v in sorted(raw.items(), key=lambda x: -x[1]) if not match_name(k, P, M)],
+    return {"unmatched": [{"name": k, "tasks": v} for k, v in sorted(raw.items(), key=lambda x: -x[1]) if not match_name(k, P, M) and not skipped_name(k, M)],
             "mapped": [{"name": k, "username": v} for k, v in M.items()], "people": P,
             "sync": {d["code"]: last_sync(d["code"]) for d in depts(False)}}
 
 
 @router.post("/names")
 async def names_save(request: Request, user=Depends(current_user)):
-    """{map: {"Ms.Thảo": "thao", "Linh bé Sale": ""}} — "" = không phải người trong CRM (giữ nguyên tên)."""
+    """{map: {"Ms.Thảo": "thao", "Linh bé Sale": "", "An": "-"}} — "" = không phải người trong CRM (giữ nguyên tên),
+    "-" = bỏ qua (người đã nghỉ): việc của họ để Đã dừng, không hiện trên bảng việc, không tính KPI."""
     if not (can(user, "work_manage") or _see_all(user)):
         raise HTTPException(403, "Chỉ quản lý")
     b = await request.json()
     M = name_map()
     users = {p["username"] for p in people()}
+    hidden = 0
     for raw, u in (b.get("map") or {}).items():
-        if u and u not in users:
+        if u and u != SKIP and u not in users:
             raise HTTPException(400, f"Không có tài khoản {u}")
         if _norm(raw):
             M[_norm(raw)] = u or ""
+            if u == SKIP:                             # ẩn ngay việc đã lấy về của người này (không chờ lần đồng bộ sau)
+                with db.cursor() as con:
+                    hidden += con.execute("""UPDATE work_items SET status='stopped', updated=? WHERE assignee=? AND origin='sheet'
+                                             AND status<>'stopped'""", (_iso(now()), raw)).rowcount
     db.set_meta("work_name_map", json.dumps(M, ensure_ascii=False))
-    return {"ok": True}
+    return {"ok": True, "hidden": hidden}
