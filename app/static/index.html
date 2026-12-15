@@ -283,6 +283,8 @@ table{font-size:14.5px}th{background:var(--surface);color:var(--muted);font-weig
 .wkstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:12px}
 .wkbox{border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:9px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .wkbox span{font-size:13.5px;color:var(--muted)}.wkbox b{font-size:18px;font-weight:650;letter-spacing:-.01em}.wkbox small{font-size:13.5px;color:var(--muted)}
+.wkstar{display:inline-block;margin-right:5px;font-size:15px;line-height:1;color:var(--muted);background:none;border:0;padding:0;cursor:pointer;vertical-align:-1px}
+.wkstar.on{color:#e0a800;text-shadow:0 0 1px rgba(160,110,0,.5)}span.wkstar{cursor:default}button.wkstar:hover{color:#e0a800}
 .wkbox.bad b{color:var(--bad-ink)}.wkbox.warn b{color:var(--warn-ink)}.wkbox.good b{color:var(--good-ink)}.wkbox.info b{color:var(--brand)}
 .wkwarn{color:var(--bad-ink)}.tk>.tag{flex:none;min-width:74px;text-align:center}
 .tkn.warn{background:var(--warn-2);color:var(--warn-ink)}
@@ -2095,13 +2097,18 @@ function wkCard(it,opt={}){const c=it.can,drag=c.work||c.approve;
   const self=it.source==='self'?'<span class="wkself" title="Việc tự tạo" aria-label="Việc tự tạo">🙋</span>':it.source==='recurring'?'<span class="wkself" title="Việc định kỳ" aria-label="Việc định kỳ">🔁</span>':'';
   const who=opt.who?`<span class="wkwho">${esc((it.assignee_name||'').trim().split(/\s+/).slice(-2).join(' '))}${self}</span>`:self;
   const tip=`${it.code} · ${it.source==='self'?'tự tạo':it.source==='recurring'?'định kỳ':(it.source==='peer'?'đồng cấp ':'')+'giao bởi '+(it.assigner_name||'')}${it.status==='revise'&&it.reason?' · Cần sửa: '+it.reason:''}`;
+  const star=wkStar(it,true);
   const sel=state.wk.sel,pick=sel&&it.status==='review'&&c.approve;
   if(pick)return `<label class="evcard wkcard wkpick ${sel.has(it.id)?'on':''} ${tone}" data-id="${it.id}" title="${esc(tip)}"><input type="checkbox" ${sel.has(it.id)?'checked':''} onchange="wkSel(${it.id},this.checked)" aria-label="Chọn duyệt: ${esc(it.title)}">
     <div class="wkmain"><div class="wkct">${esc(it.title)}</div><div class="wkcm">${st}${who}<span class="wklv">${WK_LV[it.difficulty]?WK_LV[it.difficulty].slice(0,2):''} · ${hv(it.hours)}g</span>${wkDue(it)}</div></div>
     <button class="btn small" type="button" title="Xem chi tiết" onclick="event.preventDefault();event.stopPropagation();wkOpen(${it.id})">Xem</button></label>`;
   return `<div class="evcard wkcard ${tone}" data-id="${it.id}" ${drag?'draggable="true"':''} tabindex="0" role="button" aria-label="${esc(it.title)}" title="${esc(tip)}" onclick="wkOpen(${it.id})" onkeydown="if(event.key==='Enter')wkOpen(${it.id})">
-    <div class="wkmain"><div class="wkct">${esc(it.title)}</div>
+    <div class="wkmain"><div class="wkct">${star}${esc(it.title)}</div>
     <div class="wkcm">${st}${who}<span class="wklv">${WK_LV[it.difficulty]?WK_LV[it.difficulty].slice(0,2):''} · ${hv(it.hours)}g</span>${wkDue(it)}</div></div>${btn?`<span class="wkbt">${btn}</span>`:''}</div>`}
+// Việc được duyệt "hoàn thành tốt" có sao vàng; người duyệt bấm sao để gắn / bỏ cả với việc đã duyệt từ trước
+function wkStar(it,btn){if(it.status!=='approved')return '';const on=!!it.good,can=btn&&it.can&&it.can.approve;
+  if(!can)return on?'<span class="wkstar on" title="Hoàn thành tốt" aria-label="Hoàn thành tốt">★</span>':'';
+  return `<button type="button" class="wkstar ${on?'on':''}" title="${on?'Hoàn thành tốt — bấm để bỏ sao':'Bấm để gắn sao hoàn thành tốt'}" aria-label="${on?'Bỏ sao hoàn thành tốt':'Gắn sao hoàn thành tốt'}" aria-pressed="${on}" onclick="event.stopPropagation();evRun(this,()=>wkAct(${it.id},'star',{good:${!on}}))">${on?'★':'☆'}</button>`}
 function wkHidden(){if(!state.wkHide){let a=[];try{a=JSON.parse(localStorage.getItem('crm-wkhide')||'[]')}catch(e){}state.wkHide=new Set(a)}return state.wkHide}
 function wkColToggle(k,on){const H=wkHidden();if(on)H.delete(k);else{if(WK_COLS.filter(c=>!H.has(c[0])).length<=1){toast('Phải để lại ít nhất 1 cột');wkDraw();return}H.add(k)}try{localStorage.setItem('crm-wkhide',JSON.stringify([...H]))}catch(e){}wkDraw()}
 function wkBoard(items,opt){const H=wkHidden(),V=WK_COLS.filter(c=>!H.has(c[0]));
@@ -2189,8 +2196,9 @@ async function wkBulk(){const S=state.wk.sel;if(!S||!S.size)return;const ids=[..
 function wkKeep(){for(const k of [...WKC.keys()])if(k!==state.wkPath){WKC.delete(k);WKT.delete(k)}if(state.wkPath&&state.wkResp){WKC.set(state.wkPath,JSON.stringify(state.wkResp));WKT.set(state.wkPath,0)}}
 async function wkAct(id,action,extra={}){const it=(state.wkItems||[]).find(x=>x.id===id),old=it&&it.status,to={accept:'doing',done:'review',pause:'paused',resume:'doing',approve:'approved',revise:'revise',reject:'rejected',stop:'stopped',peer_ok:'new',peer_no:'rejected'}[action];
   if(it&&to){it.status=to;if(extra.reason)it.reason=extra.reason;if(extra.link)it.link=extra.link;closeModal();wkDraw()}      // đổi ngay trên màn hình, máy chủ lưu sau
-  try{await api(`/work/${id}/act`,{method:'POST',body:{action,...extra}})}catch(e){if(it){it.status=old;wkDraw()}throw e}
-  wkKeep();closeModal();toast({accept:'Đã nhận việc',done:'Đã báo hoàn thành — chờ duyệt',approve:extra.good?'Đã duyệt – hoàn thành tốt':'Đã duyệt',revise:'Đã trả về cần sửa',reject:'Đã không duyệt',pause:'Đã tạm dừng',resume:'Đã tiếp tục',stop:'Đã dừng việc',peer_ok:'Đã duyệt — việc đã chuyển cho người nhận',peer_no:'Đã từ chối giao việc'}[action]||'Đã lưu');work()}
+  const og=it&&it.good;if(it&&(action==='star'||action==='approve')){it.good=extra.good?1:0;if(action==='star'){closeModal();wkDraw()}}
+  try{await api(`/work/${id}/act`,{method:'POST',body:{action,...extra}})}catch(e){if(it){it.status=old;it.good=og;wkDraw()}throw e}
+  wkKeep();closeModal();toast({accept:'Đã nhận việc',done:'Đã báo hoàn thành — chờ duyệt',approve:extra.good?'Đã duyệt – hoàn thành tốt':'Đã duyệt',star:extra.good?'Đã gắn sao hoàn thành tốt':'Đã bỏ sao',revise:'Đã trả về cần sửa',reject:'Đã không duyệt',pause:'Đã tạm dừng',resume:'Đã tiếp tục',stop:'Đã dừng việc',peer_ok:'Đã duyệt — việc đã chuyển cho người nhận',peer_no:'Đã từ chối giao việc'}[action]||'Đã lưu');work()}
 
 async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)return;const c=it.can;const log=await api(`/work/${id}/log`).catch(()=>[]);
   const kv=(k,v)=>v===''||v==null?'':`<b>${k}</b><span>${v}</span>`;
@@ -2199,12 +2207,12 @@ async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)retur
   ${it.origin==='sheet'?'<p class="small wksheetnote">Việc này lấy từ Google Sheet. Khi bạn nhận / hoàn thành / duyệt / sửa ở đây thì từ đó CRM giữ việc này, không lấy lại từ sheet nữa.</p>':''}
   <div class="kv">${kv('Người làm',esc(it.assignee_name))}${kv('Người giao',esc(it.assigner_name)+(it.source==='self'?' 🙋 (tự tạo)':it.source==='recurring'?' 🔁 (định kỳ)':it.source==='peer'?' (giao đồng cấp)':''))}${kv('Độ khó',esc(WK_LV[it.difficulty]||it.difficulty))}${kv('Thời lượng chuẩn',hv(it.hours)+' giờ')}
     ${kv('Điểm tiêu chuẩn',hv(it.points_std))}${it.points_real!=null?kv('Điểm thực tế',hv(it.points_real)):''}${kv('Giao lúc',dhm(it.assigned_at))}${kv('Hạn',dhm(it.due_at)+' · '+esc(it.due_state))}${kv('Hoàn thành lúc',dhm(it.done_at))}
-    ${kv('Số lần sửa',it.revisions||'')}${kv('Lý do',esc(it.reason||''))}${kv('Link kết quả',/^https?:\/\//i.test(it.link||'')?`<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.link)}</a>`:it.link?esc(it.link)+' <span class="muted">(chưa có link — chỉ có tên file)</span>':'')}${kv('Ghi chú',esc(it.note||''))}</div>
+    ${kv('Đánh giá',it.status==='approved'&&it.good?'<span class="wkstar on">★</span> Hoàn thành tốt':'')}${kv('Số lần sửa',it.revisions||'')}${kv('Lý do',esc(it.reason||''))}${kv('Link kết quả',/^https?:\/\//i.test(it.link||'')?`<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.link)}</a>`:it.link?esc(it.link)+' <span class="muted">(chưa có link — chỉ có tên file)</span>':'')}${kv('Ghi chú',esc(it.note||''))}</div>
   ${it.status==='proposed'?`<p class="small wksheetnote">Việc giao đồng cấp đang <b>chờ quản lý duyệt</b>. ${esc(it.assignee_name)} chưa thấy việc này; quản lý duyệt thì việc mới vào danh sách của người nhận và bắt đầu tính hạn.</p>`:''}
   <div class="row" style="margin-top:14px">${c.peer&&it.status==='proposed'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'peer_ok'))">Duyệt giao việc</button><button class="btn" onclick="wkReason(${id},'peer_no')">Từ chối</button>`:''}${it.status==='proposed'&&c.edit&&!c.manage?`<button class="btn" onclick="wkForm(${id})">${ic('pencil')} Sửa</button><button class="btn danger" onclick="evRun(this,()=>wkDelete(${id}))">Rút lại</button>`:''}${c.work&&it.status==='new'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'accept'))">Nhận việc</button>`:''}
     ${c.work&&['doing','revise','new'].includes(it.status)?`<button class="btn primary" onclick="wkDone(${id})">${ic('check')} Hoàn thành</button>`:''}
     ${c.approve&&it.status==='review'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'approve'))">Duyệt</button><button class="btn" onclick="evRun(this,()=>wkAct(${id},'approve',{good:true}))">Duyệt – làm tốt (+10%)</button><button class="btn" onclick="wkReason(${id},'revise')">Cần sửa</button><button class="btn danger" onclick="wkReason(${id},'reject')">Không duyệt</button>`:''}
-    ${c.approve&&it.status==='approved'?`<button class="btn" onclick="wkReason(${id},'revise')">Trả về cần sửa</button>`:''}
+    ${c.approve&&it.status==='approved'?`<button class="btn" onclick="evRun(this,()=>wkAct(${id},'star',{good:${!it.good}}))">${it.good?'☆ Bỏ sao hoàn thành tốt':'★ Gắn sao hoàn thành tốt'}</button><button class="btn" onclick="wkReason(${id},'revise')">Trả về cần sửa</button>`:''}
     ${c.work&&['new','doing','revise'].includes(it.status)?`<button class="btn" onclick="evRun(this,()=>wkAct(${id},'pause'))">Tạm dừng</button>`:''}
     ${c.work&&it.status==='paused'?`<button class="btn" onclick="evRun(this,()=>wkAct(${id},'resume'))">Tiếp tục</button>`:''}
     ${c.edit&&(WK_OPEN.includes(it.status)||c.manage)?`<button class="btn" onclick="wkForm(${id})">${ic('pencil')} Sửa (hạn, độ khó, giờ, người làm)</button>`:''}${state.wkMeta.me.assign?`<button class="btn" onclick="wkForm(0,0,${id})" title="Tạo việc giống hệt việc này cho người khác">⧉ Nhân bản cho người khác</button>`:''}
@@ -2555,7 +2563,7 @@ async function wkKpiDetail(who){const S=state.wk,[f,e]=wkPeriod();
 const WK_GRP={done:['Đã làm','good'],doing:['Đang làm','info'],over:['Quá hạn','bad'],new:['Chưa nhận','warn']};
 function wkKdDraw(){const K=state.wkKD,L=K.r.items_all,n=g=>L.filter(x=>x.group===g).length,rows=L.filter(x=>!K.g||x.group===K.g);
   const dif=x=>x.diff_eff!==x.difficulty?`${x.difficulty} → <b>${x.diff_eff}</b>`:x.difficulty;
-  const st=x=>x.status==='approved'?`<span class="tag good">Đã duyệt</span>${x.good?' <span class="tag info">Tốt +1</span>':''}`:`<span class="tag warn">${esc(x.status_vn)}</span><div class="small muted">chưa tính KPI</div>`;
+  const st=x=>x.status==='approved'?`<span class="tag good">Đã duyệt</span>${x.good?' <span class="wkstar on" title="Hoàn thành tốt: độ khó +1 khi tính năng lực">★</span>':''}`:`<span class="tag warn">${esc(x.status_vn)}</span><div class="small muted">chưa tính KPI</div>`;
   const dueTag=x=>x.due_state==='Đúng hạn'?'<span class="tag good">Đúng hạn</span>':x.due_state==='Trễ hạn'?`<span class="tag bad">Trễ ${hv(x.late_hours)} giờ</span>`:esc(x.due_state||'');
   const chip=(g,l,c,k)=>`<button class="chip ${K.g===g?'on':''}" onclick="state.wkKD.g='${g}';wkKdDraw()">${l} <span class="tkn ${c}">${k}</span></button>`;
   $('#wkKdBody').innerHTML=`<div class="chips tkchips">${chip('','Tổng việc','',L.length)}${['done','doing','over','new'].map(g=>chip(g,WK_GRP[g][0],g==='over'&&n(g)?'bad':'',n(g))).join('')}</div>

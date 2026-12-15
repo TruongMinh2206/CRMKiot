@@ -515,6 +515,7 @@ ACTIONS = {"accept": ("work", ("new",), "doing", "Nhận việc"),
            "pause": ("work", ("new", "doing", "revise"), "paused", "Tạm dừng"),
            "resume": ("work", ("paused",), "doing", "Tiếp tục"),
            "approve": ("approve", ("review",), "approved", "Duyệt"),
+           "star": ("approve", ("approved",), "approved", "Đánh giá hoàn thành tốt"),   # gắn / bỏ sao cho việc đã duyệt
            "revise": ("approve", ("review", "approved"), "revise", "Cần sửa"),
            "reject": ("approve", ("review",), "rejected", "Không duyệt"),
            "stop": ("edit", OPEN + ("review",), "stopped", "Dừng việc"),
@@ -582,6 +583,9 @@ async def act(item_id: int, request: Request, user=Depends(current_user)):
         if a == "approve":
             sets += ["approved_at=?", "good=?"]; vals += [_iso(t), 1 if b.get("good") else 0]
             label = "Duyệt – hoàn thành tốt" if b.get("good") else label
+        if a == "star":                                   # việc đã duyệt: thêm / bỏ sao, giữ nguyên ngày duyệt
+            sets.append("good=?"); vals.append(1 if b.get("good") else 0)
+            label = "Gắn sao – hoàn thành tốt" if b.get("good") else "Bỏ sao hoàn thành tốt"
         if a == "peer_ok":
             sets.append("assigned_at=?"); vals.append(_iso(t))
         if a in ("revise", "reject", "peer_no"):

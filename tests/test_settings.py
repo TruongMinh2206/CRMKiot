@@ -63,3 +63,22 @@ def test_viec_da_xoa_khong_hien_tren_bang_giao_viec(admin):
                         (code, "Việc " + code, st))
     codes = {i["code"] for i in admin.get("/api/work?view=team").json()["items"]}
     assert codes == {"V1", "V2"}
+
+
+def test_gan_sao_viec_da_duyet(admin, client):
+    """Việc đã duyệt: người duyệt gắn / bỏ sao "hoàn thành tốt" mà không đổi ngày duyệt; việc chưa duyệt thì không gắn được."""
+    from conftest import add_user, login
+    with db.cursor() as con:
+        con.execute("""INSERT INTO work_items(code,dept,title,assignee,assigner,status,approved_at,done_at,good,updated)
+                       VALUES('V9','HCNS','Việc V9','x','admin','approved','2026-12-10T09:00','2026-12-10T08:00',0,'2026-12-10T09:00')""")
+        con.execute("INSERT INTO work_items(code,dept,title,assignee,assigner,status,updated) VALUES('V10','HCNS','Việc V10','x','admin','doing','2026-12-10T09:00')")
+    i9 = db.one("SELECT id FROM work_items WHERE code='V9'")["id"]
+    i10 = db.one("SELECT id FROM work_items WHERE code='V10'")["id"]
+    assert admin.post(f"/api/work/{i9}/act", json={"action": "star", "good": True}).status_code == 200
+    r = db.one("SELECT good, status, approved_at FROM work_items WHERE id=?", (i9,))
+    assert (r["good"], r["status"], r["approved_at"]) == (1, "approved", "2026-12-10T09:00")
+    assert admin.post(f"/api/work/{i9}/act", json={"action": "star", "good": False}).status_code == 200
+    assert db.one("SELECT good FROM work_items WHERE id=?", (i9,))["good"] == 0
+    assert admin.post(f"/api/work/{i10}/act", json={"action": "star", "good": True}).status_code == 409
+    add_user("x", role="sale", dept="HCNS")
+    assert login(client, "x").post(f"/api/work/{i9}/act", json={"action": "star", "good": True}).status_code == 403
