@@ -68,3 +68,17 @@ def test_chi_quan_tri_tao_tai_khoan(client):
     c = login(client, "bgd.a")
     r = c.post("/api/users", json={"username": "moi.a", "password": "123456", "role": "sale", "sale_name": "X", "create": True})
     assert r.status_code == 403
+
+
+def test_trang_nhan_su_chi_hcns(admin, client):
+    """Trang Nhân sự (API /api/hr/...) chỉ phòng HCNS / BGĐ / quản trị; sale, trưởng phòng khác bị chặn."""
+    from conftest import add_user, login
+    add_user("sale.a", role="sale", sale_name="Sale A")
+    add_user("tp.mkt", role="head", dept="MKT")
+    add_user("hc.b", role="hcns", dept="HCNS")
+    assert admin.get("/api/hr/meta").status_code == 200
+    for u in ("sale.a", "tp.mkt"):
+        c = login(client, u)
+        assert c.get("/api/hr/profiles").status_code == 403
+        assert c.get("/api/hr/meta").status_code == 403
+    assert login(client, "hc.b").get("/api/hr/profiles").status_code == 200

@@ -16,7 +16,14 @@ from . import db, work
 from .main_auth import can, current_user
 from .timesheet import mgr as _hr
 
-router = APIRouter(prefix="/api/hr")
+def _only_hr(user=Depends(current_user)):
+    """Cả trang Nhân sự (hồ sơ, hợp đồng, tuyển dụng, đánh giá) chỉ dành cho phòng HCNS — cùng nhóm với người quản lý bảng công
+    (tài khoản phòng HCNS, nhóm HCNS / Trưởng phòng HCNS, Ban giám đốc, Quản trị). Người khác không xem, không gọi được API."""
+    if not _hr(user):
+        raise HTTPException(403, "Trang Nhân sự chỉ dành cho phòng HCNS")
+
+
+router = APIRouter(prefix="/api/hr", dependencies=[Depends(_only_hr)])
 
 STATUS = {"probation": "Thử việc", "working": "Chính thức", "leave": "Tạm nghỉ", "left": "Đã nghỉ việc"}
 CONTRACT_KINDS = {"probation": "Thử việc", "fixed12": "Xác định thời hạn 12 tháng", "fixed24": "Xác định thời hạn 24 tháng",
