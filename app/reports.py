@@ -204,7 +204,29 @@ def customer_revenue(from_d, to_d, sale=None, limit=4000):
     for r in rows:
         r["growth"] = _growth(r["revenue"], r["revenue_prev"])
         r["segment"] = _segment(r)
+    _cust_cats(rows, f, t, pf, pt)
     return rows
+
+
+def _cust_cats(rows, f, t, pf, pt):
+    """Doanh số từng khách chia theo nhóm hàng (CAT_KEYS, theo ánh xạ nhãn hiệu ở Cài đặt): r["cats"] / r["cats_prev"] là
+    [thông thường, độc quyền mới, độc quyền cũ, tồn lâu – cận date]. Chia theo tiền từng dòng hàng rồi quy theo tỷ lệ cho khớp
+    cột Doanh số (chiết khấu cả hoá đơn được chia đều theo tỷ lệ)."""
+    cm = cat_map()
+    keys = [k for k, _ in CAT_KEYS]
+    for name, a, b, total in (("cats", f, t, "revenue"), ("cats_prev", pf, pt, "revenue_prev")):
+        got = {}
+        for r in db.rows(f"""SELECT i.customer_id cid, COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '') tm, SUM(d.sub_total) v
+            FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id LEFT JOIN products p ON p.id=d.product_id
+            WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND d.sub_total > 0 GROUP BY 1, 2""", (a, b)):
+            v = got.setdefault(r["cid"], [0.0] * len(keys))
+            v[keys.index(cm.get(r["tm"] or "", "normal"))] += r["v"] or 0
+        for r in rows:
+            v, tot = got.get(r["id"]), r[total] or 0
+            if not tot:
+                continue
+            s = sum(v) if v else 0
+            r[name] = [round(x * tot / s) for x in v] if s else [round(tot), 0, 0, 0]
 
 
 def customer_counts(from_d, to_d, sale=None):

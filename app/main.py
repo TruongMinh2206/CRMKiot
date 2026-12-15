@@ -617,6 +617,16 @@ async def aliases_save(request: Request, user=Depends(current_user)):
 M, P = excel.MONEY, excel.PCT
 
 
+def _cust_rows_xl(f, t, s):
+    """Dòng xuất Excel Doanh số KH: tách doanh số theo nhóm hàng ra từng cột."""
+    rows = reports.customer_revenue(f, t, s, 5000)
+    for r in rows:
+        for i, (k, _) in enumerate(reports.CAT_KEYS):
+            r[f"cat_{k}"] = (r.get("cats") or [0] * 4)[i] or None
+            r[f"catp_{k}"] = (r.get("cats_prev") or [0] * 4)[i] or None
+    return rows
+
+
 @app.get("/api/export/{report}")
 def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None,
            months: int = 12, days: int = 30, ym: str = None, kind: str = None, user=Depends(current_user)):
@@ -648,7 +658,9 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
         sheets.append(("Doanh so KH", [("code", "Mã KH"), ("name", "Tên KH"), ("contact_number", "SĐT"), ("sale", "Sale"), ("segment", "Phân nhóm"),
                         ("returned", "Hàng trả", M), ("revenue", "Doanh số", M), ("invoices", "Số HĐ"), ("revenue_prev", "DS kỳ trước", M), ("growth", "Tăng/giảm %", P),
                         ("lifetime_revenue", "DS tích luỹ", M), ("lifetime_invoices", "HĐ tích luỹ"), ("last_purchase", "Mua gần nhất"),
-                        ("days_since_last", "Số ngày chưa mua"), ("debt", "Công nợ", M), ("groups", "Nhóm KH")], reports.customer_revenue(f, t, s, 5000)))
+                        ("days_since_last", "Số ngày chưa mua"), ("debt", "Công nợ", M), ("groups", "Nhóm KH")]
+                       + [(f"cat_{k}", f"DS {lb.lower()}", M) for k, lb in reports.CAT_KEYS]
+                       + [(f"catp_{k}", f"Kỳ trước: {lb.lower()}", M) for k, lb in reports.CAT_KEYS], _cust_rows_xl(f, t, s)))
     elif report == "products":
         sheets.append(("Hang nhanh cham", [("code", "Mã hàng"), ("name", "Tên hàng"), ("category_name", "Nhóm hàng"), ("speed", "Tốc độ"),
                         ("qty", "SL bán"), ("qty_returned", "SL trả"), ("qty_prev", "SL kỳ trước"), ("growth", "Tăng/giảm %", P), ("returned", "Hàng trả", M), ("revenue", "Doanh số", M), ("qty_per_day", "SL/ngày"),

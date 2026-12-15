@@ -132,6 +132,8 @@ input.f,select.f,textarea.f{padding:7px 10px;border:1px solid var(--border);bord
 .task .t{flex:1;min-width:0}.task .t b{display:block}
 .prog{height:10px;border-radius:var(--r-sm);background:var(--surface-2);overflow:hidden;min-width:80px}.prog i{display:block;height:100%;background:var(--s3)}
 .prog i.low{background:var(--s8)}.prog i.mid{background:var(--s4)}
+.catbar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:4px;min-width:90px;margin-left:auto;background:var(--surface-2)}.catbar i{display:block;height:100%}
+.catdot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:baseline}
 textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius:var(--r-md);padding:8px;background:var(--surface-2)}
 .evsteps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 @media (max-width:900px){.evsteps{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -1310,20 +1312,39 @@ function evDnD(kind){let dragId=null;
     col.addEventListener('drop',x=>{x.preventDefault();col.classList.remove('over');const id=dragId||+x.dataTransfer.getData('text/plain');if(!id)return;
       if(kind==='task'){const t=state.ev.tasks.find(y=>y.id===id);if(t&&(t.status||'todo')!==col.dataset.key)evTaskSet(id,col.dataset.key)}else evMove(id,col.dataset.key)})})}
 
+// Doanh số khách theo nhóm hàng (thứ tự khớp CAT_KEYS ở máy chủ; nhóm lấy theo ánh xạ nhãn hiệu ở Cài đặt)
+const CUST_CATS=[['normal','Hàng thông thường'],['excl_new','Độc quyền mới'],['excl_old','Độc quyền cũ'],['slow','Tồn lâu – cận date']];
+const CUST_CAT_COLOR=['var(--s1)','var(--s3)','var(--s4)','var(--s8)'];
+const custBar=c=>{const t=(c||[]).reduce((a,x)=>a+x,0);return t?`<div class="catbar">${c.map((x,i)=>x>0?`<i style="width:${x/t*100}%;background:${CUST_CAT_COLOR[i]}"></i>`:'').join('')}</div>`:''};
+function custCats(id){const r=(state.custRows||[]).find(x=>x.id===id);if(!r)return;const c=r.cats||[0,0,0,0],p=r.cats_prev||[0,0,0,0],t=c.reduce((a,x)=>a+x,0),tp=p.reduce((a,x)=>a+x,0);
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(r.name)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <p class="small muted" style="margin:6px 0 10px">${dmy(state.from)} → ${dmy(state.to)} · doanh số theo nhóm hàng, so với kỳ trước cùng độ dài</p>
+    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Nhóm hàng</th><th class="r">Kỳ này</th><th class="r">Tỷ trọng</th><th class="r">Kỳ trước</th><th class="r">Tăng/giảm</th></tr></thead><tbody>
+    ${CUST_CATS.map(([,l],i)=>`<tr><td><span class="catdot" style="background:${CUST_CAT_COLOR[i]}"></span>${l}</td><td class="r"><b>${fmt(c[i])}</b></td><td class="r">${t?hv(Math.round(c[i]/t*1000)/10)+'%':'–'}</td><td class="r muted">${fmt(p[i])}</td><td class="r">${delta(p[i]?(c[i]-p[i])/p[i]*100:null)}</td></tr>`).join('')}
+    <tr><td><b>Tổng</b></td><td class="r"><b>${fmt(t)}</b></td><td class="r">100%</td><td class="r muted">${fmt(tp)}</td><td class="r">${delta(tp?(t-tp)/tp*100:null)}</td></tr></tbody></table></div>
+    <p class="small muted" style="margin:8px 0 0">Nhóm hàng theo nhãn hiệu KiotViet (Cài đặt → ánh xạ nhóm hàng). Chiết khấu cả hoá đơn được chia theo tỷ lệ tiền từng dòng hàng.</p>
+    <div class="row" style="margin-top:10px"><button class="btn" onclick="closeModal();openCustomer(${r.id})">Xem hồ sơ khách</button></div>`);
+  $('#modalBody').style.width='min(680px,100%)'}
 async function customers(){
   const [rows,cnt]=await Promise.all([api('/report/customers?'+qs()),api('/report/customers/total?'+qs())]);const m=$('#main');
   const seg={};rows.forEach(r=>seg[r.segment]=(seg[r.segment]||0)+1);
   const segTag=s=>({'VIP/Trung thành':'good','Giảm mua':'warn','Ngừng mua':'bad','Mua lần đầu':'info'}[s]||'');
-  m.innerHTML=topbar('Doanh số khách hàng',{exportKey:'customers',extra:`<input id="fQ" placeholder="Tìm tên / mã / SĐT" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)"> <select id="fSeg"><option value="">Tất cả nhóm</option>${Object.keys(seg).map(s=>`<option>${s} (${seg[s]})</option>`).join('')}</select>`})+
+  m.innerHTML=topbar('Doanh số khách hàng',{exportKey:'customers',extra:`<input id="fQ" placeholder="Tìm tên / mã / SĐT" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)"> <select id="fSeg"><option value="">Tất cả nhóm</option>${Object.keys(seg).map(s=>`<option>${s} (${seg[s]})</option>`).join('')}</select> <select id="fCat" title="Cột Doanh số, Kỳ trước, Tăng/giảm tính theo nhóm hàng này"><option value="">Doanh số: mọi nhóm hàng</option>${CUST_CATS.map(([k,l])=>`<option value="${k}">Doanh số: ${l}</option>`).join('')}</select>`})+
   `<div class="grid g3" style="margin-bottom:14px">${[['Tổng khách',cnt.total,'khách đang mở trên KiotViet'],['Có mua trong 1 năm',cnt.listed,'số khách trong bảng dưới (kể cả kỳ trước)'],['Có mua kỳ này',cnt.buyers,'khách có hoá đơn trong kỳ đang chọn']].map(([s,v,d])=>`<div class="card tile"><h3>${s}</h3><div class="v">${fmt(v)}</div><div class="d">${d}</div></div>`).join('')}</div>
   <div class="grid g4">${[['VIP/Trung thành','≥5 HĐ, mua trong 30 ngày'],['Giảm mua','DS giảm >30% so kỳ trước'],['Ngừng mua','không mua quá '+(state.churn||90)+' ngày (có mua trong 1 năm)'],['Mua lần đầu','mới có 1 hoá đơn']].map(([s,d])=>`<div class="card tile"><h3>${s}</h3><div class="v">${fmt(seg[s]||0)}</div><div class="d">${d}</div></div>`).join('')}</div>
   <div class="card" style="margin-top:14px"><h3>Top 15 khách theo doanh số kỳ này</h3><div class="chart tall"><canvas id="c1"></canvas></div></div>
-  <div class="card" style="margin-top:14px"><p id="custN" class="small muted" style="margin:0 0 8px"></p><div class="tablewrap"><table id="t"><thead><tr><th>Mã</th><th>Khách hàng</th><th>SĐT</th><th>Sale</th><th>Nhóm</th><th class="r">Doanh số</th><th class="r">Số HĐ</th><th class="r">Kỳ trước</th><th class="r">Tăng/giảm</th><th class="r">DS tích luỹ</th><th>Mua gần nhất</th><th class="r">Ngày chưa mua</th><th class="r">Công nợ</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+  <div class="card" style="margin-top:14px"><p id="custN" class="small muted" style="margin:0 0 8px"></p><div class="tablewrap"><table id="t"><thead><tr><th>Mã</th><th>Khách hàng</th><th>SĐT</th><th>Sale</th><th>Nhóm</th><th class="r" id="thRev">Doanh số</th><th class="r">Số HĐ</th><th class="r" id="thPrev">Kỳ trước</th><th class="r">Tăng/giảm</th><th class="r">DS tích luỹ</th><th>Mua gần nhất</th><th class="r">Ngày chưa mua</th><th class="r">Công nợ</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   bindTopbar('customers');
+  state.custRows=rows;
   const draw=()=>{const q=($('#fQ').value||'').toLowerCase();const sg=($('#fSeg').value||'').replace(/ \(\d+\)$/,'');
-    const f=rows.filter(r=>(!q||(r.name||'').toLowerCase().includes(q)||(r.code||'').toLowerCase().includes(q)||(r.contact_number||'').includes(q))&&(!sg||r.segment===sg));
-    $('#custN').innerHTML=`Đang hiện <b>${fmt(f.length)}</b> / ${fmt(rows.length)} khách${q||sg?' (theo bộ lọc)':''}${f.length>600?' · bảng hiện 600 khách đầu, xuất Excel để xem đủ':''}${rows.length<cnt.listed?` · danh sách giới hạn ${fmt(rows.length)} khách doanh số cao nhất / ${fmt(cnt.listed)}`:''}`;
-    $('#tb').innerHTML=f.slice(0,600).map(r=>`<tr><td class="muted">${esc(r.code)}</td><td class="name"><a href="#" onclick="openCustomer(${r.id});return false"><b>${esc(r.name)}</b></a></td><td>${esc(r.contact_number||'')}</td><td>${esc(r.sale)}</td><td><span class="tag ${segTag(r.segment)}">${r.segment}</span></td><td class="r"><b>${fmt(r.revenue)}</b></td><td class="r">${r.invoices}</td><td class="r muted">${fmt(r.revenue_prev)}</td><td class="r">${delta(r.growth)}</td><td class="r">${fmt(r.lifetime_revenue)}</td><td>${dmy(r.last_purchase)}</td><td class="r">${r.days_since_last??'–'}</td><td class="r ${r.debt>0?'':'muted'}">${fmt(r.debt)}</td></tr>`).join('')||'<tr><td colspan="13" class="empty">Không có dữ liệu</td></tr>'};
+    const ci=CUST_CATS.findIndex(c=>c[0]===state.custCat),cl=ci<0?'':CUST_CATS[ci][1].toLowerCase();
+    const V=r=>ci<0?r.revenue:(r.cats||[])[ci]||0,P=r=>ci<0?r.revenue_prev:(r.cats_prev||[])[ci]||0,G=r=>ci<0?r.growth:P(r)?(V(r)-P(r))/P(r)*100:null;
+    $('#thRev').textContent=ci<0?'Doanh số':'DS '+cl;$('#thPrev').textContent=ci<0?'Kỳ trước':'Kỳ trước ('+cl+')';
+    let f=rows.filter(r=>(!q||(r.name||'').toLowerCase().includes(q)||(r.code||'').toLowerCase().includes(q)||(r.contact_number||'').includes(q))&&(!sg||r.segment===sg));
+    if(ci>=0)f=f.filter(r=>V(r)||P(r)).sort((a,b)=>V(b)-V(a)||P(b)-P(a));
+    $('#custN').innerHTML=`Đang hiện <b>${fmt(f.length)}</b> / ${fmt(rows.length)} khách${q||sg||ci>=0?' (theo bộ lọc)':''}${ci<0?` · <span class="nowrap">${CUST_CATS.map(([,l],i)=>`<span class="catdot" style="background:${CUST_CAT_COLOR[i]}"></span>${l}`).join(' &nbsp; ')}</span> — bấm số doanh số để xem chi tiết`:''}${f.length>600?' · bảng hiện 600 khách đầu, xuất Excel để xem đủ':''}${rows.length<cnt.listed?` · danh sách giới hạn ${fmt(rows.length)} khách doanh số cao nhất / ${fmt(cnt.listed)}`:''}`;
+    $('#tb').innerHTML=f.slice(0,600).map(r=>`<tr><td class="muted">${esc(r.code)}</td><td class="name"><a href="#" onclick="openCustomer(${r.id});return false"><b>${esc(r.name)}</b></a></td><td>${esc(r.contact_number||'')}</td><td>${esc(r.sale)}</td><td><span class="tag ${segTag(r.segment)}">${r.segment}</span></td><td class="r">${r.cats?`<a href="#" onclick="custCats(${r.id});return false" title="Bấm xem doanh số theo nhóm hàng"><b>${fmt(V(r))}</b></a>${ci<0?custBar(r.cats):''}`:`<b>${fmt(V(r))}</b>`}</td><td class="r">${r.invoices}</td><td class="r muted">${fmt(P(r))}</td><td class="r">${delta(G(r))}</td><td class="r">${fmt(r.lifetime_revenue)}</td><td>${dmy(r.last_purchase)}</td><td class="r">${r.days_since_last??'–'}</td><td class="r ${r.debt>0?'':'muted'}">${fmt(r.debt)}</td></tr>`).join('')||'<tr><td colspan="13" class="empty">Không có dữ liệu</td></tr>'};
+  const fc=$('#fCat');fc.value=state.custCat||'';fc.onchange=()=>{state.custCat=fc.value;draw()};
   $('#fQ').oninput=draw;$('#fSeg').onchange=draw;draw();sortable('#t',draw);
   const top=rows.slice(0,15);
   chart('c1',{type:'bar',data:{labels:top.map(r=>r.name),datasets:[{data:top.map(r=>r.revenue),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},options:Object.assign(gridOpt(true,true),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+top[c.dataIndex].invoices+' HĐ · '+top[c.dataIndex].sale}}}})});
@@ -3488,7 +3509,7 @@ function tsDay(ds){const d=state.tsData,o=d.days.find(x=>x.d===ds);if(!o)return;
       ${kv('Đi muộn',o.late?tsMin(o.late):'')}${kv('Về sớm',o.early?tsMin(o.early):'')}${kv('Làm thêm',o.ot?`${tsMin(o.ot)}${o.ot_before||o.ot_after?` (trước ca ${tsMin(o.ot_before)}, sau ca ${tsMin(o.ot_after)})`:''}`:'')}${kv('Công',tsNum(o.work))}${kv('Ghi chú',esc(o.note))}${kv('Ngày lễ',esc(o.holiday||''))}</div>
     ${d.mgr?tsEditForm(d.person.id,o,d):''}
     ${own||d.mgr?`<div class="row" style="margin-top:10px"><button class="btn" onclick="tsReqForm('${o.d}')">＋ Gửi đơn cho ngày này</button></div>`:''}`);
-  $('#modalBody').style.width='min(560px,100%)'}
+  $('#modalBody').style.width='min(680px,100%)'}
 function tsEditForm(pid,o,d){const sh=(d.shifts||[]);
   return `<h3 style="margin:6px 0 8px">Sửa ngày công (HCNS)</h3><div class="evgrid">
     <label class="lb">Giờ vào<input class="f" type="time" id="tsI" value="${o.cin||''}"></label><label class="lb">Giờ ra<input class="f" type="time" id="tsO" value="${o.cout||''}"></label>

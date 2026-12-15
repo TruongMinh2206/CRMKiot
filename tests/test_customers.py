@@ -18,3 +18,17 @@ def test_dem_khach_doanh_so_kh(admin):
     q = f"from={today.isoformat()}&to={today.isoformat()}"
     assert admin.get(f"/api/report/customers/total?{q}").json() == {"total": 5, "listed": 3, "buyers": 2}
     assert len(admin.get(f"/api/report/customers?{q}").json()) == 3
+
+
+def test_doanh_so_khach_theo_nhom_hang(admin):
+    """Doanh số từng khách chia theo nhóm hàng (theo nhãn hiệu); chiết khấu cả hoá đơn chia theo tỷ lệ cho khớp cột Doanh số."""
+    today = date.today().isoformat()
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active) VALUES(1,'KH1','Khách 1',1)")
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,net_total) VALUES(1,'HD1',1,?,1,100,90)", (today + " 10:00:00",))
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total,trade_mark) VALUES(1,1,'Kem A',1,60,'ĐỘC QUYỀN MỚI')")
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total,trade_mark) VALUES(1,2,'Kem B',1,40,'')")
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total,trade_mark) VALUES(1,3,'Quà',1,0,'HÀNG TỒN LÂU')")
+    r = admin.get(f"/api/report/customers?from={today}&to={today}").json()[0]
+    assert r["revenue"] == 90 and r["cats"] == [36, 54, 0, 0]
+    assert "cats_prev" not in r
