@@ -32,3 +32,19 @@ def test_doanh_so_khach_theo_nhom_hang(admin):
     r = admin.get(f"/api/report/customers?from={today}&to={today}").json()[0]
     assert r["revenue"] == 90 and r["cats"] == [36, 54, 0, 0]
     assert "cats_prev" not in r
+
+
+def test_ty_trong_nhom_hang_o_cac_bao_cao(admin):
+    """Khách theo sale, Tổng quan, Biến động KH trả thêm tỷ trọng 4 nhóm hàng để rê chuột xem doanh số từng nhóm."""
+    today = date.today().isoformat()
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(1,'HD1',1,?,1,100)", (today + " 10:00:00",))
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total,trade_mark) VALUES(1,1,'Kem A',1,70,'ĐỘC QUYỀN CŨ')")
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total,trade_mark) VALUES(1,2,'Kem B',1,30,'')")
+    q = f"from={today}&to={today}"
+    sale = next(r for r in admin.get(f"/api/report/sales?{q}").json() if r["sale"] == "Sale A")
+    assert sale["cats"] == [30, 0, 70, 0]
+    assert admin.get(f"/api/overview?{q}").json()["summary"]["cats"] == [30, 0, 70, 0]
+    trend = admin.get("/api/report/trend?months=2").json()
+    assert next(r for r in trend if r["ym"] == today[:7])["cats"] == [30, 0, 70, 0]

@@ -49,7 +49,7 @@ def kpi_report(ym):
         a = actual.get(s, {})
         t = targets.get(s, {})
         row = {"sale": s, "revenue": a.get("revenue", 0), "new_customers": a.get("new_customers", 0),
-               "buying_customers": a.get("buying_customers", 0), "invoices": a.get("invoices", 0),
+               "buying_customers": a.get("buying_customers", 0), "invoices": a.get("invoices", 0), "cats": a.get("cats"),
                "revenue_target": t.get("revenue_target") or 0, "new_customers_target": t.get("new_customers_target") or 0,
                "buying_customers_target": t.get("buying_customers_target") or 0}
         for k in ("revenue", "new_customers", "buying_customers"):

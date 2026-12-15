@@ -92,7 +92,10 @@ def customers_by_sale(from_d, to_d):
       LEFT JOIN lastbuy ON lastbuy.customer_id=c2.id LEFT JOIN firstbuy ON firstbuy.customer_id=c2.id
     GROUP BY c2.sale ORDER BY revenue DESC"""
     rows = db.rows(sql, (f, t, pf, pt, f, t, pf, pt, f, t, pf, pt, f, t, churn))
+    j = "JOIN customers c ON c.id=i.customer_id"
+    cw, pw = cat_weights(sale_expr(), f, t, j, "AND c.is_active=1"), cat_weights(sale_expr(), pf, pt, j, "AND c.is_active=1")
     for r in rows:
+        r["cats"], r["cats_prev"] = cw.get(r["sale"]), pw.get(r["sale"])
         r["revenue_growth"] = _growth(r["revenue"], r["revenue_prev"])
         r["customer_growth"] = _growth(r["buying_customers"], r["buying_customers_prev"])
         r["avg_invoice"] = r["revenue"] / r["invoices"] if r["invoices"] else 0
@@ -129,8 +132,11 @@ def customer_trend(months=12, sale=None):
     ret = {r["ym"]: r["v"] for r in db.rows(
         f"""SELECT substr(r.return_date,1,7) ym, SUM(r.total) v FROM returns r
             JOIN customers c ON c.id=r.customer_id WHERE 1=1 {sf} GROUP BY 1""", sp)}
+    cw = cat_weights("substr(i.purchase_date,1,7)", start, date.today().isoformat() + " 23:59:59",
+                     "JOIN customers c ON c.id=i.customer_id", sf, sp)
     for r in rows:
         r["returned"] = ret.get(r["ym"], 0)
+        r["cats"] = cw.get(r["ym"])
     # KH ngừng mua trong tháng m = khách có lần mua cuối + CHURN_DAYS rơi vào tháng m (và đã thực sự quá hạn tính đến hôm nay)
     cutoff = (date.today() - timedelta(days=config.CHURN_DAYS)).isoformat()
     lost = {}
@@ -208,6 +214,20 @@ def customer_revenue(from_d, to_d, sale=None, limit=4000):
     return rows
 
 
+def cat_weights(group_expr, f, t, joins="", where="", params=()):
+    """{nhóm: [thông thường, độc quyền mới, độc quyền cũ, tồn lâu]} — tiền dòng hàng theo nhóm hàng (ánh xạ nhãn hiệu ở Cài đặt).
+    Giao diện dùng làm tỷ trọng để chia số doanh số đang hiện khi rê chuột."""
+    cm = cat_map()
+    keys = [k for k, _ in CAT_KEYS]
+    out = {}
+    for r in db.rows(f"""SELECT {group_expr} g, COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '') tm, SUM(d.sub_total) v
+        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id LEFT JOIN products p ON p.id=d.product_id {joins}
+        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND d.sub_total > 0 {where} GROUP BY 1, 2""", (f, t) + tuple(params)):
+        v = out.setdefault(r["g"], [0.0] * len(keys))
+        v[keys.index(cm.get(r["tm"] or "", "normal"))] += r["v"] or 0
+    return {g: [round(x) for x in v] for g, v in out.items()}
+
+
 def _cust_cats(rows, f, t, pf, pt):
     """Doanh số từng khách chia theo nhóm hàng (CAT_KEYS, theo ánh xạ nhãn hiệu ở Cài đặt): r["cats"] / r["cats_prev"] là
     [thông thường, độc quyền mới, độc quyền cũ, tồn lâu – cận date]. Chia theo tiền từng dòng hàng rồi quy theo tỷ lệ cho khớp
@@ -274,7 +294,9 @@ def revenue_summary(from_d, to_d, sale=None):
     dret = {r["d"]: r["v"] for r in db.rows(f"SELECT substr(r.return_date,1,10) d, SUM(r.total) v FROM returns r {rjoin} WHERE r.return_date BETWEEN ? AND ? {sf} GROUP BY 1", (f, t) + sp)}
     for r in daily:
         r["returned"] = dret.get(r["d"], 0)
-    return {"revenue": cur["rev"], "invoices": cur["n"], "customers": cur["cust"], "returned": retc,
+    cats = cat_weights("1", f, t, join, sf, sp).get(1)
+    cats_prev = cat_weights("1", pf, pt, join, sf, sp).get(1)
+    return {"revenue": cur["rev"], "invoices": cur["n"], "customers": cur["cust"], "returned": retc, "cats": cats, "cats_prev": cats_prev,
             "revenue_prev": prev["rev"], "invoices_prev": prev["n"], "customers_prev": prev["cust"],
             "revenue_growth": _growth(cur["rev"], prev["rev"]), "daily": daily,
             "total_customers": db.one(f"SELECT COUNT(*) n FROM customers c WHERE c.is_active=1 {sf}", sp)["n"],
@@ -525,6 +547,12 @@ def order_journey(from_d, to_d, sale=None):
         FROM invoices i {joini} WHERE i.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1 ORDER BY total DESC""", (f, t) + sp)
     by_branch = db.rows(f"""SELECT COALESCE(i.branch_name,'?') branch, COUNT(*) n, COALESCE(SUM(CASE WHEN i.status=1 THEN COALESCE(i.net_total,i.total) END),0) total
         FROM invoices i {joini} WHERE i.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1 ORDER BY 2 DESC""", (f, t) + sp)
+    sw = cat_weights(inv_seller("i"), f, t, joini, sf, sp)
+    bw = cat_weights("COALESCE(i.branch_name,'?')", f, t, joini, sf, sp)
+    for r in inv_by_sale:
+        r["cats"] = sw.get(r["sale"])
+    for r in by_branch:
+        r["cats"] = bw.get(r["branch"])
     by_hour = db.rows(f"""SELECT CAST(substr(i.purchase_date,12,2) AS INTEGER) h, COUNT(*) n FROM invoices i {joini}
         WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1 ORDER BY 1""", (f, t) + sp)
     by_dow = db.rows(f"""SELECT CAST(strftime('%w', i.purchase_date) AS INTEGER) d, COUNT(*) n, COALESCE(SUM(COALESCE(i.net_total, i.total)),0) total FROM invoices i {joini}
