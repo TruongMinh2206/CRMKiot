@@ -134,6 +134,7 @@ input.f,select.f,textarea.f{padding:7px 10px;border:1px solid var(--border);bord
 .prog i.low{background:var(--s8)}.prog i.mid{background:var(--s4)}
 .catbar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:4px;min-width:90px;margin-left:auto;background:var(--surface-2)}.catbar i{display:block;height:100%}
 .catv:not(a){cursor:help;border-bottom:1px dotted var(--muted)}
+td.poscust{white-space:normal;min-width:200px;max-width:300px}td.poswrap{white-space:normal}.postbl tbody tr{cursor:pointer}.postbl tbody tr:hover td{background:var(--surface-3,var(--surface))}
 .catdot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:baseline}
 #custPop{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(4,146px);gap:8px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:0 12px 32px -6px rgba(15,23,42,.28);pointer-events:none}
 #custPop[hidden]{display:none}
@@ -1400,11 +1401,12 @@ function posDraw(){const d=state.posD,F=state.posF,q=evNoAcc(F.q);
   $('#posSt').innerHTML=[['','Tất cả'],['run','Đang theo dõi'],['done','Đạt'],['expired','Hết hạn'],['stopped','Đã dừng']].map(([k,l])=>`<button class="chip ${F.st===k?'on':''}" onclick="state.posF.st='${k}';posDraw()">${l} <span class="tkn">${cnt(k)}</span></button>`).join('');
   $('#posN').textContent=`${L.length} lần hỗ trợ`;
   const bar=r=>r.pct==null?'<span class="small muted">chưa có chi phí</span>':`<div class="row" style="gap:6px"><div class="prog" style="flex:1"><i class="${r.pct<30?'low':r.pct<100?'mid':''}" style="width:${Math.min(100,r.pct)}%"></i></div><b style="width:52px;text-align:right">${hv(r.pct)}%</b></div>${r.missing?`<div class="small muted">còn thiếu ${fmt(r.missing)}</div>`:''}`;
-  $('#posT').innerHTML=L.length?`<div class="tablewrap"><table><thead><tr><th>Ngày</th><th>Khách</th><th>Loại</th><th>Phụ trách</th><th class="r">Tổng chi phí</th><th class="r">Cần bán</th><th class="r">Đã bán</th><th style="min-width:170px">Tiến độ</th><th>Trạng thái</th><th></th></tr></thead>
-    <tbody>${L.map(r=>`<tr><td class="small">${dmy(r.day)}</td><td>${r.customers.map(posCustTxt).join('<br>')}${r.title?`<div class="small muted">${esc(r.title)}</div>`:''}</td>
-      <td class="small">${esc(r.kind_vn)}</td><td class="small">${esc(r.owner||'')}${r.sales.length?`<div class="muted">khách của ${esc(r.sales.join(', '))}</div>`:''}</td>
-      <td class="r">${fmt(r.total)}</td><td class="r">${fmt(r.target)}</td><td class="r"><b>${fmt(r.revenue)}</b></td><td>${bar(r)}</td>
-      <td><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?`<div class="small muted">ngày ${dmy(r.reached_at)}</div>`:''}</td><td><button class="btn small" onclick="posOpen(${r.id})">Chi tiết</button></td></tr>`).join('')}</tbody></table></div>`
+  $('#posT').innerHTML=L.length?`<div class="tablewrap"><table class="postbl"><thead><tr><th>Ngày · loại</th><th>Khách</th><th>Phụ trách</th><th class="r">Tổng chi phí</th><th class="r">Cần bán</th><th class="r">Đã bán</th><th style="min-width:160px">Tiến độ · trạng thái</th></tr></thead>
+    <tbody>${L.map(r=>`<tr tabindex="0" title="Bấm xem chi tiết" onclick="posOpen(${r.id})" onkeydown="if(event.key==='Enter')posOpen(${r.id})"><td class="small poswrap" style="max-width:120px">${dmy(r.day)}<div class="muted">${esc(r.kind_vn)}</div></td>
+      <td class="poscust">${r.customers.map(posCustTxt).join('<br>')}${r.title?`<div class="small muted">${esc(r.title)}</div>`:''}</td>
+      <td class="small poswrap" style="max-width:160px">${esc(r.owner||'')}${r.sales.length?`<div class="muted">khách của ${esc(r.sales.join(', '))}</div>`:''}</td>
+      <td class="r">${fmt(r.total)}</td><td class="r">${fmt(r.target)}</td><td class="r"><b>${fmt(r.revenue)}</b></td>
+      <td>${bar(r)}<div style="margin-top:4px"><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?` <span class="small muted">ngày ${dmy(r.reached_at)}</span>`:''}</div></td></tr>`).join('')}</tbody></table></div>`
     :'<div class="empty">Chưa có lần hỗ trợ nào. Bấm <b>Thêm lần hỗ trợ</b> để ghi.</div>'}
 async function posOpen(id){const r=await api('/pos/'+id);
   const tb=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:320px"><table><thead><tr>${cols.map(([h,c])=>`<th class="${c||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
