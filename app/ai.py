@@ -20,7 +20,7 @@ import anthropic
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import config, db, reports, work, ai_act, ai_view, ai_brief
-from .main_auth import current_user, is_admin, CUSTOMER_PAGES, COOKIE
+from .main_auth import current_user, is_admin, can, CUSTOMER_PAGES, COOKIE
 
 router = APIRouter(prefix="/api/ai")
 DEFAULT_LIMIT = 30
@@ -333,8 +333,36 @@ def biz(user):
     return is_admin(user) or bool(set((user or {}).get("pages") or []) & (set(CUSTOMER_PAGES) | {"products"}))
 
 
+# Công cụ số liệu tính trên TOÀN công ty → chỉ người xem được đúng trang đó với phạm vi "Tất cả".
+# Người xem theo team / chỉ của mình (sale, trưởng nhóm) tra bằng crm_view: máy chủ tự lọc đúng phạm vi như khi họ mở trang.
+TOOL_PAGES = {"sales_board": ("board",), "revenue_summary": ("overview",), "customers_by_sale": ("sales",),
+              "top_customers": ("customers",), "products": ("products",), "exclusive": ("products",), "debts": ("debts",),
+              "customer": tuple(CUSTOMER_PAGES)}
+# Thao tác về khách: cần đúng trang (máy chủ vẫn kiểm lại khi bấm Xác nhận vì thao tác chạy bằng phiên của người hỏi)
+ACT_PAGES = {"create_customer_task": ("tasks",), "add_customer_note": tuple(CUSTOMER_PAGES), "add_lead": ("leads",)}
+
+
+def sees_all(user):
+    return is_admin(user) or (user or {}).get("scope") == "all"
+
+
+def has_page(user, *pages):
+    return is_admin(user) or bool(set((user or {}).get("pages") or []) & set(pages))
+
+
 def _tool_ok(user, name):
-    return biz(user) or name in INTERNAL_TOOLS or name in INTERNAL_ACTS
+    """Trợ lý chỉ dùng được đúng phần người hỏi được phân quyền xem trên CRM."""
+    if name in INTERNAL_TOOLS or name in INTERNAL_ACTS:
+        return True
+    if not biz(user):
+        return False
+    if name == "sql_query":                       # SQL tự do đọc được mọi bảng: chỉ quản trị / BGĐ / kế toán (quản lý dữ liệu, xem tất cả)
+        return is_admin(user) or (sees_all(user) and can(user, "manage"))
+    if name in TOOL_PAGES:
+        return sees_all(user) and has_page(user, *TOOL_PAGES[name])
+    if name in ACT_PAGES:
+        return has_page(user, *ACT_PAGES[name])
+    return True
 
 
 ALERT_TOOL = {"name": "canh_bao", "description": "Cảnh báo chỉ số hiện tại (theo phạm vi xem của người hỏi): doanh số chậm so với chỉ tiêu / tụt so với kỳ trước, "
@@ -486,7 +514,12 @@ Phạm vi với tài khoản này: việc giao nội bộ (tab Giao việc & KPI
 
 def _system(user=None):
     u = user or {}
-    user_line = f"{u.get('display_name', '')} (tài khoản {u.get('username', '')}, phòng {u.get('dept') or '-'}, nhóm quyền {u.get('role_name', '')})"
+    scope_vn = {"all": "xem tất cả", "team": "chỉ xem số liệu của team mình", "own": "chỉ xem số liệu / khách của chính mình"}.get(u.get("scope") or "", "")
+    user_line = (f"{u.get('display_name', '')} (tài khoản {u.get('username', '')}, phòng {u.get('dept') or '-'}, nhóm quyền {u.get('role_name', '')}"
+                 f"{'; phạm vi ' + scope_vn if scope_vn and not is_admin(u) else ''}"
+                 f"{'; trang được xem: ' + ', '.join(u.get('pages') or []) if not is_admin(u) else ''}). "
+                 "Chỉ trả lời trong phạm vi quyền này; hỏi số liệu ngoài quyền (trang không được xem, sale / team khác) thì nói rõ tài khoản "
+                 "không có quyền xem, không suy đoán hay ước lượng con số")
     today = work.now().date()
     staff = "\n".join(f"- {p['name']} | {p['username']} | {p['dept']}" for p in work.people())
     rules = (db.get_meta("ai_rules") or "").strip()

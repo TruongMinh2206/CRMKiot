@@ -229,3 +229,25 @@ def test_trang_dai_tu_lay_vua_ngan_sach_va_chon_cot(monkeypatch):
     r = ai_view.run("c", page="thuong_chien_dich", fields=["grp", "program", "pct"])
     assert len(r["groups"]) == 95 and "_con_lai" not in r["groups"][-1]                                      # chọn cột → đủ 95 khách
     assert r["groups"][0] == {"grp": "Khách 0", "rows": [{"program": "krlab", "pct": 0}, {"program": "nghe", "pct": 0}, {"program": "eundan", "pct": 0}]}
+
+
+def test_tro_ly_dung_dung_quyen_cua_nguoi_hoi(client):
+    """Trợ lý chỉ có công cụ ứng với trang / phạm vi người hỏi được xem: HCNS không có số bán hàng, kho chỉ hàng hoá,
+    sale / trưởng nhóm không có số toàn công ty và SQL tự do; kế toán / BGĐ có đủ."""
+    from app import ai
+    from app.main_auth import _ALL
+    U = lambda role, pages, scope, perms=(): {"role": role, "pages": list(pages), "scope": scope, "perms": list(perms)}  # noqa: E731
+    names = lambda u: {d["name"] for d in ai._tool_defs(u, "claude-haiku-4-5")}                                       # noqa: E731
+    hcns = names(U("hcns", ["events"], "all", ["export"]))
+    assert not hcns & {"sql_query", "sales_board", "revenue_summary", "debts", "customer", "top_customers", "products"}
+    assert {"crm_view", "work_tasks"} <= hcns
+    kho = names(U("kho", ["events", "products", "journey"], "all", ["export"]))
+    assert {"products", "exclusive"} <= kho and not kho & {"sql_query", "sales_board", "revenue_summary", "debts", "add_lead", "create_customer_task"}
+    sale = names(U("sale", _ALL, "own", ["export"]))
+    assert "crm_view" in sale and not sale & {"sql_query", "sales_board", "revenue_summary", "customers_by_sale", "debts", "top_customers"}
+    lead = names(U("lead", _ALL, "team", ["event_edit", "export"]))
+    assert not lead & {"sql_query", "sales_board"}
+    kt = names(U("accountant", _ALL, "all", ["manage", "export"]))
+    assert {"sql_query", "sales_board", "debts", "customer"} <= kt
+    # mô hình cố gọi công cụ không được cấp thì bị chặn
+    assert "quyền" in ai._run_one(U("sale", _ALL, "own"), "", {"name": "sales_board", "input": {}}, [])

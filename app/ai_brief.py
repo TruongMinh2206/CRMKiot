@@ -118,7 +118,7 @@ def metric_alerts(user):
     out = []
     parts = []
     if ai.biz(user):
-        if (user.get("scope") or "all") == "all":
+        if ai.sees_all(user) and ai.has_page(user, "board", "overview", "kpi"):      # doanh số toàn công ty
             parts.append(lambda: _pace_alerts(today))
         parts.append(lambda: extras.alerts(user=user))
         parts.append(lambda: _engage_wait(today))
@@ -172,7 +172,7 @@ def _facts(user, today):
     y = today - timedelta(days=1)
     m1 = today.replace(day=1)
     f = {"ngay": today.isoformat(), "thu": ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"][today.weekday()]}
-    if ai.biz(user):
+    if ai.sees_all(user) and ai.has_page(user, "board", "overview"):     # doanh số toàn công ty: chỉ người xem được toàn bộ
         try:
             b = reports.sales_board(m1.isoformat(), y.isoformat() if y >= m1 else today.isoformat(), db.get_meta("report_basis") or "accounting")
             f["doanh_so_thang_den_hom_qua"] = {"tong": sum(r.get("total") or 0 for r in b["rows"]),
