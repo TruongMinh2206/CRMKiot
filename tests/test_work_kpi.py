@@ -53,3 +53,20 @@ def test_xuat_excel_mot_trang_tinh(admin):
     for code in "ABCDEIJ":
         assert code in cells
     assert "F" not in cells and "G" not in cells and "H" not in cells
+
+
+def test_dashboard_cong_viec_theo_quyen(admin, client):
+    """BGĐ / quản trị: toàn công ty; trưởng phòng: chỉ phòng mình; nhân viên: không xem; phòng không có người duyệt được đánh dấu."""
+    from conftest import login
+    _seed()                                                   # nv1 thuộc HCNS, 7 việc trong kỳ
+    add_user("tp.hc", role="head", dept="HCNS", display_name="TP HCNS")
+    add_user("kt1", role="accountant", dept="KT", display_name="Kế toán 1")
+    work._people_cache[1] = None
+    d = admin.get(f"/api/work/overview?from_d=2026-12-07&to_d=2026-12-11").json()
+    codes = {x["code"]: x for x in d["depts"]}
+    assert {"HCNS", "KT"} <= set(codes) and d["all"]
+    assert codes["HCNS"]["n_total"] == 7 and codes["HCNS"]["approver"] is True
+    assert codes["KT"]["approver"] is False                  # Kế toán chưa có trưởng phòng / leader
+    tp = login(client, "tp.hc").get("/api/work/overview?from_d=2026-12-07&to_d=2026-12-11").json()
+    assert [x["code"] for x in tp["depts"]] == ["HCNS"] and all(p["dept"] == "HCNS" for p in tp["people"])
+    assert login(client, "nv1").get("/api/work/overview").status_code == 403

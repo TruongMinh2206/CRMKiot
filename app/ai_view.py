@@ -59,6 +59,8 @@ VIEWS = {
     # --- Nội bộ
     "giao_viec": ("/api/work", "Việc giao nội bộ (Giao việc & KPI). view = mine | team | given; state = active | review | all; who = tài khoản; dept = mã phòng",
                   ["view", "who", "dept", "state", "keep"]),
+    "tong_quan_cong_viec": ("/api/work/overview", "Dashboard công việc: BGĐ / quản trị xem toàn công ty, trưởng phòng xem phòng mình — KPI năng suất từng người, "
+                            "trung bình từng phòng, tổng việc / đã làm / đang làm / quá hạn / chưa nhận / chờ duyệt, phòng không có người duyệt", ["from_d", "to_d"]),
     "kpi_nang_suat": ("/api/work/kpi", "KPI năng suất theo giờ của một phòng trong kỳ (giờ khoán, giờ hoàn thành, hệ số hạn, % đạt)", ["dept", "from_d", "to_d"]),
     "kpi_nang_suat_ca_nhan": ("/api/work/kpi/detail", "Chi tiết KPI năng suất một người (who = tài khoản): items_all = mọi việc trong kỳ, mỗi việc một nhóm (done đã làm / doing đang làm / over quá hạn / new chưa nhận), giờ, hệ số", ["who", "dept", "from_d", "to_d"]),
     "kpi_chi_tieu": ("/api/wkgoal", "KPI chỉ tiêu theo tuần của một phòng trong tháng: mục tiêu, kết quả từng tuần, % hoàn thành, điểm, xếp loại, KPI tháng",
@@ -87,7 +89,7 @@ VIEWS = {
 
 
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
-INTERNAL = {"giao_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
+INTERNAL = {"giao_viec", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su",
             "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
 

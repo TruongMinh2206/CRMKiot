@@ -701,7 +701,7 @@ def kpi_rows(dept, d1, d2, t=None, only=None, detail=False):
         res = {"tasks": len(appr), "ontime": ontime, "late": len(appr) - ontime,
                 "ontime_pct": round(ontime / len(appr) * 100, 1) if appr else None,
                 "n_done": sum(1 for r in period if r["group"] == "done"), "n_doing": sum(1 for r in period if r["group"] == "doing"),
-                "n_total": len(period),
+                "n_total": len(period), "n_star": sum(1 for r in appr if r.get("good")),
                 "overdue_open": len(over), "not_accepted": len(unacc), "unaccepted_hours": round(sum(r["hours"] for r in unacc), 2),
                 "hours_done": round(ha, 2), "hours_review": round(h - ha, 2),          # KPI chỉ tính giờ việc ĐÃ DUYỆT
                 "level": round(sum(r["hours_in"] * r["diff_eff"] for r in span_a) / ha, 2) if ha else None,
@@ -829,6 +829,59 @@ def kpi_export(dept: str = None, who: str = None, from_d: str = None, to_d: str 
     fn = f"KPI-nang-suat-{dept}-{rows[0]['name'] + '-' if who else ''}{d1.strftime('%d%m')}-{d2.strftime('%d%m%Y')}.xlsx"
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"})
+
+
+@router.get("/overview")
+def overview(from_d: str = None, to_d: str = None, user=Depends(current_user)):
+    """Dashboard công việc: BGĐ / quản trị xem toàn công ty; trưởng phòng chỉ xem nhân sự phòng mình.
+    Hiệu suất từng người (KPI năng suất, việc xong, đúng hạn, sao), từng phòng (trung bình theo người), tổng việc / đang làm / quá hạn."""
+    t = now()
+    d1 = date.fromisoformat(from_d) if from_d else t.date().replace(day=1)
+    d2 = date.fromisoformat(to_d) if to_d else t.date()
+    if d2 < d1:
+        raise HTTPException(400, "Từ ngày phải trước đến ngày")
+    if _see_all(user):
+        codes = [d["code"] for d in depts()]
+    elif can(user, "work_manage") and user.get("dept"):
+        codes = [user["dept"].upper()]
+    else:
+        raise HTTPException(403, "Chỉ Ban giám đốc / quản trị hoặc trưởng phòng xem được")
+    autosync()
+    P = people()
+    out_d, out_p = [], []
+    for code in codes:
+        d = next((x for x in depts() if x["code"] == code), None)
+        if not d:
+            continue
+        rows = kpi_rows(code, d1, d2, t)
+        cfg = _cfg(code)
+        rv = db.rows("SELECT done_at FROM work_items WHERE dept=? AND status='review'", (code,))
+        ages = [(t - _dt(r["done_at"])).days for r in rv if r["done_at"]]
+        kp = [r["kpi_pct"] for r in rows if r["kpi_pct"] is not None]
+        s = lambda k: sum(r.get(k) or 0 for r in rows)          # noqa: E731
+        appr, ontime = s("tasks"), s("ontime")
+        out_d.append({"code": code, "name": d["name"], "people": len(rows),
+                      "approver": bool(cfg.get("no_approve")) or any(p["manager"] and p["dept"] == code for p in P),
+                      "no_approve": bool(cfg.get("no_approve")),
+                      "kpi_avg": round(sum(kp) / len(kp), 1) if kp else None,
+                      "n_total": s("n_total"), "n_done": s("n_done"), "n_doing": s("n_doing"), "overdue": s("overdue_open"),
+                      "not_accepted": s("not_accepted"), "approved": appr, "ontime_pct": round(ontime / appr * 100, 1) if appr else None,
+                      "stars": s("n_star"), "review": len(rv), "review_old": sum(1 for a in ages if a >= 3), "review_max_days": max(ages, default=0)})
+        for r in rows:
+            out_p.append({"username": r["username"], "name": r["name"], "dept": code, "dept_name": d["name"], "manager": r["manager"],
+                          "kpi_pct": r["kpi_pct"], "rank": r.get("rank"), "n_total": r["n_total"], "n_done": r["n_done"],
+                          "n_doing": r["n_doing"], "overdue": r["overdue_open"], "not_accepted": r["not_accepted"],
+                          "approved": r["tasks"], "ontime_pct": r["ontime_pct"], "stars": r["n_star"],
+                          "hours": round((r["hours_done"] or 0) + (r.get("mgr_hours") or 0), 2), "khoan": r.get("khoan")})
+    kp = [p["kpi_pct"] for p in out_p if p["kpi_pct"] is not None]
+    s = lambda k: sum(x.get(k) or 0 for x in out_d)              # noqa: E731
+    appr, ontime = s("approved"), sum(round((x["ontime_pct"] or 0) * x["approved"] / 100) for x in out_d)
+    return {"from": d1.isoformat(), "to": d2.isoformat(), "all": _see_all(user), "at": t.isoformat(timespec="minutes"),
+            "total": {"people": len(out_p), "kpi_avg": round(sum(kp) / len(kp), 1) if kp else None, "n_total": s("n_total"),
+                      "n_done": s("n_done"), "n_doing": s("n_doing"), "overdue": s("overdue"), "not_accepted": s("not_accepted"),
+                      "review": s("review"), "review_old": s("review_old"), "stars": s("stars"),
+                      "ontime_pct": round(ontime / appr * 100, 1) if appr else None},
+            "depts": out_d, "people": sorted(out_p, key=lambda p: -(p["kpi_pct"] or -1))}
 
 
 @router.get("/kpi")

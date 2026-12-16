@@ -2074,7 +2074,7 @@ async function work(){
   const M=state.wkMeta,me=M.me,S=state.wk;
   const myDept=M.depts.find(d=>d.code===me.dept&&d.active);
   const boss=me.assign||me.manage||me.all;
-  const tabs=[['mine','Việc của tôi',myDept],['team',me.all?'Các phòng':me.manage?'Việc cả phòng':'Việc tôi giao',boss||myDept],['kpi','KPI năng suất',myDept||me.manage||me.all],['goal','KPI chỉ tiêu',myDept||me.manage||me.all],['assign','Phân công',myDept||me.manage||me.all],['recur','Việc định kỳ',me.manage||me.all]].filter(t=>t[2]);
+  const tabs=[['mine','Việc của tôi',myDept],['team',me.all?'Các phòng':me.manage?'Việc cả phòng':'Việc tôi giao',boss||myDept],['all',me.all?'Toàn công ty':'Tổng quan phòng',me.all||me.manage],['kpi','KPI năng suất',myDept||me.manage||me.all],['goal','KPI chỉ tiêu',myDept||me.manage||me.all],['assign','Phân công',myDept||me.manage||me.all],['recur','Việc định kỳ',me.manage||me.all]].filter(t=>t[2]);
   if(!tabs.length){$('#main').innerHTML=topbar('Giao việc & KPI',{dates:false,sale:false})+`<div class="card empty"><h3 style="justify-content:center">Phòng của bạn chưa dùng giao việc trên CRM</h3><p>Đang bật cho: ${M.depts.filter(d=>d.active).map(d=>esc(d.name)).join(', ')}. Nhờ quản trị kiểm tra <b>Phòng ban</b> trong tài khoản của bạn.</p></div>`;return}
   if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const extra=(myDept?`<button class="btn" onclick="wkForm(0,1)">＋ Tự tạo việc</button>`:'')+(myDept&&!me.assign?`<button class="btn" onclick="wkForm(0,'peer')" title="Giao việc cho đồng nghiệp — quản lý duyệt thì mới thành việc của người nhận">⇄ Giao việc đồng cấp</button>`:'')+(me.assign?`<button class="btn" onclick="wkImport()" title="Dán một loạt việc (từ ChatGPT, Excel…) rồi chọn người làm, hạn">⇪ Tạo hàng loạt</button><button class="btn primary" onclick="wkForm(0,0)">＋ Giao việc</button>`:'');
@@ -2082,7 +2082,7 @@ async function work(){
     `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.wk.tab='${k}';work()">${l}<span class="tkn" id="wkn_${k}" hidden></span></button>`).join('')}</div>${['mine','team'].includes(S.tab)?`<div class="wkfoldrow"><button class="btn small" id="wkFoldBtn" onclick="wkFold()" aria-controls="wkBody"></button><span class="small" id="wkFoldInfo"></span></div>`:''}<div id="wkBody"><div class="empty">Đang tải…</div></div>`;wkFoldSync();
   bindTopbar();
   if(boss)api('/work?state=review&view=team').then(r=>{const n=$('#wkn_team');if(n&&r.items.length){n.hidden=false;n.textContent=r.items.length;n.classList.add('warn')}}).catch(()=>{});
-  ({mine:wkMine,team:wkTeam,kpi:wkKpi,goal:wkGoal,assign:wkAssign,recur:wkRecur}[S.tab])()}
+  ({mine:wkMine,team:wkTeam,all:wkAll,kpi:wkKpi,goal:wkGoal,assign:wkAssign,recur:wkRecur}[S.tab])()}
 
 const WK_COLS=[['new','Mới giao','#1f63e0',s=>s==='new'],['doing','Đang làm','#f76b15',s=>['doing','revise','paused'].includes(s)],['review','Chờ duyệt','#12a594',s=>s==='review'||s==='proposed'],['done','Đã xong','#0f9d58',s=>WK_END.includes(s)]];
 function wkCard(it,opt={}){const c=it.can,drag=c.work||c.approve;
@@ -2519,6 +2519,43 @@ function wkaEdit(dbar){const d=state.wkA,E=state.wkAE;const opt=v=>['',...new Se
    <div class="row" style="margin-top:10px"><button class="btn" onclick="state.wkAE.rows.push({name:'',group:false,hl:false,roles:{}});wkaDraw()">＋ Thêm dòng</button><button class="btn" onclick="state.wkAE.rows.push({name:'',group:true,hl:false,roles:{}});wkaDraw()">＋ Thêm nhóm</button></div>`}
 function wkaMove(i,s){const R=state.wkAE.rows;[R[i],R[i+s]]=[R[i+s],R[i]];wkaDraw()}
 async function wkaSave(){const E=state.wkAE;const r=await api('/wkgoal/assign',{method:'POST',body:{dept:state.wkA.dept,cols:E.cols,rows:E.rows},quiet:true});toast(`Đã lưu bảng phân công (${r.rows} dòng)`,'ok');state.wk.aEdit=0;state.wkA=null;wkAssign()}
+// Dashboard công việc: BGĐ / quản trị xem toàn công ty, trưởng phòng xem nhân sự phòng mình (máy chủ tự giới hạn)
+async function wkAll(){const S=state.wk,[f,e]=wkPeriod();
+  const d=await wkGet(`/work/overview?from_d=${f}&to_d=${e}`,wkAll),T=d.total;state.wkAllD=d;
+  const kc=p=>p==null?'':p>=85?'good':p>=65?'info':p>=50?'warn':'bad';
+  const tile=(h,v,sub,cls)=>`<div class="card tile"><h3>${h}</h3><div class="v ${cls||''}">${v}</div><div class="d">${sub}</div></div>`;
+  const many=d.depts.length>1;
+  $('#wkBody').innerHTML=`<div class="row" style="margin-bottom:12px">
+    <div class="chips">${[['week','Tuần này'],['month','Tháng này'],['last','Tháng trước'],['custom','Tuỳ chọn']].map(([p,l])=>`<button class="chip ${S.period===p?'on':''}" onclick="state.wk.period='${p}';wkAll()">${l}</button>`).join('')}</div>
+    ${S.period==='custom'?`<input type="date" class="f" value="${f}" onchange="state.wk.from=this.value;wkAll()" aria-label="Từ ngày"> → <input type="date" class="f" value="${e}" onchange="state.wk.to=this.value;wkAll()" aria-label="Đến ngày">`:''}
+    <span style="flex:1"></span><span class="small muted">${dmy(d.from)} → ${dmy(d.to)} · cập nhật ${dhm(d.at)} · tự làm mới khi có thay đổi</span></div>
+  <div class="grid g4">${tile('KPI năng suất trung bình',T.kpi_avg==null?'–':hv(T.kpi_avg)+'%',`${T.people} người${many?' · '+d.depts.length+' phòng':''}`)}
+    ${tile('Tổng việc trong kỳ',fmt(T.n_total),`${fmt(T.n_done)} đã làm · ${fmt(T.n_doing)} đang làm`)}
+    ${tile('Quá hạn',fmt(T.overdue),`${fmt(T.not_accepted)} việc chưa nhận`,T.overdue?'wkwarn':'')}
+    ${tile('Chờ duyệt',fmt(T.review),T.review_old?`<span class="wkwarn">${T.review_old} việc chờ quá 3 ngày</span>`:'không có việc chờ lâu')}</div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>${many?'Đầu việc theo phòng':'Đầu việc theo người'}</h3><div class="chart"><canvas id="wkaC1"></canvas></div></div>
+    <div class="card"><h3>${many?'KPI năng suất trung bình theo phòng':'KPI năng suất từng người'} <span class="x">A ≥ 85% · B ≥ 65% · C ≥ 50%</span></h3><div class="chart"><canvas id="wkaC2"></canvas></div></div></div>
+  ${many?`<div class="card" style="margin-top:14px"><h3>Theo phòng ban</h3><div class="tablewrap" style="max-height:none"><table><thead><tr><th>Phòng</th><th class="r">Số người</th><th class="r">KPI TB</th><th class="r">Tổng việc</th><th class="r">Đã làm</th><th class="r">Đang làm</th><th class="r">Quá hạn</th><th class="r">Chưa nhận</th><th class="r">Chờ duyệt</th><th class="r">% đúng hạn</th><th class="r">★</th></tr></thead>
+    <tbody>${d.depts.map(x=>`<tr><td><b>${esc(x.name)}</b>${x.approver?'':'<div><span class="tag warn" title="Phòng chưa có trưởng phòng / leader duyệt việc: việc báo xong chờ Ban giám đốc hoặc quản trị duyệt">Không có người duyệt</span></div>'}${x.no_approve?'<div class="small muted">báo xong là tự duyệt</div>':''}</td>
+      <td class="r">${x.people}</td><td class="r"><span class="tag ${kc(x.kpi_avg)}">${x.kpi_avg==null?'–':hv(x.kpi_avg)+'%'}</span></td><td class="r"><b>${fmt(x.n_total)}</b></td><td class="r">${fmt(x.n_done)}</td><td class="r">${fmt(x.n_doing)}</td>
+      <td class="r ${x.overdue?'wkwarn':''}">${fmt(x.overdue)}</td><td class="r">${fmt(x.not_accepted)}</td><td class="r">${fmt(x.review)}${x.review_old?`<div class="small wkwarn">${x.review_old} chờ ≥ 3 ngày (lâu nhất ${x.review_max_days} ngày)</div>`:''}</td>
+      <td class="r">${x.ontime_pct==null?'–':hv(x.ontime_pct)+'%'}</td><td class="r">${x.stars||''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  <div class="card" style="margin-top:14px"><h3>Hiệu suất từng người <span class="x">bấm tên để xem chi tiết việc</span></h3><div class="tablewrap" style="max-height:none"><table id="wkaT"><thead><tr><th>Nhân sự</th>${many?'<th>Phòng</th>':''}<th class="r">KPI năng suất</th><th class="r">Giờ / khoán</th><th class="r">Tổng việc</th><th class="r">Đã làm</th><th class="r">Đang làm</th><th class="r">Quá hạn</th><th class="r">Chưa nhận</th><th class="r">% đúng hạn</th><th class="r">★</th></tr></thead>
+    <tbody>${d.people.map(p=>`<tr><td class="name"><a href="#" onclick="state.wk.dept='${esc(p.dept)}';wkKpiDetail('${esc(p.username)}');return false"><b>${esc(p.name)}</b></a><div class="small muted">${p.manager?'Quản lý':'Nhân viên'}</div></td>${many?`<td class="small">${esc(p.dept_name)}</td>`:''}
+      <td class="r"><span class="tag ${kc(p.kpi_pct)}">${p.kpi_pct==null?'–':hv(p.kpi_pct)+'%'}</span>${p.rank?` <b>${p.rank}</b>`:''}</td><td class="r small">${hv(p.hours)} / ${hv(p.khoan)}</td><td class="r"><b>${p.n_total}</b></td><td class="r">${p.n_done}</td><td class="r">${p.n_doing}</td>
+      <td class="r ${p.overdue?'wkwarn':''}">${p.overdue}</td><td class="r">${p.not_accepted}</td><td class="r">${p.ontime_pct==null?'–':hv(p.ontime_pct)+'%'}</td><td class="r">${p.stars?'<span class="wkstar on">★</span>'+p.stars:''}</td></tr>`).join('')||'<tr><td colspan="11" class="empty">Chưa có nhân sự</td></tr>'}</tbody></table></div></div>
+  <details class="wkhow"><summary>Cách tính</summary><ul>
+    <li><b>KPI năng suất</b> = giờ việc đã duyệt ÷ giờ khoán của kỳ (như tab KPI năng suất). <b>KPI trung bình</b> của phòng / công ty = trung bình cộng KPI từng người.</li>
+    <li><b>Tổng việc</b> = đã làm + đang làm + quá hạn + chưa nhận trong kỳ; quá hạn / đang làm / chưa nhận là tình trạng lúc cuối kỳ.</li>
+    <li><b>Chờ duyệt</b> = việc đã báo xong đang chờ người duyệt (tính đến bây giờ). Phòng <b>không có người duyệt</b> (chưa có trưởng phòng / leader): việc chờ Ban giám đốc hoặc quản trị duyệt.</li>
+    <li>${d.all?'Ban giám đốc / quản trị xem toàn công ty.':'Trưởng phòng chỉ xem nhân sự phòng mình.'}</li></ul></details>`;
+  sortable('#wkaT');
+  const G=many?d.depts.map(x=>({l:x.name,a:x.n_done,b:x.n_doing,c:x.overdue,n:x.not_accepted,k:x.kpi_avg})):d.people.map(p=>({l:p.name,a:p.n_done,b:p.n_doing,c:p.overdue,n:p.not_accepted,k:p.kpi_pct}));
+  const st=(label,key,col)=>({label,data:G.map(g=>g[key]),backgroundColor:col,borderRadius:3,stack:'s'});
+  chart('wkaC1',{type:'bar',data:{labels:G.map(g=>g.l),datasets:[st('Đã làm','a',css('--s3')),st('Đang làm','b',css('--s1')),st('Quá hạn','c',css('--s8')),st('Chưa nhận','n',css('--s4'))]},
+    options:Object.assign(gridOpt(false),{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:css('--border')}}},plugins:{legend:{display:true,position:'bottom'}}})});
+  chart('wkaC2',{type:'bar',data:{labels:G.map(g=>g.l),datasets:[{label:'KPI năng suất (%)',data:G.map(g=>g.k),backgroundColor:G.map(g=>g.k>=85?css('--s3'):g.k>=65?css('--s1'):g.k>=50?css('--s4'):css('--s8')),borderRadius:4,borderSkipped:'bottom'}]},
+    options:Object.assign(gridOpt(false),{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+(c.raw==null?'–':hv(c.raw)+'%')}}}})})}
 async function wkKpi(){const M=state.wkMeta,S=state.wk,[f,e]=wkPeriod();
   const depts=M.depts.filter(d=>d.active&&(M.me.all||d.code===M.me.dept));S.dept=S.dept&&depts.some(d=>d.code===S.dept)?S.dept:(depts.find(d=>d.code===M.me.dept)||depts[0]||{}).code;
   const k=await wkGet(`/work/kpi?dept=${encodeURIComponent(S.dept||'')}&from_d=${f}&to_d=${e}`,wkKpi),c=k.cfg;
