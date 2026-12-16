@@ -330,6 +330,11 @@ def sync_all(full=False):
             state["reapply_pending"] = False
         from . import backup
         backup.restore_customer_manual()
+        try:
+            from . import workflow
+            workflow.ingest()          # đơn mới → phiếu Xử lý đơn hàng (chỉ khi quản lý đã bật tự tạo phiếu)
+        except Exception:
+            log.exception("workflow ingest failed")
 
         db.set_meta("last_sync", started.isoformat(timespec="seconds"))
         msg = "OK"
@@ -359,6 +364,30 @@ def sync_all(full=False):
     return {"ok": bool(ok), "message": msg, **counts}
 
 
+_fast_k = [None]
+
+
+def sync_recent():
+    """Đồng bộ nhanh cho Quy trình: chỉ hoá đơn + đơn đặt vừa tạo / sửa trên KiotViet (chỉ đọc), rồi tạo / cập nhật phiếu.
+    Bỏ qua khi đang đồng bộ đầy đủ hoặc chưa đồng bộ lần đầu. Không đổi last_sync (lần đồng bộ đầy đủ vẫn lấy đủ khách, hàng…)."""
+    if not _lock.acquire(blocking=False):
+        return None
+    try:
+        last = max(db.get_meta("wf_fast_from") or "", db.get_meta("last_sync") or "")
+        if not last:
+            return None
+        started = datetime.now()
+        k = _fast_k[0] = _fast_k[0] or KiotClient()          # giữ một client để dùng lại token
+        frm = _fmt_kiot(datetime.fromisoformat(last) - timedelta(minutes=2))
+        n = _sync_invoices(k, last_modified_from=frm) + _sync_orders(k, last_modified_from=frm)   # tải từng lô rồi mới ghi
+        from . import workflow
+        workflow.ingest()
+        db.set_meta("wf_fast_from", started.isoformat(timespec="seconds"))
+        return n
+    finally:
+        _lock.release()
+
+
 def _chunks(items, n=300):
     for i in range(0, len(items), n):
         yield items[i:i + n]
@@ -375,6 +404,15 @@ def _month_windows(days):
     return out
 
 
+def _dl_info(dl):
+    """Người nhận, SĐT, địa chỉ, đối tác giao hàng, khối lượng (gam) trên hoá đơn / đơn đặt (invoiceDelivery / orderDelivery)."""
+    addr = ", ".join(x.strip() for x in (dl.get("address"), dl.get("wardName"), dl.get("locationName")) if x and str(x).strip())
+    pd = dl.get("partnerDelivery") or {}
+    partner = pd.get("name") or pd.get("code") or dl.get("partnerDeliveryName") or ("Đối tác giao hàng" if dl.get("partnerDeliveryId") else "")
+    return ((dl.get("receiver") or "")[:200] or None, (dl.get("contactNumber") or "")[:100] or None, addr[:1000] or None,
+            partner[:200] or None, dl.get("weight") or None)
+
+
 def _sync_invoices(k, **kw):
     n = 0
     con = db.connect()
@@ -382,13 +420,15 @@ def _sync_invoices(k, **kw):
         dl = v.get("invoiceDelivery") or {}
         con.execute("""INSERT OR REPLACE INTO invoices(id,code,purchase_date,branch_id,branch_name,sold_by_id,sold_by_name,
             customer_id,customer_code,customer_name,order_code,total,total_payment,discount,status,status_value,using_cod,
-            created_date,modified_date,delivery_status,delivery_status_value,delivery_code,raw)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            created_date,modified_date,delivery_status,delivery_status_value,delivery_code,raw,description,
+            delivery_receiver,delivery_phone,delivery_address,delivery_partner,delivery_weight)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (v["id"], v.get("code"), _d(v.get("purchaseDate")), v.get("branchId"), v.get("branchName"),
                      v.get("soldById"), v.get("soldByName"), v.get("customerId"), v.get("customerCode"), v.get("customerName"),
                      v.get("orderCode"), _m(v.get("total")), _m(v.get("totalPayment")), _m(v.get("discount")), v.get("status"),
                      v.get("statusValue"), 1 if v.get("usingCod") else 0, _d(v.get("createdDate")), _d(v.get("modifiedDate")),
-                     dl.get("status"), dl.get("statusValue"), dl.get("deliveryCode"), None))
+                     dl.get("status"), dl.get("statusValue"), dl.get("deliveryCode"), None, (v.get("description") or "")[:1000] or None,
+                     *_dl_info(dl)))
         con.execute("DELETE FROM invoice_details WHERE invoice_id=?", (v["id"],))
         net = sum(_m(d.get("subTotal")) or 0 for d in (v.get("invoiceDetails") or []))
         con.execute("UPDATE invoices SET net_total=? WHERE id=?", (net if v.get("invoiceDetails") else _m(v.get("total")), v["id"]))
@@ -516,12 +556,15 @@ def _sync_orders(k, **kw):
         sc = o.get("saleChannel")
         con.execute("""INSERT OR REPLACE INTO orders(id,code,purchase_date,branch_id,branch_name,sold_by_id,sold_by_name,
             customer_id,customer_code,customer_name,total,total_payment,status,status_value,sale_channel,created_date,
-            modified_date,delivery_status,delivery_status_value,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            modified_date,delivery_status,delivery_status_value,raw,description,delivery_receiver,delivery_phone,delivery_address,
+            delivery_partner,delivery_weight,delivery_code)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (o["id"], o.get("code"), _d(o.get("purchaseDate")), o.get("branchId"), o.get("branchName"),
                      o.get("soldById"), o.get("soldByName"), o.get("customerId"), o.get("customerCode"), o.get("customerName"),
                      _m(o.get("total")), _m(o.get("totalPayment")), o.get("status"), o.get("statusValue"),
                      sc.get("name") if isinstance(sc, dict) else o.get("saleChannelName"),
-                     _d(o.get("createdDate")), _d(o.get("modifiedDate")), dl.get("status"), dl.get("statusValue"), None))
+                     _d(o.get("createdDate")), _d(o.get("modifiedDate")), dl.get("status"), dl.get("statusValue"), None,
+                     (o.get("description") or "")[:1000] or None, *_dl_info(dl), dl.get("deliveryCode")))
 
     def flush(buf):
         # ghi cả lô trong một giao dịch ngắn; lúc tải từ KiotViet không giữ khoá ghi nên người dùng lưu không phải chờ
@@ -739,6 +782,20 @@ def start_scheduler():
                 log.exception("work sheet sync failed")
             time.sleep(max(5, config.SYNC_INTERVAL_MIN) * 60)
 
+    def fast():
+        time.sleep(90)
+        while True:
+            wait = 10
+            try:
+                from . import workflow
+                if config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET and workflow.auto_on():
+                    sync_recent()
+                    wait = max(1, config.WF_SYNC_MIN) if 7 <= workflow._now().hour < 22 else 10   # ngoài giờ: 10 phút / lần
+            except Exception:
+                log.exception("workflow fast sync failed")
+            time.sleep(wait * 60)
+
     t = threading.Thread(target=loop, daemon=True, name="kiot-sync")
     t.start()
+    threading.Thread(target=fast, daemon=True, name="wf-fast-sync").start()
     return t
