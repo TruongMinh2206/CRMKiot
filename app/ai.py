@@ -20,7 +20,7 @@ import anthropic
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import config, db, reports, work, ai_act, ai_view, ai_brief
-from .main_auth import current_user, is_admin, can, CUSTOMER_PAGES, COOKIE
+from .main_auth import current_user, is_admin, can, cash_scope, CUSTOMER_PAGES, COOKIE
 
 router = APIRouter(prefix="/api/ai")
 DEFAULT_LIMIT = 30
@@ -519,7 +519,9 @@ def _system(user=None):
                  f"{'; phạm vi ' + scope_vn if scope_vn and not is_admin(u) else ''}"
                  f"{'; trang được xem: ' + ', '.join(u.get('pages') or []) if not is_admin(u) else ''}). "
                  "Chỉ trả lời trong phạm vi quyền này; hỏi số liệu ngoài quyền (trang không được xem, sale / team khác) thì nói rõ tài khoản "
-                 "không có quyền xem, không suy đoán hay ước lượng con số")
+                 "không có quyền xem, không suy đoán hay ước lượng con số"
+                 + ("" if cash_scope(u) == "all" else "; sổ quỹ: chỉ được xem phiếu thu / chi của khách (bảng cashflow), "
+                    "hỏi tổng sổ quỹ đầy đủ / phiếu chi nhà cung cấp, nhân viên… thì nói không có quyền"))
     today = work.now().date()
     staff = "\n".join(f"- {p['name']} | {p['username']} | {p['dept']}" for p in work.people())
     rules = (db.get_meta("ai_rules") or "").strip()
@@ -626,6 +628,9 @@ def _run_one(user, cookie, c, actions):
         return ai_act.run(user, name, args, actions)
     if not biz(user) and not work._see_all(user):     # việc / KPI giờ: chỉ trong phòng của người hỏi
         args = dict(args, dept=user.get("dept") or "-")
+    if name == "sql_query" and cash_scope(user) != "all" and re.search(r"(?i)\bcashbook\b", str(args.get("sql") or "")):
+        return json.dumps({"error": "Tài khoản này chỉ xem được phiếu thu / chi của khách: dùng bảng cashflow, "
+                                    "không xem được sổ quỹ đầy đủ (bảng cashbook)"}, ensure_ascii=False)
     return run_tool(name, args)
 
 

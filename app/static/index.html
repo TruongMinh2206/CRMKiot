@@ -668,6 +668,7 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .fbkadd{padding:12px 14px}.fbkc{gap:5px;cursor:pointer}.fbklink{font-size:12.5px;white-space:nowrap;flex:none}.fbkwho{display:inline-flex}.fbkwho i{width:20px;height:20px;border-radius:50%;background:var(--brand-2);color:var(--brand);font-style:normal;font-size:11px;font-weight:700;display:grid;place-items:center;margin-left:-4px;border:1.5px solid var(--surface)}.fbkwho i:first-child{margin-left:0}
 .fbkboard .evcol{max-height:calc(100vh - 330px);min-height:180px}.fbkas{padding:3px 6px;font-size:13px;max-width:100%}
 @media (max-width:760px){.fbkboard .evcol{max-height:none}}
+.ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
 </style>
 </head>
 <body>
@@ -892,19 +893,55 @@ async function overview(){
   </div><div class="grid g2" style="margin-top:14px">
     <div class="card"><h3>Doanh số theo ngày</h3><div class="chart pie"><canvas id="cDaily"></canvas></div></div>
     <div class="card"><h3>Tỷ trọng doanh số theo sale <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart pie"><canvas id="cSale"></canvas></div></div>
-  </div><div id="alerts"></div><div style="margin-top:14px">
-    <div class="card"><h3>Sinh nhật 7 ngày tới <span class="x"><a href="#birthdays">xem tất cả</a></span></h3>
-      ${d.birthdays.length?`<div class="tablewrap" style="max-height:300px"><table><tr><th>Ngày</th><th>Khách</th><th>SĐT</th><th>Sale</th></tr>${d.birthdays.map(b=>`<tr><td>${b.birthday_ddmm} ${b.days_until===0?'<span class="tag good">hôm nay</span>':b.days_until===1?'<span class="tag warn">mai</span>':''}</td><td class="name"><a href="#" onclick="openCustomer(${b.id});return false">${esc(b.name)}</a></td><td>${esc((b.contact_number||'').slice(0,12))}</td><td>${esc(b.sale)}</td></tr>`).join('')}</table></div>`:'<div class="empty">Không có sinh nhật trong 7 ngày tới</div>'}</div>
-  </div>`;
+  </div><div id="ovCash"></div><div id="ovWork"></div>`;
   bindTopbar();
-  api('/alerts').then(al=>{const el=$('#alerts');if(!el||state.page!=='overview')return;al=al.filter(a=>canPage(String(a.href||'').slice(1)));
-    el.innerHTML=`<div class="card" style="margin-top:14px"><h3>Cần xử lý hôm nay <span class="x">tính đến thời điểm đồng bộ gần nhất</span></h3>${al.length?al.map(a=>`<a href="${a.href}" ${a.key==='expiry'?`onclick="state.prodTab='expiry'"`:a.key==='bdgift'?`onclick="state.bdTab='gifts';state.bdYm=''"`:''} class="task" style="text-decoration:none;color:inherit;align-items:center"><span class="tag ${a.level}" style="min-width:44px;text-align:center;font-size:14.5px">${fmt(a.n)}</span><div class="t"><b>${esc(a.title)}${a.amount?` · ${fmtK(a.amount)}`:''}</b><span class="small muted">${esc(a.note||'')}</span></div><span class="muted">›</span></a>`).join(''):'<div class="empty">Không có gì cần xử lý gấp.</div>'}</div>`}).catch(()=>{});
+  ovCash();ovWork();
   chart('cDaily',{type:'bar',data:{labels:s.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[{data:s.daily.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},
     options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+s.daily[c.dataIndex].n+' HĐ'}}}})});
   const sr=(await api('/report/sales?'+qs())).filter(r=>r.revenue>0).slice(0,12);
   pieChart('cSale',sr.map(r=>r.sale),sr.map(r=>r.revenue),i=>fmt(sr[i].revenue)+' đ · '+sr[i].buying_customers+' KH có mua');
 }
 
+// Tổng quan · Sổ quỹ: quản trị / BGĐ / kế toán quỹ (quyền "Xem sổ quỹ đầy đủ") thấy mọi phiếu; kế toán khác chỉ phiếu của khách (máy chủ tự lọc)
+const OV_PT={C:'Khách hàng',S:'Nhà cung cấp',U:'Nhân viên',D:'Đối tác giao hàng',O:'Khác','':'Khác'};
+async function ovCash(){const el=$('#ovCash');if(!el||!(isAdmin()||can('cashbook_all')||can('manage')))return;
+  let d;try{d=await api('/cashbook/summary?'+qs())}catch(e){return}
+  if(state.page!=='overview'||!$('#ovCash'))return;
+  const T=d.total,P=d.prev,net=T.thu+T.chi,pnet=P.thu+P.chi,pct=(a,b)=>b?(a-b)/Math.abs(b)*100:null,full=d.scope==='all';
+  const sg=v=>(v<0?'−':'')+fmtK(Math.abs(v));const dInv=v=>delta(v).replace(/delta (up|down)/,(m,k)=>'delta '+(k==='up'?'down':'up'));   // chi tăng là xấu: đổi màu
+  const tile=(h,v,sub,col)=>`<div class="card tile"><h3>${h}</h3><div class="v"${col?` style="color:var(${col})"`:''}>${v}</div><div class="d">${sub}</div></div>`;
+  const row=(l,x)=>`<tr><td>${l}</td><td class="r" style="color:var(--good)">${x.thu?fmt(x.thu):''}</td><td class="r" style="color:var(--bad)">${x.chi?fmt(-x.chi):''}</td><td class="r">${fmt(x.n)}</td></tr>`;
+  const head='<thead><tr><th></th><th class="r">Thu</th><th class="r">Chi</th><th class="r">Số phiếu</th></tr></thead>';
+  el.innerHTML=`<div class="ovsec"><h2>Sổ quỹ thu chi</h2><span class="small muted">${full?'mọi phiếu thu / chi như màn Sổ quỹ KiotViet':'chỉ phiếu thu / chi của khách hàng'}${d.synced_at?' · đồng bộ lúc '+dhm(d.synced_at):''}</span></div>
+  <div class="grid g4">${tile('Tổng thu',fmtK(T.thu),`${delta(pct(T.thu,P.thu))} so kỳ trước (${fmtK(P.thu)})`,'--good')}
+    ${tile('Tổng chi',fmtK(-T.chi),`${dInv(pct(-T.chi,-P.chi))} so kỳ trước (${fmtK(-P.chi)})`,'--bad')}
+    ${tile('Thu − chi',sg(net),`kỳ trước ${sg(pnet)}`,net<0?'--bad':'')}
+    ${tile('Số phiếu',fmt(T.n),d.by_method.slice(0,3).map(m=>esc(m.method)+' '+sg(m.thu+m.chi)).join(' · ')||'–')}</div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Thu / chi theo ngày</h3><div class="chart pie"><canvas id="cCash"></canvas></div></div>
+    <div class="card"><h3>Theo loại thu chi</h3>${d.by_group.length?`<div class="tablewrap" style="max-height:300px"><table>${head}<tbody>${d.by_group.map(g=>row(`${esc(g.cash_group)}${full?`<div class="small muted">${OV_PT[g.partner_type]||esc(g.partner_type)}</div>`:''}`,g)).join('')}</tbody></table></div>`:'<div class="empty">Chưa có phiếu trong kỳ</div>'}
+    ${d.by_branch.length>1?`<div class="tablewrap" style="margin-top:10px"><table>${head.replace('<th></th>','<th>Chi nhánh</th>')}<tbody>${d.by_branch.map(x=>row(esc(x.branch),x)).join('')}</tbody></table></div>`:''}</div></div>`;
+  chart('cCash',{type:'bar',data:{labels:d.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[
+      {label:'Thu',data:d.daily.map(x=>x.thu),backgroundColor:css('--s3'),borderRadius:3},{label:'Chi',data:d.daily.map(x=>-x.chi),backgroundColor:css('--s8'),borderRadius:3}]},
+    options:Object.assign(gridOpt(),{plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}})});
+}
+// Tổng quan · Công việc: BGĐ / quản trị xem toàn công ty, trưởng phòng xem phòng mình (cùng số liệu tab "Toàn công ty" ở Giao việc & KPI)
+async function ovWork(){const el=$('#ovWork');if(!el||!(can('task_all')||can('work_manage')))return;
+  let d;try{d=await api(`/work/overview?from_d=${state.from}&to_d=${state.to}`)}catch(e){return}
+  if(state.page!=='overview'||!$('#ovWork'))return;
+  const T=d.total,many=d.depts.length>1,kc=p=>p==null?'':p>=85?'good':p>=65?'info':p>=50?'warn':'bad',pc=v=>v==null?'–':hv(v)+'%';
+  const tile=(h,v,sub,cls)=>`<div class="card tile"><h3>${h}</h3><div class="v ${cls||''}">${v}</div><div class="d">${sub}</div></div>`;
+  const L=many?d.depts:d.people;
+  el.innerHTML=`<div class="ovsec"><h2>Công việc ${d.all?'toàn công ty':'của phòng'}</h2><span class="small muted">${dmy(d.from)} → ${dmy(d.to)}</span><span style="flex:1"></span><a href="#work" onclick="state.wk=Object.assign(state.wk||{f:'open',who:''},{tab:'all',period:'custom',from:'${d.from}',to:'${d.to}'})">xem đầy đủ ›</a></div>
+  <div class="grid g4">${tile('KPI năng suất trung bình',pc(T.kpi_avg),`${T.people} người${many?' · '+d.depts.length+' phòng':''}`)}
+    ${tile('Tổng việc trong kỳ',fmt(T.n_total),`${fmt(T.n_done)} đã làm · ${fmt(T.n_doing)} đang làm`)}
+    ${tile('Quá hạn',fmt(T.overdue),`${fmt(T.not_accepted)} việc chưa nhận`,T.overdue?'wkwarn':'')}
+    ${tile('Chờ duyệt',fmt(T.review),T.review_old?`<span class="wkwarn">${T.review_old} việc chờ quá 3 ngày</span>`:'không có việc chờ lâu')}</div>
+  <div class="card" style="margin-top:14px"><div class="tablewrap" style="max-height:420px"><table><thead><tr><th>${many?'Phòng':'Nhân sự'}</th><th class="r">${many?'KPI TB':'KPI năng suất'}</th><th class="r">Tổng việc</th><th class="r">Đã làm</th><th class="r">Đang làm</th><th class="r">Quá hạn</th><th class="r">Chưa nhận</th>${many?'<th class="r">Chờ duyệt</th>':''}<th class="r">% đúng hạn</th><th class="r">★</th></tr></thead>
+    <tbody>${L.map(x=>{const k=many?x.kpi_avg:x.kpi_pct;return `<tr><td><b>${esc(x.name)}</b>${many&&!x.approver?' <span class="tag warn" title="Phòng chưa có trưởng phòng / leader duyệt việc">Không có người duyệt</span>':''}${many?`<div class="small muted">${x.people} người</div>`:''}</td>
+      <td class="r"><span class="tag ${kc(k)}">${pc(k)}</span>${!many&&x.rank?` <b>${x.rank}</b>`:''}</td><td class="r"><b>${fmt(x.n_total)}</b></td><td class="r">${fmt(x.n_done)}</td><td class="r">${fmt(x.n_doing)}</td>
+      <td class="r ${x.overdue?'wkwarn':''}">${fmt(x.overdue)}</td><td class="r">${fmt(x.not_accepted)}</td>${many?`<td class="r">${fmt(x.review)}${x.review_old?`<div class="small wkwarn">${x.review_old} chờ ≥ 3 ngày</div>`:''}</td>`:''}
+      <td class="r">${pc(x.ontime_pct)}</td><td class="r">${x.stars?'<span class="wkstar on">★</span>'+x.stars:''}</td></tr>`}).join('')||'<tr><td colspan="10" class="empty">Chưa có dữ liệu</td></tr>'}</tbody></table></div></div>`;
+}
 async function sales(){
   const rows=await api('/report/sales?'+qs());const m=$('#main');
   const tot=k=>rows.reduce((a,r)=>a+(r[k]||0),0);

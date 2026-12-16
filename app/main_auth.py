@@ -22,13 +22,14 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
          "work_assign": "Giao việc nội bộ cho người khác (trong phòng mình; có quyền xem việc mọi người thì giao cho mọi phòng)",
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
+         "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
 _ALL = [p for p in PAGES if p != "settings"]
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL, "all", ["manage", "event_edit", "export", "task_all", "work_assign"]),
+    ("bgd", "Ban giám đốc", _ALL, "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all"]),
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
@@ -122,6 +123,14 @@ def seed_roles():
                 if "campaign" in pg and "pos" not in pg:
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["pos"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('pos_page_v1','1')")
+        # Một lần: Ban giám đốc xem sổ quỹ đầy đủ (kế toán quỹ: quản trị tích quyền này cho nhóm của họ; kế toán khác chỉ thấy phiếu của khách)
+        if not con.execute("SELECT 1 FROM meta WHERE key='cashbook_perm_v1'").fetchone():
+            r = con.execute("SELECT perms FROM roles WHERE code='bgd'").fetchone()
+            if r:
+                cur = json.loads(r["perms"] or "[]")
+                if "cashbook_all" not in cur:
+                    con.execute("UPDATE roles SET perms=? WHERE code='bgd'", (json.dumps(cur + ["cashbook_all"]),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('cashbook_perm_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
@@ -218,6 +227,13 @@ def can(user, perm):
 def is_mgr(user):
     """Quyền quản lý dữ liệu (trước đây: quản trị + kế toán)."""
     return can(user, "manage")
+
+
+def cash_scope(user):
+    """Sổ quỹ: "all" = mọi phiếu (quản trị, BGĐ, kế toán quỹ), "C" = chỉ phiếu thu / chi của khách (kế toán khác), None = không xem."""
+    if is_admin(user) or can(user, "cashbook_all"):
+        return "all"
+    return "C" if can(user, "manage") else None
 
 
 def team_names(user):

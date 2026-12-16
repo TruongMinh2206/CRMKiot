@@ -17,7 +17,7 @@ app = FastAPI(title="KiotViet CRM", docs_url=None, redoc_url=None)
 STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
-                        roles_list, slug, pages_for)
+                        roles_list, slug, pages_for, cash_scope)
 from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos
 
 
@@ -488,26 +488,65 @@ def _admin_only(user):
         raise HTTPException(403, "Chỉ quản trị được quản lý tài khoản và phân quyền")
 
 
+def _cash_scope_or_403(user):
+    sc = cash_scope(user)
+    if not sc:
+        raise HTTPException(403, "Chỉ ban giám đốc / kế toán / quản trị xem được sổ quỹ")
+    return sc
+
+
+def _cash_where(sc, alias=""):
+    """Phiếu còn hiệu lực trong khoảng ngày; kế toán không có quyền sổ quỹ đầy đủ chỉ thấy phiếu của khách."""
+    a = alias + "." if alias else ""
+    w = f"{a}trans_date BETWEEN ? AND ? AND COALESCE({a}status,0)=0"
+    return w + (f" AND {a}partner_type='C'" if sc == "C" else "")
+
+
+_CASH_SUM = """COUNT(*) n, COALESCE(SUM(CASE WHEN {a}amount>0 THEN {a}amount END),0) thu,
+               COALESCE(SUM(CASE WHEN {a}amount<0 THEN {a}amount END),0) chi"""
+
+
 @app.get("/api/cashbook/day")
 def cashbook_day(d: str, user=Depends(current_user)):
-    """Tổng sổ quỹ một ngày (mọi loại phiếu) để đối chiếu với màn Sổ quỹ của KiotViet. Chỉ người quản lý dữ liệu."""
-    if not (is_admin(user) or can(user, "manage")):
-        raise HTTPException(403, "Chỉ kế toán / ban giám đốc / quản trị")
+    """Tổng sổ quỹ một ngày (mọi loại phiếu) để đối chiếu với màn Sổ quỹ của KiotViet."""
+    sc = _cash_scope_or_403(user)
     d = d[:10]
-    w = "trans_date BETWEEN ? AND ? AND COALESCE(status,0)=0"
+    w = _cash_where(sc)
     a = (d, d + " 23:59:59")
-    tot = db.one(f"""SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) thu,
-                     COALESCE(SUM(CASE WHEN amount<0 THEN amount END),0) chi FROM cashbook WHERE {w}""", a)
-    return {"d": d, "total": tot, "synced_at": db.get_meta("cashbook_at"),
-            "by_type": db.rows(f"""SELECT COALESCE(partner_type,'') partner_type, COALESCE(cash_group,'') cash_group, COUNT(*) n,
-                                   COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) thu, COALESCE(SUM(CASE WHEN amount<0 THEN amount END),0) chi
+    tot = db.one(f"SELECT {_CASH_SUM.format(a='')} FROM cashbook WHERE {w}", a)
+    return {"d": d, "scope": sc, "total": tot, "synced_at": db.get_meta("cashbook_at"),
+            "by_type": db.rows(f"""SELECT COALESCE(partner_type,'') partner_type, COALESCE(cash_group,'') cash_group, {_CASH_SUM.format(a='')}
                                    FROM cashbook WHERE {w} GROUP BY 1,2 ORDER BY ABS(SUM(amount)) DESC""", a),
-            "by_branch": db.rows("""SELECT b.branch_id, COALESCE(br.name,'') branch, COUNT(*) n,
-                                     COALESCE(SUM(CASE WHEN b.amount>0 THEN b.amount END),0) thu, COALESCE(SUM(CASE WHEN b.amount<0 THEN b.amount END),0) chi
+            "by_branch": db.rows(f"""SELECT b.branch_id, COALESCE(br.name,'') branch, {_CASH_SUM.format(a='b.')}
                                      FROM cashbook b LEFT JOIN branches br ON br.id=b.branch_id
-                                     WHERE b.trans_date BETWEEN ? AND ? AND COALESCE(b.status,0)=0 GROUP BY 1,2""", a),
-            "cancelled": db.one("SELECT COUNT(*) n FROM cashbook WHERE trans_date BETWEEN ? AND ? AND COALESCE(status,0)<>0", a)["n"],
-            "keys": sorted(json.loads((db.one("SELECT raw FROM cashbook ORDER BY id DESC LIMIT 1") or {}).get("raw") or "{}").keys())}
+                                     WHERE {_cash_where(sc, 'b')} GROUP BY 1,2""", a),
+            "cancelled": db.one("SELECT COUNT(*) n FROM cashbook WHERE trans_date BETWEEN ? AND ? AND COALESCE(status,0)<>0"
+                                + (" AND partner_type='C'" if sc == "C" else ""), a)["n"]}
+
+
+@app.get("/api/cashbook/summary")
+def cashbook_summary(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
+    """Sổ quỹ thu / chi theo kỳ cho trang Tổng quan: tổng, so kỳ trước, theo ngày, theo loại thu chi, theo chi nhánh.
+    Quản trị / BGĐ / kế toán quỹ (quyền cashbook_all): mọi phiếu; kế toán khác: chỉ phiếu của khách."""
+    sc = _cash_scope_or_403(user)
+    f, t = _dates(from_d, to_d)
+    days = (date.fromisoformat(t) - date.fromisoformat(f)).days + 1
+    pf = (date.fromisoformat(f) - timedelta(days=days)).isoformat()
+    pt = (date.fromisoformat(f) - timedelta(days=1)).isoformat()
+    w = _cash_where(sc)
+    a = (f, t + " 23:59:59")
+    q = lambda sql, args=a: db.rows(sql, args)
+    return {"from": f, "to": t, "scope": sc, "synced_at": db.get_meta("cashbook_at"),
+            "total": db.one(f"SELECT {_CASH_SUM.format(a='')} FROM cashbook WHERE {w}", a),
+            "prev": db.one(f"SELECT {_CASH_SUM.format(a='')} FROM cashbook WHERE {w}", (pf, pt + " 23:59:59")),
+            "daily": q(f"SELECT substr(trans_date,1,10) d, {_CASH_SUM.format(a='')} FROM cashbook WHERE {w} GROUP BY 1 ORDER BY 1"),
+            "by_group": q(f"""SELECT COALESCE(partner_type,'') partner_type, COALESCE(NULLIF(cash_group,''),'(Không ghi loại)') cash_group,
+                              {_CASH_SUM.format(a='')} FROM cashbook WHERE {w} GROUP BY 1,2 ORDER BY ABS(SUM(amount)) DESC"""),
+            "by_method": q(f"""SELECT COALESCE(NULLIF(method,''),'(khác)') method, {_CASH_SUM.format(a='')}
+                               FROM cashbook WHERE {w} GROUP BY 1 ORDER BY ABS(SUM(amount)) DESC"""),
+            "by_branch": q(f"""SELECT COALESCE(br.name,'(Không rõ chi nhánh)') branch, {_CASH_SUM.format(a='b.')}
+                               FROM cashbook b LEFT JOIN branches br ON br.id=b.branch_id
+                               WHERE {_cash_where(sc, 'b')} GROUP BY 1 ORDER BY SUM(ABS(b.amount)) DESC""")}
 
 
 @app.get("/api/users")
