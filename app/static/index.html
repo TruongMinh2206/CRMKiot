@@ -668,6 +668,7 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .fbkadd{padding:12px 14px}.fbkc{gap:5px;cursor:pointer}.fbklink{font-size:12.5px;white-space:nowrap;flex:none}.fbkwho{display:inline-flex}.fbkwho i{width:20px;height:20px;border-radius:50%;background:var(--brand-2);color:var(--brand);font-style:normal;font-size:11px;font-weight:700;display:grid;place-items:center;margin-left:-4px;border:1.5px solid var(--surface)}.fbkwho i:first-child{margin-left:0}
 .fbkboard .evcol{max-height:calc(100vh - 330px);min-height:180px}.fbkas{padding:3px 6px;font-size:13px;max-width:100%}
 @media (max-width:760px){.fbkboard .evcol{max-height:none}}
+.poshero{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.posstat{border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}.posstat span{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.posstat b{font-size:24px;line-height:1.2}.posstat small{color:var(--muted)}.posstat.ok b{color:var(--good)}.posstat.bad b{color:var(--bad)}.posbar{grid-column:1/-1}.posbar .row{gap:8px;align-items:baseline;margin-bottom:6px}.posbar b{font-size:20px}.pbar{height:10px;border-radius:6px;background:var(--border);overflow:hidden}.pbar i{display:block;height:100%;border-radius:6px}.poscl>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:15px}.poscl>div b{font-size:16px;white-space:nowrap}@media(max-width:640px){.poshero{grid-template-columns:1fr}}
 .ovclick{cursor:pointer}tr.ovclick:hover td{background:var(--hover,rgba(127,127,127,.08))}.card.tile.ovclick:hover{border-color:var(--s1)}
 .ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
 </style>
@@ -1438,7 +1439,7 @@ async function customers(){
 const POS_TAG={run:'info',done:'good',expired:'bad',stopped:''};
 // Khách ghi bằng tên: mỗi tên ghép đúng một khách KiotViet mang tên đó; trùng tên thì chọn khách mua nhiều nhất (cần kiểm tra)
 const posDup=g=>g.dup>1?` <span class="tag warn" title="Có ${g.dup} khách trùng tên, đã chọn khách mua nhiều nhất — bấm Sửa để chọn đúng khách">trùng tên</span>`:'';
-const posCustRev=(n,v)=>`${esc(n)}: <b>${fmt(v||0)}</b>`;   // tên khách: doanh số từ ngày ghi nhận (cùng cách tính cột Đã bán)
+const posCustRev=(n,v)=>`<div><span>${esc(n)}</span><b>${fmt(v||0)}</b></div>`;   // tên khách: doanh số từ ngày ghi nhận (cùng cách tính cột Đã bán)
 const posCustTxt=c=>c.linked?`<b>${esc(c.name)}</b>`:(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">(ghép từ tên "${esc(g.part)}")</span>${posDup(g)}`).join('<br>'):`${esc(c.name)} <span class="small muted">(chưa thấy trên KiotViet)</span>`;
 async function pos(){
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const s=d.summary,m=$('#main');
@@ -1473,15 +1474,17 @@ async function posOpen(id){const r=await api('/pos/'+id);
   const tb=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:320px"><table><thead><tr>${cols.map(([h,c])=>`<th class="${c||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
   const grp=[...r.brands,...(r.dqm?['Hàng độc quyền mới']:[])];
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(r.kind_vn)} · ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
-    <div class="card" style="margin:12px 0;box-shadow:none"><div class="kv">
-      <b>Khách</b><span>${r.customers.map(c=>c.linked?posCustRev(c.name,c.revenue)
-        :(c.group||[]).length?c.group.map(g=>posCustRev(g.name,g.revenue)).join('<br>')
-        :`${esc(c.name)} <span class="small muted">(chưa thấy khách KiotViet mang tên này — bấm Sửa để chọn khách, chưa tính doanh số)</span>`).join('<br>')}</span>
+    <div class="poshero"><div class="posstat"><span>Cần bán</span><b>${fmt(r.target)}</b><small>${fmt(r.total)} × ${hv(r.factor)}${r.end_day?` · hạn ${dmy(r.end_day)}`:''}</small></div>
+      <div class="posstat ${r.reached_at?'ok':''}"><span>Đã bán</span><b>${fmt(r.revenue)}</b><small>từ ${dmy(r.day)} đến nay</small></div>
+      <div class="posstat ${r.reached_at?'ok':r.missing?'bad':''}"><span>${r.reached_at?'Đạt ngày':'Còn thiếu'}</span><b>${r.reached_at?dmy(r.reached_at):fmt(r.missing)}</b><small><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span></small></div>
+      <div class="posbar"><div class="row"><b>${r.pct==null?'–':hv(r.pct)+'%'}</b><span class="small muted">tiến độ doanh số cần bán</span></div><div class="pbar"><i style="width:${Math.min(100,r.pct||0)}%;background:var(${r.reached_at?'--good':(r.pct||0)>=50?'--s1':'--warn'})"></i></div></div></div>
+    <h3 style="margin:14px 0 6px">Khách · doanh số từ ngày ghi nhận</h3><div class="poscl">${r.customers.map(c=>c.linked?posCustRev(c.name,c.revenue)
+        :(c.group||[]).length?c.group.map(g=>posCustRev(g.name,g.revenue)).join('')
+        :`<div><span>${esc(c.name)} <span class="small muted">(chưa thấy khách KiotViet mang tên này — bấm Sửa để chọn khách)</span></span><b class="muted">–</b></div>`).join('')}</div>
+    <div class="kv small" style="margin-top:12px">
       <b>Phụ trách</b><span>${esc(r.owner||'')}${r.title?` · ${esc(r.title)}`:''}</span>
       <b>Tổng chi phí</b><span>quà ${fmt(r.gift_total)} + chi phí phát sinh ${fmt(r.cost_total)} = <b>${fmt(r.total)}</b></span>
-      <b>Cần bán</b><span>${fmt(r.total)} × ${hv(r.factor)} = <b>${fmt(r.target)}</b>${r.end_day?` · hạn ${dmy(r.end_day)}`:''}</span>
-      <b>Tính nhóm hàng</b><span>${grp.length?esc(grp.join(', ')):'Mọi mặt hàng'}</span>
-      <b>Đã bán</b><span><b>${fmt(r.revenue)}</b> = ${r.pct==null?'–':hv(r.pct)+'%'} · <span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?` ngày ${dmy(r.reached_at)}`:r.missing?` · còn thiếu ${fmt(r.missing)}`:''}</span></div></div>
+      <b>Tính nhóm hàng</b><span>${grp.length?esc(grp.join(', ')):'Mọi mặt hàng'}</span></div>
     <h3 style="margin:12px 0 6px">Quà tặng</h3>${tb(r.gifts.map(g=>`<tr><td class="small muted">${esc(g.code)}</td><td>${esc(g.name)}</td><td class="r">${hv(g.qty)}</td><td class="r">${fmt(g.price)}</td><td class="r">${fmt(g.qty*g.price)}</td></tr>`),[['Mã'],['Hàng'],['SL','r'],['Đơn giá','r'],['Thành tiền','r']],'Không có quà.')}
     <h3 style="margin:12px 0 6px">Chi phí phát sinh</h3>${tb(r.costs.map(c=>`<tr><td>${esc(c.name)}</td><td class="r">${fmt(c.amount)}</td></tr>`),[['Khoản'],['Số tiền','r']],'Không có chi phí phát sinh.')}
     <h3 style="margin:12px 0 6px">Hoá đơn được tính (${r.lines.length} dòng)</h3>${tb(r.lines.map(x=>`<tr><td class="small">${dmy(x.d)}</td><td class="small muted">${esc(x.code)}</td><td>${esc(x.pn)}${x.kind==='return'?' <span class="tag bad">trả hàng</span>':''}</td><td class="r">${hv(x.q)}</td><td class="r">${fmt(x.amt)}</td><td class="r"><b>${fmt(x.running)}</b></td></tr>`),[['Ngày'],['Hoá đơn'],['Hàng'],['SL','r'],['Tiền','r'],['Luỹ kế','r']],'Chưa có hoá đơn nào đúng nhóm hàng từ ngày hỗ trợ.')}`);
