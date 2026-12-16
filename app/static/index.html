@@ -668,6 +668,7 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .fbkadd{padding:12px 14px}.fbkc{gap:5px;cursor:pointer}.fbklink{font-size:12.5px;white-space:nowrap;flex:none}.fbkwho{display:inline-flex}.fbkwho i{width:20px;height:20px;border-radius:50%;background:var(--brand-2);color:var(--brand);font-style:normal;font-size:11px;font-weight:700;display:grid;place-items:center;margin-left:-4px;border:1.5px solid var(--surface)}.fbkwho i:first-child{margin-left:0}
 .fbkboard .evcol{max-height:calc(100vh - 330px);min-height:180px}.fbkas{padding:3px 6px;font-size:13px;max-width:100%}
 @media (max-width:760px){.fbkboard .evcol{max-height:none}}
+.ovclick{cursor:pointer}tr.ovclick:hover td{background:var(--hover,rgba(127,127,127,.08))}.card.tile.ovclick:hover{border-color:var(--s1)}
 .ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
 </style>
 </head>
@@ -906,24 +907,43 @@ async function overview(){
 const OV_PT={C:'Khách hàng',S:'Nhà cung cấp',U:'Nhân viên',D:'Đối tác giao hàng',O:'Khác','':'Khác'};
 async function ovCash(){const el=$('#ovCash');if(!el||!(isAdmin()||can('cashbook_all')||can('manage')))return;
   let d;try{d=await api('/cashbook/summary?'+qs())}catch(e){return}
-  if(state.page!=='overview'||!$('#ovCash'))return;
+  if(state.page!=='overview'||!$('#ovCash'))return;state.ovCashD=d;
   const T=d.total,P=d.prev,net=T.thu+T.chi,pnet=P.thu+P.chi,pct=(a,b)=>b?(a-b)/Math.abs(b)*100:null,full=d.scope==='all';
   const sg=v=>(v<0?'−':'')+fmtK(Math.abs(v));const dInv=v=>delta(v).replace(/delta (up|down)/,(m,k)=>'delta '+(k==='up'?'down':'up'));   // chi tăng là xấu: đổi màu
-  const tile=(h,v,sub,col)=>`<div class="card tile"><h3>${h}</h3><div class="v"${col?` style="color:var(${col})"`:''}>${v}</div><div class="d">${sub}</div></div>`;
-  const row=(l,x)=>`<tr><td>${l}</td><td class="r" style="color:var(--good)">${x.thu?fmt(x.thu):''}</td><td class="r" style="color:var(--bad)">${x.chi?fmt(-x.chi):''}</td><td class="r">${fmt(x.n)}</td></tr>`;
+  const tile=(h,v,sub,col,k)=>`<div class="card tile ovclick" onclick="ovCashOpen('${k}')" title="Bấm để xem từng phiếu"><h3>${h}</h3><div class="v"${col?` style="color:var(${col})"`:''}>${v}</div><div class="d">${sub}</div></div>`;
+  const row=(l,x,k)=>`<tr class="ovclick" onclick="ovCashOpen('${k}')" title="Bấm để xem từng phiếu"><td>${l}</td><td class="r" style="color:var(--good)">${x.thu?fmt(x.thu):''}</td><td class="r" style="color:var(--bad)">${x.chi?fmt(-x.chi):''}</td><td class="r">${fmt(x.n)}</td></tr>`;
   const head='<thead><tr><th></th><th class="r">Thu</th><th class="r">Chi</th><th class="r">Số phiếu</th></tr></thead>';
   el.innerHTML=`<div class="ovsec"><h2>Sổ quỹ thu chi</h2><span class="small muted">${full?'mọi phiếu thu / chi như màn Sổ quỹ KiotViet':'chỉ phiếu thu / chi của khách hàng'}${d.synced_at?' · đồng bộ lúc '+dhm(d.synced_at):''}</span></div>
-  <div class="grid g4">${tile('Tổng thu',fmtK(T.thu),`${delta(pct(T.thu,P.thu))} so kỳ trước (${fmtK(P.thu)})`,'--good')}
-    ${tile('Tổng chi',fmtK(-T.chi),`${dInv(pct(-T.chi,-P.chi))} so kỳ trước (${fmtK(-P.chi)})`,'--bad')}
-    ${tile('Thu − chi',sg(net),`kỳ trước ${sg(pnet)}`,net<0?'--bad':'')}
-    ${tile('Số phiếu',fmt(T.n),d.by_method.slice(0,3).map(m=>esc(m.method)+' '+sg(m.thu+m.chi)).join(' · ')||'–')}</div>
-  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Thu / chi theo ngày</h3><div class="chart pie"><canvas id="cCash"></canvas></div></div>
-    <div class="card"><h3>Theo loại thu chi</h3>${d.by_group.length?`<div class="tablewrap" style="max-height:300px"><table>${head}<tbody>${d.by_group.map(g=>row(`${esc(g.cash_group)}${full?`<div class="small muted">${OV_PT[g.partner_type]||esc(g.partner_type)}</div>`:''}`,g)).join('')}</tbody></table></div>`:'<div class="empty">Chưa có phiếu trong kỳ</div>'}
-    ${d.by_branch.length>1?`<div class="tablewrap" style="margin-top:10px"><table>${head.replace('<th></th>','<th>Chi nhánh</th>')}<tbody>${d.by_branch.map(x=>row(esc(x.branch),x)).join('')}</tbody></table></div>`:''}</div></div>`;
+  <div class="grid g4">${tile('Tổng thu',fmtK(T.thu),`${delta(pct(T.thu,P.thu))} so kỳ trước (${fmtK(P.thu)})`,'--good','thu')}
+    ${tile('Tổng chi',fmtK(Math.abs(T.chi)),`${dInv(pct(-T.chi,-P.chi))} so kỳ trước (${fmtK(Math.abs(P.chi))})`,'--bad','chi')}
+    ${tile('Thu − chi',sg(net),`kỳ trước ${sg(pnet)}`,net<0?'--bad':'','all')}
+    ${tile('Số phiếu',fmt(T.n),d.by_method.slice(0,3).map(m=>esc(m.method)+' '+sg(m.thu+m.chi)).join(' · ')||'–','','all')}</div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Thu / chi theo ngày <span class="x">bấm cột để xem phiếu</span></h3><div class="chart pie"><canvas id="cCash"></canvas></div></div>
+    <div class="card"><h3>Theo loại thu chi <span class="x">bấm dòng để xem phiếu</span></h3>${d.by_group.length?`<div class="tablewrap" style="max-height:300px"><table>${head}<tbody>${d.by_group.map((g,i)=>row(`${esc(g.cash_group)}${full?`<div class="small muted">${OV_PT[g.partner_type]||esc(g.partner_type)}</div>`:''}`,g,'g'+i)).join('')}</tbody></table></div>`:'<div class="empty">Chưa có phiếu trong kỳ</div>'}
+    ${d.by_branch.length>1?`<div class="tablewrap" style="margin-top:10px"><table>${head.replace('<th></th>','<th>Chi nhánh</th>')}<tbody>${d.by_branch.map((x,i)=>row(esc(x.branch),x,'b'+i)).join('')}</tbody></table></div>`:''}</div></div>`;
   chart('cCash',{type:'bar',data:{labels:d.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[
       {label:'Thu',data:d.daily.map(x=>x.thu),backgroundColor:css('--s3'),borderRadius:3},{label:'Chi',data:d.daily.map(x=>-x.chi),backgroundColor:css('--s8'),borderRadius:3}]},
-    options:Object.assign(gridOpt(),{plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}})});
+    options:Object.assign(gridOpt(),{onClick:(e,el)=>{if(el.length)ovCashOpen('d'+el[0].index+(el[0].datasetIndex?'chi':'thu'))},onHover:(e,el)=>{e.native.target.style.cursor=el.length?'pointer':''},
+      plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ',footer:()=>'Bấm để xem phiếu'}}}})});
 }
+// Sổ quỹ: danh sách từng phiếu khi bấm ô / dòng / cột (k: thu · chi · all · g<i> loại · b<i> chi nhánh · d<i>thu|chi ngày)
+async function ovCashOpen(k){const D=state.ovCashD;if(!D)return;let p={from:D.from,to:D.to},t='Tất cả phiếu',m;
+  if(k==='thu'||k==='chi'){p.kind=k;t=k==='thu'?'Phiếu thu':'Phiếu chi'}
+  else if((m=k.match(/^g(\d+)$/))){const g=D.by_group[+m[1]];p.group=g.cash_group;p.pt=g.partner_type;t=g.cash_group}
+  else if((m=k.match(/^b(\d+)$/))){p.branch=D.by_branch[+m[1]].branch;t='Chi nhánh '+p.branch}
+  else if((m=k.match(/^d(\d+)(thu|chi)$/))){const x=D.daily[+m[1]];p.from=p.to=x.d;p.kind=m[2];t=(m[2]==='thu'?'Phiếu thu':'Phiếu chi')+' ngày '+dmy(x.d)}
+  evModal(`<h2>${esc(t)}</h2><div class="empty">Đang tải…</div>`);$('#modalBody').style.width='min(1200px,96vw)';
+  const r=await api('/cashbook/list?'+new URLSearchParams(p));state.ovCashRows=r.rows;state.ovCashT=t;
+  $('#modalBody').innerHTML=`<h2>${esc(t)}</h2><div class="row" style="margin:6px 0 10px;gap:12px"><span class="small muted">${p.from===p.to?dmy(p.from):dmy(p.from)+' → '+dmy(p.to)}${r.scope==='C'?' · chỉ phiếu của khách hàng':''}</span><span style="flex:1"></span>
+    <input class="f" id="ovCq" placeholder="Tìm mã phiếu, người nộp / nhận, ghi chú…" oninput="ovCashDraw()" aria-label="Tìm phiếu" style="min-width:260px"><button class="btn" onclick="closeModal()">Đóng</button></div>
+    <div id="ovCsum" class="small" style="margin-bottom:8px"></div><div class="tablewrap" style="max-height:62vh"><table id="ovCt"><thead><tr><th>Mã phiếu</th><th>Thời gian</th><th>Loại thu chi</th><th>Người nộp / nhận</th><th>Phương thức</th><th class="r">Giá trị</th><th>Người tạo</th><th>Ghi chú</th></tr></thead><tbody></tbody></table></div>${r.more?'<p class="small muted">Chỉ hiện 2.000 phiếu mới nhất.</p>':''}`;
+  ovCashDraw()}
+function ovCashDraw(){const q=evNoAcc(($("#ovCq")||{}).value),L=(state.ovCashRows||[]).filter(x=>!q||evNoAcc([x.code,x.partner_name,x.description,x.cash_group,x.user_name].join(' ')).includes(q));
+  const thu=L.reduce((a,x)=>a+(x.amount>0?x.amount:0),0),chi=L.reduce((a,x)=>a+(x.amount<0?-x.amount:0),0);
+  $('#ovCsum').innerHTML=`${fmt(L.length)} phiếu · thu <b style="color:var(--good)">${fmt(thu)}</b> · chi <b style="color:var(--bad)">${fmt(chi)}</b> · thu − chi <b>${fmt(thu-chi)}</b>`;
+  $('#ovCt tbody').innerHTML=L.map(x=>`<tr><td><b>${esc(x.code||'')}</b></td><td class="small">${dmy(x.trans_date)} ${esc((x.trans_date||'').slice(11,16))}</td><td>${esc(x.cash_group)}</td>
+    <td>${esc(x.partner_name||'')}<div class="small muted">${OV_PT[x.partner_type]||esc(x.partner_type)}${x.branch?' · '+esc(x.branch):''}</div></td><td class="small">${esc(x.method||'')}</td>
+    <td class="r" style="color:var(${x.amount<0?'--bad':'--good'})"><b>${fmt(x.amount)}</b></td><td class="small">${esc(x.user_name||'')}</td><td class="small" style="max-width:280px">${esc(x.description||'')}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có phiếu</td></tr>'}
 // Tổng quan · Công việc: BGĐ / quản trị xem toàn công ty, trưởng phòng xem phòng mình (cùng số liệu tab "Toàn công ty" ở Giao việc & KPI)
 async function ovWork(){const el=$('#ovWork');if(!el||!(can('task_all')||can('work_manage')))return;
   let d;try{d=await api(`/work/overview?from_d=${state.from}&to_d=${state.to}`)}catch(e){return}
@@ -1418,6 +1438,7 @@ async function customers(){
 const POS_TAG={run:'info',done:'good',expired:'bad',stopped:''};
 // Khách ghi bằng tên: mỗi tên ghép đúng một khách KiotViet mang tên đó; trùng tên thì chọn khách mua nhiều nhất (cần kiểm tra)
 const posDup=g=>g.dup>1?` <span class="tag warn" title="Có ${g.dup} khách trùng tên, đã chọn khách mua nhiều nhất — bấm Sửa để chọn đúng khách">trùng tên</span>`:'';
+const posCustRev=(n,v)=>`${esc(n)}: <b>${fmt(v||0)}</b>`;   // tên khách: doanh số từ ngày ghi nhận (cùng cách tính cột Đã bán)
 const posCustTxt=c=>c.linked?`<b>${esc(c.name)}</b>`:(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">(ghép từ tên "${esc(g.part)}")</span>${posDup(g)}`).join('<br>'):`${esc(c.name)} <span class="small muted">(chưa thấy trên KiotViet)</span>`;
 async function pos(){
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const s=d.summary,m=$('#main');
@@ -1453,8 +1474,8 @@ async function posOpen(id){const r=await api('/pos/'+id);
   const grp=[...r.brands,...(r.dqm?['Hàng độc quyền mới']:[])];
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(r.kind_vn)} · ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <div class="card" style="margin:12px 0;box-shadow:none"><div class="kv">
-      <b>Khách</b><span>${r.customers.map(c=>c.linked?`<b>${esc(c.name)}</b> <span class="small muted">${esc(c.code)} · ${esc(c.sale)}</span>`
-        :(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">${esc(g.code)} · ${esc(g.sale)} — ghép từ tên "${esc(g.part)}"</span>${posDup(g)}`).join('<br>')
+      <b>Khách</b><span>${r.customers.map(c=>c.linked?posCustRev(c.name,c.revenue)
+        :(c.group||[]).length?c.group.map(g=>posCustRev(g.name,g.revenue)).join('<br>')
         :`${esc(c.name)} <span class="small muted">(chưa thấy khách KiotViet mang tên này — bấm Sửa để chọn khách, chưa tính doanh số)</span>`).join('<br>')}</span>
       <b>Phụ trách</b><span>${esc(r.owner||'')}${r.title?` · ${esc(r.title)}`:''}</span>
       <b>Tổng chi phí</b><span>quà ${fmt(r.gift_total)} + chi phí phát sinh ${fmt(r.cost_total)} = <b>${fmt(r.total)}</b></span>

@@ -524,6 +524,31 @@ def cashbook_day(d: str, user=Depends(current_user)):
                                 + (" AND partner_type='C'" if sc == "C" else ""), a)["n"]}
 
 
+@app.get("/api/cashbook/list")
+def cashbook_list(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), group: str = None,
+                  pt: str = None, kind: str = None, branch: str = None, user=Depends(current_user)):
+    """Danh sách phiếu thu / chi (bấm vào số ở mục Sổ quỹ trang Tổng quan). Cùng quyền với /api/cashbook/summary."""
+    sc = _cash_scope_or_403(user)
+    f, t = _dates(from_d, to_d)
+    w, a = _cash_where(sc, "b"), [f, t + " 23:59:59"]
+    if group is not None:
+        w += " AND COALESCE(NULLIF(b.cash_group,''),'(Không ghi loại)')=?"
+        a.append(group)
+    if pt is not None:
+        w += " AND COALESCE(b.partner_type,'')=?"
+        a.append(pt)
+    if branch is not None:
+        w += " AND COALESCE(br.name,'(Không rõ chi nhánh)')=?"
+        a.append(branch)
+    if kind in ("thu", "chi"):
+        w += " AND b.amount" + (">0" if kind == "thu" else "<0")
+    rows = db.rows(f"""SELECT b.code, b.trans_date, b.amount, COALESCE(b.partner_type,'') partner_type, b.partner_name,
+                       COALESCE(NULLIF(b.cash_group,''),'(Không ghi loại)') cash_group, b.method, COALESCE(br.name,'') branch,
+                       b.user_name, b.description FROM cashbook b LEFT JOIN branches br ON br.id=b.branch_id
+                       WHERE {w} ORDER BY b.trans_date DESC, b.id DESC LIMIT 2001""", tuple(a))
+    return {"rows": rows[:2000], "more": len(rows) > 2000, "scope": sc}
+
+
 @app.get("/api/cashbook/summary")
 def cashbook_summary(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
     """Sổ quỹ thu / chi theo kỳ cho trang Tổng quan: tổng, so kỳ trước, theo ngày, theo loại thu chi, theo chi nhánh.

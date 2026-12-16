@@ -85,3 +85,5 @@ def test_khach_ghi_ten_tinh_dung_nguoi_do(admin):
     assert [g["code"] for g in r["customers"][0]["group"]] == ["KH11", "KH13"]          # không cộng "Team C Mai Anh"
     assert [(g["code"], g["dup"]) for g in r["customers"][1]["group"]] == [("KH16", 2)]   # trùng tên: khách mua nhiều nhất
     assert r["revenue"] == 30_000_000 + 5_000_000 + 8_000_000
+    # chi tiết: tên khách: doanh số của riêng khách đó từ ngày ghi nhận, cộng lại bằng Đã bán
+    assert [(g["code"], g["revenue"]) for c in r["customers"] for g in c["group"]] == [("KH11", 30_000_000), ("KH13", 5_000_000), ("KH16", 8_000_000)]

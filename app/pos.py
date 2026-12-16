@@ -166,18 +166,24 @@ def compute(rows, with_lines=False):
                 mine.add(g["id"])
                 sales.add(g["sale"])
         r["sales"] = sorted(x for x in sales if x)
-        got, run, reached = [], 0, None
+        got, run, reached, per = [], 0, None, {}
         for ln in lines:
             if ln["cid"] not in mine or (ln["d"] or "")[:10] < r["day"] or (r.get("end_day") and (ln["d"] or "")[:10] > r["end_day"]):
                 continue
             if not _match(ln, r["brands"], r.get("dqm"), cmap):
                 continue
             run += ln["amt"] or 0
+            per[ln["cid"]] = per.get(ln["cid"], 0) + (ln["amt"] or 0)
             if reached is None and r["target"] and run >= r["target"]:
                 reached = (ln["d"] or "")[:10]
             if with_lines:
                 got.append(dict(ln, running=round(run)))
         r["revenue"] = round(run)
+        for c in r["customers"]:                 # doanh số từng khách (cùng cách tính, cộng lại = Đã bán)
+            k = cust.get(c.get("code"))
+            c["revenue"] = round(per.get(k["id"], 0)) if k else None
+            for g in c["group"]:
+                g["revenue"] = round(per.get(next((x["id"] for x in groups.get(c.get("name"), []) if x["code"] == g["code"]), None), 0))
         r["pct"] = round(run / r["target"] * 100, 1) if r["target"] else None
         r["missing"] = max(0, r["target"] - r["revenue"])
         r["reached_at"] = reached if r["target"] and run >= r["target"] else None

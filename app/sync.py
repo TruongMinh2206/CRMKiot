@@ -3,7 +3,7 @@ import json
 import logging
 import re
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from . import config, db
 from .kiot import KiotClient
 
@@ -464,7 +464,7 @@ def _sync_cashbook(k):
         con.executemany("""INSERT OR REPLACE INTO cashbook(id,code,trans_date,amount,partner_type,partner_id,partner_name,method,cash_group,
                            description,branch_id,user_name,for_report,status,status_value,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
     db.set_meta("cashbook_filled", "1")
-    db.set_meta("cashbook_at", datetime.now().isoformat(timespec="seconds"))
+    db.set_meta("cashbook_at", datetime.now(timezone(timedelta(hours=7))).replace(tzinfo=None).isoformat(timespec="seconds"))   # giờ VN
     return len(rows)
 
 

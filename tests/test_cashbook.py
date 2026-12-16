@@ -61,3 +61,16 @@ def test_tro_ly_khong_doc_so_quy_day_du_khi_chi_xem_phieu_khach(client):
     assert "cashflow" in out["error"]
     boss = dict(kt, role="bgd", perms=["manage", "cashbook_all"])
     assert "error" not in json.loads(ai._run_one(boss, "", {"name": "sql_query", "input": {"sql": "SELECT COUNT(*) FROM cashbook"}}, []))
+
+
+def test_danh_sach_phieu_theo_quyen(admin, client):
+    """Bấm vào số ở mục Sổ quỹ: xem từng phiếu, lọc theo thu / chi, loại, ngày; kế toán khách chỉ thấy phiếu của khách."""
+    _seed()
+    QL = Q.replace("summary", "list")
+    L = admin.get(QL + "&kind=chi").json()["rows"]
+    assert [x["code"] for x in L] == ["P3", "P2"]
+    assert [x["code"] for x in admin.get(QL + "&group=Chi lương&pt=U").json()["rows"]] == ["P3"]
+    assert [x["code"] for x in admin.get("/api/cashbook/list?from=2026-12-14&to=2026-12-14").json()["rows"]] == ["P2", "P1"]
+    kh = login(client, "kt.kh").get(Q.replace("summary", "list")).json()
+    assert [x["code"] for x in kh["rows"]] == ["P1"] and kh["scope"] == "C"
+    assert login(client, "sale1").get(Q.replace("summary", "list")).status_code == 403
