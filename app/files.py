@@ -41,7 +41,11 @@ def _path(fid):
 
 @router.post("/files")
 async def upload(request: Request, user=Depends(current_user)):
-    b = await request.json()
+    return save_b64(await request.json(), user["username"])
+
+
+def save_b64(b, owner):
+    """Kiểm tra và lưu một file gửi lên dạng {mime, data (base64), name}. Trả {id, url, bytes, name, mime}."""
     mime = b.get("mime")
     if mime not in TYPES:
         raise HTTPException(400, "Chỉ nhận ảnh JPG, PNG, WEBP hoặc file PDF")
@@ -60,13 +64,13 @@ async def upload(request: Request, user=Depends(current_user)):
         con = _pg()
         try:
             con.cursor().execute("INSERT INTO crm_files(id,mime,bytes,name,owner,data) VALUES(%s,%s,%s,%s,%s,%s)",
-                                 (fid, mime, len(data), name, user["username"], psycopg2.Binary(data)))
+                                 (fid, mime, len(data), name, owner, psycopg2.Binary(data)))
             con.commit()
         finally:
             con.close()
     DIR.mkdir(parents=True, exist_ok=True)
     _path(fid).write_bytes(data)
-    return {"id": fid, "url": f"/api/files/{fid}", "bytes": len(data)}
+    return {"id": fid, "url": f"/api/files/{fid}", "bytes": len(data), "name": name, "mime": mime}
 
 
 @router.get("/files/{fid}")

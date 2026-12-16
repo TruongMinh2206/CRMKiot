@@ -69,6 +69,31 @@ CREATE TABLE IF NOT EXISTS orders (
   delivery_status INTEGER, delivery_status_value TEXT, raw TEXT
 );
 
+-- Quy trình (app/workflow.py): mẫu có phiên bản, phiếu đứng ở một bước, nhật ký chuyển bước
+CREATE TABLE IF NOT EXISTS wf_templates (
+  code TEXT PRIMARY KEY, name TEXT, grp TEXT, prefix TEXT, ver INTEGER DEFAULT 1, steps TEXT, vers TEXT, cfg TEXT,
+  active INTEGER DEFAULT 1, position INTEGER DEFAULT 0, updated TEXT, updated_by TEXT
+);
+CREATE TABLE IF NOT EXISTS wf_tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tpl TEXT, tver INTEGER, code TEXT, title TEXT, step INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'open', assignee TEXT, created_by TEXT, created TEXT, step_at TEXT, due TEXT, closed TEXT,
+  rev INTEGER DEFAULT 0, doc_type TEXT, doc_id INTEGER, doc_code TEXT, invoice_code TEXT, customer_id INTEGER,
+  customer_name TEXT, sale TEXT, amount REAL, data TEXT, fail_reason TEXT, alert TEXT, UNIQUE(tpl, doc_type, doc_id)
+);
+CREATE INDEX IF NOT EXISTS ix_wf_t ON wf_tickets(tpl, status, step);
+CREATE INDEX IF NOT EXISTS ix_wf_inv ON wf_tickets(invoice_code);
+CREATE TABLE IF NOT EXISTS wf_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER, at TEXT, who TEXT, action TEXT, from_step INTEGER,
+  to_step INTEGER, note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_wf_log ON wf_log(ticket_id);
+-- Ảnh / chứng từ đính kèm phiếu, theo bước (file lưu ở app/files.py; removed = đã gỡ, vẫn giữ dòng để tra lịch sử)
+CREATE TABLE IF NOT EXISTS wf_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER, step INTEGER, label TEXT, file_id TEXT, name TEXT, mime TEXT,
+  bytes INTEGER, by TEXT, at TEXT, removed TEXT, removed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_wf_files ON wf_files(ticket_id, step);
+
 -- Nhiệm vụ của quy trình xử lý đơn hàng trên Base Workflow (chỉ đọc về, ghép với hoá đơn KiotViet theo mã HD ở đầu tên nhiệm vụ)
 CREATE TABLE IF NOT EXISTS base_stages (id INTEGER PRIMARY KEY, workflow_id INTEGER, name TEXT, metatype TEXT, position INTEGER);
 CREATE TABLE IF NOT EXISTS base_jobs (
@@ -385,6 +410,12 @@ def init():
         icols = [r[1] for r in con.execute("PRAGMA table_info(invoices)")]
         if "matched" not in [r[1] for r in con.execute("PRAGMA table_info(base_jobs)")]:
             con.execute("ALTER TABLE base_jobs ADD COLUMN matched TEXT")
+        for t in ("invoices", "orders"):    # ghi chú KiotViet (khung giờ nhận…) + người nhận / SĐT / địa chỉ / đối tác giao hàng trên chứng từ
+            have = [r[1] for r in con.execute(f"PRAGMA table_info({t})")]
+            for c in ("description TEXT", "delivery_receiver TEXT", "delivery_phone TEXT", "delivery_address TEXT",
+                      "delivery_partner TEXT", "delivery_weight REAL", "delivery_code TEXT"):
+                if c.split()[0] not in have:
+                    con.execute(f"ALTER TABLE {t} ADD COLUMN {c}")
         if "net_total" not in icols:
             con.execute("ALTER TABLE invoices ADD COLUMN net_total REAL")
             con.execute("DELETE FROM meta WHERE key='net_total_filled'")
