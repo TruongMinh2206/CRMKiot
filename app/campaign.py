@@ -17,7 +17,7 @@ import logging
 import unicodedata
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -179,8 +179,26 @@ def _entry_lines(e, cust, lines, until=None):
             continue
         k = factor(e["program"], r["pn"])
         if k:
-            got.append({**r, "k": k, "customer": c["name"], "member": e["member"] or ""})
+            got.append({**r, "k": k, "customer": c["name"], "member": e["member"] or "", "cc": e["customer_code"]})
     return got
+
+
+BEFORE_DAYS = 60
+
+
+def _before(e, cust, lines):
+    """Dòng hàng đúng chương trình của khách trong 60 ngày TRƯỚC ngày bắt đầu (chưa được tính): thành viên team có thể
+    đã chạy trước ngày bắt đầu của trưởng nhóm — báo để người quản lý chọn tính từ hoá đơn đầu tiên."""
+    c = cust.get(e["customer_code"])
+    if not c or not e["start_at"]:
+        return None
+    lo = (datetime.fromisoformat(e["start_at"]) - timedelta(days=BEFORE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    got = [r for r in lines.get(c["id"], []) if lo <= r["d"] < e["start_at"] and factor(e["program"], r["pn"])]
+    if not got:
+        return None
+    got.sort(key=lambda r: r["d"])
+    return {"n": len(got), "first_d": got[0]["d"], "first_code": got[0]["code"], "amount": sum(r["amt"] for r in got),
+            "qty": sum(r["q"] * factor(e["program"], r["pn"]) for r in got)}
 
 
 def _until(s):
@@ -315,17 +333,22 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
     if team_names(user) is not None and not any(allowed(user, c["sale"]) for c in cust.values()):
         raise HTTPException(403)
-    rows = []
+    rows, before = [], {}
     for e in entries:
+        b = _before(e, cust, lines)
+        if b:
+            before[str(e["id"])] = b
+        c = cust.get(e["customer_code"])
         if e["carry_qty"] or e["carry_amount"]:
             rows.append({"d": e["start_at"] or "", "code": "", "kind": "carry", "member": e["member"] or "",
+                         "cc": e["customer_code"], "customer": c["name"] if c else e["customer_code"],
                          "pn": "Dư từ chương trình trước" + (f" ({e['carry_note']})" if e["carry_note"] else ""),
                          "q": e["carry_qty"] or 0, "k": 1, "amt": e["carry_amount"] or 0, "edited": False})
         for r in _entry_lines(e, cust, lines, until):
-            rows.append({k: r[k] for k in ("d", "code", "kind", "member", "pn", "q", "k", "amt", "edited")})
+            rows.append({k: r[k] for k in ("d", "code", "kind", "member", "cc", "customer", "pn", "q", "k", "amt", "edited")})
     rows.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
     return {"grp": grp, "program": program, "name": PROGRAMS[program]["name"], "unit": PROGRAMS[program]["unit"],
-            "rows": rows}
+            "rows": rows, "before": before, "before_days": BEFORE_DAYS}
 
 
 def fill_stt(con=None):
