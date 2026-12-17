@@ -78,7 +78,7 @@ TPL_CFG = {
 }
 
 def _s(name, base, who, hours, mode="do", **extra):
-    """Bước mẫu. who: 'creator' | 'sale' | mã phòng (BGD, KT, KHO, HCNS, MKT) | 'pick:<phòng>' | 'lead:<phòng>' (trưởng phòng).
+    """Bước mẫu. who: 'creator' | 'sale' | mã phòng (BGD, KT, KHO, TM, HCNS, MKT) | 'pick:<phòng>' | 'lead:<phòng>' (trưởng phòng).
     hours = 0: không đặt hạn."""
     if who in ("creator", "sale"):
         w = {"type": who}
@@ -140,10 +140,10 @@ DEFAULT_TEMPLATES = [   # (mã, tên, nhóm, tiền tố mã phiếu, các bư�
     ("hoanncc", "Hoàn hàng về nhà cung cấp", "Vận hành đơn", "HNCC", [   # Base: QT Hoàn hàng về NCC
         _s("Sale nhập thông tin hàng hoàn", "Bước 1", "creator", 8, files={"label": "Ảnh hàng hoàn kèm mã vận đơn", "min": 0},
            guide="Ghi rõ sản phẩm, số lượng, lý do hoàn."),
-        _s("Phòng thu mua tiếp nhận", "Bước 2", "KHO", 8, guide="Nhận hàng hoàn, gửi trả nhà cung cấp."),
+        _s("Phòng thu mua tiếp nhận", "Bước 2", "TM", 8, guide="Nhận hàng hoàn, gửi trả nhà cung cấp."),
         _s("NCC xác nhận đã nhận hàng, trừ khớp công nợ", "Bước 3", "BGD", 8, check="NCC đã xác nhận và trừ công nợ",
            guide="Nhà cung cấp xác nhận đã nhận hàng và trừ khớp công nợ."),
-        _s("Thu mua nhập phiếu trả hàng NCC", "Bước 4", "KHO", 8,
+        _s("Thu mua nhập phiếu trả hàng NCC", "Bước 4", "TM", 8,
            guide="Nhập phiếu trả hàng NCC trên KiotViet, chốt công nợ."),
         _s("BGĐ kiểm tra, xác nhận thông tin", "Bước 6", "BGD", 8, "approve",
            guide="BGĐ kiểm tra và xác nhận hoàn thành hoặc thất bại.")]),
@@ -169,7 +169,7 @@ DEFAULT_TEMPLATES = [   # (mã, tên, nhóm, tiền tố mã phiếu, các bư�
         _s("Kế toán xuất huỷ, HCNS trừ lương", "Bước 5", "KT", 8)]),
     ("xuatncc", "Xuất hàng đi từ nhà cung cấp", "Thu mua", "XNCC", [
         _s("Yêu cầu đặt hàng", "Bước 1", "creator", 0),
-        _s("Kế toán / thu mua đặt hàng", "Bước 2", "KHO", 24),
+        _s("Kế toán / thu mua đặt hàng", "Bước 2", "TM", 24),
         _s("Kế toán nhập hàng vào kho công ty", "Bước 3", "KT", 24),
         _s("Sale kiểm khớp với khách và lên đơn", "Bước 4", "creator", 24)]),
     ("tt_quatang", "Trả thưởng bằng quà tặng", "Trả thưởng", "TTQT", [
