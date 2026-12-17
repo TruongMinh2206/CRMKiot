@@ -22,3 +22,12 @@ def test_tach_kho_thu_mua(client):
     assert d["KHO"]["name"] == "Kho" and d["TM"]["name"] == "Thu mua" and d["TM"]["cfg"]["no_approve"] is True
     work.seed()                                    # chạy lại không đổi gì
     assert db.one("SELECT dept FROM crm_users WHERE username='kho.b'")["dept"] == "KHO"
+
+
+def test_leader_kho_duyet_viec_kho(admin):
+    """Nhóm quyền Leader Kho có sẵn: tạo tài khoản phòng Kho với nhóm này là người duyệt việc của Kho (được cộng giờ quản lý)."""
+    r = admin.post("/api/users", json={"username": "kho.lead", "role": "leader_kho", "password": "secret123", "create": True})
+    assert r.status_code == 200, r.text
+    work._people_cache[1] = None
+    p = next(x for x in work.people() if x["username"] == "kho.lead")
+    assert p["dept"] == "KHO" and p["manager"] is True

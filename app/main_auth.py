@@ -38,8 +38,9 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("kho", "Kho / Thu mua", ["events", "products", "journey"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export"]),
+    ("leader_kho", "Leader Kho", ["events", "products", "journey"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
-ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "hcns": "HCNS"}
+ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
 API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
