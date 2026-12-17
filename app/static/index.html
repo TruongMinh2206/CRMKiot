@@ -892,8 +892,8 @@ const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
 const canPage=k=>k==='tools'||k==='work'||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Đóng hàng','truck'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Hàng hoá & đơn','products pack journey'],['Hệ thống','tools settings']];
+const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
@@ -2277,7 +2277,6 @@ async function posSave(){const E=state.posE;if(!E.customers.length)return evErr(
 
 async function products(){
   if(state.prodTab==='excl')return exclusive();
-  if(state.prodTab==='stock')return khsStock();
   if(state.prodTab)return stockWatch();
   const rows=await api('/report/products?'+qs());const m=$('#main');
   const cnt={};rows.forEach(r=>cnt[r.speed]=(cnt[r.speed]||0)+1);
@@ -2347,15 +2346,15 @@ async function exclusive(){
 }
 
 // ----- Hàng cận date / tồn lâu (lô - hạn sử dụng lấy từ KiotViet) -----
-function prodTabs(){return `<div class="subtabs">${[['','Bán nhanh / chậm'],['stock','Tồn theo kho'],['excl','Hàng độc quyền'],['expiry','Cận date'],['stale','Tồn lâu']].map(([k,l])=>`<span class="chip ${(state.prodTab||'')===k?'on':''}" onclick="state.prodTab='${k}';loadPage()">${l}</span>`).join('')}</div>`}
-// Hàng hoá · Tồn theo kho: tồn từng hàng ở từng chi nhánh / kho KiotViet (đồng bộ 30 phút / lần)
+function prodTabs(){return `<div class="subtabs">${[['','Bán nhanh / chậm'],['excl','Hàng độc quyền'],['expiry','Cận date'],['stale','Tồn lâu']].map(([k,l])=>`<span class="chip ${(state.prodTab||'')===k?'on':''}" onclick="state.prodTab='${k}';loadPage()">${l}</span>`).join('')}</div>`}
+// Kho · Tồn theo kho: tồn từng hàng ở từng chi nhánh / kho KiotViet (đồng bộ 30 phút / lần)
 async function khsStock(){const S=state.khs||(state.khs={branch:'',q:'',only:1});
   const p=new URLSearchParams({q:S.q,only:S.only});if(S.branch!=='')p.set('branch',S.branch);
   const d=await api('/kho/stock?'+p);const m=$('#main'),one=S.branch!=='',B=d.branches,cur=B.find(b=>String(b.id)===String(S.branch));
   const soon=x=>{if(!x)return '';const days=(new Date(x)-new Date())/864e5;return days<0?'bad':days<180?'warn':''};
-  m.innerHTML=topbar('Tồn theo kho',{dates:false,sale:false,extra:`<input class="f" id="khsQ" placeholder="Tìm mã / tên hàng" value="${esc(S.q)}" aria-label="Tìm hàng">
+  m.innerHTML=topbar('Kho',{dates:false,sale:false,extra:`<input class="f" id="khsQ" placeholder="Tìm mã / tên hàng" value="${esc(S.q)}" aria-label="Tìm hàng">
       <label class="small" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="khsOnly" ${S.only?'checked':''}> chỉ hàng còn tồn</label>
-      ${can('export')?`<a class="btn" href="/api/kho/stock/export?${p}" download>⬇ Excel</a>`:''}`})+prodTabs()+
+      ${can('export')?`<a class="btn" href="/api/kho/stock/export?${p}" download>⬇ Excel</a>`:''}`})+pkTabs()+
     `<div class="khsb"><div class="card tile ovclick ${one?'':'on'}" onclick="state.khs.branch='';khsStock()"><h3>Tất cả kho</h3><div class="v">${fmt(B.length)}</div><div class="d">kho / chi nhánh</div></div>
       ${B.map(b=>`<div class="card tile ovclick ${String(b.id)===String(S.branch)?'on':''}" onclick="state.khs.branch='${b.id}';khsStock()"><h3>${esc(b.name)}</h3><div class="v">${fmtK(b.value)}</div><div class="d">${fmt(b.n)} mã còn tồn</div></div>`).join('')}</div>
     <div class="card" style="margin-top:14px"><h3>${one?esc(cur?cur.name:''):'Tồn từng kho'} <span class="x">${fmt(d.rows.length)} mã hàng${d.more?' (hiện 3.000 mã đầu — gõ tìm để thu hẹp)':''}${d.synced?' · đồng bộ '+dhm(d.synced):''}</span></h3>
@@ -2369,8 +2368,11 @@ async function khsStock(){const S=state.khs||(state.khs={branch:'',q:'',only:1})
 
 // Đóng hàng: quét mã hoá đơn khi đóng xong / giao vận chuyển; báo cáo số đơn, nhịp đóng của từng nhân viên kho
 const PK_STEPS=[['packed','Đóng xong'],['shipped','Giao vận chuyển']];
-async function pack(){const S=state.pk||(state.pk={tab:'scan',step:'packed',period:'today'});
-  $('#main').innerHTML=topbar('Đóng hàng',{dates:false,sale:false})+`<div class="subtabs">${[['scan','Quét đơn'],['report','Báo cáo']].map(([k,l])=>`<span class="chip ${S.tab===k?'on':''}" onclick="state.pk.tab='${k}';pkStopCam();pack()">${l}</span>`).join('')}</div><div id="pkBody"></div>`;
+// Module Kho: Tồn theo kho · Quét đơn · Báo cáo đóng hàng (nhân viên kho mở là vào Quét đơn, người khác vào Tồn theo kho)
+function pkTabs(){return `<div class="subtabs">${[['stock','Tồn theo kho'],['scan','Quét đơn'],['report','Báo cáo đóng hàng']].map(([k,l])=>`<span class="chip ${state.pk.tab===k?'on':''}" onclick="state.pk.tab='${k}';pkStopCam();pack()">${l}</span>`).join('')}</div>`}
+async function pack(){const S=state.pk||(state.pk={tab:['KHO'].includes(state.user.dept)?'scan':'stock',step:'packed',period:'today'});
+  if(S.tab==='stock')return khsStock();
+  $('#main').innerHTML=topbar('Kho',{dates:false,sale:false})+pkTabs()+`<div id="pkBody"></div>`;
   bindTopbar();return S.tab==='report'?pkReport():pkScanView()}
 async function pkScanView(){const S=state.pk,cam='BarcodeDetector' in window;
   $('#pkBody').innerHTML=`<div class="card"><div class="chips" style="margin-bottom:10px">${PK_STEPS.map(([k,l])=>`<button class="chip ${S.step===k?'on':''}" onclick="state.pk.step='${k}';pkScanView()">${l}</button>`).join('')}</div>

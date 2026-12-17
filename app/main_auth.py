@@ -27,7 +27,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
-_ALL = [p for p in PAGES if p not in ("settings", "pack")]     # Đóng hàng: kho, leader kho, BGĐ
+_ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
     ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all"]),
@@ -46,7 +46,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "products"), ("/api/kho/pack", "pack"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
@@ -133,7 +133,7 @@ def seed_roles():
                 if "cashbook_all" not in cur:
                     con.execute("UPDATE roles SET perms=? WHERE code='bgd'", (json.dumps(cur + ["cashbook_all"]),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('cashbook_perm_v1','1')")
-        # Một lần: trang Đóng hàng (quét mã hoá đơn ở kho) cho kho, leader kho, Ban giám đốc
+        # Một lần: trang Kho (tồn theo kho, quét mã hoá đơn đóng hàng) cho kho, leader kho, Ban giám đốc
         if not con.execute("SELECT 1 FROM meta WHERE key='pack_page_v1'").fetchone():
             for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('kho','leader_kho','bgd')").fetchall():
                 pg = json.loads(r["pages"] or "[]")
