@@ -21,9 +21,10 @@ from .main_auth import can, current_user, resolve
 router = APIRouter(prefix="/api/wf")
 
 MODES = {"do": "Làm xong chuyển luôn", "review": "Làm xong gửi người duyệt", "approve": "Duyệt"}
-WHO = {"sale": "Sale của đơn", "dept": "Phòng ban", "lead": "Trưởng phòng", "pick": "Người được chọn ở bước trước",
-       "creator": "Người tạo phiếu",
-       "user": "Một tài khoản cụ thể", "mgr": "BGĐ / quản lý quy trình"}
+WHO = {"people": "Chỉ định người cụ thể", "sale": "Sale của đơn", "pick": "Người được chọn ở bước trước",
+       "creator": "Người tạo phiếu", "dept": "Cả phòng ban", "lead": "Trưởng phòng", "mgr": "BGĐ / quản lý quy trình"}
+# "people" / "pick" giữ danh sách {depts, users} trong who (như "Người thực thi giai đoạn" của Base);
+# "user" (một tài khoản) là kiểu cũ: vẫn đọc được, lưu lại thành "people"
 APPROVERS = {"mgr": "BGĐ / quản lý quy trình", "lead": "Trưởng phòng", "user": "Một tài khoản cụ thể"}   # người duyệt bước "gửi duyệt"
 BOSS = "BGD"            # Ban giám đốc: luôn xem được toàn bộ phiếu, cùng người có quyền Quản lý quy trình
 SOURCES = {"all": "Mọi hoá đơn (như Base)", "order": "Đơn đặt hàng", "invoice": "Hoá đơn bán trực tiếp (không qua đơn đặt)",
@@ -44,12 +45,12 @@ XLD_STEPS = [
     {"name": "Quản lý kho tiếp nhận, in đơn, phân công đóng gói", "base": "Bước 2", "mode": "do", "who": {"type": "lead", "value": "KHO"},
      "hours": 4, "pick": True,
      "guide": "Nhận đơn, in đơn, chọn người đóng gói."},
-    {"name": "Nhân viên kho đóng hàng, up ảnh đóng hàng", "base": "Bước 3", "mode": "do", "who": {"type": "pick", "value": "KHO"},
+    {"name": "Nhân viên kho đóng hàng, up ảnh đóng hàng", "base": "Bước 3", "mode": "do", "who": {"type": "pick", "depts": ["KHO"]},
      "hours": 4, "check": "Đã đóng gói đủ hàng, đúng mã", "files": {"label": "Ảnh đóng gói", "min": 1},
      "guide": "Đóng hàng, tải ảnh đóng hàng lên phiếu."},
     {"name": "Quản lý kho tiếp nhận và điều phối đơn hàng", "base": "Bước 4", "mode": "do", "who": {"type": "lead", "value": "KHO"},
      "hours": 4, "pick": True, "guide": "Kiểm tra đơn, chọn người giao hàng."},
-    {"name": "Ship up ảnh thùng hàng, đẩy qua Sale", "base": "Bước 5", "mode": "do", "who": {"type": "pick", "value": "KHO"}, "hours": 4,
+    {"name": "Ship up ảnh thùng hàng, đẩy qua Sale", "base": "Bước 5", "mode": "do", "who": {"type": "pick", "depts": ["KHO"]}, "hours": 4,
      "files": {"label": "Ảnh thùng hàng / gửi hàng", "min": 1},
      "guide": "Tải ảnh thùng hàng lên phiếu rồi chuyển Sale."},
     {"name": "Sale xác nhận khách đã nhận hàng", "base": "Bước 6", "mode": "do", "who": {"type": "sale"}, "hours": 8,
@@ -81,8 +82,10 @@ def _s(name, base, who, hours, mode="do", **extra):
     hours = 0: không đặt hạn."""
     if who in ("creator", "sale"):
         w = {"type": who}
-    elif who.startswith(("pick:", "lead:")):
-        w = {"type": who[:4], "value": who[5:]}
+    elif who.startswith("pick:"):
+        w = {"type": "pick", "depts": [who[5:]]}
+    elif who.startswith("lead:"):
+        w = {"type": "lead", "value": who[5:]}
     else:
         w = {"type": "dept", "value": who}
     return {"name": name, "base": base, "mode": mode, "who": w, "hours": hours, **extra}
@@ -406,9 +409,31 @@ def _boss_list(ppl):
 DEPT_WHO = ("dept", "pick", "lead")        # kiểu người làm chọn theo phòng
 
 
+def _who_grp(w):
+    """Danh sách người chỉ định {depts, users} của bước kiểu "people" / "pick" (gộp cả kiểu cũ: user = 1 tài khoản,
+    pick theo value = một phòng)."""
+    typ, val = w.get("type"), str(w.get("value") or "").strip()
+    lst = lambda v: list(v) if isinstance(v, list) else []  # noqa: E731  (chuỗi "KHO" không bị tách thành từng chữ)
+    depts, users = lst(w.get("depts")), lst(w.get("users"))
+    if val and typ == "user" and val not in users:
+        users.append(val)
+    if val and typ == "pick" and val.upper() not in depts:
+        depts.append(val.upper())
+    return {"depts": depts, "users": users}
+
+
 def _step_dept(st):
     w = st.get("who") or {}
+    if w.get("type") in ("pick", "people"):      # chỉ định đúng một phòng: trưởng phòng đó quản trị bước (như kiểu theo phòng)
+        g = _who_grp(w)
+        return g["depts"][0] if len(g["depts"]) == 1 and not g["users"] else ""
     return (w.get("value") or "").upper() if w.get("type") in DEPT_WHO else ""
+
+
+def _grp_people(g, ppl):
+    us = set(g.get("users") or [])
+    ds = set(g.get("depts") or [])
+    return [p["username"] for p in ppl if p["username"] in us or p["dept"] and p["dept"] in ds]
 
 
 def pool(t, st, ppl=None):
@@ -420,9 +445,9 @@ def pool(t, st, ppl=None):
         return [p["username"] for p in ppl if p["sale_name"] and p["sale_name"] == (t.get("sale") or "")]
     if typ == "creator":
         return [t["created_by"]] if t.get("created_by") else []
-    if typ == "user":
-        return [val] if val else []
-    if typ in ("dept", "pick"):
+    if typ in ("people", "user", "pick"):
+        return _grp_people(_who_grp(w), ppl)
+    if typ == "dept":
         return [p["username"] for p in ppl if p["dept"] == val.upper()]
     if typ == "lead":                        # trưởng phòng (quyền Quản lý giao việc); phòng chưa có trưởng phòng: cả phòng
         dept = [p for p in ppl if p["dept"] == val.upper()]
@@ -534,7 +559,7 @@ def _first_assignee(t, st, ppl=None):
     if w.get("type") == "pick" and (data.get("pick") or {}).get(i):
         return data["pick"][i]
     pl = pool(t, st, ppl)
-    if w.get("type") in ("sale", "creator", "user", "lead") and len(pl) == 1:
+    if w.get("type") in ("sale", "creator", "user", "people", "lead") and len(pl) == 1:
         return pl[0]
     return None
 
@@ -1402,7 +1427,7 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
             if not who:
                 raise HTTPException(400, f"Chọn người làm bước sau ({nxt['name']})")
             if who not in pool(t, nxt, ppl) and not _admin_of(user, t):
-                raise HTTPException(400, "Người được chọn không thuộc phòng làm bước sau")
+                raise HTTPException(400, "Người được chọn không thuộc danh sách người làm bước sau")
             data.setdefault("pick", {})[str(frm + 1)] = who
             data.get("who", {}).pop(str(frm + 1), None)
         if st.get("mode") == "review" and not sent:            # người làm xong: gửi người duyệt, phiếu vẫn ở bước này
@@ -1684,13 +1709,18 @@ def _clean_steps(steps):
         name = str(s.get("name") or "").strip()[:80]
         if not name:
             raise HTTPException(400, f"Bước {i + 1} chưa có tên")
-        w = s.get("who") or {}
+        w = s.get("who") if isinstance(s.get("who"), dict) else {}
+        if w.get("type") == "user":                 # kiểu cũ "một tài khoản" → chỉ định người cụ thể
+            w = {"type": "people", "users": [w.get("value")] if w.get("value") else []}
         typ = w.get("type") if w.get("type") in WHO else "dept"
         val = str(w.get("value") or "").strip()
-        if typ in DEPT_WHO and not val:
+        grp = _clean_grp(_who_grp(w)) if typ in ("people", "pick") else None
+        if typ in ("people", "pick"):
+            val = ""
+            if not _any(grp):
+                raise HTTPException(400, f"Bước {i + 1}: chưa có ai làm (người đã chọn đã khoá tài khoản hoặc chưa chọn) — chọn người khác")
+        elif typ in DEPT_WHO and not val:
             raise HTTPException(400, f"Bước {i + 1}: chọn phòng ban")
-        if typ == "user" and not val:
-            raise HTTPException(400, f"Bước {i + 1}: chọn tài khoản")
         if typ == "pick" and (i == 0 or not out[i - 1].get("pick")):
             raise HTTPException(400, f"Bước {i + 1}: bước trước phải bật \"Chọn người làm bước sau\"")
         try:
@@ -1700,7 +1730,8 @@ def _clean_steps(steps):
         if hours and not 0.25 <= hours <= 200:
             raise HTTPException(400, f"Bước {i + 1}: số giờ xử lý từ 0,25 đến 200 (0 = không đặt hạn)")
         x = {"name": name, "mode": s.get("mode") if s.get("mode") in MODES else "do",
-             "who": {"type": typ, **({"value": val.upper() if typ in DEPT_WHO else val} if val and typ not in ("sale", "creator", "mgr") else {})},
+             "who": {"type": typ, **({"value": val.upper()} if val and typ in DEPT_WHO else {}),
+                     **({k: v for k, v in grp.items() if v} if grp else {})},
              "hours": hours}
         if x["mode"] == "review":
             a = s.get("approver") if isinstance(s.get("approver"), dict) else {}
@@ -1745,8 +1776,9 @@ def _clean_grp(w):
     """Nhóm {depts, users}: phòng (chữ in hoa) và tài khoản đang mở."""
     w = w if isinstance(w, dict) else {}
     users = {p["username"] for p in people()}
-    return {"depts": sorted({str(d).strip().upper()[:20] for d in (w.get("depts") or [])[:30] if str(d).strip()}),
-            "users": sorted({str(u) for u in (w.get("users") or [])[:100] if str(u) in users})}
+    lst = lambda v: v if isinstance(v, list) else []  # noqa: E731
+    return {"depts": sorted({str(d).strip().upper()[:20] for d in lst(w.get("depts"))[:30] if str(d).strip()}),
+            "users": sorted({str(u) for u in lst(w.get("users"))[:100] if str(u) in users})}
 
 
 def _no_roles(steps):
