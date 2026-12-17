@@ -242,7 +242,7 @@ def sync_all(full=False):
         # luôn tải toàn bộ hàng hoá: bán hàng làm tồn kho đổi nhưng KiotViet không đổi
         # ngày sửa của mã hàng, tải theo ngày sửa thì tồn kho trong CRM bị cũ
         prod_from = None
-        batches = []
+        batches, stock = [], []
         items = list(k.products(prod_from))     # tải xong rồi mới ghi, để không giữ khoá ghi của DB suốt lúc tải
         for part in _chunks(items):
           with db.cursor() as con:
@@ -256,12 +256,16 @@ def sync_all(full=False):
                             (p["id"], p.get("code"), p.get("name"), p.get("fullName"), p.get("categoryId"), p.get("categoryName"),
                              _m(p.get("basePrice")), cost, on_hand, 0 if p.get("isActive") is False else 1, p.get("unit"),
                              _d(p.get("createdDate")), _d(p.get("modifiedDate")), None, p.get("tradeMarkName")))
+                stock += [(p["id"], i.get("branchId"), i.get("branchName"), i.get("onHand") or 0, i.get("reserved") or 0, _m(i.get("cost")))
+                          for i in inv if i.get("branchId") is not None]
                 batches += [(b["id"], p["id"], b.get("batchName"), (_d(b.get("expireDate")) or "")[:10], b.get("onHand") or 0,
                              b.get("branchId")) for b in (p.get("productBatchExpires") or []) if b.get("id")]
         with db.cursor() as con:
             if counts["products"]:                       # chỉ thay lô khi đã tải xong toàn bộ hàng hoá
                 con.execute("DELETE FROM product_batches")
                 con.executemany("INSERT INTO product_batches(batch_id,product_id,batch_name,expire_date,on_hand,branch_id) VALUES(?,?,?,?,?,?)", batches)
+                con.execute("DELETE FROM product_stock")
+                con.executemany("INSERT OR REPLACE INTO product_stock(product_id,branch_id,branch_name,on_hand,reserved,cost) VALUES(?,?,?,?,?,?)", stock)
 
         db.set_meta("trade_mark_filled", "1")
 

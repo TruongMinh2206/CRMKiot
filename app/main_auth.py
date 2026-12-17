@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "board", "tasks", "kpi", "campaign", "pos", "events", "leads", "sales", "trend", "customers",
-         "debts", "products", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "pack", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -27,18 +27,18 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
-_ALL = [p for p in PAGES if p != "settings"]
+_ALL = [p for p in PAGES if p not in ("settings", "pack")]     # Đóng hàng: kho, leader kho, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL, "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all"]),
+    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all"]),
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
     ("mkt", "Marketing", ["events"], "all", ["export"]),
-    ("kho", "Kho / Thu mua", ["events", "products", "journey"], "all", ["export"]),
+    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export"]),
-    ("leader_kho", "Leader Kho", ["events", "products", "journey"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
+    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
@@ -46,7 +46,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
+             ("/api/events", "events"), ("/api/kho/stock", "products"), ("/api/kho/pack", "pack"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
@@ -133,6 +133,13 @@ def seed_roles():
                 if "cashbook_all" not in cur:
                     con.execute("UPDATE roles SET perms=? WHERE code='bgd'", (json.dumps(cur + ["cashbook_all"]),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('cashbook_perm_v1','1')")
+        # Một lần: trang Đóng hàng (quét mã hoá đơn ở kho) cho kho, leader kho, Ban giám đốc
+        if not con.execute("SELECT 1 FROM meta WHERE key='pack_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('kho','leader_kho','bgd')").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "pack" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["pack"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('pack_page_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
@@ -167,7 +174,7 @@ def resolve(username, env=False):
     admin = u["role"] == "admin"
     return {"username": u["username"], "display_name": u["display_name"] or u["username"], "role": u["role"],
             "role_name": r.get("name") or u["role"], "sale_name": u["sale_name"], "dept": u.get("dept") or "",
-            "pages": PAGES if admin else [p for p in json.loads(r.get("pages") or "[]") if p in _ALL],
+            "pages": PAGES if admin else [p for p in json.loads(r.get("pages") or "[]") if p in PAGES and p != "settings"],
             "scope": "all" if admin else (r.get("scope") if r.get("scope") in SCOPES else "own"),
             "perms": list(PERMS) if admin else [p for p in json.loads(r.get("perms") or "[]") if p in PERMS],
             "env": False, "ver": u.get("ver") or 0}

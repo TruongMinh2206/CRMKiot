@@ -342,6 +342,18 @@ CREATE TABLE IF NOT EXISTS product_batches (
   batch_id INTEGER, product_id INTEGER, batch_name TEXT, expire_date TEXT, on_hand REAL, branch_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS ix_batches_product ON product_batches(product_id);
+-- Tồn của từng hàng ở từng chi nhánh / kho KiotViet (nạp lại toàn bộ mỗi lần đồng bộ; products.on_hand là tổng mọi kho)
+CREATE TABLE IF NOT EXISTS product_stock (
+  product_id INTEGER, branch_id INTEGER, branch_name TEXT, on_hand REAL, reserved REAL, cost REAL,
+  PRIMARY KEY (product_id, branch_id)
+);
+-- Quét mã hoá đơn ở kho: ai đóng / giao vận chuyển đơn nào, lúc nào (đo số đơn và nhịp làm của nhân viên kho)
+CREATE TABLE IF NOT EXISTS pack_scans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, step TEXT,     -- step: packed (đóng xong) | shipped (giao vận chuyển)
+  username TEXT, at TEXT, note TEXT, void INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_pack_code ON pack_scans(code);
+CREATE INDEX IF NOT EXISTS ix_pack_at ON pack_scans(at);
 -- Hạn nợ riêng của từng khách (số ngày được nợ); khách không có dòng ở đây dùng hạn chung
 CREATE TABLE IF NOT EXISTS debt_terms (customer_id INTEGER PRIMARY KEY, days INTEGER, note TEXT, updated TEXT, updated_by TEXT);
 -- Quà sinh nhật: mỗi khách một dòng cho mỗi năm

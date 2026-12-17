@@ -40,6 +40,11 @@ VIEWS = {
     "danh_sach_sale": ("/api/sales", "Tên các sale đang có trên dữ liệu", []),
     "thuong_chien_dich": ("/api/campaign", "Thưởng chiến dịch nhãn hàng: tiến độ từng khách (số set / tiền đã lấy, mốc thưởng, quà đăng ký, còn thiếu bao nhiêu)",
                           ["until"]),
+    "ton_theo_kho": ("/api/kho/stock", "Tồn từng hàng ở từng kho / chi nhánh KiotViet; branch = mã kho (xem danh sách branches), q = tìm mã / tên hàng; "
+                     "khi chọn kho có thêm giá trị tồn và hạn lô gần nhất ở kho đó", ["branch", "q", "only"]),
+    "dong_hang_ngay": ("/api/kho/pack/day", "Đơn đã quét Đóng xong / Giao vận chuyển trong ngày d (nhân viên kho thấy của mình, leader thấy cả kho)", ["d"]),
+    "dong_hang_bao_cao": ("/api/kho/pack/report", "Báo cáo đóng hàng theo kỳ: số đơn đóng / giao của từng nhân viên kho, nhịp đóng (phút / đơn), "
+                          "các khoảng lâu không quét đơn nào, hoá đơn giao hàng chưa quét đóng", ["from_d", "to_d", "who"]),
     "ho_tro_khach": ("/api/pos", "Hỗ trợ khách (đi điểm bán, tặng quà trải nghiệm, khách lên VP ký HĐ): chi phí quà + phát sinh, doanh thu cần bán = chi phí × 100, "
                      "doanh số KiotViet sau hỗ trợ theo nhóm hàng, % đạt, còn thiếu, trạng thái", ["sale"]),
     "ho_tro_khach_chi_tiet": ("/api/pos/{id}", "Một lần hỗ trợ khách (id lấy từ ho_tro_khach): quà, chi phí, từng hoá đơn được tính, luỹ kế", []),

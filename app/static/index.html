@@ -763,6 +763,7 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .fbkboard .evcol{max-height:calc(100vh - 330px);min-height:180px}.fbkas{padding:3px 6px;font-size:13px;max-width:100%}
 @media (max-width:760px){.fbkboard .evcol{max-height:none}}
 .poshero{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.posstat{border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}.posstat span{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.posstat b{font-size:24px;line-height:1.2}.posstat small{color:var(--muted)}.posstat.ok b{color:var(--good)}.posstat.bad b{color:var(--bad)}.posbar{grid-column:1/-1}.posbar .row{gap:8px;align-items:baseline;margin-bottom:6px}.posbar b{font-size:20px}.pbar{height:10px;border-radius:6px;background:var(--border);overflow:hidden}.pbar i{display:block;height:100%;border-radius:6px}.poscl>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:15px}.poscl>div b{font-size:16px;white-space:nowrap}@media(max-width:640px){.poshero{grid-template-columns:1fr}}
+.khsb{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}.khsb .tile.on{border-color:var(--s1);box-shadow:0 0 0 1px var(--s1)}.pkin{flex:1;min-width:0;font-size:20px;padding:12px 14px;letter-spacing:.04em}.pkres{border-radius:12px;padding:12px 14px;font-size:15px}.pkres.ok{background:var(--good-2,rgba(34,160,90,.12));border:1px solid var(--good)}.pkres.bad{background:var(--bad-2,rgba(220,60,60,.12));border:1px solid var(--bad)}
 .ovclick{cursor:pointer}tr.ovclick:hover td{background:var(--hover,rgba(127,127,127,.08))}.card.tile.ovclick:hover{border-color:var(--s1)}
 .ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
 </style>
@@ -891,8 +892,8 @@ const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
 const canPage=k=>k==='tools'||k==='work'||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
+const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Đóng hàng','truck'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Hàng hoá & đơn','products pack journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
@@ -967,7 +968,7 @@ async function refreshSync(){try{const s=await api('/status');const el=$('#syncb
   el.innerHTML=`<span class="dot ${busy?'busy':''}"></span>${busy?esc(s.sync.progress||'Đang xử lý'):'Đồng bộ: '+(s.last_sync?dmy(s.last_sync)+' '+s.last_sync.slice(11,16):'chưa')}`;
   if(busy)setTimeout(refreshSync,3000)}catch{}}
 const hashPage=()=>(location.hash.slice(1)||'overview').split('?')[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu)
-window.addEventListener('hashchange',()=>{state.page=hashPage();render()});
+window.addEventListener('hashchange',()=>{pkStopCam();state.page=hashPage();render()});
 async function boot(){state.page=hashPage();try{state.sales=await api('/sales')}catch{}render()}
 
 // ============================================================================
@@ -979,7 +980,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -2276,6 +2277,7 @@ async function posSave(){const E=state.posE;if(!E.customers.length)return evErr(
 
 async function products(){
   if(state.prodTab==='excl')return exclusive();
+  if(state.prodTab==='stock')return khsStock();
   if(state.prodTab)return stockWatch();
   const rows=await api('/report/products?'+qs());const m=$('#main');
   const cnt={};rows.forEach(r=>cnt[r.speed]=(cnt[r.speed]||0)+1);
@@ -2345,7 +2347,81 @@ async function exclusive(){
 }
 
 // ----- Hàng cận date / tồn lâu (lô - hạn sử dụng lấy từ KiotViet) -----
-function prodTabs(){return `<div class="subtabs">${[['','Bán nhanh / chậm'],['excl','Hàng độc quyền'],['expiry','Cận date'],['stale','Tồn lâu']].map(([k,l])=>`<span class="chip ${(state.prodTab||'')===k?'on':''}" onclick="state.prodTab='${k}';loadPage()">${l}</span>`).join('')}</div>`}
+function prodTabs(){return `<div class="subtabs">${[['','Bán nhanh / chậm'],['stock','Tồn theo kho'],['excl','Hàng độc quyền'],['expiry','Cận date'],['stale','Tồn lâu']].map(([k,l])=>`<span class="chip ${(state.prodTab||'')===k?'on':''}" onclick="state.prodTab='${k}';loadPage()">${l}</span>`).join('')}</div>`}
+// Hàng hoá · Tồn theo kho: tồn từng hàng ở từng chi nhánh / kho KiotViet (đồng bộ 30 phút / lần)
+async function khsStock(){const S=state.khs||(state.khs={branch:'',q:'',only:1});
+  const p=new URLSearchParams({q:S.q,only:S.only});if(S.branch!=='')p.set('branch',S.branch);
+  const d=await api('/kho/stock?'+p);const m=$('#main'),one=S.branch!=='',B=d.branches,cur=B.find(b=>String(b.id)===String(S.branch));
+  const soon=x=>{if(!x)return '';const days=(new Date(x)-new Date())/864e5;return days<0?'bad':days<180?'warn':''};
+  m.innerHTML=topbar('Tồn theo kho',{dates:false,sale:false,extra:`<input class="f" id="khsQ" placeholder="Tìm mã / tên hàng" value="${esc(S.q)}" aria-label="Tìm hàng">
+      <label class="small" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="khsOnly" ${S.only?'checked':''}> chỉ hàng còn tồn</label>
+      ${can('export')?`<a class="btn" href="/api/kho/stock/export?${p}" download>⬇ Excel</a>`:''}`})+prodTabs()+
+    `<div class="khsb"><div class="card tile ovclick ${one?'':'on'}" onclick="state.khs.branch='';khsStock()"><h3>Tất cả kho</h3><div class="v">${fmt(B.length)}</div><div class="d">kho / chi nhánh</div></div>
+      ${B.map(b=>`<div class="card tile ovclick ${String(b.id)===String(S.branch)?'on':''}" onclick="state.khs.branch='${b.id}';khsStock()"><h3>${esc(b.name)}</h3><div class="v">${fmtK(b.value)}</div><div class="d">${fmt(b.n)} mã còn tồn</div></div>`).join('')}</div>
+    <div class="card" style="margin-top:14px"><h3>${one?esc(cur?cur.name:''):'Tồn từng kho'} <span class="x">${fmt(d.rows.length)} mã hàng${d.more?' (hiện 3.000 mã đầu — gõ tìm để thu hẹp)':''}${d.synced?' · đồng bộ '+dhm(d.synced):''}</span></h3>
+    <div class="tablewrap" style="max-height:70vh"><table id="khsT"><thead><tr><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th>${one?'<th class="r">Tồn</th><th class="r">Đặt giữ</th><th class="r">Giá trị tồn</th><th>Hạn lô gần nhất</th>':B.map(b=>`<th class="r">${esc(b.name)}</th>`).join('')+'<th class="r">Tổng</th>'}</tr></thead>
+    <tbody>${d.rows.map(r=>`<tr><td class="small muted">${esc(r.code||'')}</td><td class="name">${esc(r.name)}${r.brand?`<div class="small muted">${esc(r.brand)}</div>`:''}</td><td class="small">${esc(r.unit)}</td>${one
+      ?`<td class="r"><b>${hv(r.qty)}</b></td><td class="r">${r.reserved?hv(r.reserved):''}</td><td class="r">${fmt(r.value)}</td><td>${r.expire?`<span class="tag ${soon(r.expire)}">${dmy(r.expire)}</span>`:''}</td>`
+      :B.map(b=>{const v=r.by[b.id];return `<td class="r ${v>0?'':'muted'}">${v?hv(v):'–'}</td>`}).join('')+`<td class="r"><b>${hv(r.total)}</b></td>`}</tr>`).join('')||`<tr><td colspan="${one?7:B.length+4}" class="empty">${B.length?'Không có hàng phù hợp':'Chưa có số tồn theo kho — chờ lần đồng bộ hàng hoá tiếp theo'}</td></tr>`}</tbody></table></div></div>`;
+  bindTopbar();sortable('#khsT');let tm;
+  $('#khsQ').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value;khsStock().then(()=>{const i=$('#khsQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)})},350)};
+  $('#khsOnly').onchange=e=>{S.only=e.target.checked?1:0;khsStock()}}
+
+// Đóng hàng: quét mã hoá đơn khi đóng xong / giao vận chuyển; báo cáo số đơn, nhịp đóng của từng nhân viên kho
+const PK_STEPS=[['packed','Đóng xong'],['shipped','Giao vận chuyển']];
+async function pack(){const S=state.pk||(state.pk={tab:'scan',step:'packed',period:'today'});
+  $('#main').innerHTML=topbar('Đóng hàng',{dates:false,sale:false})+`<div class="subtabs">${[['scan','Quét đơn'],['report','Báo cáo']].map(([k,l])=>`<span class="chip ${S.tab===k?'on':''}" onclick="state.pk.tab='${k}';pkStopCam();pack()">${l}</span>`).join('')}</div><div id="pkBody"></div>`;
+  bindTopbar();return S.tab==='report'?pkReport():pkScanView()}
+async function pkScanView(){const S=state.pk,cam='BarcodeDetector' in window;
+  $('#pkBody').innerHTML=`<div class="card"><div class="chips" style="margin-bottom:10px">${PK_STEPS.map(([k,l])=>`<button class="chip ${S.step===k?'on':''}" onclick="state.pk.step='${k}';pkScanView()">${l}</button>`).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:nowrap"><input class="f pkin" id="pkCode" placeholder="Quét hoặc gõ mã hoá đơn rồi bấm Enter" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Mã hoá đơn">
+      <button class="btn primary" onclick="pkSend()">Ghi</button>${cam?`<button class="btn" onclick="pkCam()" id="pkCamBtn">📷 Camera</button>`:''}</div>
+    <div class="small muted" style="margin-top:6px">Đang ghi: <b>${PK_STEPS.find(x=>x[0]===S.step)[1]}</b>. Dùng máy quét mã vạch cắm máy tính, ${cam?'camera điện thoại,':''} hoặc gõ tay mã hoá đơn KiotViet (HD…).</div>
+    <video id="pkVid" playsinline muted style="display:none;width:100%;max-width:420px;border-radius:12px;margin-top:10px"></video><div id="pkRes" style="margin-top:12px"></div></div><div id="pkDay"></div>`;
+  const i=$('#pkCode');i.focus();i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pkSend()}};pkDay()}
+async function pkSend(code){const i=$('#pkCode');code=(code||i.value||'').trim();if(!code)return;i.value='';
+  const r=await api('/kho/pack/scan',{method:'POST',body:{code,step:state.pk.step}});const el=$('#pkRes');if(!el)return;
+  const v=r.inv;pkBeep(r.ok);
+  el.innerHTML=r.ok?`<div class="pkres ok"><b>✓ ${esc(r.code)} · ${esc(r.step_vn)} lúc ${r.at.slice(11,16)}</b>${v?`<div>${esc(v.customer_name||'')} · ${fmt(v.total)} đ · ${esc(v.branch_name||'')}</div>`:''}${r.warn?`<div class="small" style="color:var(--warn)">${esc(r.warn)}</div>`:''}</div>`
+    :`<div class="pkres bad"><b>✕ ${esc(r.msg)}</b><div class="small">Không ghi thêm. Nếu quét nhầm, nhờ người đã quét bấm Huỷ ở danh sách.</div></div>`;
+  i.focus();pkDay()}
+function pkBeep(ok){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=ok?880:220;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+(ok?.12:.35))}catch(e){}}
+async function pkCam(){if(state.pkCam)return pkStopCam();const v=$('#pkVid');
+  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=st;v.style.display='block';await v.play();
+    const det=new BarcodeDetector();let last='',lastAt=0;state.pkCam={st,t:setInterval(async()=>{if(!$('#pkVid'))return pkStopCam();try{const c=await det.detect(v);const x=c[0]&&c[0].rawValue;
+      if(x&&(x!==last||Date.now()-lastAt>4000)){last=x;lastAt=Date.now();pkSend(x)}}catch(e){}},350)};$('#pkCamBtn').textContent='■ Tắt camera'}
+  catch(e){toast('Không mở được camera: '+(e.message||e))}}
+function pkStopCam(){const c=state.pkCam;if(!c)return;clearInterval(c.t);c.st.getTracks().forEach(t=>t.stop());state.pkCam=null;const v=$('#pkVid');if(v)v.style.display='none';const b=$('#pkCamBtn');if(b)b.textContent='📷 Camera'}
+async function pkDay(){const d=await api('/kho/pack/day');const el=$('#pkDay');if(!el)return;
+  const tile=(h,v,sub)=>`<div class="card tile"><h3>${h}</h3><div class="v">${v}</div><div class="d">${sub}</div></div>`;
+  el.innerHTML=`<div class="grid g4" style="margin-top:14px">${tile('Bạn đã đóng hôm nay',fmt(d.mine.packed),'đơn')}${tile('Bạn đã giao vận chuyển',fmt(d.mine.shipped),'đơn')}
+    ${d.mgr?tile('Cả kho đã đóng',fmt(d.all.packed),'đơn hôm nay')+tile('Cả kho đã giao',fmt(d.all.shipped),'đơn hôm nay'):''}</div>
+    <div class="card" style="margin-top:14px"><h3>Đã quét hôm nay ${d.mgr?'(cả kho)':''}</h3><div class="tablewrap" style="max-height:420px"><table><thead><tr><th>Giờ</th><th>Mã</th><th>Khách</th><th class="r">Tiền</th><th>Bước</th>${d.mgr?'<th>Người quét</th>':''}<th></th></tr></thead>
+    <tbody>${d.rows.map(r=>`<tr><td>${r.at.slice(11,16)}</td><td><b>${esc(r.code)}</b></td><td>${r.inv?esc(r.inv.customer_name||''):'<span class="small muted">chưa đồng bộ</span>'}</td><td class="r">${r.inv?fmt(r.inv.total):''}</td>
+      <td><span class="tag ${r.step==='packed'?'good':'info'}">${esc(r.step_vn)}</span></td>${d.mgr?`<td>${esc(r.name)}</td>`:''}<td><button class="btn small" onclick="pkVoid(${r.id})">Huỷ</button></td></tr>`).join('')||`<tr><td colspan="7" class="empty">Chưa quét đơn nào hôm nay</td></tr>`}</tbody></table></div></div>`}
+async function pkVoid(id){if(!confirm('Huỷ lần quét này?'))return;await api(`/kho/pack/${id}/void`,{method:'POST'});toast('Đã huỷ');pkDay()}
+function pkPeriod(){const S=state.pk,t=new Date(),iso=x=>new Date(x.getTime()-x.getTimezoneOffset()*6e4).toISOString().slice(0,10),e=iso(t);
+  if(S.period==='7d'){const f=new Date(t);f.setDate(f.getDate()-6);return [iso(f),e]}
+  if(S.period==='month')return [e.slice(0,8)+'01',e];if(S.period==='custom')return [S.from||e,S.to||e];return [e,e]}
+async function pkReport(){const S=state.pk,[f,t]=pkPeriod();const d=await api(`/kho/pack/report?from_d=${f}&to_d=${t}${S.who?'&who='+encodeURIComponent(S.who):''}`);const el=$('#pkBody');if(!el)return;
+  const tile=(h,v,sub,cls)=>`<div class="card tile"><h3>${h}</h3><div class="v ${cls||''}">${v}</div><div class="d">${sub}</div></div>`;
+  el.innerHTML=`<div class="row" style="margin-bottom:12px"><div class="chips">${[['today','Hôm nay'],['7d','7 ngày'],['month','Tháng này'],['custom','Tuỳ chọn']].map(([k,l])=>`<button class="chip ${S.period===k?'on':''}" onclick="state.pk.period='${k}';pkReport()">${l}</button>`).join('')}</div>
+      ${S.period==='custom'?`<input type="date" class="f" value="${f}" onchange="state.pk.from=this.value;pkReport()" aria-label="Từ ngày"> → <input type="date" class="f" value="${t}" onchange="state.pk.to=this.value;pkReport()" aria-label="Đến ngày">`:''}
+      ${d.mgr?`<select class="f" onchange="state.pk.who=this.value;pkReport()" aria-label="Nhân viên"><option value="">Cả kho</option>${(state.pkPeople||d.people).map(p=>`<option value="${esc(p.username)}" ${S.who===p.username?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`:''}</div>
+    <div class="grid g4">${tile('Đơn đã đóng',fmt(d.total.packed),dmy(d.from)+(d.from!==d.to?' → '+dmy(d.to):''))}${tile('Đơn đã giao vận chuyển',fmt(d.total.shipped),'')}
+      ${d.mgr&&!S.who?tile('HĐ giao hàng chưa quét đóng',fmt(d.n_missing),'hoá đơn KiotViet có giao hàng trong kỳ',d.n_missing?'wkwarn':''):''}${tile('Nhân viên có quét',fmt(d.people.length),'')}</div>
+    <div class="card" style="margin-top:14px"><h3>Số đơn theo giờ</h3><div class="chart"><canvas id="pkC"></canvas></div></div>
+    <div class="card" style="margin-top:14px"><h3>Từng nhân viên <span class="x">nhịp đóng = thời gian giữa 2 lần quét liên tiếp (trung vị, bỏ các khoảng lâu) · khoảng lâu = từ ${d.gap_long} phút không quét đơn nào</span></h3>
+    <div class="tablewrap" style="max-height:none"><table id="pkT"><thead><tr><th>Nhân viên</th><th class="r">Đã đóng</th><th class="r">Đã giao</th><th class="r">Số ngày</th><th class="r">TB đơn / ngày</th><th class="r">Nhịp (phút / đơn)</th><th>Quét đầu → cuối</th><th>Khoảng lâu không quét</th></tr></thead>
+    <tbody>${d.people.map(p=>`<tr><td class="name"><a href="#" onclick="state.pk.who='${esc(p.username)}';pkReport();return false"><b>${esc(p.name)}</b></a></td><td class="r"><b>${fmt(p.packed)}</b></td><td class="r">${fmt(p.shipped)}</td><td class="r">${p.days}</td><td class="r">${hv(p.per_day)}</td><td class="r">${p.pace==null?'–':hv(p.pace)}</td>
+      <td class="small">${dhm(p.first.replace(' ','T'))} → ${p.last.slice(11,16)}</td><td class="small">${p.gaps.length?`<details><summary class="${p.gaps.length>2?'wkwarn':''}">${p.gaps.length} lần</summary>${p.gaps.map(g=>`<div>${dmy(g.from).slice(0,5)} ${g.from.slice(11,16)} → ${g.to.slice(11,16)} · <b>${g.min} phút</b></div>`).join('')}</details>`:'–'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Chưa có lần quét nào trong kỳ</td></tr>'}</tbody></table></div></div>
+    ${d.mgr&&!S.who&&d.missing.length?`<div class="card" style="margin-top:14px"><h3>Hoá đơn giao hàng chưa quét đóng <span class="x">${fmt(d.n_missing)} hoá đơn${d.n_missing>500?' (hiện 500)':''}</span></h3><div class="tablewrap" style="max-height:420px"><table><thead><tr><th>Ngày</th><th>Mã HĐ</th><th>Khách</th><th class="r">Tiền</th><th>Chi nhánh</th><th>Giao hàng</th></tr></thead>
+      <tbody>${d.missing.map(r=>`<tr><td class="small">${dmy(r.purchase_date)} ${(r.purchase_date||'').slice(11,16)}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.customer_name||'')}</td><td class="r">${fmt(r.total)}</td><td class="small">${esc(r.branch_name||'')}</td><td class="small">${esc(r.delivery_status_value||'')}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+    ${S.who&&d.scans.length?`<div class="card" style="margin-top:14px"><h3>Các lần quét <span class="x"><a href="#" onclick="state.pk.who='';pkReport();return false">‹ cả kho</a></span></h3><div class="tablewrap" style="max-height:420px"><table><thead><tr><th>Lúc</th><th>Mã</th><th>Khách</th><th class="r">Tiền</th><th>Bước</th></tr></thead>
+      <tbody>${d.scans.map(r=>`<tr><td class="small">${dmy(r.at)} ${r.at.slice(11,16)}</td><td><b>${esc(r.code)}</b></td><td>${r.inv?esc(r.inv.customer_name||''):''}</td><td class="r">${r.inv?fmt(r.inv.total):''}</td><td><span class="tag ${r.step==='packed'?'good':'info'}">${esc(r.step_vn)}</span></td></tr>`).join('')}</tbody></table></div></div>`:''}`;
+  if(!S.who)state.pkPeople=d.people;sortable('#pkT');
+  chart('pkC',{type:'bar',data:{labels:d.by_hour.map(x=>x.h+'h'),datasets:[{label:'Đóng xong',data:d.by_hour.map(x=>x.packed),backgroundColor:css('--s3'),borderRadius:3,stack:'s'},{label:'Giao vận chuyển',data:d.by_hour.map(x=>x.shipped),backgroundColor:css('--s1'),borderRadius:3,stack:'s'}]},
+    options:Object.assign(gridOpt(false),{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:css('--border')}}},plugins:{legend:{display:true,position:'bottom'}}})})}
 async function stockWatch(){
   const d=await api('/report/products/expiry');const m=$('#main');const B=d.bands;const tab=state.prodTab;
   const BT={expired:'bad',m3:'bad',m6:'warn',m12:'info',ok:'good',none:''};const z=v=>v?fmt(v):'<span class="muted">–</span>';
