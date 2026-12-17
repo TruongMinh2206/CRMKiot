@@ -840,6 +840,53 @@ def test_vai_tro_quy_trinh_va_tung_buoc_nhu_base(client, admin):
     assert client.post(f"/api/wf/tickets/{tid}/move", json={"rev": _t(tid)["rev"], "to": "fail", "note": "Thử"}).status_code == 200
     assert client.post(f"/api/wf/tickets/{tid}/reopen", json={"rev": _t(tid)["rev"]}).status_code == 200   # quản trị riêng mở lại phiếu
 
+def test_chi_dinh_nguoi_thuc_thi_dich_danh(client, admin):
+    """Như "Người thực thi giai đoạn" của Base: mỗi bước chỉ định đích danh nhiều tài khoản / phòng; 1 người thì tự giao;
+    bước "người được chọn" chỉ chọn trong danh sách; kiểu cũ (1 tài khoản, chọn theo phòng) vẫn chạy và lưu thành kiểu mới."""
+    _people()
+    add_user("ghost", role="kho", dept="KHO", display_name="Đã nghỉ")
+    with db.cursor() as con:
+        con.execute("UPDATE crm_users SET active=0 WHERE username='ghost'")
+    workflow._pcache.clear()
+    pool = lambda w: set(workflow.pool({}, {"who": w}))  # noqa: E731
+    assert pool({"type": "people", "depts": ["KHO"], "users": ["kt"]}) == {"qlk", "kho1", "kho2", "kt"}   # không gồm người đã khoá
+    assert pool({"type": "user", "value": "kt"}) == {"kt"} and pool({"type": "pick", "value": "KHO"}) == {"qlk", "kho1", "kho2"}
+    assert pool({"type": "people", "users": ["ghost"]}) == set()
+    assert workflow._who_grp({"type": "pick", "depts": "KHO", "value": 5}) == {"depts": ["5"], "users": []}   # dữ liệu lạ: không lỗi 500, không tách chữ
+    assert workflow._step_dept({"who": {"type": "people", "depts": ["KHO"]}}) == "KHO"                 # 1 phòng: trưởng phòng quản trị bước
+    assert workflow._step_dept({"who": {"type": "people", "depts": ["KHO"], "users": ["kt"]}}) == ""
+
+    login(client, "admin", "admin-test")
+    code = client.post("/api/wf/templates", json={"name": "Giao mẫu", "grp": "Kế toán", "prefix": "GM"}).json()["code"]
+    steps = [{"name": "Đề xuất", "mode": "do", "who": {"type": "creator"}, "hours": 0, "pick": True},
+             {"name": "Đóng gói", "mode": "do", "who": {"type": "pick", "users": ["kho2", "kho1", "kho1"]}, "hours": 2},
+             {"name": "Kế toán", "mode": "do", "who": {"type": "user", "value": "kt"}, "hours": 1}]
+    for w in ({"type": "people"}, {"type": "people", "users": ["ghost"]}, {"type": "pick", "users": []}):
+        bad = steps[:2] + [{**steps[2], "who": w}]
+        assert client.post(f"/api/wf/templates/{code}", json={"steps": bad}).status_code == 400, w   # chưa chọn ai đang hoạt động
+    assert client.post(f"/api/wf/templates/{code}", json={"steps": steps}).status_code == 200
+    saved = workflow.template(code)["steps"]
+    assert saved[1]["who"] == {"type": "pick", "users": ["kho1", "kho2"]}
+    assert saved[2]["who"] == {"type": "people", "users": ["kt"]}                     # kiểu cũ "1 tài khoản" → chỉ định người
+    assert workflow._clean_steps(saved) == saved
+
+    tid = client.post("/api/wf/tickets", json={"tpl": code, "title": "Đơn mẫu"}).json()["id"]
+    mv = lambda u, **b: (login(client, u, *(["admin-test"] if u == "admin" else [])),   # noqa: E731
+                         client.post(f"/api/wf/tickets/{tid}/move", json={"rev": _t(tid)["rev"], "to": "next", **b}))[1]
+    r = mv("admin", assignee="qlk")
+    assert r.status_code == 200 and _t(tid)["assignee"] == "qlk"                       # quản trị quy trình chọn ngoài danh sách được
+    with db.cursor() as con:                                                            # làm lại bước 1 bằng người tạo không quyền quản trị
+        con.execute("UPDATE wf_tickets SET step=0, assignee='sale1', created_by='sale1' WHERE id=?", (tid,))
+    assert mv("sale1", assignee="qlk").status_code == 400                               # ngoài danh sách người thực thi
+    assert mv("sale1", assignee="kho1").status_code == 200 and _t(tid)["assignee"] == "kho1"
+    assert mv("kho2").status_code == 403                                                # có tên trong danh sách nhưng không được giao
+    assert mv("kho1").status_code == 200
+    t = _t(tid)
+    assert t["step"] == 2 and t["assignee"] == "kt"                                     # chỉ định 1 người: tự giao
+    login(client, "kt")
+    assert tid in [x["id"] for x in client.get("/api/wf/my?kind=todo").json()["tickets"]]
+
+
 def test_cho_kho_sale_bgd_de_dung(client, admin):
     """Phiếu XLD báo "đang xin huỷ" trong chi tiết; ghi chú báo người làm bước + Sale của đơn; Tổng quan có số chờ duyệt,
     bước đang ùn, số phiếu mỗi người đang giữ; báo cáo trả tài khoản người giữ phiếu."""

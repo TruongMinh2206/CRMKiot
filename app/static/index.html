@@ -234,11 +234,19 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .wfck{width:8px;height:8px;border-radius:50%;background:var(--border);flex:none;align-self:center}.wfchk li.ok .wfck{background:var(--good)}.wfchk li.no .wfck{background:var(--bad)}
 .wflog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}.wflog li{border-left:2px solid var(--border);padding:0 0 0 8px}.wflog .small{color:var(--text-2)}
 .wfsstb{display:flex;gap:2px;border-bottom:1px solid var(--border);margin:12px 0 4px;flex-wrap:wrap}.wfsstb button{border:0;background:none;padding:8px 12px;font:inherit;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}.wfsstb button[aria-selected=true]{color:var(--text);border-color:currentColor;font-weight:500}
-.wfssl{border-bottom:1px solid var(--border)}.wfssh{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,180px) 76px 16px;gap:10px;align-items:center;width:100%;padding:10px 4px;background:none;border:0;text-align:left;font:inherit;font-size:14px;color:inherit;cursor:pointer}.wfssh:hover{background:var(--surface-2)}.wfssh svg{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}.wfssl.on .wfssh svg{transform:rotate(-90deg)}
+.wfssl{border-bottom:1px solid var(--border)}.wfssh{display:grid;grid-template-columns:20px minmax(0,1fr) 150px 120px 110px 56px 16px;gap:10px;align-items:center;width:100%;padding:10px 4px;background:none;border:0;text-align:left;font:inherit;font-size:14px;color:inherit;cursor:pointer}.wfssh:hover{background:var(--surface-2)}.wfssh svg{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}.wfssl.on .wfssh svg{transform:rotate(-90deg)}
 .wfssn{min-width:0}.wfsstag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--surface-2);color:var(--text-2);margin-left:6px;white-space:nowrap}.wfssd{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px 12px;align-items:center;padding:2px 4px 14px 34px}.wfssd>label{font-size:13px;color:var(--muted)}.wfssr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .wfrole{display:flex;gap:8px 12px;align-items:flex-start;flex:1 1 100%;margin:0 0 8px}.wfrole>span:first-child{flex:0 0 128px;padding-top:6px}
 .wfrg{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;flex:1;min-width:0}.wfrg select{width:auto;max-width:200px;font-size:13px;padding-block:4px}
 .wfrc{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 8px;border:1px solid var(--border);border-radius:999px;font-size:13px;background:var(--surface-2,transparent)}
+.wfrc.off{border-color:var(--bad);color:var(--bad)}
+.wfav{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--brand-2);color:var(--brand);font-size:11px;font-style:normal;font-weight:600;margin-right:4px;flex:none}.wfav.d{background:var(--surface-2);color:var(--text-2);border-radius:6px}
+.wfssd .wfrc{padding-left:3px}.wfadd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border:1px dashed var(--border);border-radius:999px;background:none;font:inherit;font-size:13px;color:var(--text-2);cursor:pointer}.wfadd:hover{border-color:var(--brand);color:var(--brand)}.wfadd svg{width:12px;height:12px}
+.wfpk{position:relative}.wfpkp{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:260px;max-width:calc(100vw - 48px);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px}
+.wfpkl{max-height:240px;overflow-y:auto;margin-top:4px}.wfpkg{font-size:12px;color:var(--muted);padding:6px 8px 2px}.wfpki{display:flex;align-items:center;width:100%;padding:5px 8px;border:0;background:none;font:inherit;font-size:13.5px;color:inherit;text-align:left;cursor:pointer;border-radius:6px}.wfpki:hover{background:var(--surface-2)}
+.wfssth{display:grid;grid-template-columns:20px minmax(0,1fr) 150px 120px 110px 56px 16px;gap:10px;padding:8px 4px 6px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)}
+.wfsc{font-size:13px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wfsc.none{color:var(--muted)}.wfsc.bad{color:var(--bad)}
+@media (max-width:760px){.wfssth,.wfssh .wfsc,.wfssh .wfshr{display:none}.wfssh{grid-template-columns:20px minmax(0,1fr) 16px!important}.wfssd{padding-left:4px;grid-template-columns:minmax(0,1fr)}.wfssd .wfsegs{flex-wrap:wrap;border-radius:14px;max-width:100%}}
 .wfrc button{border:0;background:none;padding:0 2px;cursor:pointer;color:var(--muted);display:inline-flex}.wfrc button svg{width:12px;height:12px}
 @media (max-width:760px){.wfdl{grid-template-columns:1fr}}
 label.lb{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--text-2);margin-bottom:10px}label.lb .f{width:100%}
@@ -1597,9 +1605,11 @@ function wfNav(){const W=state.wf,M=W.meta,T=M.templates,mine=T.reduce((a,t)=>a+
     ${M.manage?`<button class="wfchip sq${W.view==='manage'?' on':''}" onclick="wfMgr()" title="${W.view==='manage'?'Đóng Quản lý quy trình':'Quản lý quy trình: thêm, ẩn, sửa các bước'}" aria-label="Quản lý quy trình"${W.view==='manage'?' aria-current="page"':''}>${ic('settings')}</button>`:''}</div>`}
 function wfAllToggle(open){const W=state.wf;W.pop=open===undefined?!W.pop:open;if(!W.pop)W.sq='';const n=$('#wfNav');if(!n)return;n.outerHTML=wfNav();
   const p=$('#wfSide');if(!p)return;const r=p.getBoundingClientRect();if(r.right>innerWidth-8)p.style.left=(innerWidth-8-r.right)+'px';$('#wfSq').focus()}
-document.addEventListener('mousedown',e=>{const W=state.wf;if(W&&W.pop&&state.page==='workflow'&&!e.target.closest('.wfpopw,.wfmenu'))wfAllToggle(false)});
+// bấm ra ngoài: chỉ gỡ ô bật ra, không vẽ lại hàng thẻ — vẽ lại ngay lúc nhấn chuột làm mất lượt bấm vào thẻ quy trình khác
+function wfAllClose(){const W=state.wf;W.pop=false;W.sq='';const p=$('#wfSide');if(p)p.remove();const b=$('#wfNav .wfpopw>button');if(b)b.setAttribute('aria-expanded','false')}
+document.addEventListener('mousedown',e=>{const W=state.wf;if(W&&W.pop&&state.page==='workflow'&&!e.target.closest('.wfpopw,.wfmenu'))wfAllClose()});
 document.addEventListener('keydown',e=>{const W=state.wf;if(e.key==='Escape'&&W&&W.pop&&state.page==='workflow'&&!document.querySelector('.wfmenu'))wfAllToggle(false)});
-function wfLive(){if(state.page!=='workflow')return;if(liveBusy()){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,2500);return}wfReload()}
+function wfLive(){if(state.page!=='workflow')return;if(liveBusy()||state.wf&&state.wf.pop){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,2500);return}wfReload()}   // đang mở danh sách quy trình: chờ, không vẽ lại giữa lúc gõ tìm
 const wfMoreBtn=t=>`<button class="wfmore" onclick="event.stopPropagation();wfMenu(this,${t.id})" onkeydown="event.stopPropagation()" aria-label="Thao tác với phiếu ${esc(t.code)}" aria-haspopup="menu">${ic('more')}</button>`;
 const wfStTag=t=>t.status==='done'?'<span class="tag good">Hoàn thành</span>':'<span class="tag bad">Thất bại / huỷ</span>';
 const wfHours=h=>String(h).replace('.',',')+' giờ';
@@ -1622,7 +1632,11 @@ const wfLeft=m=>m==null?'':m<60?m+' phút':Math.floor(m/60)+' giờ'+(m%60?' '+m
 const wfPeople=()=>(state.wf.meta&&state.wf.meta.people)||[];
 const wfPerson=u=>wfPeople().find(p=>p.username===u)||{};
 const wfName=u=>wfPerson(u).name||u||'';
-function wfWho(st){const w=(st&&st.who)||{};return w.type==='mgr'?'BGĐ / quản lý':w.type==='sale'?'Sale của đơn':w.type==='creator'?'Người tạo phiếu':w.type==='user'?wfName(w.value):w.type==='pick'?'Người do bước trước chọn ('+(WF_DEPT[w.value]||w.value)+')':w.type==='lead'?'Trưởng phòng '+(WF_DEPT[w.value]||w.value||''):(WF_DEPT[w.value]||w.value||'')}
+// người chỉ định {depts, users} của bước "people" / "pick" (gộp kiểu cũ: user = 1 tài khoản, pick theo value = 1 phòng) — như workflow._who_grp
+const wfWhoGrp=w=>{w=w||{};const d=[...(w.depts||[])],u=[...(w.users||[])],v=String(w.value||'');if(v&&w.type==='user'&&!u.includes(v))u.push(v);if(v&&w.type==='pick'&&!d.includes(v.toUpperCase()))d.push(v.toUpperCase());return {depts:d,users:u}};
+const wfGrpPeople=g=>wfPeople().filter(p=>(g.users||[]).includes(p.username)||p.dept&&(g.depts||[]).includes(p.dept));
+const wfGrpShort=g=>{const L=wfGrpText(g).split(', ').filter(Boolean);return L.length>3?L.slice(0,3).join(', ')+` +${L.length-3}`:L.join(', ')||'chưa chọn'};
+function wfWho(st){const w=(st&&st.who)||{};return w.type==='mgr'?'BGĐ / quản lý':w.type==='sale'?'Sale của đơn':w.type==='creator'?'Người tạo phiếu':w.type==='people'||w.type==='user'?wfGrpShort(wfWhoGrp(w)):w.type==='pick'?'Người do bước trước chọn ('+wfGrpShort(wfWhoGrp(w))+')':w.type==='lead'?'Trưởng phòng '+(WF_DEPT[w.value]||w.value||''):(WF_DEPT[w.value]||w.value||'')}
 function wfCard(t,S){const st=S[t.step]||{},W=state.wf,on=W.selOn&&W.sel.has(t.id);const noInv=t.status==='open'&&st.need_invoice&&!t.invoice_code;
   return `<article class="evcard wfcard${t.todo?' me':''}${t.over?' late':''}${t.act?'':' ro'}${on?' sel':''}" ${t.act&&!t.hold&&!W.selOn?'draggable="true"':''} data-id="${t.id}" tabindex="0" role="button" aria-label="${esc(t.code+' '+(t.customer_name||t.title))}" onclick="wfCardClick(${t.id})" onkeydown="if(event.key==='Enter')wfCardClick(${t.id})">
     <div class="row wfch">${wfSelBox(t)}<span class="wfcode">${esc(t.code)}</span>${wfMoreBtn(t)}</div>
@@ -1777,10 +1791,10 @@ function wfNext(t){const st=wfSteps(t)[t.step],pick=wfPickNext(t),inv=st.need_in
   if(st.check||inv||pick)return wfNextModal(t);
   return wfPost(t.id,'move',{to:'next',rev:t.rev},document.querySelector('#modal.open'))}
 function wfNextModal(t){const S=wfSteps(t),st=S[t.step],nx=S[t.step+1];const pick=wfPickNext(t);state.wf.cur=t;
-  const ppl=pick?wfPeople().filter(p=>p.dept===String(nx.who.value||'').toUpperCase()):[];const verb=wfVerb(st,t);
+  const ppl=pick?wfGrpPeople(wfWhoGrp(nx.who)):[];const verb=wfVerb(st,t);
   evModal(`<h2>${verb}: ${esc(t.code)}</h2><p class="muted" style="margin-top:0">${esc(st.name)} → <b>${nx?esc(nx.name):'Hoàn thành'}</b></p>
     ${st.need_invoice&&!t.invoice_code?`<label class="lb">Mã hoá đơn KiotViet<input class="f" id="wfInv" placeholder="VD: HD012345"><span class="small muted">Xuất hoá đơn trên KiotViet rồi bấm Đồng bộ, hoặc nhập mã.</span></label>`:''}
-    ${pick?`<label class="lb">Người làm bước "${esc(nx.name)}"<select class="f" id="wfPick"><option value="">— Chọn —</option>${ppl.map(p=>`<option value="${esc(p.username)}">${esc(p.name)}${wfLoad(p)}</option>`).join('')}</select>${ppl.length?'':'<span class="small" style="color:var(--bad)">Chưa có tài khoản nào thuộc phòng này — nhờ quản trị gán phòng cho tài khoản.</span>'}</label>`:''}
+    ${pick?`<label class="lb">Người làm bước "${esc(nx.name)}"<select class="f" id="wfPick"><option value="">— Chọn —</option>${ppl.map(p=>`<option value="${esc(p.username)}">${esc(p.name)}${wfLoad(p)}</option>`).join('')}</select>${ppl.length?'':'<span class="small" style="color:var(--bad)">Bước sau chưa có người thực thi nào đang hoạt động — nhờ quản trị quy trình chọn người trong Cài đặt quy trình.</span>'}</label>`:''}
     ${st.check?`<label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="wfChk"> ${esc(st.check)}</label>`:''}
     <label class="lb">Ghi chú (không bắt buộc)<textarea class="f" id="wfNote" rows="2"></textarea></label>
     <div class="row"><button class="btn primary" onclick="wfNextSave(${t.id})">${verb}</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`)}
@@ -1990,9 +2004,11 @@ function wfNew(){const L=wfCanNew();if(!L.length)return toast('Bạn chưa đư�
     <div class="row"><button class="btn primary" onclick="evRun(this,wfNewSave)">Tạo phiếu</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);wfNF($('#wfNTpl').value)}
 async function wfNewSave(){return wfCreated(await api('/wf/tickets',{method:'POST',body:{tpl:$('#wfNTpl').value,doc_code:$('#wfDoc').value.trim(),title:$('#wfTitle').value.trim(),note:$('#wfNote').value.trim(),fields:wfFieldVals()}}).catch(()=>null))}
 // ---- Cài đặt quy trình (quản lý quy trình) ----
-function wfSettings(){const W=state.wf,tp=W.meta.templates.find(t=>t.code===W.tpl);W.edit={name:tp.name,grp:tp.grp,prefix:tp.prefix,steps:structuredClone(tp.steps),cfg:structuredClone(tp.cfg||{}),tab:'steps',open:-1,more:{},ren:false};wfSetDraw()}
-function wfSetTab(k){wfSetCfg();state.wf.edit.tab=k;wfSetDraw()}
-function wfSetOpen(i){wfSetCfg();const E=state.wf.edit;E.open=E.open===i?-1:i;wfSetKeep()}
+function wfSettings(){const W=state.wf,tp=W.meta.templates.find(t=>t.code===W.tpl);
+  const steps=structuredClone(tp.steps).map(s=>{const w=s.who||{};if(w.type==='user'||w.type==='pick'&&w.value)s.who={type:w.type==='user'?'people':'pick',...wfWhoGrp(w)};return s});   // kiểu cũ → danh sách chỉ định
+  W.edit={name:tp.name,grp:tp.grp,prefix:tp.prefix,steps,cfg:structuredClone(tp.cfg||{}),tab:'steps',open:-1,more:{},ren:false};wfSetDraw()}
+function wfSetTab(k){wfSetCfg();const E=state.wf.edit;E.tab=k;E.pk='';wfSetDraw()}
+function wfSetOpen(i){wfSetCfg();const E=state.wf.edit;E.open=E.open===i?-1:i;E.pk='';wfSetKeep()}
 function wfSetMore(i){wfSetCfg();const m=state.wf.edit.more;m[i]=!m[i];wfSetKeep()}
 function wfSetRen(){wfSetCfg();const E=state.wf.edit;E.ren=!E.ren;wfSetKeep()}
 function wfSetDraw(){const W=state.wf,E=W.edit,tp=W.meta.templates.find(t=>t.code===W.tpl),M=W.meta,c=E.cfg;
@@ -2000,22 +2016,31 @@ function wfSetDraw(){const W=state.wf,E=W.edit,tp=W.meta.templates.find(t=>t.cod
   const sel=(i,k,opts,v,lab)=>`<select class="f" data-i="${i}" data-k="${k}" onchange="wfSetCh(this)" aria-label="${lab||''}">${opts.map(([a,b])=>`<option value="${esc(a)}"${a===v?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
   const inp=(i,k,v,ph,lab,x='')=>`<input class="f" data-i="${i}" data-k="${k}" value="${esc(v||'')}" placeholder="${esc(ph||'')}" aria-label="${lab}" onchange="wfSetCh(this)"${x}>`;
   const tags=s=>[s.mode==='approve'?'Duyệt':s.mode==='review'?'Gửi duyệt':'',(s.files||{}).min?`${s.files.min} ảnh`:'',s.check?'Xác nhận':'',s.need_invoice?'Cần hoá đơn':''].filter(Boolean).map(x=>`<span class="wfsstag">${x}</span>`).join('');
-  const detail=(s,i)=>{const w=s.who||{},more=E.more[i];
-    const val=w.type==='user'?sel(i,'who.value',[['','— Chọn —'],...wfPeople().map(p=>[p.username,p.name])],w.value||'','Tài khoản'):w.type==='dept'||w.type==='pick'||w.type==='lead'?sel(i,'who.value',depts.map(d=>[d,WF_DEPT[d]||d]),w.value||'','Phòng')
-      +(w.type==='lead'&&w.value&&!wfPeople().some(p=>p.lead&&p.dept===w.value)?`<span class="small" style="color:var(--warn-ink)">Phòng này chưa có trưởng phòng (quyền "Quản lý giao việc") — cả phòng đang nhận bước này</span>`:''):'';
+  // 3 vai của bước (như Base), chọn người trực tiếp; kiểu "Ai làm" hay dùng là nút bấm, kiểu ít dùng gom vào "Khác"
+  const roles=(s,i)=>{const w=s.who||{},t=w.type||'dept',list=t==='people'||t==='pick';
+    const seg=[['people','Người cụ thể'],['sale','Sale của đơn'],...(i>0?[['pick','Bước trước chọn']]:[])],other=!seg.some(x=>x[0]===t);
+    const b=(k,l,on)=>`<button class="wfseg${on?' on':''}" aria-pressed="${on}" onclick="wfWhoSet(${i},'${k}')">${l}</button>`;
+    return `<label>Ai làm bước này</label><div class="wfssr"><div class="wfsegs" role="group" aria-label="Ai làm bước này">${seg.map(([k,l])=>b(k,l,t===k)).join('')}${b(other?t:'dept','Khác',other)}</div>
+      ${other?sel(i,'who.type',Object.entries(M.who).filter(([k])=>!seg.some(x=>x[0]===k)&&k!=='pick'),t,'Kiểu khác')+(t==='dept'||t==='lead'?sel(i,'who.value',depts.map(d=>[d,WF_DEPT[d]||d]),w.value||'','Phòng'):''):''}
+      ${list?`<div style="flex:1 1 100%">${wfPick('s.'+i+'.who',wfWhoGrp(w))}</div>`:''}</div>
+      <label>Ai quản lý bước</label>${wfPick('s.'+i+'.admins',s.admins)}
+      <label>Ai được xem</label>${wfPick('s.'+i+'.watchers',s.watchers)}`};
+  const detail=(s,i)=>{const more=E.more[i];
     return `<div class="wfssd"><label>Tên bước</label>${inp(i,'name',s.name,'','Tên bước')}
-      <label>Người làm</label><div class="wfssr">${sel(i,'who.type',Object.entries(M.who),w.type||'dept','Người làm')}${val}</div>
+      ${roles(s,i)}
       <label>Cách làm</label><div class="wfssr">${sel(i,'mode',Object.entries(M.modes),s.mode||'do','Cách làm')}${s.mode==='review'?wfApprSel(i,s,sel,depts):''}</div>
       <label>Hạn</label><div class="wfssr"><input class="f" type="number" min="0" step="0.25" data-i="${i}" data-k="hours" value="${s.hours}" onchange="wfSetCh(this)" aria-label="Số giờ" style="width:80px"><span class="small muted">giờ · 0 = không hạn</span></div>
       <label>Hướng dẫn</label><textarea class="f" data-i="${i}" data-k="guide" rows="2" placeholder="Người làm bước này cần làm gì" onchange="wfSetCh(this)">${esc(s.guide||'')}</textarea>
       ${more?`<label>Ảnh bắt buộc</label><div class="wfssr">${inp(i,'files.label',(s.files||{}).label,'Tên ảnh, VD Ảnh đóng gói','Tên ảnh',' style="flex:1;min-width:160px"')}<input class="f" type="number" min="0" max="20" data-i="${i}" data-k="files.min" value="${(s.files||{}).min||0}" onchange="wfSetCh(this)" aria-label="Số ảnh bắt buộc" style="width:64px"><span class="small muted">ảnh</span></div>
       <label>Ô xác nhận</label>${inp(i,'check',s.check,'VD Đã đóng gói đủ hàng','Ô xác nhận')}
       ${i>0?`<label>Kết quả khác</label><div class="wfssr">${inp(i,'alt.label',(s.alt||{}).label,'VD Giao chưa thành công','Nút kết quả khác',' style="flex:1;min-width:160px"')}<select class="f" data-i="${i}" data-k="alt.to" onchange="wfSetCh(this)" aria-label="Trả về bước" style="width:110px">${E.steps.slice(0,i).map((x,j)=>`<option value="${j}"${((s.alt||{}).to??i-1)===j?' selected':''}>về bước ${j+1}</option>`).join('')}</select></div>`:''}
-      <label>Quản trị bước</label>${wfGrp('s.'+i+'.admins',s.admins)}
-      <label>Theo dõi bước</label>${wfGrp('s.'+i+'.watchers',s.watchers)}
       <span></span><div class="wfssr"><label class="row small" style="gap:6px"><input type="checkbox" data-i="${i}" data-k="need_invoice" ${s.need_invoice?'checked':''} onchange="wfSetCh(this)"> Cần hoá đơn KiotViet</label>${i<E.steps.length-1?`<label class="row small" style="gap:6px"><input type="checkbox" data-i="${i}" data-k="pick" ${s.pick?'checked':''} onchange="wfSetCh(this)"> Chọn người làm bước sau</label>`:''}</div>`:''}
       <span></span><div class="wfssr"><button class="btn small" onclick="wfSetMore(${i})" aria-expanded="${!!more}">${more?'Ẩn tuỳ chọn thêm':'Tuỳ chọn thêm'}</button>${E.steps.length>1?`<button class="btn small" onclick="wfSetDel(${i})" style="margin-left:auto">${ic('x')} Xoá bước</button>`:''}</div></div>`};
-  const steps=E.steps.map((s,i)=>`<div class="wfssl${E.open===i?' on':''}"><button class="wfssh" onclick="wfSetOpen(${i})" aria-expanded="${E.open===i}"><span class="muted">${i+1}</span><span class="wfssn">${esc(s.name)}${tags(s)}</span><span class="muted">${esc(wfWho(s))}</span><span class="muted">${s.hours?wfHours(s.hours):'không hạn'}</span>${ic('chevron')}</button>${E.open===i?detail(s,i):''}</div>`).join('')
+  // bảng phân công: mỗi bước một hàng, ai làm / ai quản lý / ai được xem; bấm hàng để mở và chọn người
+  const gs=g=>wfGrpText(g)?wfGrpShort(g):'',cell=(x,bad)=>`<span class="wfsc${x?'':' none'}${bad?' bad':''}" title="${esc(x)}">${esc(x||'—')}</span>`;
+  const whoTxt=s=>{const w=s.who||{},g=wfWhoGrp(w);return w.type==='pick'?(gs(g)?gs(g)+' · bước trước chọn':''):w.type==='people'||w.type==='user'?gs(g):wfWho(s)};
+  const steps=`<div class="wfssth" aria-hidden="true"><span></span><span>Bước</span><span>Ai làm</span><span>Ai quản lý</span><span>Ai được xem</span><span>Hạn</span><span></span></div>`
+    +E.steps.map((s,i)=>`<div class="wfssl${E.open===i?' on':''}"><button class="wfssh" onclick="wfSetOpen(${i})" aria-expanded="${E.open===i}"><span class="muted">${i+1}</span><span class="wfssn">${esc(s.name)}${tags(s)}</span>${cell(whoTxt(s),wfOffUsers(wfWhoGrp(s.who)).length)}${cell(gs(s.admins),wfOffUsers(s.admins).length)}${cell(gs(s.watchers),wfOffUsers(s.watchers).length)}<span class="muted wfshr">${s.hours?wfHours(s.hours):'—'}</span>${ic('chevron')}</button>${E.open===i?detail(s,i):''}</div>`).join('')
     +`<div class="row" style="margin-top:10px"><button class="btn small" onclick="wfSetAdd()">${ic('plus')} Thêm bước</button></div>`;
   const fields=`${(c.fields||[]).map((f,i)=>`<div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap;align-items:center"><input class="f" data-fi="${i}" data-fk="label" value="${esc(f.label)}" maxlength="60" aria-label="Tên ô" onchange="wfSetF(this)" style="flex:1 1 240px">
       <select class="f" data-fi="${i}" data-fk="type" aria-label="Kiểu ô" onchange="wfSetF(this)" style="width:130px">${Object.entries(M.field_types||{}).map(([a,b])=>`<option value="${a}"${a===f.type?' selected':''}>${esc(b)}</option>`).join('')}</select>
@@ -2052,7 +2077,8 @@ function wfSetFAdd(){wfSetCfg();const c=state.wf.edit.cfg;c.fields=(c.fields||[]
 function wfSetFDel(i){wfSetCfg();state.wf.edit.cfg.fields.splice(i,1);wfSetKeep()}
 function wfSetCh(el){const E=state.wf.edit,s=E.steps[+el.dataset.i],k=el.dataset.k;
   const v=el.type==='checkbox'?el.checked:k==='hours'?+el.value:el.value;
-  if(k==='who.type'){s.who=v==='dept'||v==='pick'?{type:v,value:(s.who||{}).value||'KHO'}:{type:v};wfSetCfg();return wfSetKeep()}
+  if(k==='who.type'){wfWhoType(s,v);wfSetCfg();return wfSetKeep()}
+  if(k==='pick'&&!v){const nx=E.steps[+el.dataset.i+1];if(nx&&(nx.who||{}).type==='pick'){s.pick=false;wfWhoType(nx,'people');wfSetCfg();return wfSetKeep()}}   // bước sau đang "bước trước chọn" → thành chỉ định người, giữ danh sách
   if(k==='who.value'){s.who=Object.assign({},s.who,{value:v});return}
   if(k==='mode'){s.mode=v;if(v==='review'&&!s.approver)s.approver={type:'mgr'};wfSetCfg();return wfSetKeep()}
   if(k==='approver.type'){s.approver={type:v,value:v==='lead'?'KHO':''};wfSetCfg();return wfSetKeep()}
@@ -2063,17 +2089,36 @@ function wfApprSel(i,s,sel,depts){const a=s.approver||{type:'mgr'};
   return `<span class="small muted">Người duyệt</span>${sel(i,'approver.type',Object.entries(state.wf.meta.approvers||{}),a.type||'mgr','Người duyệt')}${a.type==='user'?sel(i,'approver.value',[['','— Chọn —'],...wfPeople().map(p=>[p.username,p.name])],a.value||''):a.type==='lead'?sel(i,'approver.value',depts.map(d=>[d,WF_DEPT[d]||d]),a.value||''):''}`}
 // Nhóm người {depts, users}: quản trị / được xem / được tạo phiếu (quy trình), quản trị / theo dõi (từng bước). path: 'cfg.admins' hoặc 's.2.watchers'
 function wfGrpRef(path){const E=state.wf.edit,p=path.split('.');return p[0]==='cfg'?[E.cfg,p[1]]:[E.steps[+p[1]],p[2]]}
-const wfGrpName=(k,v)=>k==='d'?(WF_DEPT[v]||v):(wfPerson(v).name||v);
+const wfGrpName=(k,v)=>k==='d'?(WF_DEPT[v]||v):(wfPerson(v).name||v+' (đã khoá)');
+const wfOffUsers=g=>((g||{}).users||[]).filter(u=>!wfPerson(u).name);   // tài khoản đã khoá / xoá vẫn còn trong danh sách chỉ định
 const wfGrpText=g=>[...((g||{}).depts||[]).map(v=>wfGrpName('d',v)),...((g||{}).users||[]).map(v=>wfGrpName('u',v))].join(', ');
 function wfGrp(path,g,hint){g=g||{};const gd=g.depts||[],gu=g.users||[],P=esc(JSON.stringify(path));
   const depts=wfDepts().filter(d=>!gd.includes(d));
-  const chip=(k,v)=>`<span class="wfrc">${esc(wfGrpName(k,v))}<button onclick="wfGrpDel(${P},'${k}',${esc(JSON.stringify(v))})" aria-label="Bỏ ${esc(wfGrpName(k,v))}">${ic('x')}</button></span>`;
+  const chip=(k,v)=>`<span class="wfrc${k==='u'&&!wfPerson(v).name?' off':''}">${esc(wfGrpName(k,v))}<button onclick="wfGrpDel(${P},'${k}',${esc(JSON.stringify(v))})" aria-label="Bỏ ${esc(wfGrpName(k,v))}">${ic('x')}</button></span>`;
   return `<div class="wfrg">${gd.map(v=>chip('d',v)).join('')}${gu.map(v=>chip('u',v)).join('')}<select class="f" onchange="wfGrpAdd(${P},this.value)" aria-label="Thêm phòng hoặc tài khoản"><option value="">+ Thêm</option><optgroup label="Phòng">${depts.map(d=>`<option value="d:${esc(d)}">${esc(WF_DEPT[d]||d)}</option>`).join('')}</optgroup><optgroup label="Tài khoản">${wfPeople().filter(p=>!gu.includes(p.username)).map(p=>`<option value="u:${esc(p.username)}">${esc(p.name)}</option>`).join('')}</optgroup></select>${hint?`<span class="small muted">${esc(hint)}</span>`:''}</div>`}
 function wfSetKeep(){const E=[$('#modal'),$('#modalBody')],sc=E.map(e=>e.scrollTop);wfSetDraw();E.forEach((e,i)=>e.scrollTop=sc[i])}   // vẽ lại, giữ chỗ đang cuộn
-function wfGrpAdd(path,v){if(!v)return;wfSetCfg();const [o,k]=wfGrpRef(path),g=o[k]={depts:[...((o[k]||{}).depts||[])],users:[...((o[k]||{}).users||[])]};(v[0]==='d'?g.depts:g.users).push(v.slice(2));wfSetKeep()}
+function wfGrpAdd(path,v){if(!v)return;wfSetCfg();const [o,k]=wfGrpRef(path),g=o[k]=Object.assign({},o[k],{depts:[...((o[k]||{}).depts||[])],users:[...((o[k]||{}).users||[])]});(v[0]==='d'?g.depts:g.users).push(v.slice(2));wfSetKeep()}   // Object.assign: giữ type khi là who của bước
 function wfGrpDel(path,k,v){wfSetCfg();const [o,key]=wfGrpRef(path),g=o[key]||{},a=(k==='d'?g.depts:g.users)||[],i=a.indexOf(v);if(i>=0)a.splice(i,1);wfSetKeep()}
-function wfSetAdd(){wfSetCfg();const E=state.wf.edit;E.steps.push({name:'Bước mới',mode:'do',who:{type:'dept',value:'KHO'},hours:4});E.open=E.steps.length-1;wfSetKeep()}
-function wfSetDel(i){wfSetCfg();const E=state.wf.edit;E.steps.splice(i,1);E.open=-1;E.more={};wfSetKeep()}
+// ---- Ai làm / ai quản lý / ai được xem của từng bước ----
+function wfWhoType(s,v){const o=s.who||{},g=wfWhoGrp(o);   // đổi kiểu người làm, giữ danh sách người đã chọn
+  s.who=v==='people'||v==='pick'?{type:v,depts:g.depts,users:g.users}:v==='dept'||v==='lead'?{type:v,value:o.value||g.depts[0]||wfDepts()[0]||''}:{type:v}}
+function wfWhoSet(i,v){wfSetCfg();const E=state.wf.edit;wfWhoType(E.steps[i],v);if(v==='pick'&&i>0)E.steps[i-1].pick=true;wfSetKeep()}   // "bước trước chọn": bật luôn ở bước trước
+const wfAv=(k,v)=>`<i class="wfav${k==='d'?' d':''}" aria-hidden="true">${esc(((k==='d'?WF_DEPT[v]||v:wfPerson(v).name||v).split(' ')[k==='d'?'shift':'pop']()||'?')[0].toUpperCase())}</i>`;   // phòng: chữ đầu tên phòng; người: chữ đầu tên gọi
+function wfPick(path,g){g=g||{};const E=state.wf.edit,P=esc(JSON.stringify(path)),open=E.pk===path;
+  const chip=(k,v)=>`<span class="wfrc${k==='u'&&!wfPerson(v).name?' off':''}">${wfAv(k,v)}${esc(wfGrpName(k,v))}<button onclick="wfGrpDel(${P},'${k}',${esc(JSON.stringify(v))})" aria-label="Bỏ ${esc(wfGrpName(k,v))}">${ic('x')}</button></span>`;
+  return `<div class="wfrg">${(g.depts||[]).map(v=>chip('d',v)).join('')}${(g.users||[]).map(v=>chip('u',v)).join('')}<span class="wfpk"><button class="wfadd" onclick="wfPkOpen(${P})" aria-expanded="${open}">${ic('plus')} Thêm người</button>${open?`<div class="wfpkp" onkeydown="if(event.key==='Escape'){event.stopPropagation();wfPkClose(true)}"><input class="f" id="wfPkQ" placeholder="Gõ tên người hoặc phòng" autocomplete="off" oninput="wfPkQ(this.value)"><div class="wfpkl" id="wfPkL">${wfPkItems(path,'')}</div></div>`:''}</span></div>`}
+function wfPkItems(path,q){const [o,k]=wfGrpRef(path),g=o[k]||{},n=evNoAcc(q),P=esc(JSON.stringify(path)),hit=s=>!n||evNoAcc(s).includes(n);
+  const D=wfDepts().filter(d=>!(g.depts||[]).includes(d)&&hit(WF_DEPT[d]||d)),U=wfPeople().filter(p=>!(g.users||[]).includes(p.username)&&hit(p.name));
+  const it=(kk,v,l)=>`<button class="wfpki" onclick="wfPkSel(${P},${esc(JSON.stringify(kk+':'+v))})">${wfAv(kk,v)}${esc(l)}</button>`;
+  return (D.length?`<div class="wfpkg">Phòng (cả phòng)</div>${D.map(d=>it('d',d,WF_DEPT[d]||d)).join('')}`:'')+(U.length?`<div class="wfpkg">Người</div>${U.map(p=>it('u',p.username,p.name)).join('')}`:'')||'<div class="wfpkg">Không tìm thấy</div>'}
+function wfPkOpen(path){wfSetCfg();const E=state.wf.edit;E.pk=path&&E.pk!==path?path:'';wfSetKeep();const q=$('#wfPkQ');if(q)q.focus()}
+function wfPkQ(v){const l=$('#wfPkL');if(l)l.innerHTML=wfPkItems(state.wf.edit.pk,v)}
+function wfPkSel(path,v){state.wf.edit.pk='';wfGrpAdd(path,v)}
+function wfPkClose(focus){const E=state.wf&&state.wf.edit;if(E)E.pk='';const p=document.querySelector('.wfpkp');if(!p)return;const b=p.previousElementSibling;p.remove();if(b){b.setAttribute('aria-expanded','false');if(focus)b.focus()}}   // gỡ ô chọn, không vẽ lại (giữ lượt bấm)
+document.addEventListener('mousedown',e=>{if(document.querySelector('.wfpkp')&&!e.target.closest('.wfpk'))wfPkClose()});
+function wfSetAdd(){wfSetCfg();const E=state.wf.edit;E.steps.push({name:'Bước mới',mode:'do',who:{type:'people',depts:[],users:[]},hours:4});E.open=E.steps.length-1;wfSetKeep()}
+function wfSetDel(i){wfSetCfg();const E=state.wf.edit;E.steps.splice(i,1);E.open=-1;E.more={};E.pk='';
+  E.steps.forEach((s,j)=>{if((s.who||{}).type==='pick'){if(j)E.steps[j-1].pick=true;else wfWhoType(s,'people')}});wfSetKeep()}   // giữ "bước trước chọn" hợp lệ sau khi xoá
 async function wfSetSave(){wfSetCfg();const W=state.wf;const r=await api('/wf/templates/'+W.tpl,{method:'POST',body:W.edit}).catch(()=>null);if(!r)return;closeModal();workflow()}
 async function wfIngest(){wfSetCfg();const W=state.wf;const s=await api('/wf/templates/'+W.tpl,{method:'POST',body:{cfg:W.edit.cfg},quiet:true}).catch(()=>null);if(!s)return;
   const r=await api('/wf/ingest',{method:'POST',body:{}}).catch(()=>null);if(!r)return;
