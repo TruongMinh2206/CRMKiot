@@ -63,6 +63,13 @@ PROGRAMS = {
 ORDER = ["NA", "NGHE", "EUN", "DER", "WB", "LUM"]
 # Hoá đơn được tính: Hoàn thành và Đang xử lý (báo cáo bán hàng KiotViet mà kế toán dùng gồm cả hai); Đã huỷ thì không.
 COUNTED_STATUS = (1, 3)
+# Ngày bắt đầu tính của mọi khách / thành viên: từ 3 giờ sáng của ngày đó (đơn lên sau nửa đêm trước 3h vẫn thuộc ngày hôm trước)
+START_TIME = "03:00:00"
+
+
+def norm_start(s):
+    s = (s or "").strip().replace("T", " ")
+    return f"{s[:10]} {START_TIME}" if len(s) >= 10 else None
 
 
 def _key(s):
@@ -133,6 +140,7 @@ def import_entries(entries, replace=False):
                 skipped += 1
                 continue
             have.add(key)
+            e = {**e, "start_at": norm_start(e.get("start_at"))}
             con.execute(f"INSERT INTO campaign_entries({','.join(IMPORT_COLS)}) VALUES({','.join('?' * len(IMPORT_COLS))})",
                         [e.get(k) for k in IMPORT_COLS])
             added += 1
@@ -171,11 +179,12 @@ def _lines(codes):
 
 def _entry_lines(e, cust, lines, until=None):
     c = cust.get(e["customer_code"])
-    if not c or not e["start_at"]:
+    st = norm_start(e["start_at"])
+    if not c or not st:
         return []
     got = []
     for r in lines.get(c["id"], []):
-        if r["d"] < e["start_at"] or (e["end_at"] and r["d"][:10] > e["end_at"][:10]) or (until and r["d"] > until):
+        if r["d"] < st or (e["end_at"] and r["d"][:10] > e["end_at"][:10]) or (until and r["d"] > until):
             continue
         k = factor(e["program"], r["pn"])
         if k:
@@ -190,14 +199,17 @@ def _before(e, cust, lines):
     """Dòng hàng đúng chương trình của khách trong 60 ngày TRƯỚC ngày bắt đầu (chưa được tính): thành viên team có thể
     đã chạy trước ngày bắt đầu của trưởng nhóm — báo để người quản lý chọn tính từ hoá đơn đầu tiên."""
     c = cust.get(e["customer_code"])
-    if not c or not e["start_at"]:
+    st = norm_start(e["start_at"])
+    if not c or not st:
         return None
-    lo = (datetime.fromisoformat(e["start_at"]) - timedelta(days=BEFORE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
-    got = [r for r in lines.get(c["id"], []) if lo <= r["d"] < e["start_at"] and factor(e["program"], r["pn"])]
+    lo = (datetime.fromisoformat(st) - timedelta(days=BEFORE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    got = [r for r in lines.get(c["id"], []) if lo <= r["d"] < st and factor(e["program"], r["pn"])]
     if not got:
         return None
     got.sort(key=lambda r: r["d"])
-    return {"n": len(got), "first_d": got[0]["d"], "first_code": got[0]["code"], "amount": sum(r["amt"] for r in got),
+    f = got[0]["d"]                              # ngày bắt đầu mới: 3h sáng của ngày hoá đơn đầu (đơn trước 3h → ngày hôm trước)
+    day = (datetime.fromisoformat(f) - timedelta(hours=3)).strftime("%Y-%m-%d")
+    return {"n": len(got), "first_d": got[0]["d"], "start": f"{day} {START_TIME}", "first_code": got[0]["code"], "amount": sum(r["amt"] for r in got),
             "qty": sum(r["q"] * factor(e["program"], r["pn"]) for r in got)}
 
 
@@ -221,6 +233,7 @@ def compute(user=None, until=None):
     for e in entries:
         if e["program"] not in PROGRAMS:
             continue
+        e["start_at"] = norm_start(e["start_at"])
         g = groups.setdefault(e["grp"], {"grp": e["grp"], "stt": e["stt"], "owner": e["owner"] or "",
                                          "customers": {}, "rows": {}})
         c = cust.get(e["customer_code"])
@@ -352,12 +365,14 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
 
 
 def fill_stt(con=None):
-    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào)."""
+    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào); ngày bắt đầu đưa về 3h sáng."""
     own = con is None
     if own:
         cm = db.cursor()
         con = cm.__enter__()
     try:
+        con.execute(f"""UPDATE campaign_entries SET start_at = substr(replace(start_at,'T',' '),1,10) || ' {START_TIME}'
+                        WHERE COALESCE(start_at,'') <> '' AND length(start_at) >= 10 AND substr(start_at,12) <> '{START_TIME}'""")
         top = con.execute("SELECT COALESCE(MAX(stt),0) FROM campaign_entries").fetchone()[0] or 0
         for r in con.execute("""SELECT grp, MIN(id) i FROM campaign_entries GROUP BY grp
                                 HAVING MAX(COALESCE(stt,0))=0 ORDER BY i""").fetchall():
@@ -435,7 +450,7 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
         start = (b.get("start_at") or "").strip().replace("T", " ") or None
         if start:
             try:
-                start = datetime.fromisoformat(start).strftime("%Y-%m-%d %H:%M:%S")
+                start = norm_start(datetime.fromisoformat(start[:10]).strftime("%Y-%m-%d"))
             except ValueError:
                 raise HTTPException(400, "Ngày bắt đầu không hợp lệ")
         end = (b.get("end_at") or "").strip()[:10] or None

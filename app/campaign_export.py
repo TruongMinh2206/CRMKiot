@@ -496,7 +496,7 @@ def pull(c, sid, by=""):
         def insert(grp, stt, code, prog, start, row, owner, member=""):
             con.execute("""INSERT INTO campaign_entries(grp,stt,customer_code,member,program,start_at,end_at,carry_qty,carry_amount,
                 carry_note,registered,reward,owner,note,paid,year_end) VALUES(?,?,?,?,?,?,?,0,0,'',?,?,?,?,?,?)""",
-                        (grp, stt, code, member, prog, (start + " 00:00:00") if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
+                        (grp, stt, code, member, prog, (start + " " + campaign.START_TIME) if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
                          row["registered"], row["reward"], owner, row["note"], row["paid"], row["year_end"]))
             added.append(f"{grp} · {campaign.PROGRAMS[prog]['name']}" + (f" · {member}" if member else "")
                          + ("" if start else " (chưa có ngày bắt đầu nên chưa tính)"))
@@ -588,7 +588,7 @@ def pull(c, sid, by=""):
                 if row["start"]:
                     con.execute(f"""UPDATE campaign_entries SET start_at=? WHERE id IN ({','.join('?' * len(mine))})
                                     AND (start_at IS NULL OR substr(start_at,1,10)=?)""",
-                                (row["start"] + " 00:00:00", *[e["id"] for e in mine], s0.get("start") or ""))
+                                (row["start"] + " " + campaign.START_TIME, *[e["id"] for e in mine], s0.get("start") or ""))
                     ch.append("ngày bắt đầu")
             if row["end"] != (s0.get("end") or ""):
                 con.execute(f"UPDATE campaign_entries SET end_at=? WHERE id IN ({','.join('?' * len(mine))})",

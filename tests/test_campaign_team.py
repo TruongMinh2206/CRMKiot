@@ -1,4 +1,4 @@
-"""Thưởng chiến dịch theo team: thành viên mua trước ngày bắt đầu của trưởng nhóm được báo (chưa tính), các dòng hàng có mã khách để lọc."""
+"""Thưởng chiến dịch theo team: ngày bắt đầu tính từ 3h sáng; thành viên mua trước ngày bắt đầu được báo (chưa tính), dòng hàng có mã khách để lọc."""
 from app import db
 
 
@@ -6,21 +6,24 @@ def test_bao_dong_hang_truoc_ngay_bat_dau(admin):
     with db.cursor() as con:
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Trưởng nhóm',1,'Sale A')")
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(2,'KH2','Thành viên',1,'Sale A')")
-        for iid, cid, d, amt in ((1, 2, "2026-08-24 10:26:00", 25_000_000), (2, 1, "2026-08-24 12:00:00", 10_000_000),
-                                 (3, 2, "2026-09-05 15:00:00", 7_000_000)):
+        for iid, cid, d, amt in ((1, 2, "2026-08-20 10:26:00", 25_000_000), (2, 1, "2026-08-24 12:00:00", 10_000_000),
+                                 (3, 2, "2026-09-05 15:00:00", 7_000_000), (4, 2, "2026-08-24 02:30:00", 1_000_000),
+                                 (5, 1, "2026-08-24 08:00:00", 2_000_000)):
             con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(?,?,?,?,1,?)", (iid, f"HD{iid}", cid, d, amt))
             con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total) VALUES(?,1,'Kem Dermaxilic 50ml',10,?)", (iid, amt))
         for code, mem in (("KH1", ""), ("KH2", "Thành viên")):
             con.execute("INSERT INTO campaign_entries(grp,stt,customer_code,member,program,start_at) VALUES('Team A',1,?,?,'DER','2026-08-24 11:12:58')", (code, mem))
     d = admin.get("/api/campaign/detail?grp=Team A&program=DER").json()
-    assert sum(x["amt"] for x in d["rows"]) == 17_000_000                        # HD1 (trước ngày bắt đầu) chưa tính
+    # bắt đầu 24/08 (giờ 11:12 bị bỏ, tính từ 3h sáng): HD5 08:00 được tính; HD4 02:30 và HD1 ngày 20 thì chưa
+    assert sum(x["amt"] for x in d["rows"]) == 19_000_000
     assert {x["cc"] for x in d["rows"]} == {"KH1", "KH2"}
     eid = db.one("SELECT id FROM campaign_entries WHERE customer_code='KH2'")["id"]
     b = d["before"][str(eid)]
-    assert (b["n"], b["amount"], b["first_code"], b["first_d"]) == (1, 25_000_000, "HD1", "2026-08-24 10:26:00")
+    assert (b["n"], b["amount"], b["first_code"], b["start"]) == (2, 26_000_000, "HD1", "2026-08-20 03:00:00")
     assert len(d["before"]) == 1
     # chọn "Tính từ hoá đơn này" → tính đủ
     e = dict(db.one("SELECT * FROM campaign_entries WHERE id=?", (eid,)))
-    assert admin.post("/api/campaign/entry", json={**e, "start_at": "2026-08-24T10:26:00"}).status_code == 200
+    assert admin.post("/api/campaign/entry", json={**e, "start_at": "2026-08-20T10:26:00"}).status_code == 200
+    assert db.one("SELECT start_at FROM campaign_entries WHERE id=?", (eid,))["start_at"] == "2026-08-20 03:00:00"
     d = admin.get("/api/campaign/detail?grp=Team A&program=DER").json()
-    assert sum(x["amt"] for x in d["rows"]) == 42_000_000 and d["before"] == {}
+    assert sum(x["amt"] for x in d["rows"]) == 45_000_000 and d["before"] == {}
