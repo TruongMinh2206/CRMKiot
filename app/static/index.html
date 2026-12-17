@@ -157,13 +157,57 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .evcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:9px 10px;display:flex;flex-direction:column;gap:6px;cursor:grab;font-size:14.5px}
 .evcard:hover{border-color:var(--brand)}.evcard.dragging{opacity:.45}
 .evgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:520px){.evgrid{grid-template-columns:1fr}}
+/* Đề xuất (Request): danh sách bên trái, chi tiết bên phải */
+.rqwrap{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:900px){.rqwrap{grid-template-columns:1fr}}
+.rqlist{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);display:flex;flex-direction:column;max-height:calc(100vh - 170px);min-height:320px;position:sticky;top:12px}@media (max-width:900px){.rqlist{position:static;max-height:60vh}}
+.rqtools{padding:10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px}.wfsegs.rqsegs{display:flex;flex-wrap:wrap;gap:4px;border:0;padding:0;background:none}.rqsegs .wfseg{padding:0 10px;gap:6px;border:1px solid var(--border)}
+.rqitems{overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
+.rqit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;width:100%;padding:9px 10px 9px 11px;border-radius:var(--r-md);cursor:pointer;border-left:3px solid transparent}
+.rqit:hover{background:var(--surface-2)}.rqit.on{background:var(--brand-2)}.rqit.turn{border-left-color:var(--brand)}.rqit:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.rqit .t{font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rqit .m{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13px;color:var(--muted)}.rqit .m b{color:var(--text);font-weight:600}.rqit .d{margin-left:auto}
+.rqdet{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px 18px;min-height:320px;min-width:0}
+.rqhead{display:flex;gap:10px;align-items:flex-start}.rqhead h2{flex:1;margin:0;font-size:19px;line-height:1.35}
+.rqmeta{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px;font-size:14px;margin:12px 0}.rqmeta span{display:block;font-size:12.5px;color:var(--muted)}
+.rqwhy{margin:10px 0;padding:9px 12px;border-radius:var(--r-md);background:var(--warn-2);color:var(--warn-ink);font-size:14px;white-space:pre-wrap}.rqwhy.bad{background:var(--bad-2);color:var(--bad-ink)}
+.rqacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md)}.rqturn{font-weight:600;color:var(--brand);margin-right:auto}
+.rqsec{margin-top:18px}.rqsec h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 8px;font-weight:500}
+.rqroles summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none}.rqroles summary h2{margin:0}
+.rqrolegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}.rqrole .rqpl{max-height:120px}
+.rqtabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin:0 0 14px}
+.rqtab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:inherit;color:var(--muted);cursor:pointer}
+.rqtab.on{color:var(--text);border-bottom-color:var(--text);font-weight:500}.rqsec h3 .wfclr{text-transform:none;letter-spacing:0}
+.rqhint{font-size:12.5px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
+.rqf{display:grid;grid-template-columns:26px minmax(0,1fr);gap:1px 8px;padding:7px 0;border-bottom:1px dashed var(--border)}.rqf .n{grid-row:span 2;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;padding-top:1px}.rqf .l{font-size:13px;color:var(--muted)}.rqf .v{white-space:pre-wrap;word-break:break-word;font-size:14.5px}
+.rqfiles{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.rqdrop{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:64px;padding:12px;border:1.5px dashed var(--border);border-radius:var(--r-md);background:var(--surface-2);color:var(--text-2);font-size:13px;text-align:center;cursor:pointer}.rqdrop:hover,.rqdrop:focus-visible,.rqdrop.over{border-color:var(--brand);color:var(--brand);background:var(--brand-2)}.rqdrop .ic{width:18px;height:18px;flex:none}.rqfh{display:flex;align-items:center;gap:8px}.rqfh .wfclr{margin-left:auto}.rqnf{position:relative;width:88px}.rqnf img{width:88px;height:70px;object-fit:cover;border-radius:var(--r-md);border:1px solid var(--border);display:block}.rqnf .pdf{display:flex;align-items:center;justify-content:center;width:88px;height:70px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface-2);font-weight:600;color:var(--text-2)}.rqnf .small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rqnf .frm{position:absolute;top:-6px;right:-6px}.rqlb{position:fixed;inset:0;z-index:90;background:rgba(10,12,16,.86);display:flex;align-items:center;justify-content:center;padding:48px 56px}.rqlb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff}.rqlb button{position:absolute;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;width:44px;height:44px;font-size:22px;line-height:1;cursor:pointer}.rqlb button:hover{background:rgba(255,255,255,.28)}.rqlb .x{top:12px;right:12px}.rqlb .pv{left:8px;top:50%;margin-top:-22px}.rqlb .nx{right:8px;top:50%;margin-top:-22px}.rqlb .cap{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#fff;font-size:13px}.rqquick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.rqquick .wfchip{min-height:30px;font-size:12.5px}.btn.rqback{display:none}nav a.item .navn{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--brand);color:#fff;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}.app.navmin nav a.item{position:relative}.app.navmin nav a.item .navn{position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;font-size:10px}@media (max-width:900px){.btn.rqback{display:inline-flex;margin-bottom:10px}.rqwrap.det .rqlist{display:none}.rqwrap.det .rqdet{padding-bottom:150px}.rqwrap.det .rqacts{position:fixed;left:8px;right:72px;bottom:8px;z-index:30;margin:0;background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.18)}.rqwrap.det .rqacts .rqturn{width:100%}.rqwrap.det .rqacts .btn{flex:1 1 0;padding:5px 6px;white-space:nowrap}}.rqfile{position:relative;display:flex;flex-direction:column;gap:3px;width:120px}.rqfile .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rqfile img{width:120px;height:96px;object-fit:cover;border-radius:var(--r-md);border:1px solid var(--border);display:block;cursor:zoom-in}.rqfile button.img{padding:0;border:0;background:none;display:block}.rqfile .ffile{width:88px;height:70px}.rqfile .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rqflow{display:flex;flex-direction:column;gap:8px}.rqst{border:1px solid var(--border);border-radius:var(--r-md);padding:8px 10px}.rqst.cur{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}.rqst.later{opacity:.7}
+.rqst .h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:600;font-size:14px}.rqst .h small{font-weight:400;color:var(--muted)}.rqn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);font-size:12px}
+.rqst.done .rqn{background:var(--good-2);border-color:var(--good);color:var(--good-ink)}.rqst.cur .rqn{background:var(--brand);border-color:var(--brand);color:#fff}.rqst.stop .rqn{background:var(--bad-2);border-color:var(--bad);color:var(--bad-ink)}
+.rqu{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:7px;font-size:14px}.rqu .wfava{width:26px;height:26px;font-size:12px}.rqd{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.rqd .ic{width:15px;height:15px}
+.rqu.ok .rqd{color:var(--good-ink)}.rqu.no .rqd{color:var(--bad-ink)}.rqu.back .rqd{color:var(--warn-ink)}.rqu .note{flex-basis:100%;margin-left:34px;font-size:13.5px;color:var(--text-2);white-space:pre-wrap}
+.rqcbox{display:flex;gap:8px;align-items:flex-end;margin-bottom:12px}.rqcbox textarea{flex:1;resize:vertical}
+.rqlog{display:flex;flex-direction:column;gap:10px;font-size:14px}.rqlog .e{display:flex;gap:8px;align-items:flex-start}.rqlog .e .wfava{width:26px;height:26px;font-size:12px}.rqlog small{color:var(--muted)}.rqlog .note{color:var(--text-2);white-space:pre-wrap}
+.rqcmt{margin-top:3px;padding:7px 10px;background:var(--surface-2);border-radius:var(--r-md);white-space:pre-wrap;word-break:break-word}
+.rqcat{padding:8px 8px 4px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.rqfld{display:block;margin-bottom:12px}.rqfld .f{width:100%}.rqfld>summary{cursor:pointer;color:var(--text-2);font-size:13.5px;margin-bottom:6px}
+.rqfhd{display:flex;align-items:center;gap:8px;margin:-4px 0 10px;color:var(--brand)}.rqfhd b{color:var(--text)}.rqdescr{margin:0 0 12px;padding:9px 12px;border-radius:var(--r-md);background:var(--brand-2);font-size:14px;white-space:pre-wrap}
+.rqchain{margin:4px 0 12px}.rqbtns{justify-content:flex-end;gap:8px;margin-top:12px}.rqchip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border:1px solid var(--border);border-radius:999px;font-size:13.5px}.rqchip button{all:unset;cursor:pointer;padding:0 6px;color:var(--muted)}
+.rqppl{border:1px solid var(--border);border-radius:var(--r-md);padding:6px}.rqppl>.f{width:100%;margin-bottom:4px}.rqpl{max-height:180px;overflow-y:auto;display:flex;flex-direction:column}.rqpl label{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:var(--r-sm);font-size:14px;cursor:pointer}.rqpl label:hover{background:var(--surface-2)}.rqpl label[hidden]{display:none}
+.rqnq{width:100%;margin-bottom:10px}.rqglist{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow-y:auto}.rqgc[hidden],.rqg[hidden]{display:none}
+.rqg{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:9px 10px;border-radius:var(--r-md);font-size:14.5px;cursor:pointer}.rqg.gap{color:var(--muted)}.rqg small{margin-left:auto;color:var(--bad);font-size:12.5px;white-space:nowrap}.rqstart{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.rqstart span{max-width:340px}.rqg:hover{background:var(--surface-2)}.rqg:focus-visible{outline:2px solid var(--brand)}.rqg .ic{color:var(--brand)}
+.rqmh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.rqmh h2{margin:0;font-size:17px}.rqwrapc{white-space:normal;min-width:220px}
+.rqgrow{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--border)}.rqgrow .n{width:22px;color:var(--muted);font-size:13px}.rqgrow .gf-l,.rqgrow .gs-n{flex:1;min-width:180px}.rqgrow .gs-h{width:70px}
+.rqfull{flex-basis:100%;margin-left:30px}.rqmap{display:grid;grid-template-columns:200px minmax(0,420px);gap:6px 12px;align-items:start;margin-top:8px}.rqmap>.small{padding-top:8px}.rqmv{display:inline-flex;gap:4px;margin-left:auto}.rqchk{display:inline-flex;align-items:center;gap:6px;font-size:14px}.rqdepts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:12px}
 /* Quy trình: pipeline kéo thả */
 .wfmain{min-width:0}
 .wfnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}.wfnsep{width:1px;height:20px;background:var(--border)}.wfpopw{position:relative}
 .wfchip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);font-size:14px;color:var(--text);cursor:pointer;white-space:nowrap}
 .wfchip:hover{background:var(--surface-2)}.wfchip.gh{border-color:transparent;background:none;color:var(--muted);padding:0 8px}.wfchip.gh:hover{background:var(--surface-2);color:var(--text)}
 .wfchip[data-code]{cursor:grab;-webkit-user-drag:none;user-select:none}.wfchip.drag{border-style:dashed;border-color:var(--brand);background:var(--brand-2)}.wfchip.drag>*{visibility:hidden}
-.wfghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}body.wfdragging,body.wfdragging *{cursor:grabbing!important;user-select:none}.wfchip .wfcpin{display:inline-flex;margin-left:-2px}.wfchip .wfcpin .ic{width:12px;height:12px;transform:none;color:var(--muted)}
+.wfghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}body.wfdragging,body.wfdragging *{cursor:grabbing!important;user-select:none}.rqcw{position:relative;display:inline-flex}
+.rqcx{all:unset;position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--surface);border:1px solid var(--border);color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
+.rqcx:focus-visible{outline:2px solid var(--brand)}
+.rqcx:hover{color:var(--bad,#c62828);border-color:currentColor}
+.wfchip .wfcpin{display:inline-flex;margin-left:-2px}.wfchip .wfcpin .ic{width:12px;height:12px;transform:none;color:var(--muted)}
 .wfpin{all:unset;flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:var(--r-sm);color:var(--muted);opacity:.55;cursor:pointer}.wfpin .ic{width:15px;height:15px}
 .wfpin:hover,.wfpin:focus-visible{background:var(--surface-2);opacity:1}.wfpin.on{color:var(--brand);opacity:1}.wfpin:focus-visible{outline:2px solid var(--brand)}.wfsiw .wfsimore{right:32px}
 .wfchip.sq{width:32px;padding:0;justify-content:center;border-radius:8px;margin-left:auto;color:var(--muted)}.wfchip.sq .ic{width:16px;height:16px;transform:none}.wfchip.on{background:var(--brand-2);border-color:var(--brand);color:var(--brand);font-weight:600}.wfchip:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
@@ -838,7 +882,10 @@ const ICONS={
  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
  menu:'<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
- flow:'<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>'};
+ stamp:'<path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.69 0-3 1-3 3s1 2 1 3.5V13"/>',
+ flow:'<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>',
+ copy:'<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+ download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
 // Nhớ tạm kết quả báo cáo 3 phút: quay lại trang vừa xem thì hiện ngay, không tải lại. Lưu / sửa / đồng bộ bất kỳ thứ gì thì xoá bộ nhớ tạm.
 const API_CACHE=new Map(),API_TTL=180000,API_LIVE=/^\/(me|status|login|logout|work|wf|tasks|events|rooms|leads|files|sync|users|roles|notes)(\/|\?|$)/;
@@ -891,12 +938,12 @@ const isAdmin=()=>state.user.role==='admin';
 const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
-const canPage=k=>k==='tools'||k==='work'||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const canPage=k=>k==='tools'||k==='work'||k==='workflow'||k==='request'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
+const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['request','Đề xuất','stamp'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow request'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',request:'#7c3aed',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
-const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
+const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='request'?'<b class="navn" id="navRq" hidden></b>':''}</a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
   return out+pages.filter(p=>!done.has(p[0])).map(p=>navLink(p[0])).join('')}
@@ -929,7 +976,7 @@ function render(){
   const cp=$('#chpw');if(cp)cp.onclick=e=>{e.preventDefault();navSet(false,false);pwForm()};
   $('#navBtn').onclick=()=>navSet(true);$('#navClose').onclick=()=>navSet(false);$('#navScrim').onclick=()=>navSet(false);
   document.querySelectorAll('#nav a.item').forEach(a=>a.addEventListener('click',()=>navSet(false,false)));navSet(false,false);
-  loadPage();refreshSync();aiMount();liveStart();
+  loadPage();refreshSync();aiMount();liveStart();rqCount();
 }
 // Menu hamburger chỉ dùng trên điện thoại. Khi đóng, menu "trơ" (không tab tới được); khi mở, focus vào mục đang xem
 const navMob=matchMedia('(max-width:760px)');
@@ -980,7 +1027,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack,request}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -1519,6 +1566,256 @@ const wfUrl=()=>{const W=state.wf;return `/wf/board?tpl=${encodeURIComponent(W.t
 // Đầu trang: hàng thẻ (Việc của tôi · Tôi tạo · các quy trình đang có việc) + nút "Tất cả quy trình" mở danh sách đầy đủ theo nhóm
 // (giống Base: tìm, gập / mở nhóm, + thêm quy trình). Không chiếm cột riêng nên menu chính của CRM vẫn mở.
 // state.wf.view: board (bảng một quy trình) | todo (việc của tôi, mọi quy trình) | created (phiếu tôi tạo) | manage (quản lý quy trình)
+// Đề xuất (Request): nhân sự tạo đề xuất theo nhóm, người duyệt chấp thuận / trả lại / từ chối. Danh sách lọc ngay trên trình duyệt.
+const RQ_ST={draft:['Nháp',''],pending:['Chờ duyệt','info'],returned:['Trả lại','warn'],approved:['Đã chấp thuận','good'],rejected:['Từ chối','bad'],cancelled:['Đã rút','']};
+const rqTag=s=>`<span class="tag ${(RQ_ST[s]||['',''])[1]}">${esc((RQ_ST[s]||[s])[0])}</span>`;
+const rqName=u=>((state.rq&&state.rq.d&&state.rq.d.names)||{})[u]||u||'';
+const rqMoney=v=>v==null||v===''?'':fmt(v)+' đ';
+const rqNo=i=>String(i+1).padStart(2,'0');
+const rqLeft=x=>x.over?'<span class="tag bad">Quá hạn</span>':x.left!=null?`<span class="small muted">còn ${x.left>=60?Math.round(x.left/60)+' giờ':x.left+' phút'}</span>`:'';
+function rqStored(k,def){try{const v=localStorage.getItem(`crm-rq-${k}:${state.user.username}`);if(v)return JSON.parse(v)}catch(e){}return def}
+function rqStore(k,v){try{localStorage.setItem(`crm-rq-${k}:${state.user.username}`,JSON.stringify(v))}catch(e){}}
+const rqPins=()=>rqStored('pins',['truc_tiep']);
+async function request(){if(!state.rq)state.rq={box:'',grp:'',st:'all',q:'',sq:'',cur:null,pop:false,view:''};const R=state.rq;
+  const sc=$('#rqItems')?$('#rqItems').scrollTop:0;
+  R.d=await api('/rq?box=all&_='+Date.now());if(R.view==='manage'&&!R.d.manage)R.view='';
+  if(!R.box)R.box=R.d.counts.todo?'todo':R.d.counts.mine?'mine':'all';
+  const lk=location.hash.match(/[?&]r=(\d+)/);if(lk){history.replaceState(null,'','#request');R.cur=+lk[1];R.view=''}
+  rqBadge(R.d.counts.todo);rqDraw();const it=$('#rqItems');if(it)it.scrollTop=sc;if(R.cur&&R.view!=='manage')await rqOpen(R.cur)}
+// Số đề xuất chờ mình duyệt, cạnh mục Đề xuất ở menu trái
+function rqBadge(n){const b=$('#navRq');if(!b)return;b.hidden=!n;b.textContent=n||'';b.title=n?n+' đề xuất chờ bạn duyệt':''}
+async function rqCount(){if(!state.user)return;try{const r=await api('/rq/count?_='+Date.now(),{quiet:true});rqBadge(r.todo)}catch(e){}}
+function rqLive(){if(state.page!=='request')return;const a=document.activeElement;
+  if(liveBusy()||a&&a.closest&&a.closest('#main')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value){clearTimeout(LIVE.t);LIVE.t=setTimeout(rqLive,2500);return}request().catch(()=>{})}
+function rqDraw(){const R=state.rq,m=$('#main');
+  m.innerHTML=topbar('Đề xuất',{dates:false,sale:false,extra:`<button class="btn primary" onclick="rqNew()">${ic('plus')} Tạo đề xuất</button>`})+rqNav()
+    +(R.view==='manage'?rqManage():`<div class="rqwrap${R.cur?' det':''}" id="rqWrap"><section class="rqlist" aria-label="Danh sách đề xuất"><div class="rqtools"><input class="f" id="rqQ" placeholder="Tìm theo mã, tiêu đề, người tạo" value="${esc(R.q)}" oninput="rqQ(this.value)" aria-label="Tìm đề xuất"><div id="rqSegs">${rqSegs()}</div></div><div class="rqitems" id="rqItems">${rqItems()}</div></section><section class="rqdet" id="rqDet" aria-label="Chi tiết đề xuất">${R.cur?'<div class="empty">Đang tải…</div>':rqEmpty()}</section></div>`)}
+function rqEmpty(){const c=state.rq.d.counts;return `<div class="empty">${c.todo?`<b>${c.todo}</b> đề xuất chờ bạn duyệt.`:'Chọn một đề xuất để xem.'}</div>`}
+function rqNav(){const R=state.rq,D=R.d,c=D.counts,G=D.groups.filter(g=>g.active===1),pins=rqPins(),rec=rqStored('recent',[]);
+  const chip=(on,go,label,n,me,tip,code)=>`<button class="wfchip${on?' on':''}" onclick="${go}" ${on?'aria-current="page"':''} title="${esc(tip||label)}"><span>${esc(label)}</span>${n?`<b class="${me?'me':''}">${n}</b>`:''}${code&&pins.includes(code)?`<span class="wfcpin">${ic('pin')}</span>`:''}</button>`;
+  const pi=c=>{const i=pins.indexOf(c);return i<0?1e3:i},act=G.map((g,i)=>[g,i]).filter(([g])=>g.mine||pins.includes(g.code)||rec.includes(g.code)||g.code===R.grp).sort((a,b)=>pi(a[0].code)-pi(b[0].code)||a[1]-b[1]).map(x=>x[0]);
+  const box=(k,label,n,me,tip)=>chip(R.view!=='manage'&&!R.grp&&R.box===k,`rqBox('${k}')`,label,n,me,tip);
+  return `<div class="wfnav" id="rqNav" role="navigation" aria-label="Lọc đề xuất">${box('todo','Chờ tôi duyệt',c.todo,true,'Đề xuất đang chờ bạn duyệt')}${box('mine','Tôi gửi',c.mine,false,'Đề xuất bạn tạo (số: đang chạy)')}${box('follow','Theo dõi',c.follow,false,'Đề xuất bạn được thêm theo dõi (số: đang chạy)')}${box('all','Tất cả',0,false,D.manage?'Mọi đề xuất trong công ty':'Mọi đề xuất bạn xem được')}<span class="wfnsep" aria-hidden="true"></span>
+    ${act.map(g=>{const pin=pins.includes(g.code),x=pin||!g.mine&&rec.includes(g.code);return `<span class="rqcw">${chip(R.view!=='manage'&&R.grp===g.code,`rqGrp('${esc(g.code)}')`,g.name,g.mine,true,(g.mine?g.mine+' đề xuất chờ bạn duyệt · ':'')+g.name+(pin?' · đã ghim':''),g.code)}${x?`<button class="rqcx" onclick="rqHide('${esc(g.code)}')" aria-label="${pin?'Bỏ ghim':'Ẩn'} ${esc(g.name)}" title="${pin?'Bỏ ghim':'Ẩn khỏi hàng thẻ'}">×</button>`:''}</span>`}).join('')}
+    <div class="wfpopw"><button class="wfchip gh" onclick="rqPop()" aria-haspopup="true" aria-expanded="${!!R.pop}" title="Tất cả ${G.length} nhóm đề xuất">${G.length>act.length?`+${G.length-act.length} nhóm khác`:'Tất cả nhóm'} ${ic('chevron')}</button>${R.pop?`<div class="wfpop" id="rqSide" role="dialog" aria-label="Tất cả nhóm đề xuất">${rqSide()}</div>`:''}</div>
+    ${D.manage?`<button class="wfchip sq${R.view==='manage'?' on':''}" onclick="rqMgr()" title="${R.view==='manage'?'Đóng Quản lý nhóm đề xuất':'Quản lý nhóm đề xuất: ô nhập, người duyệt, hạn'}" aria-label="Quản lý nhóm đề xuất"${R.view==='manage'?' aria-current="page"':''}>${ic('settings')}</button>`:''}</div>`}
+function rqSide(){const R=state.rq,q=(R.sq||'').trim().toLowerCase(),pins=rqPins(),G={};
+  R.d.groups.filter(g=>g.active===1&&(!q||g.name.toLowerCase().includes(q))).forEach(g=>(G[g.cat]=G[g.cat]||[]).push(g));
+  const it=g=>{const on=pins.includes(g.code);return `<div class="wfsiw"><button class="wfsi${R.grp===g.code?' on':''}" onclick="rqGrp('${esc(g.code)}')">${ic('stamp')}<span>${esc(g.name)}</span>${g.mine?`<b class="me">${g.mine}</b>`:''}</button><button class="wfpin${on?' on':''}" onclick="rqPin('${esc(g.code)}')" aria-pressed="${on}" aria-label="${on?'Bỏ ghim':'Ghim'} ${esc(g.name)}" title="${on?'Bỏ ghim khỏi hàng thẻ':'Ghim lên hàng thẻ'}">${ic('pin')}</button></div>`};
+  return `<input class="f wfsq" id="rqSq" placeholder="Tìm nhóm đề xuất" value="${esc(R.sq||'')}" aria-label="Tìm nhóm đề xuất" oninput="rqSq(this.value)">`
+    +(Object.entries(G).map(([c,L])=>`<div class="wfsg"><div class="rqcat">${esc(c)}</div><div class="wfsl">${L.map(it).join('')}</div></div>`).join('')||'<div class="wfempty">Không có nhóm phù hợp</div>')}
+function rqPop(open){const R=state.rq;R.pop=open===undefined?!R.pop:open;if(!R.pop)R.sq='';const n=$('#rqNav');if(!n)return;n.outerHTML=rqNav();
+  const p=$('#rqSide');if(!p)return;const r=p.getBoundingClientRect();if(r.right>innerWidth-8)p.style.left=(innerWidth-8-r.right)+'px';$('#rqSq').focus()}
+function rqSq(v){state.rq.sq=v;const s=$('#rqSide');if(!s)return;s.innerHTML=rqSide();const q=$('#rqSq');q.focus();q.setSelectionRange(v.length,v.length)}
+function rqHide(code){rqStore('pins',rqPins().filter(c=>c!==code));rqStore('recent',rqStored('recent',[]).filter(c=>c!==code));const R=state.rq;if(R.grp===code){R.grp='';R.cur=null;R.det=null}rqDraw()}
+function rqPin(code){const p=rqPins(),i=p.indexOf(code);if(i<0)p.push(code);else p.splice(i,1);rqStore('pins',p);rqPop(true)}
+document.addEventListener('mousedown',e=>{const R=state.rq;if(R&&R.pop&&state.page==='request'&&!e.target.closest('.wfpopw'))rqPop(false)});
+document.addEventListener('keydown',e=>{const R=state.rq;if(e.key==='Escape'&&R&&R.pop&&state.page==='request'&&!document.querySelector('#modal.open'))rqPop(false)});
+function rqBox(k){const R=state.rq;R.box=k;R.grp='';R.view='';R.st='all';R.pop=false;R.cur=null;R.det=null;rqDraw()}
+function rqGrp(code){const R=state.rq;R.grp=code;R.view='';R.st='all';R.pop=false;rqStore('recent',[code,...rqStored('recent',[]).filter(c=>c!==code)].slice(0,3));R.cur=null;R.det=null;rqDraw()}
+function rqMgr(){const R=state.rq;R.view=R.view==='manage'?'':'manage';R.pop=false;rqDraw();if(R.view!=='manage'&&R.cur)rqOpen(R.cur)}
+function rqBase(){const R=state.rq,D=R.d,me=D.me,q=(R.q||'').trim().toLowerCase();
+  return D.items.filter(x=>(R.grp?x.grp===R.grp:R.box==='todo'?x.turn:R.box==='mine'?x.created_by===me:R.box==='follow'?x.follow:true)
+    &&(!q||`${x.code} ${x.title} ${rqName(x.created_by)} ${x.grp_name}`.toLowerCase().includes(q)))}
+function rqSegs(){const R=state.rq,L=rqBase(),k0=R.st||'all',n=k=>L.filter(x=>k==='all'||x.status===k).length;
+  const seg=(k,l)=>`<button class="wfseg${k0===k?' on':''}" onclick="rqSt('${k}')" aria-pressed="${k0===k}">${l}<b>${n(k)}</b></button>`;
+  return `<div class="wfsegs rqsegs" role="group" aria-label="Lọc theo trạng thái">${seg('all','Tất cả')}${seg('pending','Chờ duyệt')}${seg('returned','Trả lại')}${seg('approved','Đã duyệt')}${seg('rejected','Từ chối')}${L.some(x=>x.status==='draft')||k0==='draft'?seg('draft','Nháp'):''}</div>`}
+function rqSt(k){state.rq.st=k;$('#rqSegs').innerHTML=rqSegs();$('#rqItems').innerHTML=rqItems()}
+function rqQ(v){state.rq.q=v;$('#rqSegs').innerHTML=rqSegs();$('#rqItems').innerHTML=rqItems()}
+function rqItems(){const R=state.rq,L=rqBase().filter(x=>(R.st||'all')==='all'||x.status===R.st);
+  if(!L.length){const none=!R.d.items.length&&!R.q,mk=R.d.groups.some(g=>g.can_create&&g.active===1);
+    if(none)return `<div class="empty rqstart"><b>Chưa có đề xuất nào</b><span>Cần xin duyệt chi tiền, mua hàng, giảm giá cho khách…? Tạo đề xuất, chọn nhóm rồi điền vài ô. Người duyệt được báo ngay.</span>${mk?`<button class="btn primary" onclick="rqNew()">${ic('plus')} Tạo đề xuất</button>`:''}</div>`;
+    return `<div class="empty">${R.box==='todo'&&!R.grp&&!R.q?'Không có đề xuất nào chờ bạn duyệt':'Không có đề xuất phù hợp'}</div>`}
+  return L.map(x=>`<button class="rqit${x.id===R.cur?' on':''}${x.turn?' turn':''}" data-id="${x.id}" onclick="rqOpen(${x.id})"${x.id===R.cur?' aria-current="true"':''}><span class="t">${esc(x.title)}</span>
+    <span class="m">${rqTag(x.status)}${x.turn?'<span class="tag info">Đến lượt bạn</span>':''}${x.amount!=null?`<b>${rqMoney(x.amount)}</b>`:''}${rqLeft(x)}</span>
+    <span class="m"><span>${esc(x.code)} · ${esc(rqName(x.created_by))} · ${esc(x.grp_name)}</span>${x.status==='pending'?`<span>Bước ${x.stage+1}/${x.stages}: ${esc(x.stage_name)}</span>`:''}<span class="d">${wfTime(x.updated||x.created)}</span></span></button>`).join('')}
+async function rqOpen(id){const R=state.rq;R.cur=id;document.querySelectorAll('.rqit').forEach(b=>{const on=+b.dataset.id===id;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
+  let d;try{d=await api('/rq/'+id+'?_='+Date.now())}catch(e){if(R.cur!==id)return;R.cur=null;const el=$('#rqDet');if(el)el.innerHTML=rqEmpty();return}
+  if(R.cur!==id)return;R.det=d;const el=$('#rqDet');if(!el)return;el.innerHTML=rqDetail(d);const w=$('#rqWrap');if(w)w.classList.add('det');if(innerWidth<=900)scrollTo(0,0)}
+function rqBack(){const R=state.rq;R.cur=null;R.det=null;const w=$('#rqWrap');if(w)w.classList.remove('det');const el=$('#rqDet');if(el)el.innerHTML=rqEmpty();document.querySelectorAll('.rqit.on').forEach(b=>{b.classList.remove('on');b.removeAttribute('aria-current')})}
+const RQ_LOG={create:'tạo đề xuất',submit:'gửi duyệt',resubmit:'sửa và gửi lại',approve:'chấp thuận',reject:'từ chối',return:'trả lại',cancel:'rút lại đề xuất',comment:'',file:'đính kèm',file_del:'gỡ file',follow:'đổi người theo dõi',edit:'sửa nội dung'};
+function rqDetail(d){const nm=u=>d.names[u]||u,c=d.can,me=state.rq.d.me;
+  const val=(f,v)=>v==null||v===''?'<span class="muted">—</span>':f.type==='money'?`<b>${rqMoney(v)}</b>`:f.type==='number'?esc((+v).toLocaleString('vi-VN')):f.type==='date'?esc(String(v).split('-').reverse().join('/')):f.type==='user'?esc(nm(v)):esc(v);
+  const acts=[];
+  if(c.decide)acts.push(`<span class="rqturn">Đến lượt bạn duyệt${d.due?` · hạn ${wfTime(d.due)}`:''}</span><button class="btn primary" onclick="rqDecide('approve')">${ic('check')} Chấp thuận</button><button class="btn" onclick="rqDecide('return')">${ic('back')} Trả lại</button><button class="btn danger" onclick="rqDecide('reject')">${ic('x')} Từ chối</button>`);
+  if(c.edit)acts.push(`<button class="btn${d.status==='returned'?' primary':''}" onclick="rqEdit()">${ic('pencil')} ${d.status==='returned'?'Sửa và gửi lại':'Sửa'}</button>`);
+  if(c.submit&&d.status==='draft')acts.push(`<button class="btn primary" onclick="rqSubmit()">${ic('arrow')} Gửi duyệt</button>`);
+  if(c.cancel)acts.push(`<button class="btn" onclick="rqCancel()">Rút lại</button>`);
+  const canCopy=d.created_by===me&&state.rq.d.groups.some(g=>g.code===d.grp&&g.can_create&&g.active===1);
+  const why=['returned','rejected'].includes(d.status)?d.log.filter(x=>x.action===(d.status==='returned'?'return':'reject')).pop():null;
+  const prev=!why&&d.round>1?d.log.filter(x=>x.action==='return').pop():null;     // đề xuất gửi lại: người duyệt thấy ngay lần trước trả lại vì sao
+  const IC={approve:['check','ok','Chấp thuận'],reject:['x','no','Từ chối'],return:['back','back','Trả lại']};
+  const flow=d.flow.length?d.flow.map((s,i)=>`<div class="rqst ${s.state}"><div class="h"><span class="rqn">${i+1}</span><span>${esc(s.name)}</span><small>${s.users.length>1?(s.rule==='all'?'tất cả phải duyệt':'một người duyệt là đủ'):''}${s.hours?`${s.users.length>1?' · ':''}hạn ${wfHours(s.hours)}`:''}</small></div>
+      ${s.users.map(x=>{const k=IC[x.d];return `<div class="rqu ${k?k[1]:'wait'}">${wfAva(nm(x.u))}<span class="who">${esc(nm(x.u))}</span>${k?`<span class="rqd">${ic(k[0])}${k[2]} · ${wfTime(x.at)}</span>`:s.state==='cur'?`<span class="rqd">${ic('clock')}Đang chờ</span>`:''}${x.note?`<div class="note">${esc(x.note)}</div>`:''}</div>`}).join('')}</div>`).join('')
+    :`<div class="small muted">Các bước: ${esc(d.gflow.map(s=>s.name).join(' → '))}</div>`;
+  const imgs=d.files.filter(f=>/^image\//.test(f.mime));
+  const files=d.files.map(f=>`<div class="rqfile">${/^image\//.test(f.mime)?`<button class="img" onclick="rqView(${imgs.indexOf(f)})" aria-label="Phóng to ${esc(f.name||'ảnh')}"><img src="${esc(f.url)}" alt="${esc(f.name||'ảnh đính kèm')}" loading="lazy"></button>`:`<a class="ffile" href="${esc(f.url)}" target="_blank" rel="noopener">PDF</a>`}<span class="small" title="${esc(f.name||'')}">${esc(f.name||'file')}</span>${c.upload&&(f.by===me||state.rq.d.manage)?`<button class="frm" onclick="rqFileDel(${f.id})" aria-label="Gỡ file ${esc(f.name||'')}">✕</button>`:''}</div>`).join('');
+  const log=d.log.slice().reverse().filter(x=>x.action!=='edit').map(x=>`<div class="e">${wfAva(nm(x.who))}<div><b>${esc(nm(x.who))}</b> ${esc(RQ_LOG[x.action]??x.action)}${/^file/.test(x.action)?': '+esc(x.note||''):''} <small>${wfTime(x.at)}</small>${x.note&&!/^file|follow/.test(x.action)?`<div class="${x.action==='comment'?'rqcmt':'note'}">${esc(x.note)}</div>`:''}</div></div>`).join('');
+  return `<button class="btn small rqback" onclick="rqBack()">${ic('back')} Danh sách</button><div class="rqhead"><h2>${esc(d.title)}</h2>${rqTag(d.status)}</div>
+    <div class="rqmeta"><div><span>Mã đề xuất</span>${esc(d.code)}</div><div><span>Nhóm</span>${esc(d.grp_name)}</div><div><span>Người tạo</span>${esc(nm(d.created_by))}</div><div><span>${d.submitted?'Gửi lúc':'Tạo lúc'}</span>${wfTime(d.submitted||d.created)}</div>${d.closed?`<div><span>Kết thúc</span>${wfTime(d.closed)}</div>`:''}</div>
+    ${why?`<div class="rqwhy ${d.status==='rejected'?'bad':''}"><b>${esc(nm(why.who))} ${d.status==='returned'?'trả lại':'từ chối'}:</b> ${esc(why.note||'')}</div>`:''}
+    ${prev?`<div class="rqwhy"><b>Gửi lại lần ${d.round}</b> · lần trước ${esc(nm(prev.who))} trả lại: ${esc(prev.note||'')}</div>`:''}
+    ${acts.length?`<div class="rqacts">${acts.join('')}</div>`:''}
+    <div class="rqsec"><h3>Nội dung</h3>${d.fields.map((f,i)=>`<div class="rqf"><span class="n">${rqNo(i)}</span><span class="l">${esc(f.label)}</span><span class="v">${val(f,d.data[f.key])}</span></div>`).join('')||''}</div>
+    <div class="rqsec"><h3 class="rqfh">Tài liệu đính kèm${d.files.length?` (${d.files.length})`:''}${d.files_min?` <span class="rqhint">cần ít nhất ${d.files_min} file ${esc(d.files_label)}</span>`:''}${d.files.length?`<button class="wfclr" onclick="rqZipAll()">${ic('download')} Tải xuống tất cả</button>`:''}</h3>
+      <div class="rqfiles">${files||(c.upload?'':'<span class="small muted">Chưa có</span>')}${c.upload?rqDrop('rqDropDet',"rqUpFiles([...this.files])"):''}</div></div>
+    ${canCopy?`<div class="rqsec"><button class="btn" onclick="rqCopy()">${ic('copy')} Tạo lại giống đề xuất này</button></div>`:''}
+    <div class="rqsec"><h3>Người duyệt</h3><div class="rqflow">${flow}</div></div>
+    <div class="rqsec"><h3>Người theo dõi${c.followers?` <button class="wfclr" onclick="rqFollow()">Sửa</button>`:''}</h3>${d.followers.length?esc(d.followers.map(nm).join(', ')):'<span class="small muted">Chưa có</span>'}</div>
+    <div class="rqsec"><h3>Thảo luận và lịch sử</h3><div class="rqcbox"><textarea class="f" id="rqCmt" rows="2" placeholder="Viết thảo luận…" aria-label="Viết thảo luận"></textarea><button class="btn" onclick="rqComment()">Gửi</button></div><div class="rqlog">${log}</div></div>`}
+async function rqDo(path,body,msg,next){const R=state.rq,d=R.det;try{await api(`/rq/${d.id}/${path}`,{method:'POST',body:{...body,rev:d.rev}})}catch(e){await request();return false}   // lỗi (VD người khác vừa duyệt): tải lại cho thấy trạng thái mới
+  if(next)R.cur=next;if(msg)toast(msg+(next?' · mở đề xuất tiếp theo đang chờ bạn':''));await request();return true}
+// Duyệt xong tự mở đề xuất tiếp theo đang chờ mình (ưu tiên đúng danh sách đang xem)
+function rqNext(){const R=state.rq,L=[...rqBase(),...R.d.items].filter(x=>x.turn&&x.id!==R.cur);return L.length?L[0].id:null}
+const RQ_WHY=['Thiếu chứng từ','Sai số tiền','Bổ sung báo giá','Sai thông tin người nhận','Chưa đúng quy định','Chưa cần thiết lúc này'];
+function rqWhyAdd(t){const a=$('#rqWhy');a.value=a.value.trim()?a.value.trim()+'; '+t:t;a.focus()}
+function rqDecide(k){const d=state.rq.det;if(k==='approve'){if(confirm(`Chấp thuận đề xuất ${d.code}${d.amount!=null?' · '+rqMoney(d.amount):''}?`))rqDo('decide',{decision:k},'Đã chấp thuận',rqNext());return}
+  evModal(`<h2>${k==='return'?'Trả lại':'Từ chối'} đề xuất ${esc(d.code)}</h2><p class="small muted">${k==='return'?'Người tạo sửa theo lý do rồi gửi lại; đề xuất được duyệt lại từ đầu.':'Đề xuất kết thúc, không duyệt tiếp.'}</p>
+    <div class="rqquick" aria-label="Lý do bấm nhanh">${RQ_WHY.map(t=>`<button type="button" class="wfchip" onclick="rqWhyAdd(this.textContent)">${t}</button>`).join('')}</div>
+    <label class="rqfld"><span class="flabel">Lý do *</span><textarea class="f" id="rqWhy" rows="3" placeholder="Bấm lý do có sẵn ở trên hoặc gõ thêm"></textarea></label>
+    <div class="row rqbtns"><button class="btn" onclick="closeModal()">Thôi</button><button class="btn ${k==='reject'?'danger':'primary'}" onclick="rqWhyOk('${k}')">${k==='return'?'Trả lại':'Từ chối'}</button></div>`)}
+async function rqWhyOk(k){const n=wfNeed('rqWhy','Nhập lý do');if(!n)return;closeModal();await rqDo('decide',{decision:k,note:n},k==='return'?'Đã trả lại':'Đã từ chối',rqNext())}
+function rqSubmit(){return rqDo('submit',{},'Đã gửi duyệt')}
+function rqCancel(){if(confirm('Rút lại đề xuất này? Đề xuất sẽ kết thúc, không duyệt tiếp.'))rqDo('cancel',{},'Đã rút lại đề xuất')}
+async function rqComment(){const R=state.rq,v=$('#rqCmt').value.trim();if(!v)return;try{await api(`/rq/${R.det.id}/comment`,{method:'POST',body:{note:v}})}catch(e){return}await rqOpen(R.det.id)}
+// Ô thả file: kéo thả, bấm để chọn, hoặc dán ảnh (Ctrl+V) khi đang mở đề xuất / form
+function rqDrop(id,onpick){return `<label class="rqdrop" id="${id}" tabindex="0" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="rqDropped(event,this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('image')}<span>Kéo thả ảnh / PDF vào đây, dán ảnh bằng <b>Ctrl+V</b>, hoặc bấm để chọn</span><input type="file" accept="image/*,application/pdf" multiple hidden onchange="${onpick};this.value=''"></label>`}
+const rqOkFile=f=>/^image\//.test(f.type)||f.type==='application/pdf';
+function rqTake(fs){fs=fs.filter(rqOkFile);if(!fs.length)return false;const F=state.rq.form;
+  if($('#rqNewFiles')&&F&&!F.id){F.files.push(...fs);rqNewFiles();return true}
+  if(!$('#modal.open')&&state.rq.det&&state.rq.det.can.upload){rqUpFiles(fs);return true}return false}
+function rqDropped(e,el){e.preventDefault();el.classList.remove('over');if(!rqTake([...e.dataTransfer.files]))toast('Chỉ nhận ảnh hoặc PDF','err')}
+document.addEventListener('paste',e=>{if(state.page!=='request'||!state.rq)return;const fs=[...(e.clipboardData&&e.clipboardData.files||[])];if(fs.length&&rqTake(fs))e.preventDefault()});
+async function rqUpFiles(fs){const R=state.rq;let ok=0;const bad=[];if(!fs.length)return;toast(`Đang tải lên ${fs.length} file…`);
+  for(const f of fs){try{await api(`/rq/${R.det.id}/files`,{method:'POST',body:await fPrep(f),quiet:true});ok++}catch(e){bad.push(e.message)}}
+  toast(bad.length?`Tải lỗi ${bad.length}/${fs.length} file (${bad[0]})`:`Đã tải lên ${ok} file`,bad.length?'err':'ok');await rqOpen(R.det.id)}
+// Xem ảnh phóng to ngay trong trang (← → chuyển ảnh, Esc đóng)
+function rqView(i){const L=state.rq.det.files.filter(f=>/^image\//.test(f.mime));if(!L.length)return;i=(i+L.length)%L.length;state.rq.lb=i;const f=L[i];let el=$('#rqLb');
+  if(!el){el=document.createElement('div');el.id='rqLb';el.className='rqlb';el.setAttribute('role','dialog');el.setAttribute('aria-label','Xem ảnh');el.onclick=e=>{if(e.target===el)rqViewClose()};document.body.appendChild(el)}
+  el.innerHTML=`<img src="${esc(f.url)}" alt="${esc(f.name||'ảnh')}"><button class="x" onclick="rqViewClose()" aria-label="Đóng">✕</button>${L.length>1?`<button class="pv" onclick="rqView(${i-1})" aria-label="Ảnh trước">‹</button><button class="nx" onclick="rqView(${i+1})" aria-label="Ảnh sau">›</button>`:''}<div class="cap">${esc(f.name||'')} · ${i+1}/${L.length} · <a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:#fff">Mở ảnh gốc</a></div>`;el.querySelector('.x').focus()}
+function rqViewClose(){const el=$('#rqLb');if(el)el.remove();if(state.rq)state.rq.lb=null}
+addEventListener('hashchange',rqViewClose);      // chuyển trang (kể cả nút Back) thì đóng ảnh đang phóng to
+document.addEventListener('keydown',e=>{if(!$('#rqLb'))return;if(e.key==='Escape'){e.stopPropagation();rqViewClose()}else if(e.key==='ArrowLeft')rqView(state.rq.lb-1);else if(e.key==='ArrowRight')rqView(state.rq.lb+1)},true);
+async function rqZipAll(){const L=state.rq.det.files;for(const f of L){const a=document.createElement('a');a.href=f.url;a.download=f.name||'';document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,350))}toast(`Đang tải xuống ${L.length} file`)}
+function rqCopy(){const d=state.rq.det;rqForm(d.grp,null,{title:d.title,data:d.data,followers:d.followers,picks:d.picks});toast('Đã chép nội dung đề xuất cũ — sửa chỗ khác rồi gửi. Ảnh / chứng từ không chép theo.')}
+async function rqFileDel(fid){const R=state.rq;if(!confirm('Gỡ file này khỏi đề xuất?'))return;try{await api(`/rq/${R.det.id}/files/${fid}/remove`,{method:'POST',body:{}})}catch(e){return}await rqOpen(R.det.id)}
+// Chọn nhiều người: ô tìm + danh sách tích chọn
+function rqPpl(id,sel,opt={}){const P=(opt.pool||state.rq.d.people).filter(p=>p.username!==opt.skip),lock=opt.lock||[];
+  return `<div class="rqppl" id="${id}"><input class="f" placeholder="Tìm người" oninput="rqPplQ('${id}',this.value)" aria-label="Tìm người"><div class="rqpl">${P.map(p=>`<label data-q="${esc((p.name+' '+p.username+' '+(WF_DEPT[p.dept]||p.dept||'')).toLowerCase())}"><input type="checkbox" value="${esc(p.username)}"${lock.includes(p.username)?' checked disabled title="Người theo dõi cố định của nhóm"':sel.includes(p.username)?' checked':''}> <span>${esc(p.name)}</span> <span class="small muted">${esc(WF_DEPT[p.dept]||p.dept||'')}</span></label>`).join('')||'<span class="small muted">Không có ai</span>'}</div></div>`}
+function rqPplQ(id,v){v=v.trim().toLowerCase();document.querySelectorAll(`#${id} .rqpl label`).forEach(l=>l.hidden=!!v&&!l.dataset.q.includes(v))}
+const rqPplVal=id=>[...document.querySelectorAll(`#${id} input[type=checkbox]:checked`)].map(i=>i.value);
+function rqFollow(){const d=state.rq.det;evModal(`<h2>Người theo dõi ${esc(d.code)}</h2><p class="small muted">Người theo dõi xem được đề xuất và nhận thông báo khi có kết quả.</p>${rqPpl('rqFolE',d.followers,{skip:d.created_by,lock:d.followers_fixed||[]})}
+  <div class="row rqbtns"><button class="btn" onclick="closeModal()">Thôi</button><button class="btn primary" onclick="rqFollowOk()">Lưu</button></div>`)}
+async function rqFollowOk(){const R=state.rq;try{await api(`/rq/${R.det.id}/followers`,{method:'POST',body:{users:rqPplVal('rqFolE')}})}catch(e){return}closeModal();toast('Đã lưu người theo dõi');await rqOpen(R.det.id)}
+// Tạo / sửa đề xuất: chọn nhóm → điền mẫu của nhóm
+function rqNew(code){const R=state.rq,G=R.d.groups.filter(g=>g.can_create);if(code===undefined&&R.grp&&G.some(g=>g.code===R.grp))code=R.grp;if(code)return rqForm(code);
+  if(!G.length)return toast('Bạn chưa được tạo đề xuất trong nhóm nào','err');
+  const by={};G.forEach(g=>(by[g.cat]=by[g.cat]||[]).push(g));
+  evModal(`<h2>Tạo đề xuất · chọn nhóm</h2><input class="f rqnq" id="rqNQ" placeholder="Tìm nhóm đề xuất" oninput="rqNQ(this.value)" aria-label="Tìm nhóm đề xuất">
+    <div class="rqglist">${Object.entries(by).map(([c,L])=>`<div class="rqgc"><div class="rqcat">${esc(c)}</div>${L.map(g=>`<button class="rqg${g.gap?' gap':''}" data-q="${esc(g.name.toLowerCase())}" onclick="rqForm('${esc(g.code)}')"${g.gap?` title="${esc(g.gap)}"`:''}>${ic('stamp')}<span>${esc(g.name)}</span>${g.gap?'<small>Chưa có người duyệt</small>':''}</button>`).join('')}</div>`).join('')}</div>`)}
+function rqNQ(v){v=v.trim().toLowerCase();document.querySelectorAll('.rqg').forEach(b=>b.hidden=!!v&&!b.dataset.q.includes(v));document.querySelectorAll('.rqgc').forEach(c=>c.hidden=![...c.querySelectorAll('.rqg')].some(b=>!b.hidden))}
+const rqWhoTxt=(w,g)=>({role:(w.roles||[]).map(k=>state.rq.d.roles[k]||k).join(', '),lead:w.dept?'trưởng phòng '+(WF_DEPT[w.dept]||w.dept):'trưởng phòng',mgr:'Ban giám đốc',dept:WF_DEPT[w.dept]||w.dept,user:(w.users||[]).map(rqName).join(', '),pick:'bạn chọn',
+  field:'theo '+String((((g&&g.fields)||[]).find(f=>f.key===w.field)||{}).label||'ô chọn').toLowerCase()}[w.type]||'');
+const rqPickPool=w=>{const D=state.rq.d,P=D.people,rm=w.roles&&w.roles.length&&D.role_map?w.roles.flatMap(k=>D.role_map[k]||[]):null;
+  return w.pool?P.filter(p=>w.pool.includes(p.username)):rm&&rm.length?P.filter(p=>rm.includes(p.username)):w.users&&w.users.length?P.filter(p=>w.users.includes(p.username)):w.dept?P.filter(p=>p.dept===w.dept):P};
+function rqMoneyIn(el){const v=el.value.replace(/\D/g,'');el.value=v?fmt(+v):''}
+function rqForm(code,d,pre){const R=state.rq,g0=R.d.groups.find(x=>x.code===code);
+  const g=d?{code,name:d.grp_name,descr:d.descr,fields:d.fields,flow:d.gflow,cfg:{files_min:d.files_min,files_label:d.files_label}}:g0;if(!g)return;
+  R.form={code,id:d?d.id:null,rev:d?d.rev:null,status:d?d.status:'',files:[],g};const v={...(d?d.data:pre?pre.data:{})},src=d||pre;
+  const myDept=WF_DEPT[state.user.dept]||state.user.dept||'';   // ô "Bộ phận" tự điền phòng của người tạo
+  if(!d&&myDept)g.fields.forEach(f=>{if(f.type==='text'&&/bộ phận|phòng ban/i.test(f.label)&&!v[f.key])v[f.key]=myDept});
+  const inp=f=>{const id='rqF_'+f.key,val=v[f.key]??'';
+    if(f.type==='textarea')return `<textarea class="f" id="${id}" rows="3">${esc(val)}</textarea>`;
+    if(f.type==='select')return `<select class="f" id="${id}"><option value="">— Chọn —</option>${(f.opts||[]).map(o=>`<option${o===val?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+    if(f.type==='user')return `<select class="f" id="${id}"><option value="">— Chọn người —</option>${R.d.people.map(p=>`<option value="${esc(p.username)}"${p.username===val?' selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+    if(f.type==='money')return `<input class="f" id="${id}" inputmode="numeric" value="${val===''?'':esc(fmt(val))}" oninput="rqMoneyIn(this)" placeholder="0" autocomplete="off">`;
+    return `<input class="f" id="${id}"${f.type==='date'?' type="date"':f.type==='number'?' inputmode="decimal"':''} value="${esc(val)}" autocomplete="off">`};
+  const picks=g.flow.map((s,i)=>{const pool=s.who.type==='pick'&&rqPickPool(s.who).filter(p=>p.username!==R.d.me);return pool&&pool.length?`<div class="rqfld"><span class="flabel">Người duyệt · ${esc(s.name)} *</span>${rqPpl('rqPick'+i,(src&&src.picks&&src.picks[i])||[],{pool})}</div>`:''}).join('');
+  const chain=g.flow.map(s=>`<b>${esc(s.name)}</b>${s.who.type==='pick'?'':` (${esc(rqWhoTxt(s.who,g))})`}`).join(' → ');
+  evModal(`<h2>${d?'Sửa đề xuất '+esc(d.code):'Tạo đề xuất'}</h2>
+    <div class="rqfhd">${ic('stamp')}<b>${esc(g.name)}</b>${d?'':` <button class="wfclr" onclick="rqNew('')">Đổi nhóm</button>`}</div>
+    ${g0&&g0.gap?`<div class="rqwhy bad">${esc(g0.gap)}. Chỉ lưu nháp được.</div>`:''}
+    ${g.descr?`<div class="rqdescr">${esc(g.descr)}</div>`:''}
+    <label class="rqfld"><span class="flabel">Tiêu đề *</span><input class="f" id="rqTitle" value="${esc(src?src.title:'')}" maxlength="200" autocomplete="off"></label>
+    ${g.fields.map((f,i)=>`<label class="rqfld"><span class="flabel">${rqNo(i)} · ${esc(f.label)}${f.req?' *':''}</span>${inp(f)}</label>`).join('')}${picks}
+    ${d?'':`<div class="rqfld"><span class="flabel">Tài liệu đính kèm${g.cfg.files_min?` * (cần ít nhất ${g.cfg.files_min} file ${esc(g.cfg.files_label)})`:''}</span><div class="rqfiles" id="rqNewFiles"></div>${rqDrop('rqDropNew',"rqPickFiles(this)")}</div>`}
+    <details class="rqfld"${src&&src.followers&&src.followers.length?' open':''}><summary>Người theo dõi (không bắt buộc)</summary>${rqPpl('rqFol',src&&src.followers||[],{skip:R.d.me})}</details>
+    <div class="small muted rqchain">Người duyệt: ${chain}</div>
+    <div class="row rqbtns"><button class="btn" onclick="closeModal()">Thôi</button><button class="btn" onclick="rqSave(false)">${d?'Lưu':'Lưu nháp'}</button><button class="btn primary" onclick="rqSave(true)"${g0&&g0.gap?' disabled':''}>${d&&d.status==='returned'?'Gửi lại':'Gửi duyệt'}</button></div>`);
+  if(!d)rqNewFiles()}
+function rqNewFiles(){const F=state.rq.form,el=$('#rqNewFiles');if(!el)return;(F.urls||[]).forEach(u=>URL.revokeObjectURL(u));F.urls=[];
+  el.innerHTML=F.files.map((f,i)=>{let th='<span class="pdf">PDF</span>';if(/^image\//.test(f.type)){const u=URL.createObjectURL(f);F.urls.push(u);th=`<img src="${u}" alt="">`}
+    return `<div class="rqnf">${th}<span class="small" title="${esc(f.name)}">${esc(f.name||'ảnh dán')}</span><button type="button" class="frm" onclick="state.rq.form.files.splice(${i},1);rqNewFiles()" aria-label="Bỏ ${esc(f.name||'ảnh')}">✕</button></div>`}).join('')}
+function rqPickFiles(inp){state.rq.form.files.push(...[...inp.files].filter(rqOkFile));rqNewFiles()}
+function rqEdit(){const d=state.rq.det;rqForm(d.grp,d)}
+async function rqSave(submit){const R=state.rq,F=R.form,g=F.g,title=$('#rqTitle').value.trim(),bad=(el,m)=>{toast(m,'err');if(el)el.focus();return false};
+  if(!title)return bad($('#rqTitle'),'Nhập tiêu đề đề xuất');
+  const data={};for(const f of g.fields){const el=$('#rqF_'+f.key);let v=el.value.trim();if(f.type==='money')v=v.replace(/\D/g,'');if(submit&&f.req&&!v)return bad(el,`Chưa nhập "${f.label}"`);if(v)data[f.key]=v}
+  const picks={};for(const [i,s] of g.flow.entries())if(s.who.type==='pick'&&$('#rqPick'+i)){picks[i]=rqPplVal('rqPick'+i);if(submit&&!picks[i].length)return bad(null,`Chọn người duyệt cho bước "${s.name}"`)}
+  if(submit&&!F.id&&F.files.length<(g.cfg.files_min||0))return bad(null,`Cần đính kèm ít nhất ${g.cfg.files_min} file ${g.cfg.files_label}`);
+  const body={title,data,picks,followers:rqPplVal('rqFol')};
+  const later=submit&&F.files.length>0;     // có ảnh chờ tải: lưu nháp, tải ảnh, rồi mới gửi (bấm lại sau khi tải lỗi thì tải nốt phần còn lại)
+  try{if(F.id)await api(`/rq/${F.id}/edit`,{method:'POST',body:{...body,submit:submit&&!later,rev:F.rev??undefined}});
+    else{const r=await api('/rq',{method:'POST',body:{...body,grp:F.code,submit:submit&&!later}});F.id=r.id;F.rev=null}
+    while(F.files.length){await api(`/rq/${F.id}/files`,{method:'POST',body:await fPrep(F.files[0]),quiet:true});F.files.shift();rqNewFiles()}
+    if(later)await api(`/rq/${F.id}/submit`,{method:'POST',body:{}})}catch(e){return}
+  closeModal();toast(submit?'Đã gửi duyệt':F.status==='returned'?'Đã lưu':'Đã lưu nháp');R.cur=F.id;R.grp='';R.box='mine';R.view='';await request()}
+// Quản lý nhóm đề xuất (quyền Quản lý đề xuất)
+function rqManage(){const D=state.rq.d,G=D.groups,M=D.role_map||{},open=state.rq.roleOpen||!Object.keys(M).length;
+  return `<div class="card"><details class="rqroles"${open?' open':''} ontoggle="state.rq.roleOpen=this.open"><summary><h2>Chức danh duyệt</h2><span class="small muted">${Object.keys(D.roles).filter(k=>!(M[k]||[]).length).length||'Đã gán đủ'}${Object.keys(D.roles).some(k=>!(M[k]||[]).length)?' chức danh chưa gán người':''}</span></summary>
+    <div class="rqrolegrid">${Object.entries(D.roles).map(([k,l])=>`<div class="rqrole"><span class="flabel">${esc(l)}</span>${rqPpl('rqRole_'+k,M[k]||[])}</div>`).join('')}</div>
+    <div class="row rqbtns"><button class="btn primary" onclick="rqRolesSave()">Lưu chức danh</button></div></details></div>
+    <div class="card"><div class="rqmh"><h2>Nhóm đề xuất</h2><button class="btn primary" onclick="rqGEdit('')">${ic('plus')} Thêm nhóm</button></div>
+    <div class="tablewrap"><table><thead><tr><th>Nhóm</th><th>Khối</th><th>Các bước duyệt</th><th class="r">Đề xuất</th><th>Trạng thái</th><th></th></tr></thead><tbody>${G.map(g=>`<tr><td><b>${esc(g.name)}</b></td><td>${esc(g.cat)}</td><td class="rqwrapc">${esc(g.flow.map(s=>s.name).join(' → '))}</td><td class="r">${g.total||0}</td><td>${g.active===1?'<span class="tag good">Đang dùng</span>':'<span class="tag">Tạm đóng</span>'}</td>
+      <td><button class="btn small" onclick="rqGEdit('${esc(g.code)}')">Sửa</button> <button class="btn small" onclick="rqGState('${esc(g.code)}','${g.active===1?'close':'open'}')">${g.active===1?'Tạm đóng':'Mở lại'}</button>${g.total?'':` <button class="btn small danger" onclick="rqGState('${esc(g.code)}','delete')">Xoá</button>`}</td></tr>`).join('')}</tbody></table></div></div>`}
+async function rqRolesSave(){const D=state.rq.d,map={};Object.keys(D.roles).forEach(k=>map[k]=rqPplVal('rqRole_'+k));
+  try{await api('/rq/roles',{method:'POST',body:{map}})}catch(e){return}state.rq.roleOpen=false;toast('Đã lưu chức danh duyệt');await request()}
+async function rqGState(code,a){if(a==='delete'&&!confirm('Xoá nhóm đề xuất này?'))return;if(a==='close'&&!confirm('Tạm đóng nhóm? Không ai tạo được đề xuất mới trong nhóm, đề xuất đang chạy vẫn duyệt tiếp.'))return;
+  try{await api(`/rq/groups/${code}/state`,{method:'POST',body:{action:a}})}catch(e){return}toast({delete:'Đã xoá nhóm',close:'Đã tạm đóng nhóm',open:'Đã mở lại nhóm'}[a]);await request()}
+function rqGEdit(code){const R=state.rq,g=R.d.groups.find(x=>x.code===code);
+  R.ge=structuredClone(g?{code,name:g.name,cat:g.cat,descr:g.descr,fields:g.fields,flow:g.flow,cfg:g.cfg}:{code:'',name:'',cat:'',descr:'',fields:[{label:'Nội dung',type:'textarea',req:true}],
+    flow:[{name:'Ban giám đốc duyệt',who:{type:'mgr',dept:'',users:[]},rule:'any',hours:0}],cfg:{creators:{depts:[],users:[]},followers:{depts:[],users:[],roles:[]},files_min:0,files_label:'Chứng từ'}});
+  R.ge.tab='chung';evModal(rqGForm());$('#modalBody').style.width='min(900px,100%)'}
+function rqGForm(){const R=state.rq,E=R.ge,D=R.d,cats=[...new Set(D.groups.map(g=>g.cat))],depts=Object.keys(WF_DEPT),ft=Object.entries(D.field_types),who=Object.entries(D.who);
+  const mv=(k,i,n)=>`<span class="rqmv"><button type="button" class="btn small" onclick="rqGOp('${k}',${i},'up')"${i?'':' disabled'} aria-label="Đưa lên">↑</button><button type="button" class="btn small" onclick="rqGOp('${k}',${i},'down')"${i<n-1?'':' disabled'} aria-label="Đưa xuống">↓</button><button type="button" class="btn small" onclick="rqGOp('${k}',${i},'del')" aria-label="Xoá">✕</button></span>`;
+  const fields=E.fields.map((f,i)=>`<div class="rqgrow"><span class="n">${rqNo(i)}</span><input class="f gf-l" value="${esc(f.label)}" placeholder="Tên ô" aria-label="Tên ô ${i+1}"><select class="f gf-t" onchange="rqGRe()" aria-label="Kiểu ô ${i+1}">${ft.map(([k,l])=>`<option value="${k}"${f.type===k?' selected':''}>${l}</option>`).join('')}</select><label class="rqchk"><input type="checkbox" class="gf-r"${f.req?' checked':''}> Bắt buộc</label>${mv('fields',i,E.fields.length)}
+    ${f.type==='select'?`<input class="f gf-o rqfull" value="${esc((f.opts||[]).join('; '))}" placeholder="Các lựa chọn, cách nhau bằng dấu ;" aria-label="Lựa chọn của ô ${i+1}">`:''}<input type="hidden" class="gf-k" value="${esc(f.key||'')}"></div>`).join('');
+  const flow=E.flow.map((s,i)=>`<div class="rqgrow"><span class="n">${i+1}</span><input class="f gs-n" value="${esc(s.name)}" placeholder="Tên bước" aria-label="Tên bước ${i+1}"><select class="f gs-w" onchange="rqGRe()" aria-label="Người duyệt bước ${i+1}">${who.map(([k,l])=>`<option value="${k}"${s.who.type===k?' selected':''}>${l}</option>`).join('')}</select>
+    ${['dept','pick','lead','field'].includes(s.who.type)?`<select class="f gs-d" aria-label="Phòng ban bước ${i+1}">${s.who.type==='dept'?'':`<option value="">${{pick:'Chọn trong mọi người',lead:'Phòng của người tạo',field:'Không có phòng dự phòng'}[s.who.type]}</option>`}${depts.map(d=>`<option value="${d}"${s.who.dept===d?' selected':''}>${esc(({pick:'Chọn trong ',lead:'Trưởng phòng ',field:'Dự phòng: '}[s.who.type]||'')+WF_DEPT[d])}</option>`).join('')}</select>`:''}
+    <select class="f gs-r" aria-label="Luật duyệt bước ${i+1}">${Object.entries(D.rules).map(([k,l])=>`<option value="${k}"${s.rule===k?' selected':''}>${l}</option>`).join('')}</select><label class="rqchk">Hạn <input class="f gs-h" type="number" min="0" step="0.5" value="${s.hours||0}" aria-label="Hạn bước ${i+1} (giờ làm việc, 0 = không hạn)"> giờ</label>${mv('flow',i,E.flow.length)}
+    ${s.who.type==='user'?`<div class="rqfull">${rqPpl('gsU'+i,s.who.users||[])}</div>`:''}${s.who.type==='field'?rqGMap(s,i):''}
+    ${['role','pick'].includes(s.who.type)?`<div class="rqfull rqdepts">${s.who.type==='pick'?'<span class="small muted">Chọn trong:</span>':''}${Object.entries(D.roles).map(([k,l])=>`<label class="rqchk"><input type="checkbox" class="gs-ro" value="${k}"${(s.who.roles||[]).includes(k)?' checked':''}> ${esc(l)}</label>`).join('')}</div>`:''}</div>`).join('');
+  const pane=(k,h)=>`<div class="rqpane" data-p="${k}"${E.tab===k?'':' hidden'}>${h}</div>`;
+  return `<h2>${E.code?'Sửa nhóm đề xuất':'Thêm nhóm đề xuất'}</h2>
+    <div class="rqtabs" role="tablist">${[['chung','Chung'],['fields','Ô nhập'],['flow','Người duyệt']].map(([k,l])=>`<button type="button" role="tab" class="rqtab${E.tab===k?' on':''}" aria-selected="${E.tab===k}" onclick="rqGTab('${k}')">${l}</button>`).join('')}</div>
+    ${pane('chung',`<div class="evgrid"><label class="rqfld"><span class="flabel">Tên nhóm *</span><input class="f" id="geName" value="${esc(E.name)}"></label><label class="rqfld"><span class="flabel">Khối</span><input class="f" id="geCat" value="${esc(E.cat)}" list="geCats"><datalist id="geCats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label></div>
+      <label class="rqfld"><span class="flabel">Hướng dẫn cho người tạo</span><textarea class="f" id="geDescr" rows="2">${esc(E.descr)}</textarea></label>
+      <span class="flabel">Phòng được tạo đề xuất <span class="rqhint">không chọn = mọi người</span></span><div class="rqdepts">${depts.map(d=>`<label class="rqchk"><input type="checkbox" class="ge-c" value="${d}"${(E.cfg.creators.depts||[]).includes(d)?' checked':''}> ${esc(WF_DEPT[d])}</label>`).join('')}</div>
+      <span class="flabel">Người theo dõi mặc định</span><div class="rqdepts">${Object.entries(D.roles).map(([k,l])=>`<label class="rqchk"><input type="checkbox" class="ge-fr" value="${k}"${(E.cfg.followers.roles||[]).includes(k)?' checked':''}> ${esc(l)}</label>`).join('')}</div>${rqPpl('geFol',E.cfg.followers.users||[])}
+      <div class="evgrid"><label class="rqfld"><span class="flabel">Số file tối thiểu khi gửi</span><input class="f" id="geFmin" type="number" min="0" max="20" value="${E.cfg.files_min||0}"></label><label class="rqfld"><span class="flabel">Tên chứng từ</span><input class="f" id="geFlab" value="${esc(E.cfg.files_label||'Chứng từ')}"></label></div>`)}
+    ${pane('fields',`<div id="geFields">${fields}</div><button type="button" class="btn small" onclick="rqGOp('fields',-1,'add')">${ic('plus')} Thêm ô</button>`)}
+    ${pane('flow',`<div class="small muted rqhint">Duyệt lần lượt từ trên xuống</div><div id="geFlow">${flow}</div><button type="button" class="btn small" onclick="rqGOp('flow',-1,'add')">${ic('plus')} Thêm bước</button>`)}
+    <div class="row rqbtns"><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" onclick="rqGSave()">Lưu</button></div>`}
+function rqGTab(k){rqGRead();state.rq.ge.tab=k;rqGDraw()}
+function rqGMap(s,i){const sel=state.rq.ge.fields.filter(f=>f.type==='select'&&f.key),f=sel.find(x=>x.key===s.who.field),mp=s.who.map||{};
+  return `<div class="rqfull"><select class="f gs-f" onchange="rqGRe()" aria-label="Ô chọn của bước ${i+1}"><option value="">— Chọn ô dùng để chia người duyệt —</option>${sel.map(x=>`<option value="${esc(x.key)}"${x.key===s.who.field?' selected':''}>${esc(x.label)}</option>`).join('')}</select>
+    ${f?f.opts.map((o,j)=>`<div class="rqmap"><span class="small">${esc(o)}</span>${rqPpl('gsM'+i+'_'+j,mp[o]||[])}</div>`).join('')+`<div class="small muted">Chưa gán thì cả phòng dự phòng duyệt.</div>`:`<div class="small muted">${sel.length?'Chọn ô để gán người cho từng lựa chọn.':'Cần một ô "Chọn một" đã lưu: thêm ô, bấm Lưu rồi mở lại.'}</div>`}</div>`}
+function rqGRead(){const E=state.rq.ge;E.name=$('#geName').value.trim();E.cat=$('#geCat').value.trim();E.descr=$('#geDescr').value.trim();
+  E.fields=[...document.querySelectorAll('#geFields .rqgrow')].map(r=>{const t=r.querySelector('.gf-t').value,o=r.querySelector('.gf-o');
+    return {key:r.querySelector('.gf-k').value,label:r.querySelector('.gf-l').value.trim(),type:t,req:r.querySelector('.gf-r').checked,...(t==='select'?{opts:(o?o.value:'').split(';').map(x=>x.trim()).filter(Boolean)}:{})}});
+  const old=E.flow;E.flow=[...document.querySelectorAll('#geFlow .rqgrow')].map((r,i)=>{const w=r.querySelector('.gs-w').value,d=r.querySelector('.gs-d'),fs=r.querySelector('.gs-f'),who={type:w,dept:d?d.value:'',users:w==='user'&&$('#gsU'+i)?rqPplVal('gsU'+i):[]};
+    if(w==='field'){who.field=fs?fs.value:'';who.map={};const f=E.fields.find(x=>x.key===who.field),was=(old[i]&&old[i].who)||{};
+      if(f&&was.field===who.field)(f.opts||[]).forEach((o,j)=>{const v=$('#gsM'+i+'_'+j)?rqPplVal('gsM'+i+'_'+j):[];if(v.length)who.map[o]=v})}
+    const ro=[...r.querySelectorAll('.gs-ro:checked')].map(x=>x.value);if(ro.length)who.roles=ro;
+    return {name:r.querySelector('.gs-n').value.trim(),who,rule:r.querySelector('.gs-r').value,hours:+r.querySelector('.gs-h').value||0}});
+  E.cfg.creators.depts=[...document.querySelectorAll('.ge-c:checked')].map(x=>x.value);E.cfg.followers.users=rqPplVal('geFol');E.cfg.followers.roles=[...document.querySelectorAll('.ge-fr:checked')].map(x=>x.value);E.cfg.files_min=+$('#geFmin').value||0;E.cfg.files_label=$('#geFlab').value.trim()}
+function rqGDraw(){const mb=$('#modalBody'),m=$('#modal'),sc=[mb.scrollTop,m.scrollTop];mb.innerHTML=rqGForm();[mb.scrollTop,m.scrollTop]=sc}
+function rqGRe(){rqGRead();rqGDraw()}
+function rqGOp(k,i,op){rqGRead();const L=state.rq.ge[k];
+  if(op==='add')L.push(k==='fields'?{label:'',type:'text',req:false}:{name:'',who:{type:'mgr',dept:'',users:[]},rule:'any',hours:0});
+  else if(op==='del')L.splice(i,1);else{const j=op==='up'?i-1:i+1;if(j>=0&&j<L.length)[L[i],L[j]]=[L[j],L[i]]}rqGDraw()}
+async function rqGSave(){rqGRead();const E=state.rq.ge;try{await api(E.code?`/rq/groups/${E.code}`:'/rq/groups',{method:'POST',body:E})}catch(e){return}
+  closeModal();toast('Đã lưu nhóm đề xuất');await request()}
 async function workflow(){if(!state.wf){let tpl='xld',fold={},mode='board';try{tpl=localStorage.getItem('crm-wf-tpl')||tpl;mode=localStorage.getItem('crm-wf-mode')||mode;fold=JSON.parse(localStorage.getItem('crm-wf-fold')||'{}')||{}}catch(e){}
     state.wf={tpl,fold,view:'board',mode,sel:new Set(),selOn:false,repDays:30,mine:0,q:'',sq:'',days:7}}
   const W=state.wf;W.meta=await api('/wf');if(!W.meta.templates.some(t=>t.code===W.tpl))W.tpl=(W.meta.templates[0]||{}).code;
@@ -2792,7 +3089,7 @@ async function accountsDraw(){const el=$('#acct');if(!el)return;const d=await ap
   <div class="card" style="margin-bottom:14px"><h3>Phân quyền theo nhóm <span class="x">tích trang mỗi nhóm được xem · Cài đặt luôn chỉ dành cho Quản trị</span></h3>${rolesMatrix(d)}</div>`;
   let tm;$('#uQ').oninput=x=>{clearTimeout(tm);tm=setTimeout(()=>{state.acctQ=x.target.value;accountsDraw().then(()=>{const i=$('#uQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)})},250)};
   $('#uRole').onchange=x=>{state.acctRole=x.target.value;accountsDraw()}}
-function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work','timesheet','hrm'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
+function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work','timesheet','hrm','request'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
   const cb=(r,t,k,on,lbl)=>`<td class="rmc"><input type="checkbox" class="rm" data-c="${r.code}" data-t="${t}" data-k="${k}" ${on?'checked':''} ${r.code==='admin'?'disabled':''} aria-label="${esc(r.name)}: ${esc(lbl)}"></td>`;
   const head=`<tr><th>Trang / quyền</th>${R.map(r=>`<th class="rmc">${r.code==='admin'?esc(r.name):`<input class="f rmName" data-c="${r.code}" value="${esc(r.name)}" aria-label="Tên nhóm quyền">`}<div class="small muted" style="font-weight:400">${r.users} tài khoản${r.builtin?'':` · <a href="#" onclick="roleDel('${r.code}');return false">xoá nhóm</a>`}</div></th>`).join('')}</tr>`;
   const pages=P.map(([k,l,i])=>`<tr><td><span class="rml">${ic(i)} ${l}</span></td>${R.map(r=>cb(r,'p',k,r.code==='admin'||r.pages.includes(k),l)).join('')}</tr>`).join('');
@@ -4983,7 +5280,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{state.hmFl.splice(+x.dataset.rm,1);draw()});
     $('#cfAdd').onclick=()=>{state.hmFl.push({label:'',group:'Thông tin khác',type:'text',secret:false});draw()};
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
-const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
+const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],rq:['request'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
   birthdays:['birthdays'],settings:['settings'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
@@ -5005,10 +5302,12 @@ function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)retu
   liveApply(ev,!mine)}
 function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC.clear()}catch(e){}
   if(ev.area==='kiot'&&typeof refreshSync==='function')refreshSync();
+  if(ev.area==='rq'&&state.page!=='request')rqCount();
   // Không tự vẽ lại trang khi người khác thao tác: chỉ hiện nút nhỏ "Có cập nhật mới", người dùng bấm khi muốn xem
   if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;
   if(state.page==='work'){clearTimeout(LIVE.t);LIVE.t=setTimeout(wkRevalidate,500);return}   // giao việc: cập nhật tại chỗ
   if(state.page==='workflow'){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,500);return}   // quy trình: cập nhật bảng tại chỗ
+  if(state.page==='request'){clearTimeout(LIVE.t);LIVE.t=setTimeout(rqLive,500);return}   // đề xuất: cập nhật tại chỗ
   if(state.page==='tools'&&state._rmOn===state._nav){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,500);return}   // lịch phòng họp: cập nhật tại chỗ
   liveChip(true)}
 async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return;if(liveBusy()){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,2500);return}

@@ -73,6 +73,8 @@ app.include_router(base_wf.router)
 from . import workflow  # noqa: E402
 app.include_router(workflow.router)
 app.include_router(kho.router)
+from . import request as rq  # noqa: E402
+app.include_router(rq.router)
 
 
 def sale_scope(user, sale):
@@ -902,6 +904,7 @@ def startup():
     rooms.seed()
     timesheet.seed()
     workflow.seed()
+    rq.seed()
     events.upgrade()
     try:
         n = care.upgrade()            # khách mới từ sự kiện → chiến dịch đi tương tác (chạy lại không sinh trùng)
