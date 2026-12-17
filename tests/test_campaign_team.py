@@ -27,3 +27,16 @@ def test_bao_dong_hang_truoc_ngay_bat_dau(admin):
     assert db.one("SELECT start_at FROM campaign_entries WHERE id=?", (eid,))["start_at"] == "2026-08-20 03:00:00"
     d = admin.get("/api/campaign/detail?grp=Team A&program=DER").json()
     assert sum(x["amt"] for x in d["rows"]) == 45_000_000 and d["before"] == {}
+
+
+def test_ma_hang_khac_khach_dang_mua(admin):
+    """Chi tiết chương trình kèm các mã hàng khác khách đang mua (chỉ để xem, không cộng vào chương trình đang mở)."""
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(1,'HD1',1,'2026-09-01 10:00:00',1,0)")
+        for line, pn, q, amt in ((1, 'Kem Dermaxilic 50ml', 10, 5_000_000), (2, 'Tinh Nghệ Nano', 100, 6_000_000), (3, 'Mặt nạ Krlab dưỡng ẩm', 50, 3_000_000)):
+            con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total) VALUES(1,?,?,?,?)", (line, pn, q, amt))
+        con.execute("INSERT INTO campaign_entries(grp,stt,customer_code,program,start_at) VALUES('Khách 1',1,'KH1','DER','2026-08-01')")
+    d = admin.get("/api/campaign/detail?grp=Khách 1&program=DER").json()
+    assert sum(x["amt"] for x in d["rows"]) == 5_000_000
+    assert sorted((x["prog"], x["q"], x["amt"]) for x in d["others"]) == [("NA", 50, 3_000_000), ("NGHE", 100, 6_000_000)]

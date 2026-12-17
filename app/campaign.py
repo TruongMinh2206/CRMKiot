@@ -360,8 +360,28 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
         for r in _entry_lines(e, cust, lines, until):
             rows.append({k: r[k] for k in ("d", "code", "kind", "member", "cc", "customer", "pn", "q", "k", "amt", "edited")})
     rows.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
+    # Các mã hàng khác khách đang mua cùng kỳ (Nghệ, Nạ Krlab, Eundan, Lumos…): để xem doanh số từng mã của từng người.
+    # Chỉ để xem — không cộng vào chương trình đang mở. Tính từ ngày bắt đầu của khách trong chương trình này.
+    others = []
+    for code in {e["customer_code"] for e in entries}:
+        c = cust.get(code)
+        st = min((norm_start(e["start_at"]) for e in entries if e["customer_code"] == code and e["start_at"]), default=None)
+        if not c or not st:
+            continue
+        mem = next((e["member"] or "" for e in entries if e["customer_code"] == code), "")
+        for r in lines.get(c["id"], []):
+            if r["d"] < st or (until and r["d"] > until):
+                continue
+            p = next((k for k in PROGRAMS if row_of(k) != program and factor(k, r["pn"])), None)
+            if p:
+                others.append({"d": r["d"], "code": r["code"], "kind": r["kind"], "member": mem, "cc": code, "customer": c["name"],
+                               "pn": r["pn"], "q": r["q"], "k": factor(p, r["pn"]), "amt": r["amt"], "edited": r["edited"],
+                               "prog": row_of(p)})
+    others.sort(key=lambda r: r["d"])
     return {"grp": grp, "program": program, "name": PROGRAMS[program]["name"], "unit": PROGRAMS[program]["unit"],
-            "rows": rows, "before": before, "before_days": BEFORE_DAYS}
+            "rows": rows, "before": before, "before_days": BEFORE_DAYS, "others": others,
+            "prog_names": {k: PROGRAMS[k]["name"] for k in ORDER}, "prog_units": {k: PROGRAMS[k]["unit"] for k in ORDER},
+            "prog_labels": {k: PROGRAMS[k]["unit_label"] for k in ORDER}}
 
 
 def fill_stt(con=None):
