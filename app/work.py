@@ -27,7 +27,7 @@ DEFAULT_CFG = {"day_hours": 8, "sat_hours": 4, "manager_pct": 20, "bonus_pct": 1
                "sheet_id": "", "sheet_tab": "GIAO VIỆC", "recur_tab": "VIỆC ĐỊNH KỲ",
                "no_approve": False}        # phòng không cần người duyệt: báo Hoàn thành là tính Đã duyệt luôn     # Google Sheet giao việc đang dùng song song
 DEFAULT_DEPTS = [("HCNS", "Hành chính – Nhân sự", "HCNS"), ("MKT", "Marketing", "MKT"), ("KT", "Kế toán", "KT"),
-                 ("KHO", "Kho / Thu mua", "KHO"), ("SALE", "Kinh doanh", "KD")]
+                 ("KHO", "Kho", "KHO"), ("TM", "Thu mua", "TM"), ("SALE", "Kinh doanh", "KD")]
 CYCLES = {"daily": "Hằng ngày", "weekly": "Hằng tuần", "monthly": "Hằng tháng"}
 
 
@@ -55,6 +55,24 @@ def seed():
         for code, name, prefix in DEFAULT_DEPTS:
             con.execute("INSERT OR IGNORE INTO work_depts(code,name,prefix,active,cfg) VALUES(?,?,?,1,?)",
                         (code, name, prefix, json.dumps(DEFAULT_CFG)))
+        # Một lần: tách phòng "Kho / Thu mua" thành Kho và Thu mua (TM). Tài khoản thumua.* đang ở KHO chuyển sang TM
+        # cùng việc, việc định kỳ, KPI chỉ tiêu, bảng công của họ; phòng Thu mua lấy cài đặt giao việc của phòng cũ.
+        if not con.execute("SELECT 1 FROM meta WHERE key='dept_tm_v1'").fetchone():
+            con.execute("UPDATE work_depts SET name='Kho' WHERE code='KHO' AND name='Kho / Thu mua'")
+            k = con.execute("SELECT active, cfg FROM work_depts WHERE code='KHO'").fetchone()
+            if k:
+                con.execute("UPDATE work_depts SET active=?, cfg=? WHERE code='TM'", (k["active"], k["cfg"]))
+            moved = [r[0] for r in con.execute("SELECT username FROM crm_users WHERE dept='KHO' AND username LIKE 'thumua.%'")]
+            if moved:
+                q = ",".join("?" * len(moved))
+                con.execute(f"UPDATE crm_users SET dept='TM' WHERE username IN ({q})", moved)
+                for t, col in (("work_items", "assignee"), ("work_recurring", "assignee"), ("kpi_goals", "username"),
+                               ("kpi_board", "username"), ("ts_people", "username")):
+                    con.execute(f"UPDATE {t} SET dept='TM' WHERE dept='KHO' AND {col} IN ({q})", moved)
+                if not con.execute("SELECT 1 FROM crm_users WHERE dept='KHO'").fetchone():   # phòng cũ chỉ có người thu mua
+                    con.execute("UPDATE OR IGNORE dept_docs SET dept='TM' WHERE dept='KHO'")
+            con.execute("UPDATE roles SET name='Leader Thu mua' WHERE name='Leader Kho / Thu mua'")
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('dept_tm_v1','1')")
 
 
 def depts(active_only=True):

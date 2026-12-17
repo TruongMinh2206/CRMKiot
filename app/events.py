@@ -21,7 +21,7 @@ from .main_auth import current_user, is_mgr, is_admin, can, team_names
 
 router = APIRouter(prefix="/api")
 
-DEPTS = {"BGD": "Sếp / BGĐ", "SALE": "Sale", "MKT": "Marketing", "KT": "Kế toán", "KHO": "Kho / Thu mua", "HCNS": "HCNS"}
+DEPTS = {"BGD": "Sếp / BGĐ", "SALE": "Sale", "MKT": "Marketing", "KT": "Kế toán", "KHO": "Kho", "TM": "Thu mua", "HCNS": "HCNS"}
 STEPS = ["s0", "s1", "s2", "s3", "s4", "s5", "sx"]
 STATUS = ["todo", "doing", "done"]
 STATUS_VN = {"todo": "Cần làm", "doing": "Đang làm", "done": "Xong"}

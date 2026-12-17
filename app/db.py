@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS sync_log (
 
 CREATE TABLE IF NOT EXISTS crm_users (
   username TEXT PRIMARY KEY, password TEXT, role TEXT, sale_name TEXT, display_name TEXT,
-  dept TEXT,                 -- phòng ban (BGD, SALE, MKT, KT, KHO, HCNS)
+  dept TEXT,                 -- phòng ban (BGD, SALE, MKT, KT, KHO, TM, HCNS)
   active INTEGER DEFAULT 1,  -- 0 = đã khoá
   ver INTEGER DEFAULT 0,     -- tăng khi đổi mật khẩu -> các phiên cũ hết hiệu lực
   created TEXT, last_login TEXT
