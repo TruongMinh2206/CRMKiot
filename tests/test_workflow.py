@@ -884,7 +884,11 @@ def test_chi_dinh_nguoi_thuc_thi_dich_danh(client, admin):
     t = _t(tid)
     assert t["step"] == 2 and t["assignee"] == "kt"                                     # chỉ định 1 người: tự giao
     login(client, "kt")
-    assert tid in [x["id"] for x in client.get("/api/wf/my?kind=todo").json()["tickets"]]
+    todo = client.get("/api/wf/my?kind=todo").json()["tickets"]
+    assert tid in [x["id"] for x in todo]
+    assert client.get("/api/wf/count").json()["todo"] == len(todo) >= 1      # số cạnh mục Quy trình ở menu = Việc của tôi
+    login(client, "kho2")
+    assert client.get("/api/wf/count").json()["todo"] == len(client.get("/api/wf/my?kind=todo").json()["tickets"])
 
 
 def test_cho_kho_sale_bgd_de_dung(client, admin):

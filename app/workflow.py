@@ -886,6 +886,17 @@ def my(kind: str = "todo", days: int = 30, user=Depends(current_user)):
     return {"kind": kind, "tickets": out}
 
 
+@router.get("/count")
+def count(user=Depends(current_user)):
+    """Số phiếu đang chờ chính mình xử lý (như "Việc của tôi"), hiện cạnh mục Quy trình ở menu trái."""
+    tps, ppl, n = {t["code"]: t for t in templates()}, people(), 0
+    for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):
+        tp = tps.get(t["tpl"])
+        if tp and is_todo(user, t, _cur(t, steps_of(_load(t), tp)), ppl):
+            n += 1
+    return {"todo": n}
+
+
 @router.get("/tickets/{tid}")
 def ticket(tid: int, user=Depends(current_user)):
     t = _ticket(tid)
