@@ -62,3 +62,5 @@ def test_khach_theo_sale_co_team_va_khach_mua_60_ngay(admin):
     rows = {r["sale"]: r for r in admin.get(f"/api/report/sales?from={today}&to={today}").json()}
     assert (rows["Sale A"]["team"], rows["Sale A"]["buyers_60d"]) == ("Team 1", 1)
     assert (rows["Sale B"]["team"], rows["Sale B"]["buyers_60d"]) == ("", 0)
+    hot = admin.get("/api/report/sales/hot?sale=Sale A").json()
+    assert [c["code"] for c in hot] == ["KH1"] and admin.get("/api/report/sales/hot?sale=Sale B").json() == []

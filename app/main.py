@@ -330,6 +330,18 @@ def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, ali
     return rows
 
 
+@app.get("/api/report/sales/hot")
+def r_sales_hot(sale: str, user=Depends(current_user)):
+    """Data nóng của một sale: khách có mua trong 60 ngày gần nhất (lần mua gần nhất, số HĐ, doanh số 60 ngày)."""
+    if not allowed(user, sale):
+        raise HTTPException(403, "Không xem được khách của sale này")
+    since = (date.today() - timedelta(days=60)).isoformat()
+    return db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, MAX(i.purchase_date) last, COUNT(*) n,
+                       SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i JOIN customers c ON c.id=i.customer_id
+                       WHERE {reports.INV_OK} AND i.purchase_date >= ? AND {reports.sale_expr()} = ?
+                       GROUP BY c.id ORDER BY rev DESC""", (since, sale))
+
+
 @app.get("/api/report/trend")
 def r_trend(months: int = 12, sale: str = None, user=Depends(current_user)):
     return reports.customer_trend(months, sale_scope(user, sale))
