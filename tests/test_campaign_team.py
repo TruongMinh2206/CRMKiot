@@ -55,3 +55,20 @@ def test_ca_team_xem_duoc_cua_nhau(admin, client):
     assert sorted(g["grp"] for g in c.get("/api/campaign").json()["groups"]) == ["Khách 1", "Khách 2"]
     assert c.get("/api/campaign/detail?grp=Khách 2&program=DER").status_code == 200
     assert c.get("/api/campaign/detail?grp=Khách 3&program=DER").status_code == 403
+
+
+def test_ma_hang_dang_chay_khop_bang_ngoai(admin):
+    """Mã hàng team đang chạy chương trình riêng (vd Nghệ): số trong chi tiết khớp dòng ở bảng ngoài (ngày bắt đầu riêng + dư)."""
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
+        for iid, d, pn, q, amt in ((1, '2026-10-05 10:00:00', 'Tinh Nghệ Nano', 100, 6_000_000), (2, '2026-10-15 10:00:00', 'Tinh Nghệ Nano', 50, 3_000_000),
+                                   (3, '2026-10-15 10:00:00', 'Mặt nạ Krlab dưỡng ẩm', 10, 1_000_000)):
+            con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(?,?,1,?,1,0)", (iid, f"HD{iid}", d))
+            con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total) VALUES(?,1,?,?,?)", (iid, pn, q, amt))
+        con.execute("INSERT INTO campaign_entries(grp,stt,customer_code,program,start_at) VALUES('Khách 1',1,'KH1','NA','2026-10-12')")
+        con.execute("INSERT INTO campaign_entries(grp,stt,customer_code,program,start_at,carry_qty) VALUES('Khách 1',1,'KH1','NGHE','2026-10-02',129)")
+    d = admin.get("/api/campaign/detail?grp=Khách 1&program=NA").json()
+    nghe = [x for x in d["others"] if x["prog"] == "NGHE"]
+    assert d["run"] == ["NGHE"] and sum(x["q"] * x["k"] for x in nghe) == 100 + 50 + 129
+    outer = next(r for g in admin.get("/api/campaign").json()["groups"] for r in g["rows"] if r["program"] == "NGHE")
+    assert outer["value"] == 279 and outer["entries"][0]["customer_code"] == "KH1"

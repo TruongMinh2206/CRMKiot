@@ -362,9 +362,25 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
         for r in _entry_lines(e, cust, lines, until):
             rows.append({k: r[k] for k in ("d", "code", "kind", "member", "cc", "customer", "pn", "q", "k", "amt", "edited")})
     rows.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
-    # Các mã hàng khác khách đang mua cùng kỳ (Nghệ, Nạ Krlab, Eundan, Lumos…): để xem doanh số từng mã của từng người.
-    # Chỉ để xem — không cộng vào chương trình đang mở. Tính từ ngày bắt đầu của khách trong chương trình này.
+    # Các mã hàng khác khách / team đang mua (Nghệ, Nạ Krlab, Eundan, Lumos…) để xem tổng từng mã của từng người:
+    # - mã team ĐANG CHẠY chương trình: tính đúng như dòng chương trình đó ở bảng ngoài (ngày bắt đầu riêng + phần dư);
+    # - mã chưa chạy: hàng mua từ ngày bắt đầu của khách trong chương trình đang xem. Chỉ để xem, không cộng vào chương trình này.
+    allent = [e for e in db.rows("SELECT * FROM campaign_entries WHERE grp=? ORDER BY id", (grp,)) if e["program"] in PROGRAMS]
+    run = {row_of(e["program"]) for e in allent} - {program}
+    cust2, lines2 = _lines(sorted({e["customer_code"] for e in allent if e["customer_code"]}))
     others = []
+    for e in allent:
+        R = row_of(e["program"])
+        if R not in run:
+            continue
+        c = cust2.get(e["customer_code"])
+        base = {"member": e["member"] or "", "cc": e["customer_code"], "customer": c["name"] if c else e["customer_code"], "prog": R}
+        if e["carry_qty"] or e["carry_amount"]:
+            others.append({**base, "d": e["start_at"] or "", "code": "", "kind": "carry", "edited": False, "k": 1,
+                           "pn": "Dư từ chương trình trước" + (f" ({e['carry_note']})" if e["carry_note"] else ""),
+                           "q": e["carry_qty"] or 0, "amt": e["carry_amount"] or 0})
+        for r in _entry_lines(e, cust2, lines2, until):
+            others.append({**base, **{k: r[k] for k in ("d", "code", "kind", "pn", "q", "k", "amt", "edited")}})
     for code in {e["customer_code"] for e in entries}:
         c = cust.get(code)
         st = min((norm_start(e["start_at"]) for e in entries if e["customer_code"] == code and e["start_at"]), default=None)
@@ -374,14 +390,14 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
         for r in lines.get(c["id"], []):
             if r["d"] < st or (until and r["d"] > until):
                 continue
-            p = next((k for k in PROGRAMS if row_of(k) != program and factor(k, r["pn"])), None)
+            p = next((k for k in PROGRAMS if row_of(k) != program and row_of(k) not in run and factor(k, r["pn"])), None)
             if p:
                 others.append({"d": r["d"], "code": r["code"], "kind": r["kind"], "member": mem, "cc": code, "customer": c["name"],
                                "pn": r["pn"], "q": r["q"], "k": factor(p, r["pn"]), "amt": r["amt"], "edited": r["edited"],
                                "prog": row_of(p)})
-    others.sort(key=lambda r: r["d"])
+    others.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
     return {"grp": grp, "program": program, "name": PROGRAMS[program]["name"], "unit": PROGRAMS[program]["unit"],
-            "rows": rows, "before": before, "before_days": BEFORE_DAYS, "others": others,
+            "rows": rows, "before": before, "before_days": BEFORE_DAYS, "others": others, "run": sorted(run),
             "prog_names": {k: PROGRAMS[k]["name"] for k in ORDER}, "prog_units": {k: PROGRAMS[k]["unit"] for k in ORDER},
             "prog_labels": {k: PROGRAMS[k]["unit_label"] for k in ORDER}}
 
