@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import db
-from .main_auth import current_user, is_mgr, is_admin, allowed, team_names
+from .main_auth import current_user, is_mgr, is_admin, team_names
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -227,6 +227,7 @@ def _until(s):
 
 
 def compute(user=None, until=None):
+    names = team_names(user, team=True) if user is not None else None     # sale xem được cả team mình, không xem team khác
     entries = db.rows("SELECT * FROM campaign_entries ORDER BY stt, grp, id")
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
     groups = {}
@@ -270,7 +271,7 @@ def compute(user=None, until=None):
 
     out = []
     for g in groups.values():
-        if user is not None and team_names(user) is not None and not any(allowed(user, s) for s in g.get("sales", ())):
+        if names is not None and not any(s in names for s in g.get("sales", ())):
             continue
         rows = []
         for key in ORDER:
@@ -344,7 +345,8 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
     entries = [e for e in db.rows("SELECT * FROM campaign_entries WHERE grp=? ORDER BY id", (grp,))
                if e["program"] in PROGRAMS and row_of(e["program"]) == program]
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
-    if team_names(user) is not None and not any(allowed(user, c["sale"]) for c in cust.values()):
+    names = team_names(user, team=True)
+    if names is not None and not any(c["sale"] in names for c in cust.values()):
         raise HTTPException(403)
     rows, before = [], {}
     for e in entries:

@@ -40,3 +40,18 @@ def test_ma_hang_khac_khach_dang_mua(admin):
     d = admin.get("/api/campaign/detail?grp=Khách 1&program=DER").json()
     assert sum(x["amt"] for x in d["rows"]) == 5_000_000
     assert sorted((x["prog"], x["q"], x["amt"]) for x in d["others"]) == [("NA", 50, 3_000_000), ("NGHE", 100, 6_000_000)]
+
+
+def test_ca_team_xem_duoc_cua_nhau(admin, client):
+    """Thưởng chiến dịch: sale (chỉ xem của mình) thấy được khách của cả team mình, không thấy team khác."""
+    from conftest import add_user, login
+    with db.cursor() as con:
+        con.executemany("INSERT INTO teams(sale,team) VALUES(?,?)", [("Sale A", "Team 1"), ("Sale B", "Team 1"), ("Sale C", "Team 2")])
+        for i, s in ((1, "Sale A"), (2, "Sale B"), (3, "Sale C")):
+            con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(?,?,?,1,?)", (i, f"KH{i}", f"Khách {i}", s))
+            con.execute("INSERT INTO campaign_entries(grp,stt,customer_code,program,start_at) VALUES(?,?,?,'DER','2026-08-01')", (f"Khách {i}", i, f"KH{i}"))
+    add_user("sa", role="sale", sale_name="Sale A")
+    c = login(client, "sa")
+    assert sorted(g["grp"] for g in c.get("/api/campaign").json()["groups"]) == ["Khách 1", "Khách 2"]
+    assert c.get("/api/campaign/detail?grp=Khách 2&program=DER").status_code == 200
+    assert c.get("/api/campaign/detail?grp=Khách 3&program=DER").status_code == 403

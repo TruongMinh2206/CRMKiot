@@ -245,8 +245,9 @@ def cash_scope(user):
     return "C" if can(user, "manage") else None
 
 
-def team_names(user):
-    """Tên các sale mà tài khoản này được xem. None = tất cả."""
+def team_names(user, team=False):
+    """Tên các sale mà tài khoản này được xem. None = tất cả.
+    team=True: người chỉ xem "của mình" được xem cả team (dùng cho Thưởng chiến dịch: cả team xem được của nhau)."""
     from . import db
     s = user.get("scope")
     if s is None:   # người dùng chưa nạp quyền (không xảy ra qua current_user) — giữ cách tính cũ
@@ -254,7 +255,7 @@ def team_names(user):
     if s == "all":
         return None
     me = user.get("sale_name") or "__none__"
-    if s != "team":
+    if s != "team" and not (team and s == "own"):
         return [me]
     t = db.one("SELECT team FROM teams WHERE sale=?", (me,))
     if not t or not (t["team"] or "").strip():
