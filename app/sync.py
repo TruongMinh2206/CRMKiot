@@ -314,6 +314,8 @@ def sync_all(full=False):
             if base_wf.enabled():
                 state["progress"] = "Hành trình đơn từ Base"
                 base_wf.sync_jobs()
+                from . import wf_base
+                wf_base.mirror()                  # chạy song song: nhiệm vụ Base → phiếu Quy trình Xử lý đơn hàng
         except Exception:
             log.exception("base workflow sync failed (bỏ qua)")
 

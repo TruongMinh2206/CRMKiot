@@ -677,6 +677,7 @@ def _card(t, st, user, names, ppl, now, hol, fc=None, tp=None):
             "close": _can_close(user, t, st, ppl, tp),
             "todo": is_todo(user, t, st, ppl), "alert": t.get("alert") if t["status"] == "open" else None,
             "waiting": waiting(t, st), "hold": t["_data"].get("hold"),
+            "base": (t["_data"].get("base") or {}).get("id"),    # phiếu lấy từ Base (chạy song song): mã nhiệm vụ Base
             "files_need": _files_need(t, st, fc)}
 
 
