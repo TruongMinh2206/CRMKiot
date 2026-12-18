@@ -318,7 +318,16 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
 @app.get("/api/report/sales")
 def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
-    return [r for r in reports.customers_by_sale(f, t) if allowed(user, r["sale"])]
+    rows = [r for r in reports.customers_by_sale(f, t) if allowed(user, r["sale"])]
+    # Chia theo team (bảng Xếp team) và số khách có mua 60 ngày gần nhất (để ẩn người không còn khách mua)
+    team = {r["sale"]: (r["team"] or "").strip() for r in db.rows("SELECT sale, team FROM teams")}
+    since = (date.today() - timedelta(days=60)).isoformat()
+    act = {r["sale"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} sale, COUNT(DISTINCT i.customer_id) n FROM invoices i
+                                                 JOIN customers c ON c.id=i.customer_id WHERE {reports.INV_OK} AND i.purchase_date >= ? GROUP BY 1""", (since,))}
+    for r in rows:
+        r["team"] = team.get(r["sale"], "")
+        r["buyers_60d"] = act.get(r["sale"], 0)
+    return rows
 
 
 @app.get("/api/report/trend")

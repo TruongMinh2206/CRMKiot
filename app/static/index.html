@@ -1068,7 +1068,9 @@ async function ovWork(){const el=$('#ovWork');if(!el||!(can('task_all')||can('wo
       <td class="r">${pc(x.ontime_pct)}</td><td class="r">${x.stars?'<span class="wkstar on">★</span>'+x.stars:''}</td></tr>`}).join('')||'<tr><td colspan="10" class="empty">Chưa có dữ liệu</td></tr>'}</tbody></table></div></div>`;
 }
 async function sales(){
-  const rows=await api('/report/sales?'+qs());const m=$('#main');
+  const all=await api('/report/sales?'+qs());const m=$('#main');
+  const idle=all.filter(r=>!r.buyers_60d&&!r.buying_customers);       // không có khách mua trong 2 tháng qua và trong kỳ: ẩn (bật lại được)
+  const rows=state.salesIdle?all:all.filter(r=>!idle.includes(r));
   const tot=k=>rows.reduce((a,r)=>a+(r[k]||0),0);
   m.innerHTML=topbar('Khách hàng theo sale',{sale:false,exportKey:'sales'})+`<div class="grid g4">
     <div class="card tile"><h3>Tổng khách</h3><div class="v">${fmt(tot('total_customers'))}</div><div class="d">${fmt(tot('new_customers'))} KH mới trong kỳ ${delta(tot('new_customers_prev')?(tot('new_customers')-tot('new_customers_prev'))/tot('new_customers_prev')*100:null)}</div></div>
@@ -1077,9 +1079,12 @@ async function sales(){
     <div class="card tile"><h3>Doanh số</h3><div class="v"><span${catAttr(tot('revenue'),catSum(rows.map(r=>r.cats)),tot('revenue_prev'),catSum(rows.map(r=>r.cats_prev)))}>${fmtK(tot('revenue'))}</span></div><div class="d">${delta(tot('revenue_prev')?(tot('revenue')-tot('revenue_prev'))/tot('revenue_prev')*100:null)} so kỳ trước</div></div></div>
   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Khách có mua: kỳ này vs kỳ trước <span class="x">top 12</span></h3><div class="legend"><span><i style="background:${css('--s1')}"></i>Kỳ này</span><span><i style="background:${css('--border')}"></i>Kỳ trước</span></div><div class="chart"><canvas id="c1"></canvas></div></div>
     <div class="card"><h3>Doanh số theo sale <span class="x">top 12</span></h3><div class="legend"><span><i style="background:${css('--s1')}"></i>Kỳ này</span><span><i style="background:${css('--border')}"></i>Kỳ trước</span></div><div class="chart"><canvas id="c2"></canvas></div></div></div>
-  <div class="card" style="margin-top:14px"><h3>Bảng chi tiết <span class="x">KH ngừng mua = không mua quá ${state.churn||90} ngày tính đến đầu kỳ</span></h3><div class="tablewrap"><table id="t">
+  <div class="card" style="margin-top:14px"><h3>Bảng chi tiết theo team <span class="x">KH ngừng mua = không mua quá ${state.churn||90} ngày tính đến đầu kỳ</span></h3>
+  ${idle.length?`<label class="small" style="display:inline-flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" ${state.salesIdle?'checked':''} onchange="state.salesIdle=this.checked;sales()"> Hiện cả ${idle.length} người không có khách mua trong 2 tháng qua</label>`:''}<div class="tablewrap"><table id="t">
     <thead><tr><th>Sale</th><th class="r">Tổng KH</th><th class="r">KH mới</th><th class="r">Mua lần đầu</th><th class="r">KH có mua</th><th class="r">Kỳ trước</th><th class="r">Tăng/giảm</th><th class="r">KH mới/quay lại</th><th class="r">KH mất</th><th class="r">Ngừng mua</th><th class="r">Doanh số</th><th class="r">Kỳ trước</th><th class="r">Tăng/giảm</th><th class="r">Số HĐ</th><th class="r">TB/HĐ</th></tr></thead>
-    <tbody>${rows.map(r=>`<tr><td><b>${esc(r.sale)}</b></td><td class="r">${fmt(r.total_customers)}</td><td class="r">${fmt(r.new_customers)}</td><td class="r">${fmt(r.first_time_buyers)}</td><td class="r"><b>${fmt(r.buying_customers)}</b></td><td class="r muted">${fmt(r.buying_customers_prev)}</td><td class="r">${delta(r.customer_growth)}</td><td class="r" style="color:var(--good)">+${fmt(r.gained_vs_prev)}</td><td class="r" style="color:var(--bad)">−${fmt(r.lost_vs_prev)}</td><td class="r">${fmt(r.churned)}</td><td class="r"><b${catAttr(r.revenue,r.cats,r.revenue_prev,r.cats_prev)}>${fmt(r.revenue)}</b></td><td class="r muted">${fmt(r.revenue_prev)}</td><td class="r">${delta(r.revenue_growth)}</td><td class="r">${fmt(r.invoices)}</td><td class="r">${fmt(r.avg_invoice)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ${(()=>{const R=r=>`<tr><td><b>${esc(r.sale)}</b></td><td class="r">${fmt(r.total_customers)}</td><td class="r">${fmt(r.new_customers)}</td><td class="r">${fmt(r.first_time_buyers)}</td><td class="r"><b>${fmt(r.buying_customers)}</b></td><td class="r muted">${fmt(r.buying_customers_prev)}</td><td class="r">${delta(r.customer_growth)}</td><td class="r" style="color:var(--good)">+${fmt(r.gained_vs_prev)}</td><td class="r" style="color:var(--bad)">−${fmt(r.lost_vs_prev)}</td><td class="r">${fmt(r.churned)}</td><td class="r"><b${catAttr(r.revenue,r.cats,r.revenue_prev,r.cats_prev)}>${fmt(r.revenue)}</b></td><td class="r muted">${fmt(r.revenue_prev)}</td><td class="r">${delta(r.revenue_growth)}</td><td class="r">${fmt(r.invoices)}</td><td class="r">${fmt(r.avg_invoice)}</td></tr>`;const T={};rows.forEach(r=>{const k=r.team||'';(T[k]=T[k]||[]).push(r)});
+      const ks=Object.keys(T).sort((a,b)=>(a?0:1)-(b?0:1)||T[b].reduce((x,r)=>x+r.revenue,0)-T[a].reduce((x,r)=>x+r.revenue,0));
+      return ks.map(k=>{const L=T[k],sm=f=>L.reduce((x,r)=>x+(r[f]||0),0);return `<tbody><tr class="grp"><td colspan="15" class="evphrow">${k?'Team '+esc(k):'Chưa xếp team'} <span class="muted" style="font-weight:400">· ${L.length} người · ${fmt(sm('buying_customers'))} KH có mua · doanh số ${fmtK(sm('revenue'))}</span></td></tr>${L.map(R).join('')}`}).join('</tbody>')})()}</tbody></table></div></div>`;
   bindTopbar('sales');sortable('#t');
   const top=rows.filter(r=>r.buying_customers+r.buying_customers_prev>0).slice(0,12);const lab=top.map(r=>r.sale);
   chart('c1',{type:'bar',data:{labels:lab,datasets:[{label:'Kỳ này',data:top.map(r=>r.buying_customers),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'},{label:'Kỳ trước',data:top.map(r=>r.buying_customers_prev),backgroundColor:css('--border'),borderRadius:4,borderSkipped:'bottom'}]},options:gridOpt(false)});
@@ -4276,9 +4281,9 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#modal'
 $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
 
 // Sort table by clicking header (simple, client side)
-function sortable(sel,redraw){const t=$(sel);if(!t)return;t.querySelectorAll('th').forEach((th,i)=>{th.onclick=()=>{const tb=t.tBodies[0];const rows=[...tb.rows];const asc=th.dataset.asc!=='1';th.dataset.asc=asc?'1':'0';
+function sortable(sel,redraw){const t=$(sel);if(!t)return;t.querySelectorAll('th').forEach((th,i)=>{th.onclick=()=>{const asc=th.dataset.asc!=='1';th.dataset.asc=asc?'1':'0';[...t.tBodies].forEach(tb=>{const rows=[...tb.rows].filter(r=>!r.classList.contains('grp'));
   const val=r=>{const x=r.cells[i].textContent.replace(/[^\d.,\-−]/g,'').replace('−','-').replace(/\./g,'').replace(',','.');return x!==''&&!isNaN(+x)?+x:r.cells[i].textContent.toLowerCase()};
-  rows.sort((a,b)=>{const A=val(a),B=val(b);return (A>B?1:A<B?-1:0)*(asc?1:-1)});rows.forEach(r=>tb.appendChild(r))}})}
+  rows.sort((a,b)=>{const A=val(a),B=val(b);return (A>B?1:A<B?-1:0)*(asc?1:-1)});rows.forEach(r=>tb.appendChild(r))})}})}
 
 // Theme + boot
 api('/me').then(u=>{state.user=u;boot()}).catch(()=>render());

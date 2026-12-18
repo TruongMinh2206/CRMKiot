@@ -48,3 +48,17 @@ def test_ty_trong_nhom_hang_o_cac_bao_cao(admin):
     assert admin.get(f"/api/overview?{q}").json()["summary"]["cats"] == [30, 0, 70, 0]
     trend = admin.get("/api/report/trend?months=2").json()
     assert next(r for r in trend if r["ym"] == today[:7])["cats"] == [30, 0, 70, 0]
+
+
+def test_khach_theo_sale_co_team_va_khach_mua_60_ngay(admin):
+    """Khách theo sale: mỗi sale kèm team (Xếp team) và số khách có mua 60 ngày gần nhất (ẩn người không còn khách mua)."""
+    today = date.today()
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale A','Team 1')")
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(2,'KH2','Khách 2',1,'Sale B')")
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(1,'HD1',1,?,1,100)", (str(today - timedelta(days=10)) + " 10:00:00",))
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(2,'HD2',2,?,1,100)", (str(today - timedelta(days=200)) + " 10:00:00",))
+    rows = {r["sale"]: r for r in admin.get(f"/api/report/sales?from={today}&to={today}").json()}
+    assert (rows["Sale A"]["team"], rows["Sale A"]["buyers_60d"]) == ("Team 1", 1)
+    assert (rows["Sale B"]["team"], rows["Sale B"]["buyers_60d"]) == ("", 0)
