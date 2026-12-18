@@ -423,7 +423,7 @@ def teams_get(user=Depends(current_user)):
     people = [{"name": n, "revenue": v} for n, v in rev.items()]
     people.sort(key=lambda x: -x["revenue"])
     return {"teams": db.rows("SELECT sale, team FROM teams ORDER BY team, sale"),
-            "people": people, "basis": db.get_meta("report_basis") or "customer"}
+            "people": people, "basis": db.get_meta("report_basis") or "customer", "seller_rules": reports.seller_rules()}
 
 
 @router.post("/teams")
@@ -444,6 +444,14 @@ async def teams_save(request: Request, user=Depends(current_user)):
                 con.execute("DELETE FROM teams WHERE sale=?", (b["sale"],))
     if b.get("basis") in ("customer", "invoice", "accounting"):
         db.set_meta("report_basis", b["basis"])
+    if isinstance(b.get("seller_rules"), list):      # đơn do người bán X lên thì tính cho X (không cho sale phụ trách khách)
+        import json as _j
+        rules = [{"seller": str(x.get("seller") or "").strip(), "sales": [str(s).strip() for s in (x.get("sales") or []) if str(s).strip()]}
+                 for x in b["seller_rules"] if isinstance(x, dict) and str(x.get("seller") or "").strip()]
+        db.set_meta("seller_rules", _j.dumps(rules, ensure_ascii=False))
+    if "basis" in b or "seller_rules" in b:
+        from . import live
+        live.emit("settings")                        # xoá bộ nhớ đệm báo cáo để số đổi ngay
     return {"ok": True}
 
 

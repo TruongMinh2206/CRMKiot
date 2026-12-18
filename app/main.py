@@ -324,9 +324,11 @@ def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, ali
     since = (date.today() - timedelta(days=60)).isoformat()
     act = {r["sale"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} sale, COUNT(DISTINCT i.customer_id) n FROM invoices i
                                                  JOIN customers c ON c.id=i.customer_id WHERE {reports.INV_OK} AND i.purchase_date >= ? GROUP BY 1""", (since,))}
+    basis = db.get_meta("report_basis") or "customer"
     for r in rows:
         r["team"] = team.get(r["sale"], "")
         r["buyers_60d"] = act.get(r["sale"], 0)
+        r["basis"] = basis
     return rows
 
 

@@ -93,7 +93,27 @@ def customers_by_sale(from_d, to_d):
     GROUP BY c2.sale ORDER BY revenue DESC"""
     rows = db.rows(sql, (f, t, pf, pt, f, t, pf, pt, f, t, pf, pt, f, t, churn))
     j = "JOIN customers c ON c.id=i.customer_id"
-    cw, pw = cat_weights(sale_expr(), f, t, j, "AND c.is_active=1"), cat_weights(sale_expr(), pf, pt, j, "AND c.is_active=1")
+    gx = sale_expr()
+    basis = db.get_meta("report_basis") or "customer"
+    if basis == "invoice" or seller_rules():
+        # Cài đặt "theo người bán trên hoá đơn": doanh số mỗi đơn tính cho người bán; còn lại: theo sale phụ trách khách,
+        # trừ đơn do người bán trong quy tắc (seller_rules) lên. Số khách / khách có mua vẫn đếm theo sale phụ trách khách.
+        gx = inv_seller("i") if basis == "invoice" else cust_expr("i")
+        by = {r["sale"]: r for r in rows}
+        for a, b, kr, kn in ((f, t, "revenue", "invoices"), (pf, pt, "revenue_prev", "invoices_prev")):
+            for m in db.rows(f"""SELECT {gx} eff, {sale_expr()} orig, SUM(COALESCE(i.net_total, i.total)) v, COUNT(*) n
+                                 FROM invoices i {j} WHERE {INV_OK} AND c.is_active=1 AND i.purchase_date BETWEEN ? AND ?
+                                 GROUP BY 1, 2 HAVING eff <> orig""", (a, b)):
+                for name, sign in ((m["orig"], -1), (m["eff"], 1)):
+                    r = by.get(name)
+                    if r is None:
+                        r = by[name] = {k: 0 for k in rows[0]} if rows else {}
+                        r["sale"] = name
+                        rows.append(r)
+                    r[kr] = (r.get(kr) or 0) + sign * (m["v"] or 0)
+                    r[kn] = (r.get(kn) or 0) + sign * m["n"]
+        rows.sort(key=lambda r: -(r.get("revenue") or 0))
+    cw, pw = cat_weights(gx, f, t, j, "AND c.is_active=1"), cat_weights(gx, pf, pt, j, "AND c.is_active=1")
     for r in rows:
         r["cats"], r["cats_prev"] = cw.get(r["sale"]), pw.get(r["sale"])
         r["revenue_growth"] = _growth(r["revenue"], r["revenue_prev"])
@@ -684,14 +704,37 @@ def split_sales():
     return [str(x) for x in v] if isinstance(v, list) else list(SPLIT_SALES_DEFAULT)
 
 
+def seller_rules():
+    """Đơn do những người bán này lên thì tính doanh số cho chính họ, không cho sale phụ trách khách.
+    meta seller_rules (JSON): [{"seller": tên người bán trên hoá đơn, "sales": [chỉ khách của các sale này; rỗng = mọi khách]}]."""
+    import json
+    try:
+        v = json.loads(db.get_meta("seller_rules") or "[]")
+    except ValueError:
+        return []
+    return [{"seller": str(x.get("seller") or "").strip(), "sales": [str(s) for s in (x.get("sales") or []) if str(s).strip()]}
+            for x in v if isinstance(x, dict) and str(x.get("seller") or "").strip()]
+
+
+def _q(names):
+    return ",".join("'" + str(x).replace("'", "''") + "'" for x in names)
+
+
 def cust_expr(alias="i"):
-    """Sale phụ trách khách; riêng khách của tên sale dùng chung thì lấy người bán trên hoá đơn (alias) nếu có."""
+    """Sale phụ trách khách; riêng khách của tên sale dùng chung thì lấy người bán trên hoá đơn (alias) nếu có;
+    đơn do người bán trong seller_rules lên thì tính cho người bán đó."""
+    conds = []
     sp = split_sales()
-    if not sp:
+    if sp:
+        conds.append(f"({CUST_EXPR} IN ({_q(sp)}) AND COALESCE(TRIM({alias}.sold_by_name),'') <> '')")
+    for r in seller_rules():
+        c = f"TRIM(COALESCE({alias}.sold_by_name,'')) = {_q([r['seller']])}"
+        if r["sales"]:
+            c += f" AND {CUST_EXPR} IN ({_q(r['sales'])})"
+        conds.append(f"({c})")
+    if not conds:
         return CUST_EXPR
-    q = ",".join("'" + x.replace("'", "''") + "'" for x in sp)
-    return (f"(CASE WHEN {CUST_EXPR} IN ({q}) AND COALESCE(TRIM({alias}.sold_by_name),'') <> '' "
-            f"THEN {inv_seller(alias)} ELSE {CUST_EXPR} END)")
+    return f"(CASE WHEN {' OR '.join(conds)} THEN {inv_seller(alias)} ELSE {CUST_EXPR} END)"
 
 
 def _seller_expr(basis, boss=False):

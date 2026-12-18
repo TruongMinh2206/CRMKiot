@@ -64,3 +64,23 @@ def test_khach_theo_sale_co_team_va_khach_mua_60_ngay(admin):
     assert (rows["Sale B"]["team"], rows["Sale B"]["buyers_60d"]) == ("", 0)
     hot = admin.get("/api/report/sales/hot?sale=Sale A").json()
     assert [c["code"] for c in hot] == ["KH1"] and admin.get("/api/report/sales/hot?sale=Sale B").json() == []
+
+
+def test_doanh_so_theo_nguoi_ban_tren_hoa_don(admin):
+    """Cài đặt 'theo người bán trên hoá đơn': đơn của khách sale A do người khác lên thì doanh số tính cho người bán;
+    quy tắc riêng (seller_rules) chuyển đơn của một người bán cụ thể khi vẫn tính theo khách."""
+    today = date.today()
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
+        for iid, by, amt in ((1, 'Sale A', 100), (2, 'Kế toán 1', 900)):
+            con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,sold_by_name) VALUES(?,?,1,?,1,?,?)",
+                        (iid, f"HD{iid}", str(today) + " 10:00:00", amt, by))
+    q = f"/api/report/sales?from={today}&to={today}"
+    rev = lambda: {r["sale"]: r["revenue"] for r in admin.get(q).json()}
+    assert rev() == {"Sale A": 1000}
+    assert admin.post("/api/teams", json={"basis": "invoice"}).status_code == 200
+    assert rev() == {"Sale A": 100, "Kế toán 1": 900}
+    admin.post("/api/teams", json={"basis": "customer", "seller_rules": [{"seller": "Kế toán 1", "sales": ["Sale A"]}]})
+    assert rev() == {"Sale A": 100, "Kế toán 1": 900}
+    admin.post("/api/teams", json={"seller_rules": []})
+    assert rev() == {"Sale A": 1000}
