@@ -87,6 +87,10 @@ VIEWS = {
     "danh_gia_chi_tiet": ("/api/hr/review/{id}", "Kết quả một đợt đánh giá: điểm, xếp loại từng người", []),
     "quy_trinh": ("/api/wf/board", "Quy trình (pipeline phiếu, mặc định tpl = xld Xử lý đơn hàng): các bước (steps), từng phiếu đang ở bước nào (step = vị trí trong steps), "
                   "người xử lý, hạn, quá hạn (over), hoàn thành / thất bại trong days ngày gần đây; mine=1 = chỉ việc đến lượt tôi", ["tpl", "mine", "q", "days"]),
+    "de_xuat": ("/api/rq", "Đề xuất (Request): nhân sự tạo, người duyệt chấp thuận / trả lại / từ chối theo nhóm đề xuất. box = todo (chờ tôi duyệt) | "
+                "mine (tôi gửi) | follow (tôi theo dõi) | all; grp = mã nhóm; q = tìm theo mã / tiêu đề. Mỗi đề xuất: status, bước đang chờ, "
+                "người còn phải duyệt (waiting), hạn, số tiền", ["box", "grp", "q"]),
+    "de_xuat_chi_tiet": ("/api/rq/{id}", "Một đề xuất (id lấy từ de_xuat): các ô nhập, chuỗi duyệt từng bước và ý kiến từng người, nhật ký, thảo luận", []),
     "su_kien": ("/api/events", "Sự kiện liên phòng ban: tiến độ, ngân sách", []),
     "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
@@ -98,7 +102,7 @@ VIEWS = {
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
 INTERNAL = {"giao_viec", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su",
-            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
+            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
 
 
 def tool_def(internal=False):

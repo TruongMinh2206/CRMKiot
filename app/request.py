@@ -1,0 +1,969 @@
+"""Đề xuất (Request) — thay Base Request: nhân sự tạo đề xuất theo nhóm, người duyệt chấp thuận / trả lại / từ chối.
+
+Mỗi nhóm đề xuất (rq_groups) có mẫu ô nhập riêng và chuỗi duyệt gồm các bước nối tiếp. Mỗi bước có một hoặc nhiều người
+duyệt kèm luật "tất cả phải duyệt" (all) hoặc "một người duyệt là đủ" (any) — cài được cả 3 kiểu của Base:
+  duyệt đồng thời = 1 bước nhiều người, all · duyệt lần lượt = nhiều bước mỗi bước 1 người · khối người duyệt = nhiều bước nhiều người.
+Người duyệt được chốt lúc gửi (rq_requests.flow). Một người từ chối = cả đề xuất bị từ chối. Trả lại thì người tạo sửa
+rồi gửi lại, chuỗi duyệt chạy lại từ đầu (vòng mới: round). Mọi thao tác ghi vào rq_log (ý kiến duyệt, thảo luận).
+"""
+import json
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from . import config, db
+from .main_auth import can, current_user, slug
+from .workflow import _any, _dt, _holidays, _in, _iso, _now, add_work, people
+
+router = APIRouter(prefix="/api/rq")
+
+FIELD_TYPES = {"text": "Một dòng", "textarea": "Nhiều dòng", "money": "Số tiền", "number": "Số", "date": "Ngày",
+               "select": "Chọn một", "user": "Chọn người"}
+WHO = {"role": "Theo chức danh", "lead": "Trưởng phòng", "mgr": "Ban giám đốc", "dept": "Một phòng ban", "user": "Tài khoản cụ thể",
+       "pick": "Người tạo tự chọn", "field": "Theo ô chọn (VD tài khoản chi)"}
+# Chức danh duyệt: quản trị gán người một lần (meta rq_roles), các nhóm mặc định trỏ tới chức danh thay vì tên người
+# (repo công khai). Đổi người giữ chức danh chỉ sửa một chỗ. Chưa gán thì dùng người dự phòng bên dưới.
+ROLES = {"gd_kd": "Giám đốc kinh doanh", "gd_dh": "Giám đốc điều hành", "ktt": "Kế toán trưởng", "kt_bh": "Kế toán bán hàng",
+         "kt_quy": "Kế toán quỹ", "kt_cn": "Kế toán công nợ nhà cung cấp", "tp_hcns": "Trưởng phòng HCNS (người kiểm soát)",
+         "thu_quy": "Thủ quỹ", "kiem_soat": "Người kiểm soát chi cá nhân sếp, lương", "nguoi_chi": "Người chi (người tạo chọn một)",
+         "tl_kd": "Trợ lý kinh doanh", "tl_gd": "Trợ lý Giám đốc (theo dõi)"}
+_ROLE_FALLBACK = {"gd_kd": ("mgr", ""), "gd_dh": ("mgr", ""), "kiem_soat": ("mgr", ""), "ktt": ("lead", "KT"),
+                  "kt_bh": ("dept", "KT"), "kt_quy": ("dept", "KT"), "kt_cn": ("dept", "KT"), "nguoi_chi": ("dept", "KT"),
+                  "tp_hcns": ("lead", "HCNS"), "thu_quy": ("dept", "HCNS")}
+RULES = {"all": "Tất cả phải duyệt", "any": "Một người duyệt là đủ"}
+STATUS = {"draft": "Nháp", "pending": "Chờ duyệt", "returned": "Trả lại", "approved": "Đã chấp thuận", "rejected": "Từ chối",
+          "cancelled": "Đã rút"}
+OPEN = ("draft", "pending", "returned")
+BOSS = "BGD"
+MAX_FILES = 30
+
+
+# ---------------------------------------------------------------------------
+# Nhóm đề xuất mặc định: các nhóm đang dùng trên Base Request (tên, khối, chuỗi duyệt, hạn, người theo dõi).
+# Người duyệt trỏ tới chức danh (ROLES) — quản trị điền người giữ chức danh một lần là các nhóm dùng được ngay.
+# Không đưa số tài khoản, tên người thật vào đây (repo công khai).
+# ---------------------------------------------------------------------------
+def _f(key, label, typ="text", req=True, opts=None):
+    return {"key": key, "label": label, "type": typ, "req": req, **({"opts": opts} if opts else {})}
+
+
+def _s(name, who, rule="any", hours=0, dept="", field="", roles=None):
+    w = {"type": who, "dept": dept, "users": []}
+    if roles:
+        w["roles"] = list(roles)
+    if who == "field":      # người duyệt theo giá trị một ô chọn (VD "Người chi" theo "Tài khoản chi"); chưa gán thì dùng cả phòng dept
+        w.update(field=field, map={})
+    return {"name": name, "who": w, "rule": rule, "hours": hours}
+
+
+_PAY = [_f("bo_phan", "Bộ phận"), _f("so_tien", "Số tiền thanh toán", "money"), _f("noi_dung", "Nội dung thanh toán", "textarea"),
+        _f("nguoi_nhan", "Người / đơn vị nhận"), _f("stk", "Số tài khoản nhận (ngân hàng, chủ tài khoản)", "textarea"),
+        _f("loai_chi", "Loại chi tiêu", "select", True, ["Văn phòng phẩm, công cụ dụng cụ", "Lương", "Cá nhân sếp", "Khác"]),
+        _f("tk_chi", "Tài khoản chi", "select", True,
+           ["Tài khoản công ty", "Tài khoản cá nhân (từ 2 triệu trở xuống)", "Tài khoản cá nhân (trên 2 triệu)", "Tiền mặt"]),
+        _f("han_tt", "Hạn thanh toán", "date", False)]
+_PAY_FLOW = [_s("Kế toán kiểm tra", "dept", hours=1, dept="KT"), _s("Ban giám đốc duyệt", "mgr", hours=1),
+             _s("Kế toán xác nhận đã chi", "dept", hours=1, dept="KT")]
+_BUY = [_f("bo_phan", "Bộ phận"), _f("muc_dich", "Mục đích", "textarea"), _f("gia_tri", "Giá trị dự kiến", "money"),
+        _f("ncc", "Nhà cung cấp dự kiến", req=False), _f("stk", "Số tài khoản (nếu chuyển khoản)", "textarea", False)]
+_GIFT = [_f("khach", "Khách hàng / nơi nhận"), _f("hang", "Sản phẩm / vật phẩm và số lượng", "textarea"),
+         _f("gia_tri", "Giá trị ước tính", "money", False), _f("muc_dich", "Mục đích", "textarea")]
+_FUND = [_f("nguoi", "Bộ phận / người liên quan"), _f("so_tien", "Số tiền", "money"), _f("noi_dung", "Nội dung", "textarea")]
+_FUND_SAL = _FUND + [_f("thang", "Tháng lương", req=False)]
+
+
+def _r(name, *roles, rule="any", hours=0):
+    return _s(name, "role", rule, hours, roles=roles)
+
+
+# Chuỗi duyệt chép theo cài đặt nhóm trên Base (đọc 17/12/2026). Base có 3 kiểu: đồng thời = 1 bước nhiều chức danh, tất cả
+# phải duyệt; lần lượt = mỗi bước 1 người; khối = nhiều bước, khối nhiều người thì một người duyệt là đủ.
+_BOTH_GD = [_r("Ban giám đốc duyệt", "gd_kd", "gd_dh", rule="all")]
+_CHI = [_s("Người chi", "pick", roles=["nguoi_chi"]), _r("Kế toán quỹ", "kt_quy"), _r("Giám đốc điều hành", "gd_dh")]
+_PAY_TAIL = [_r("Kế toán trưởng", "ktt"), _r("Giám đốc kinh doanh", "gd_kd")] + _CHI
+_PAY6 = [_r("Người kiểm soát", "tp_hcns", hours=1)] + _PAY_TAIL
+_PAY_SEP = [_r("Người kiểm soát", "kiem_soat", hours=1)] + [dict(x, hours=1) if x["name"] == "Người chi" else x for x in _PAY_TAIL]
+_GIFT4 = [_r("Kế toán bán hàng", "kt_bh"), _r("Giám đốc kinh doanh", "gd_kd"), _r("Kế toán quỹ", "kt_quy"),
+          _r("Giám đốc điều hành", "gd_dh")]
+_SALE_ONLY = {"creators": {"depts": ["SALE"], "users": []}}     # nhóm của Bộ phận NVKD: chỉ phòng Kinh doanh tạo (quản trị đổi được)
+
+
+def _fol(*roles):
+    return {"followers": {"depts": [], "users": [], "roles": list(roles)}}
+
+
+OFF = {"cong_no_khach", "phat_sinh", "xoa_sua_phieu"}     # trên Base đang tắt: tạo sẵn nhưng tạm đóng
+
+DEFAULT_GROUPS = [   # (mã, tên, khối, ô nhập, chuỗi duyệt, cài đặt thêm)
+    ("truc_tiep", "Đề xuất trực tiếp", "Quan trọng", [_f("noi_dung", "Nội dung đề xuất", "textarea")],
+     [_s("Ban giám đốc duyệt", "mgr")], {}),
+    ("duyet_gia", "Duyệt giá sản phẩm", "Bộ phận NVKD",
+     [_f("san_pham", "Mã / tên sản phẩm"), _f("khach", "Khách hàng", req=False), _f("gia_cu", "Giá hiện tại", "money"),
+      _f("gia_moi", "Giá đề xuất", "money"), _f("ly_do", "Lý do", "textarea")], _BOTH_GD, _SALE_ONLY),
+    ("giam_gia", "Giảm giá tiền cho khách", "Bộ phận NVKD",
+     [_f("khach", "Khách hàng"), _f("don", "Mã hoá đơn / đơn hàng", req=False), _f("so_tien", "Số tiền giảm", "money"),
+      _f("ly_do", "Lý do", "textarea")], [_r("Duyệt giảm giá", "kt_bh", "kt_quy", "gd_kd", "gd_dh", rule="all")],
+     {**_SALE_ONLY, **_fol("kt_quy", "kt_bh")}),
+    ("tang_mau", "Tặng sản phẩm mẫu / trưng bày", "Bộ phận NVKD", _GIFT, _GIFT4,
+     {"creators": {"depts": ["SALE", "KT"], "users": []}, **_fol("kt_bh")}),
+    ("cong_no_khach", "Công nợ khách hàng", "Bộ phận NVKD",
+     [_f("khach", "Khách hàng"), _f("so_tien", "Số tiền", "money"), _f("noi_dung", "Nội dung (trả tiền thừa, trừ ship, hỗ trợ…)", "textarea")],
+     [_r("Duyệt công nợ", "gd_kd", "gd_dh", "tl_kd", "kt_quy", rule="all")],
+     {"creators": {"depts": ["SALE", "KT"], "users": []}, **_fol("kt_quy")}),
+    ("tang_vp", "Tặng vật phẩm khuyến mãi", "Bộ phận NVKD", _GIFT, _GIFT4, {**_SALE_ONLY, **_fol("kt_bh")}),
+    ("thuong_vang", "Trả thưởng vàng", "Bộ phận NVKD",
+     [_f("khach", "Khách hàng"), _f("chuong_trinh", "Chương trình"), _f("gia_tri", "Số lượng / giá trị thưởng", "textarea"),
+      _f("ghi_chu", "Ghi chú", "textarea", False)], _GIFT4, {**_SALE_ONLY, **_fol("kt_bh")}),
+    ("du_tru", "Đề xuất dự trù kinh phí", "Chung", _BUY, _BOTH_GD, {}),
+    ("quy_dinh", "Đề xuất duyệt quy trình, quy định", "Chung",
+     [_f("ten", "Tên quy trình / quy định"), _f("tom_tat", "Nội dung tóm tắt", "textarea"), _f("ap_dung", "Áp dụng từ", "date", False)],
+     [_r("Trưởng phòng HCNS", "tp_hcns", hours=24), _r("Giám đốc kinh doanh", "gd_kd", hours=24),
+      _r("Giám đốc điều hành", "gd_dh", hours=24)], {"files_min": 1, "files_label": "Bản quy trình / quy định"}),
+    ("dieu_chinh_gia", "Đề xuất điều chỉnh giá sản phẩm", "Đề xuất điều chỉnh giá, mã hàng hoá",
+     [_f("san_pham", "Mã / tên sản phẩm"), _f("gia_cu", "Giá hiện tại", "money"), _f("gia_moi", "Giá đề xuất", "money"),
+      _f("ap_dung", "Áp dụng từ", "date", False), _f("ly_do", "Lý do", "textarea")],
+     [_r("Ban giám đốc duyệt", "gd_kd", "gd_dh", rule="all", hours=24)], {}),
+    ("hang_hoa", "Hàng hoá", "Đề xuất điều chỉnh giá, mã hàng hoá",
+     [_f("san_pham", "Mã / tên hàng"), _f("noi_dung", "Nội dung đề xuất (xuất huỷ, tách mã…)", "textarea")], _BOTH_GD,
+     _fol("tl_kd", "kt_quy")),
+    ("mua_hang", "Cần được duyệt trước khi mua hàng", "Đề xuất mua hàng", _BUY, _BOTH_GD, {}),
+    ("qua_km", "Quà tặng khuyến mãi", "Đề xuất tặng quà khuyến mãi", _GIFT,
+     [_r("Duyệt quà tặng", "gd_dh", "gd_kd", "kt_bh", "kt_quy", rule="all")], _fol("tl_gd", "kt_quy")),
+    ("tt_sep", "Đề xuất thanh toán – cá nhân sếp", "Đề xuất thanh toán", _PAY, _PAY_SEP, _fol("tl_gd")),
+    ("tt_khach", "Đề xuất thanh toán – liên quan khách hàng", "Đề xuất thanh toán", _PAY,
+     [_r("Kế toán bán hàng", "kt_bh", hours=1)] + _PAY_TAIL, _fol("tl_gd")),
+    ("tt_ncc", "Đề xuất thanh toán – liên quan nhà cung cấp", "Đề xuất thanh toán", _PAY,
+     [_r("Kế toán công nợ nhà cung cấp", "kt_cn")] + _PAY_TAIL, _fol("tl_gd")),
+    ("tt_noi_bo", "Đề xuất thanh toán – liên quan nội bộ", "Đề xuất thanh toán", _PAY, _PAY6, _fol("tl_gd")),
+    ("chi_sang_kien", "Đề xuất chi quỹ sáng kiến", "Nhân sự", _FUND,
+     [_r("Trưởng phòng HCNS", "tp_hcns", hours=1), _r("Thủ quỹ", "thu_quy"), _r("Kế toán quỹ", "kt_quy"),
+      _r("Kế toán trưởng", "ktt"), _r("Giám đốc điều hành", "gd_dh")], _fol("tl_gd")),
+    ("chi_tap_the", "Đề xuất chi quỹ tập thể", "Nhân sự", _FUND,
+     [_r("Trưởng phòng HCNS", "tp_hcns", hours=2), _r("Thủ quỹ", "thu_quy", hours=4), _r("Kế toán quỹ", "kt_quy"),
+      _r("Kế toán trưởng", "ktt"), _r("Giám đốc điều hành", "gd_dh")], _fol("tl_gd")),
+    ("chi_khac_ns", "Đề xuất chi khác về nhân sự", "Nhân sự", _PAY, _PAY6, _fol("tl_gd")),
+    ("luong_ns", "Lương nhân sự", "Nhân sự", _FUND_SAL,
+     [_r("Duyệt lương", "gd_kd", "kiem_soat", "kt_quy", "gd_dh", rule="all")], _fol("tl_kd", "kt_quy")),
+    ("bhxh", "BHXH", "Nhân sự", [_f("noi_dung", "Nội dung đề xuất", "textarea")],
+     [_r("Duyệt BHXH", "gd_kd", "tl_kd", "gd_dh", "kt_quy", rule="all")], _fol("kt_quy")),
+    ("nghi_phep", "Đề xuất nghỉ phép", "Nhân sự",
+     [_f("tu_ngay", "Từ ngày", "date"), _f("den_ngay", "Đến ngày", "date"), _f("ly_do", "Lý do", "textarea")],
+     [_s("Trưởng phòng duyệt", "lead", hours=12), _r("Trưởng phòng HCNS", "tp_hcns", hours=12)], _fol("tl_gd")),
+    ("thu_khac", "Đề xuất thu khác về nhân sự", "Nhân sự", _PAY, _PAY6, _fol("tl_gd")),
+    ("thu_sang_kien", "Đề xuất thu quỹ sáng kiến – từ bảng lương", "Nhân sự", _FUND_SAL,
+     [_r("Trưởng phòng HCNS", "tp_hcns"), _r("Thủ quỹ", "thu_quy")] + [_CHI[0]] +
+     [_r("Kế toán quỹ", "kt_quy"), _r("Kế toán trưởng", "ktt"), _r("Giám đốc điều hành", "gd_dh")], _fol("tl_gd")),
+    ("thu_tap_the", "Đề xuất thu quỹ tập thể – từ bảng lương", "Nhân sự", _FUND_SAL,
+     [_r("Trưởng phòng HCNS", "tp_hcns"), _r("Người kiểm soát", "kiem_soat"), _r("Thủ quỹ", "thu_quy"),
+      _r("Kế toán quỹ", "kt_quy"), _r("Giám đốc điều hành", "gd_dh")], _fol("kt_quy")),
+    ("phat_sinh", "Đề xuất phát sinh", "Chung", [_f("noi_dung", "Nội dung đề xuất", "textarea")], [_s("Ban giám đốc duyệt", "mgr")], {}),
+    ("xoa_sua_phieu", "Xoá – sửa phiếu", "Kế toán quỹ",
+     [_f("phieu", "Mã phiếu quỹ"), _f("noi_dung", "Nội dung xoá / sửa", "textarea")], _BOTH_GD, _fol("kt_quy")),
+    ("tt_san", "Thanh toán tài khoản quảng cáo sàn", "Vận hành sàn",
+     [_f("tai_khoan", "Sàn / tài khoản quảng cáo"), _f("so_tien", "Số tiền", "money"), _f("noi_dung", "Nội dung", "textarea")],
+     _PAY_FLOW, {}),
+]
+DEFAULT_CFG = {"creators": {"depts": [], "users": []}, "followers": {"depts": [], "users": [], "roles": []}, "files_min": 0,
+               "files_label": "Chứng từ"}
+
+
+def seed():
+    """Tạo các nhóm mặc định chưa có (không ghi đè chỉnh sửa của quản trị; nhóm đã xoá giữ active=-1 nên không tạo lại)."""
+    now = _iso(_now())
+    with db.cursor() as con:
+        for i, (code, name, cat, fields, flow, cfg) in enumerate(DEFAULT_GROUPS):
+            con.execute("""INSERT OR IGNORE INTO rq_groups(code,name,cat,descr,fields,flow,cfg,active,position,updated,updated_by)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,'system')""",
+                        (code, name, cat, "", json.dumps(fields, ensure_ascii=False), json.dumps(flow, ensure_ascii=False),
+                         json.dumps({**DEFAULT_CFG, **cfg}, ensure_ascii=False), 0 if code in OFF else 1, i, now))
+
+
+def role_map():
+    try:
+        m = json.loads(db.get_meta("rq_roles") or "{}")
+    except ValueError:
+        m = {}
+    return {k: [str(u) for u in v] for k, v in m.items() if k in ROLES and isinstance(v, list)} if isinstance(m, dict) else {}
+
+
+def _role_users(keys, ppl, rmap=None, fallback=True):
+    """Người giữ các chức danh; chức danh chưa gán người thì dùng người dự phòng (BGĐ, hoặc trưởng phòng Kế toán / HCNS)."""
+    rmap, known, out = role_map() if rmap is None else rmap, _known(ppl), []
+    for k in keys or []:
+        us = [u for u in rmap.get(k) or [] if u in known]
+        if not us and fallback and k in _ROLE_FALLBACK:
+            t, d = _ROLE_FALLBACK[k]
+            us = _boss(ppl) if t == "mgr" else [p["username"] for p in ppl if p["dept"] == d and (t == "dept" or p.get("lead"))]
+        out += us
+    return list(dict.fromkeys(out))
+
+
+def _group_row(g):
+    g = dict(g)
+    g["fields"] = json.loads(g.get("fields") or "[]")
+    g["flow"] = json.loads(g.get("flow") or "[]")
+    g["cfg"] = {**DEFAULT_CFG, **json.loads(g.get("cfg") or "{}")}
+    return g
+
+
+def groups(all_=False):
+    q = "SELECT * FROM rq_groups WHERE active>=0" if all_ else "SELECT * FROM rq_groups WHERE active=1"
+    return [_group_row(g) for g in db.rows(q + " ORDER BY position, name")]
+
+
+def group(code):
+    g = db.one("SELECT * FROM rq_groups WHERE code=? AND active>=0", (code,))
+    if not g:
+        raise HTTPException(404, "Không tìm thấy nhóm đề xuất")
+    return _group_row(g)
+
+
+# ---------------------------------------------------------------------------
+# Quyền
+# ---------------------------------------------------------------------------
+def is_manager(user):
+    return can(user, "rq_manage")
+
+
+def can_create(user, g):
+    return g["active"] == 1 and (not _any(g["cfg"].get("creators")) or _in(user, g["cfg"]["creators"]) or is_manager(user))
+
+
+def _load(r):
+    r = dict(r)
+    r["_flow"] = json.loads(r.get("flow") or "[]")
+    r["_data"] = json.loads(r.get("data") or "{}")
+    r["_picks"] = json.loads(r.get("picks") or "{}")
+    r["_followers"] = json.loads(r.get("followers") or "[]")
+    return r
+
+
+def _involved(r):
+    return {u for st in r["_flow"] for u in st.get("users") or []}
+
+
+def can_see(user, r):
+    me = user["username"]
+    return (is_manager(user) or r["created_by"] == me or me in r["_followers"]
+            or r["status"] != "draft" and ((user.get("dept") or "").upper() == BOSS or me in _involved(r)))
+
+
+def _approved(rid, rnd):
+    """{bước: {người đã chấp thuận}} của vòng duyệt hiện tại."""
+    out = {}
+    for x in db.rows("SELECT stage, who FROM rq_log WHERE req_id=? AND round=? AND action='approve'", (rid, rnd)):
+        out.setdefault(x["stage"], set()).add(x["who"])
+    return out
+
+
+def _approved_many(ids):
+    """Như _approved cho nhiều đề xuất một lần: {id: {bước: {người}}}."""
+    out = {}
+    if ids:
+        for x in db.rows(f"""SELECT l.req_id, l.stage, l.who FROM rq_log l JOIN rq_requests r ON r.id=l.req_id AND l.round=r.round
+                             WHERE l.action='approve' AND l.req_id IN ({','.join('?' * len(ids))})""", ids):
+            out.setdefault(x["req_id"], {}).setdefault(x["stage"], set()).add(x["who"])
+    return out
+
+
+def _group_any(code):
+    """Nhóm của một đề xuất, kể cả nhóm đã xoá / không còn (để xem lại đề xuất cũ)."""
+    return _group_row(db.one("SELECT * FROM rq_groups WHERE code=?", (code,)) or {"code": code, "name": code})
+
+
+def _waiting(r, ok):
+    """Người còn phải duyệt ở bước hiện tại (rỗng khi đề xuất không chờ duyệt)."""
+    if r["status"] != "pending" or r["stage"] >= len(r["_flow"]):
+        return []
+    done = ok.get(r["stage"], set())
+    return [u for u in r["_flow"][r["stage"]].get("users") or [] if u not in done]
+
+
+def _get(rid):
+    r = db.one("SELECT * FROM rq_requests WHERE id=?", (rid,))
+    if not r:
+        raise HTTPException(404, "Không tìm thấy đề xuất")
+    return _load(r)
+
+
+def _check_rev(r, body):
+    try:
+        stale = body.get("rev") is not None and int(body["rev"]) != int(r["rev"])
+    except (TypeError, ValueError):
+        stale = True
+    if stale:
+        raise HTTPException(409, "Đề xuất vừa được người khác cập nhật — tải lại để xem trạng thái mới nhất")
+
+
+def _need(body, msg, key="note"):
+    v = str(body.get(key) or "").strip()
+    if not v:
+        raise HTTPException(400, msg)
+    return v[:2000]
+
+
+def _log(con, rid, who, action, rnd=None, stage=None, note=None):
+    con.execute("INSERT INTO rq_log(req_id,at,who,action,round,stage,note) VALUES(?,?,?,?,?,?,?)",
+                (rid, _iso(_now()), who, action, rnd, stage, note))
+
+
+def _save(con, r):
+    """Ghi đề xuất, chỉ khi chưa ai ghi chen (rev không đổi từ lúc đọc) — hai người duyệt bấm cùng lúc thì người sau được báo tải lại."""
+    old = int(r.get("rev") or 0)
+    r["rev"] = old + 1
+    r["updated"] = _iso(_now())
+    cur = con.execute("""UPDATE rq_requests SET title=?, data=?, amount=?, status=?, round=?, stage=?, flow=?, picks=?, followers=?,
+                   submitted=?, stage_at=?, due=?, closed=?, updated=?, rev=? WHERE id=? AND rev=?""",
+                (r["title"], json.dumps(r["_data"], ensure_ascii=False), r.get("amount"), r["status"], r["round"], r["stage"],
+                 json.dumps(r["_flow"], ensure_ascii=False), json.dumps(r["_picks"], ensure_ascii=False),
+                 json.dumps(r["_followers"], ensure_ascii=False), r.get("submitted"), r.get("stage_at"), r.get("due"),
+                 r.get("closed"), r["updated"], r["rev"], r["id"], old))
+    if not cur.rowcount:
+        raise HTTPException(409, "Đề xuất vừa được người khác cập nhật — tải lại để xem trạng thái mới nhất")
+
+
+def _set_live(request, text, notify):
+    request.state.live = {"text": text, "target": None, "notify": [n for n in dict.fromkeys(notify) if n]}
+
+
+def _ask(request, r, to):
+    """Báo người duyệt của bước đầu khi đề xuất vừa được gửi / gửi lại."""
+    if to:
+        _set_live(request, f"{r['code']}: chờ bạn duyệt · {r['title'][:80]}", to)
+
+
+def _clean_picks(picks):
+    return {str(k): [str(u) for u in v][:20] for k, v in (picks or {}).items() if isinstance(v, list)} if isinstance(picks, dict) else {}
+
+
+def _people():
+    """Tài khoản đang mở. "Trưởng phòng" = có quyền Quản lý giao việc, hoặc thuộc nhóm quyền Trưởng nhóm sale
+    (nhóm này mặc định không có quyền đó, nên đề xuất của sale từng bỏ qua bước trưởng phòng)."""
+    team = {x["username"] for x in db.rows("SELECT username FROM crm_users WHERE role='lead'")}
+    return [{**p, "lead": p.get("lead") or p["username"] in team} for p in people()]
+
+
+def _known(ppl):
+    return {p["username"] for p in ppl} | {config.ADMIN_USER}
+
+
+def _boss(ppl):
+    return [p["username"] for p in ppl if p["dept"] == BOSS] or [config.ADMIN_USER]
+
+
+def _stand_in(me, ppl):
+    """Người duyệt thay khi người tạo là người duyệt duy nhất của một bước: BGĐ khác, không có thì quản trị."""
+    return [u for u in _boss(ppl) if u != me] or ([config.ADMIN_USER] if me != config.ADMIN_USER else [])
+
+
+# ---------------------------------------------------------------------------
+# Ô nhập và chuỗi duyệt của một đề xuất
+# ---------------------------------------------------------------------------
+def _num(v):
+    s = re.sub(r"[^\d,.\-]", "", str(v))
+    if "," in s:                                            # 1.500.000,5 → dấu chấm ngăn nghìn, dấu phẩy thập phân
+        s = s.replace(".", "").replace(",", ".")
+    elif s.count(".") != 1 or len(s.split(".")[1]) == 3:    # 2.000.000 / 1.000 → ngăn nghìn; 0.5 / 1.25 → thập phân
+        s = s.replace(".", "")
+    try:
+        n = float(s)
+    except ValueError:
+        return None
+    return int(n) if n == int(n) else n
+
+
+def _values(g, given, submit, ppl):
+    """Làm sạch giá trị các ô theo mẫu của nhóm. Bản nháp được thiếu ô bắt buộc; gửi duyệt thì phải đủ."""
+    out, amount, known = {}, None, _known(ppl)
+    for f in g["fields"]:
+        raw = given.get(f["key"]) if isinstance(given, dict) else None
+        v = "" if raw is None else str(raw).strip()[:4000]
+        if v and f["type"] in ("money", "number"):
+            n = _num(v)
+            if n is None:
+                raise HTTPException(400, f"Ô \"{f['label']}\" phải là số")
+            v = n
+            if f["type"] == "money" and amount is None:
+                amount = n
+        elif v and f["type"] == "date" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise HTTPException(400, f"Ô \"{f['label']}\" phải là ngày")
+        elif v and f["type"] == "select" and v not in (f.get("opts") or []):
+            raise HTTPException(400, f"Ô \"{f['label']}\": chọn một giá trị trong danh sách")
+        elif v and f["type"] == "user" and v not in known:
+            raise HTTPException(400, f"Ô \"{f['label']}\": tài khoản không tồn tại")
+        if submit and f.get("req") and v in ("", None):
+            raise HTTPException(400, f"Chưa nhập \"{f['label']}\"")
+        if v not in ("", None):
+            out[f["key"]] = v
+    return out, amount
+
+
+def _pick_pool(w, ppl):
+    """Người tạo được chọn ai cho bước "người tạo tự chọn": danh sách cài sẵn, hoặc cả một phòng, hoặc mọi người."""
+    if w.get("users"):
+        return list(w["users"])
+    if w.get("roles"):
+        return _role_users(w["roles"], ppl)
+    if w.get("dept"):
+        return [p["username"] for p in ppl if p["dept"] == w["dept"]]
+    return [p["username"] for p in ppl]
+
+
+def _resolve(g, creator, picks, ppl, dry=False, data=None):
+    """Chốt người duyệt từng bước lúc gửi. Không ai tự duyệt đề xuất của mình: người tạo bị bỏ khỏi bước có người khác
+    duyệt; là người duyệt duy nhất thì BGĐ (hoặc quản trị) duyệt thay. Bước "trưởng phòng" mà phòng không có trưởng
+    phòng (hoặc người tạo chính là trưởng phòng) thì bỏ qua. Trưởng phòng tạo đề xuất thì bỏ qua bước kiểm tra của
+    chính phòng mình (VD trưởng phòng HCNS: chuyển thẳng Kế toán) — trừ bước cuối (VD Kế toán xác nhận đã chi).
+    Bước chưa có người duyệt (chưa gán chức danh, phòng chưa có ai…) thì mặc định sếp duyệt. Hai bước liền nhau cùng người duyệt thì gộp làm một.
+    Bước "trưởng phòng" có chọn phòng thì là trưởng phòng của phòng đó (VD HCNS, Kế toán), không thì của phòng người tạo.
+    Bước "theo ô chọn": người duyệt theo giá trị ô đã chọn (VD Người chi theo Tài khoản chi); giá trị chưa gán người thì cả phòng dự phòng.
+    dry: chỉ kiểm nhóm có gửi được không (bước "người tạo tự chọn" chưa cần chọn)."""
+    me, dept, known, out, rmap = creator["username"], (creator.get("dept") or "").upper(), _known(ppl), [], role_map()
+    head = any(p["username"] == me and p.get("lead") for p in ppl)
+    last = len(g["flow"]) - 1
+    for i, st in enumerate(g["flow"]):
+        w, typ = st.get("who") or {}, (st.get("who") or {}).get("type")
+        if typ == "dept" and head and i < last and dept and (w.get("dept") or "").upper() == dept:
+            continue
+        if typ == "role":
+            users = _role_users(w.get("roles"), ppl, rmap)
+        elif typ == "user":
+            users = [u for u in w.get("users") or [] if u in known]
+        elif typ == "dept":
+            users = [p["username"] for p in ppl if p["dept"] == (w.get("dept") or "").upper()]
+        elif typ == "lead":
+            d = (w.get("dept") or "").upper() or dept
+            users = [p["username"] for p in ppl if p.get("lead") and d and p["dept"] == d]
+        elif typ == "field":
+            mp = w.get("map") or {}
+            if dry:
+                users = [u for v in mp.values() for u in v if u in known]
+            else:
+                users = [u for u in mp.get(str((data or {}).get(w.get("field")) or ""), []) if u in known]
+            if not users:
+                users = [p["username"] for p in ppl if p["dept"] == (w.get("dept") or "").upper()]
+        elif typ == "mgr":
+            users = _boss(ppl)
+        else:      # pick
+            pool = set(_pick_pool(w, ppl))
+            users = [u for u in (pool if dry else picks.get(str(i)) or []) if u in pool and u != me]
+            if not users and not dry and pool - {me}:
+                raise HTTPException(400, f"Chọn người duyệt cho bước \"{st['name']}\"")
+            if pool == {me}:
+                users = [me]    # chỉ có chính người tạo trong danh sách: coi như bước của mình (danh sách rỗng: sếp duyệt thay)
+        users = list(dict.fromkeys(users))
+        others = [u for u in users if u != me]
+        if typ == "lead" and not others or typ in ("role", "pick") and users and not others and i < last:
+            continue          # như Base: bước của chính người tạo (VD trưởng phòng HCNS ở bước Người kiểm soát) coi như đã duyệt
+        sub = not others        # bước chưa có ai duyệt, hoặc chỉ có chính người tạo: sếp (BGĐ, không có thì quản trị) duyệt thay
+        users = others or _stand_in(me, ppl)
+        if not users:
+            raise HTTPException(400, f"Bước \"{st['name']}\" chưa có người duyệt — báo quản trị cài lại nhóm đề xuất")
+        step = {"name": st["name"] + (" (duyệt thay)" if sub else ""), "rule": st.get("rule") if st.get("rule") in RULES else "any",
+                "hours": st.get("hours") or 0, "users": users}
+        if out and set(out[-1]["users"]) == set(users):
+            if out[-1]["name"].endswith(" (duyệt thay)") and not sub:
+                out[-1] = step                     # gộp: giữ tên bước thật thay cho bước duyệt thay
+            continue
+        out.append(step)
+    if not out:
+        raise HTTPException(400, "Nhóm đề xuất chưa có người duyệt — báo quản trị cài lại nhóm đề xuất")
+    return out
+
+
+def _gap(g, user, ppl):
+    """Lý do nhóm chưa gửi được với người này (bước chưa có người duyệt) — báo ngay lúc chọn nhóm, khỏi đợi bấm Gửi."""
+    try:
+        _resolve(g, user, {}, ppl, dry=True)
+    except HTTPException as e:
+        return e.detail
+    return ""
+
+
+def _enter(r, i, now=None, hol=None):
+    now = now or _now()
+    st = r["_flow"][i]
+    r["stage"], r["stage_at"] = i, _iso(now)
+    r["due"] = _iso(add_work(now, float(st["hours"]), _holidays() if hol is None else hol)) if st.get("hours") else None
+
+
+def _files_count(rid):
+    return db.one("SELECT COUNT(*) n FROM rq_files WHERE req_id=? AND removed IS NULL", (rid,))["n"]
+
+
+def _submit(con, r, g, user, ppl):
+    """Gửi (hoặc gửi lại) đề xuất: kiểm đủ ô bắt buộc và chứng từ, chốt người duyệt, bắt đầu vòng duyệt mới từ bước đầu."""
+    if g["active"] != 1:
+        raise HTTPException(400, "Nhóm đề xuất đang tạm đóng")
+    _values(g, r["_data"], True, ppl)
+    need = int(g["cfg"].get("files_min") or 0)
+    if need and _files_count(r["id"]) < need:
+        raise HTTPException(400, f"Cần đính kèm ít nhất {need} file {g['cfg'].get('files_label') or 'chứng từ'}")
+    r["_flow"] = _resolve(g, user, r["_picks"], ppl, data=r["_data"])
+    was = r["status"]
+    r["round"] = int(r.get("round") or 0) + 1
+    r["status"], r["closed"] = "pending", None
+    r["submitted"] = _iso(_now())
+    _enter(r, 0)
+    _save(con, r)
+    _log(con, r["id"], user["username"], "resubmit" if was == "returned" else "submit", r["round"], 0)
+    return r["_flow"][0]["users"]
+
+
+def _followers(g, given, ppl):
+    known = _known(ppl)
+    f = g["cfg"].get("followers") or {}
+    base = [p["username"] for p in ppl if _in(p, f)] if _any(f) else []
+    base += _role_users(f.get("roles"), ppl, fallback=False)
+    return list(dict.fromkeys(base + [u for u in (given or []) if u in known]))[:50]
+
+
+def _name_of(ppl):
+    m = {p["username"]: p["name"] for p in ppl}
+    m.setdefault(config.ADMIN_USER, "Quản trị")
+    return m
+
+
+# ---------------------------------------------------------------------------
+# Danh sách
+# ---------------------------------------------------------------------------
+def _item(r, g, me, ok, now):
+    flow = r["_flow"]
+    st = flow[r["stage"]] if r["status"] == "pending" and r["stage"] < len(flow) else None
+    wait = _waiting(r, ok) if st else []
+    return {"id": r["id"], "code": r["code"], "grp": r["grp"], "grp_name": g["name"] if g else r["grp"], "title": r["title"],
+            "amount": r.get("amount"), "status": r["status"], "created_by": r["created_by"], "created": r["created"],
+            "updated": r.get("updated"), "closed": r.get("closed"), "due": r.get("due") if st else None,
+            "over": bool(st and r.get("due") and _dt(r["due"]) < now),
+            "left": int((_dt(r["due"]) - now).total_seconds() // 60) if st and r.get("due") else None,
+            "turn": me in wait, "stage": r["stage"], "stages": len(flow), "stage_name": st["name"] if st else "",
+            "waiting": wait, "follow": me in r["_followers"]}
+
+
+@router.get("")
+def overview(box: str = "todo", grp: str = "", q: str = "", user=Depends(current_user)):
+    ppl, me, now = _people(), user["username"], _now()
+    mgr = is_manager(user)
+    gs = groups(all_=True)
+    by = {g["code"]: g for g in gs}
+    rows = [_load(r) for r in db.rows("SELECT * FROM rq_requests ORDER BY COALESCE(updated, created) DESC LIMIT 3000")]
+    rows = [r for r in rows if can_see(user, r)]
+    oks = _approved_many([r["id"] for r in rows if r["status"] == "pending"])
+    items = [_item(r, by.get(r["grp"]), me, oks.get(r["id"], {}), now) for r in rows]
+    todo, cnt = {}, {}
+    for it in items:
+        todo[it["grp"]] = todo.get(it["grp"], 0) + it["turn"]
+        cnt[it["grp"]] = cnt.get(it["grp"], 0) + (it["status"] in OPEN)
+    counts = {"todo": sum(todo.values()), "mine": sum(1 for it in items if it["created_by"] == me and it["status"] in OPEN),
+              "follow": sum(1 for it in items if it["follow"] and it["status"] in OPEN)}
+    sel = {"todo": lambda it: it["turn"], "mine": lambda it: it["created_by"] == me,
+           "follow": lambda it: it["follow"]}.get(box, lambda it: True)
+    ql = q.strip().lower()
+    items = [it for it in items if sel(it) and (not grp or it["grp"] == grp)
+             and (not ql or ql in f"{it['code']} {it['title']}".lower())][:500]
+    names = _name_of(ppl)
+    out_groups = []
+    for g in gs:
+        if g["active"] != 1 and not mgr:
+            continue
+        x = {"code": g["code"], "name": g["name"], "cat": g["cat"] or "Khác", "active": g["active"], "mine": todo.get(g["code"], 0),
+             "open": cnt.get(g["code"], 0), "can_create": can_create(user, g)}
+        if x["can_create"] and g["active"] == 1:
+            x["gap"] = _gap(g, user, ppl)
+        if x["can_create"] or mgr:
+            flow = [dict(st, who=dict(st["who"], pool=_pick_pool(st["who"], ppl))) if st["who"].get("type") == "pick" and not mgr else st for st in g["flow"]]
+            x.update(descr=g["descr"] or "", fields=g["fields"], flow=flow,
+                     cfg={k: g["cfg"][k] for k in ("files_min", "files_label")} if not mgr else g["cfg"])
+        if mgr:
+            x["total"] = db.one("SELECT COUNT(*) n FROM rq_requests WHERE grp=?", (g["code"],))["n"]
+        out_groups.append(x)
+    return {"items": items, "groups": out_groups, "counts": counts, "manage": mgr, "me": me, "names": names,
+            "people": [{"username": p["username"], "name": p["name"], "dept": p["dept"]} for p in ppl],
+            "field_types": FIELD_TYPES, "who": WHO, "rules": RULES, "status": STATUS, "roles": ROLES,
+            **({"role_map": role_map()} if mgr else {})}
+
+
+@router.post("/roles")
+def save_roles(body: dict, user=Depends(current_user)):
+    """Bảng Chức danh duyệt: ai giữ chức danh nào (dùng chung cho mọi nhóm đề xuất)."""
+    _need_mgr(user)
+    known, mp = _known(_people()), body.get("map") if isinstance(body.get("map"), dict) else {}
+    out = {k: list(dict.fromkeys(u for u in v if u in known))[:10] for k, v in mp.items() if k in ROLES and isinstance(v, list)}
+    db.set_meta("rq_roles", json.dumps({k: v for k, v in out.items() if v}, ensure_ascii=False))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Cài đặt nhóm đề xuất (quyền Quản lý đề xuất)
+# ---------------------------------------------------------------------------
+def _need_mgr(user):
+    if not is_manager(user):
+        raise HTTPException(403, "Cần quyền Quản lý đề xuất")
+
+
+def _grp(w):
+    w = w if isinstance(w, dict) else {}
+    return {"depts": [str(d).upper()[:20] for d in w.get("depts") or []][:20], "users": [str(u)[:60] for u in w.get("users") or []][:100],
+            "roles": [k for k in w.get("roles") or [] if k in ROLES][:12]}
+
+
+def _clean_fields(fields):
+    out, keys = [], set()
+    for f in (fields or [])[:40]:
+        label = str(f.get("label") or "").strip()[:120]
+        if not label:
+            raise HTTPException(400, "Ô nhập chưa có tên")
+        typ = f.get("type") if f.get("type") in FIELD_TYPES else "text"
+        key = re.sub(r"[^a-z0-9_]", "", str(f.get("key") or "")) or slug(label)
+        while key in keys:
+            key += "_"
+        keys.add(key)
+        x = {"key": key, "label": label, "type": typ, "req": bool(f.get("req"))}
+        if typ == "select":
+            opts = list(dict.fromkeys(str(o).strip()[:80] for o in f.get("opts") or [] if str(o).strip()))[:50]
+            if not opts:
+                raise HTTPException(400, f"Ô \"{label}\" chưa có lựa chọn")
+            x["opts"] = opts
+        out.append(x)
+    return out
+
+
+def _clean_flow(flow):
+    out = []
+    for st in (flow or [])[:10]:
+        name = str(st.get("name") or "").strip()[:80]
+        if not name:
+            raise HTTPException(400, "Bước duyệt chưa có tên")
+        w = st.get("who") if isinstance(st.get("who"), dict) else {}
+        typ = w.get("type") if w.get("type") in WHO else "mgr"
+        who = {"type": typ, "dept": str(w.get("dept") or "").upper()[:20], "users": [str(u)[:60] for u in w.get("users") or []][:30]}
+        if typ in ("role", "pick"):
+            roles = [k for k in dict.fromkeys(w.get("roles") or []) if k in ROLES][:8]
+            if roles:
+                who["roles"] = roles
+            elif typ == "role":
+                raise HTTPException(400, f"Bước \"{name}\": chọn chức danh duyệt")
+        if typ == "field":
+            mp = w.get("map") if isinstance(w.get("map"), dict) else {}
+            who["field"] = str(w.get("field") or "")[:60]
+            who["map"] = {str(k)[:80]: [str(u)[:60] for u in v][:10] for k, v in list(mp.items())[:50] if isinstance(v, list) and v}
+        if typ == "dept" and not who["dept"]:
+            raise HTTPException(400, f"Bước \"{name}\": chọn phòng ban duyệt")
+        if typ == "user" and not who["users"]:
+            raise HTTPException(400, f"Bước \"{name}\": chọn người duyệt")
+        try:
+            hours = max(0.0, min(720.0, float(st.get("hours") or 0)))
+        except (TypeError, ValueError):
+            hours = 0.0
+        out.append({"name": name, "who": who, "rule": st.get("rule") if st.get("rule") in RULES else "any",
+                    "hours": int(hours) if hours == int(hours) else hours})
+    if not out:
+        raise HTTPException(400, "Nhóm đề xuất cần ít nhất một bước duyệt")
+    return out
+
+
+def _clean(body):
+    name = str(body.get("name") or "").strip()[:120]
+    if not name:
+        raise HTTPException(400, "Nhập tên nhóm đề xuất")
+    c = body.get("cfg") if isinstance(body.get("cfg"), dict) else {}
+    try:
+        fmin = max(0, min(20, int(c.get("files_min") or 0)))
+    except (TypeError, ValueError):
+        fmin = 0
+    cfg = {"creators": _grp(c.get("creators")), "followers": _grp(c.get("followers")), "files_min": fmin,
+           "files_label": str(c.get("files_label") or "Chứng từ").strip()[:60] or "Chứng từ"}
+    fields, flow = _clean_fields(body.get("fields")), _clean_flow(body.get("flow"))
+    sel = {f["key"]: f for f in fields if f["type"] == "select"}
+    for st in flow:
+        w = st["who"]
+        if w["type"] == "field":
+            f = sel.get(w["field"])
+            if not f:
+                raise HTTPException(400, f"Bước \"{st['name']}\": chọn ô chọn dùng để chia người duyệt (lưu ô mới trước rồi mới chọn được)")
+            w["map"] = {k: v for k, v in w["map"].items() if k in f["opts"]}
+    return {"name": name, "cat": str(body.get("cat") or "").strip()[:80] or "Khác", "descr": str(body.get("descr") or "").strip()[:3000],
+            "fields": fields, "flow": flow, "cfg": cfg}
+
+
+def _write_group(con, code, x, user, new=False):
+    vals = (x["name"], x["cat"], x["descr"], json.dumps(x["fields"], ensure_ascii=False), json.dumps(x["flow"], ensure_ascii=False),
+            json.dumps(x["cfg"], ensure_ascii=False), _iso(_now()), user["username"])
+    if new:
+        pos = (con.execute("SELECT MAX(position) m FROM rq_groups").fetchone()["m"] or 0) + 1
+        con.execute("""INSERT INTO rq_groups(name,cat,descr,fields,flow,cfg,updated,updated_by,code,active,position)
+                       VALUES(?,?,?,?,?,?,?,?,?,1,?)""", vals + (code, pos))
+    else:
+        con.execute("UPDATE rq_groups SET name=?, cat=?, descr=?, fields=?, flow=?, cfg=?, updated=?, updated_by=? WHERE code=?",
+                    vals + (code,))
+
+
+@router.post("/groups")
+def add_group(body: dict, user=Depends(current_user)):
+    _need_mgr(user)
+    x = _clean(body)
+    code = base = slug(x["name"])
+    n = 1
+    while db.one("SELECT 1 FROM rq_groups WHERE code=?", (code,)):
+        n += 1
+        code = f"{base}_{n}"
+    with db.cursor() as con:
+        _write_group(con, code, x, user, new=True)
+    return {"ok": True, "code": code}
+
+
+@router.post("/groups/{code}")
+def save_group(code: str, body: dict, user=Depends(current_user)):
+    _need_mgr(user)
+    group(code)
+    x = _clean(body)
+    with db.cursor() as con:
+        _write_group(con, code, x, user)
+    return {"ok": True}
+
+
+@router.post("/groups/{code}/state")
+def group_state(code: str, body: dict, user=Depends(current_user)):
+    """Tạm đóng (không tạo đề xuất mới, đề xuất đang chạy vẫn duyệt tiếp) / mở lại / xoá (chỉ khi chưa có đề xuất nào)."""
+    _need_mgr(user)
+    group(code)
+    a = body.get("action")
+    if a == "delete" and db.one("SELECT 1 FROM rq_requests WHERE grp=? LIMIT 1", (code,)):
+        raise HTTPException(400, "Nhóm đã có đề xuất — chỉ tạm đóng được, không xoá")
+    val = {"close": 0, "open": 1, "delete": -1}.get(a)
+    if val is None:
+        raise HTTPException(400, "Thao tác không hợp lệ")
+    with db.cursor() as con:
+        con.execute("UPDATE rq_groups SET active=?, updated=?, updated_by=? WHERE code=?", (val, _iso(_now()), user["username"], code))
+    return {"ok": True}
+
+
+@router.get("/count")
+def count(user=Depends(current_user)):
+    """Số đề xuất đang chờ chính mình duyệt (hiện cạnh mục Đề xuất ở menu trái)."""
+    rows = [_load(r) for r in db.rows("SELECT * FROM rq_requests WHERE status='pending'")]
+    oks = _approved_many([r["id"] for r in rows])
+    return {"todo": sum(user["username"] in _waiting(r, oks.get(r["id"], {})) for r in rows)}
+
+
+# ---------------------------------------------------------------------------
+# Chi tiết và thao tác
+# ---------------------------------------------------------------------------
+@router.get("/{rid}")
+def detail(rid: int, user=Depends(current_user)):
+    r = _get(rid)
+    if not can_see(user, r):
+        raise HTTPException(403, "Bạn không có quyền xem đề xuất này")
+    g = _group_any(r["grp"])
+    me, mgr, ppl = user["username"], is_manager(user), _people()
+    names = _name_of(ppl)
+    log = db.rows("SELECT * FROM rq_log WHERE req_id=? ORDER BY id", (rid,))
+    cur = {}      # quyết định của từng người ở vòng hiện tại: (bước, người) → dòng nhật ký
+    for x in log:
+        if x["round"] == r["round"] and x["action"] in ("approve", "reject", "return"):
+            cur[(x["stage"], x["who"])] = x
+    flow = []
+    for i, st in enumerate(r["_flow"]):
+        state = ("done" if r["status"] == "approved" or i < r["stage"] else
+                 "cur" if r["status"] == "pending" and i == r["stage"] else
+                 "stop" if r["status"] in ("rejected", "returned") and i == r["stage"] else "later")
+        flow.append({**{k: st[k] for k in ("name", "rule", "hours")}, "state": state,
+                     "users": [{"u": u, **{k: (cur.get((i, u)) or {}).get(a) for k, a in (("d", "action"), ("at", "at"), ("note", "note"))}}
+                               for u in st.get("users") or []]})
+    ok = _approved(rid, r["round"])
+    wait = _waiting(r, ok)
+    mine, editable = r["created_by"] == me, r["status"] in ("draft", "returned")
+    files = db.rows("SELECT id, file_id, name, mime, bytes, by, at FROM rq_files WHERE req_id=? AND removed IS NULL ORDER BY id", (rid,))
+    return {"id": r["id"], "code": r["code"], "title": r["title"], "status": r["status"], "round": r["round"], "stage": r["stage"],
+            "rev": r["rev"], "grp": r["grp"], "grp_name": g.get("name") or r["grp"], "grp_cat": g.get("cat") or "",
+            "descr": g.get("descr") or "", "fields": g.get("fields") or [], "gflow": g.get("flow") or [],
+            "files_min": int((g.get("cfg") or {}).get("files_min") or 0), "files_label": (g.get("cfg") or {}).get("files_label") or "Chứng từ",
+            "data": r["_data"], "picks": r["_picks"], "amount": r.get("amount"), "created_by": r["created_by"], "created": r["created"],
+            "submitted": r.get("submitted"), "updated": r.get("updated"), "closed": r.get("closed"), "due": r.get("due") if wait else None,
+            "followers": r["_followers"], "followers_fixed": _followers(g, [], ppl), "flow": flow, "waiting": wait, "names": names,
+            "files": [{**f, "url": f"/api/files/{f['file_id']}"} for f in files],
+            "log": [{k: x[k] for k in ("id", "at", "who", "action", "round", "stage", "note")} for x in log],
+            "can": {"decide": me in wait, "edit": mine and editable, "submit": mine and editable,
+                    "cancel": r["status"] in OPEN and (mgr or mine and (editable or not ok)),
+                    "upload": r["status"] in OPEN and (mine or me in wait or mgr), "followers": r["status"] != "draft" and (mine or mgr),
+                    "comment": True}}
+
+
+@router.post("")
+def create(body: dict, request: Request, user=Depends(current_user)):
+    g = group(str(body.get("grp") or ""))
+    if not can_create(user, g):
+        raise HTTPException(403, "Bạn không được tạo đề xuất trong nhóm này" if g["active"] == 1 else "Nhóm đề xuất đang tạm đóng")
+    ppl, submit = _people(), bool(body.get("submit"))
+    title = _need(body, "Nhập tiêu đề đề xuất", "title")[:200]
+    data, amount = _values(g, body.get("data") or {}, False, ppl)
+    now = _iso(_now())
+    r = {"title": title, "_data": data, "amount": amount, "status": "draft", "round": 0, "stage": 0, "_flow": [],
+         "_picks": _clean_picks(body.get("picks")),
+         "_followers": _followers(g, body.get("followers"), ppl), "rev": 0}
+    with db.cursor() as con:
+        cur = con.execute("INSERT INTO rq_requests(grp,title,status,created_by,created,updated,rev) VALUES(?,?,?,?,?,?,0)",
+                          (g["code"], title, "draft", user["username"], now, now))
+        r.update(id=cur.lastrowid, code=f"DX-{cur.lastrowid:05d}")
+        con.execute("UPDATE rq_requests SET code=? WHERE id=?", (r["code"], r["id"]))
+        _save(con, r)
+        _log(con, r["id"], user["username"], "create", 0, 0)
+        to = _submit(con, r, g, user, ppl) if submit else []
+    _ask(request, r, to)
+    return {"ok": True, "id": r["id"], "code": r["code"], "status": r["status"]}
+
+
+def _own_editable(user, r):
+    if r["created_by"] != user["username"]:
+        raise HTTPException(403, "Chỉ người tạo được sửa đề xuất")
+    if r["status"] not in ("draft", "returned"):
+        raise HTTPException(400, "Chỉ sửa được đề xuất nháp hoặc bị trả lại")
+
+
+@router.post("/{rid}/edit")
+def edit(rid: int, body: dict, request: Request, user=Depends(current_user)):
+    r = _get(rid)
+    _check_rev(r, body)
+    _own_editable(user, r)
+    g, ppl = group(r["grp"]), _people()
+    if "title" in body:
+        r["title"] = _need(body, "Nhập tiêu đề đề xuất", "title")[:200]
+    if "data" in body:
+        r["_data"], r["amount"] = _values(g, body.get("data") or {}, False, ppl)
+    if "picks" in body:
+        r["_picks"] = _clean_picks(body.get("picks"))
+    if "followers" in body:
+        r["_followers"] = _followers(g, body.get("followers"), ppl)
+    with db.cursor() as con:
+        _save(con, r)
+        _log(con, rid, user["username"], "edit", r["round"], r["stage"])
+        to = _submit(con, r, g, user, ppl) if body.get("submit") else []
+    _ask(request, r, to)
+    return {"ok": True, "status": r["status"]}
+
+
+@router.post("/{rid}/submit")
+def submit(rid: int, body: dict, request: Request, user=Depends(current_user)):
+    r = _get(rid)
+    _check_rev(r, body)
+    _own_editable(user, r)
+    g, ppl = group(r["grp"]), _people()
+    with db.cursor() as con:
+        to = _submit(con, r, g, user, ppl)
+    _ask(request, r, to)
+    return {"ok": True, "status": r["status"]}
+
+
+@router.post("/{rid}/decide")
+def decide(rid: int, body: dict, request: Request, user=Depends(current_user)):
+    """Chấp thuận / trả lại / từ chối ở bước hiện tại. Trả lại và từ chối bắt buộc ghi lý do."""
+    r = _get(rid)
+    _check_rev(r, body)
+    d, me = body.get("decision"), user["username"]
+    if d not in ("approve", "return", "reject"):
+        raise HTTPException(400, "Thao tác không hợp lệ")
+    ok = _approved(rid, r["round"])
+    if me not in _waiting(r, ok):
+        raise HTTPException(403, "Đề xuất không chờ bạn duyệt")
+    note = (_need(body, "Ghi lý do " + ("trả lại" if d == "return" else "từ chối")) if d != "approve"
+            else str(body.get("note") or "").strip()[:2000] or None)
+    st, i, who = r["_flow"][r["stage"]], r["stage"], user.get("display_name") or me
+    if d == "approve":
+        done = st["rule"] == "any" or set(st["users"]) <= ok.get(i, set()) | {me}
+        if done and i + 1 < len(r["_flow"]):
+            _enter(r, i + 1)
+            msg, to = f"{r['code']}: chờ bạn duyệt · {r['title'][:80]}", r["_flow"][i + 1]["users"]
+        elif done:
+            r["status"], r["closed"], r["due"] = "approved", _iso(_now()), None
+            msg, to = f"{r['code']}: đã được chấp thuận · {r['title'][:80]}", [r["created_by"]] + r["_followers"]
+        else:
+            msg, to = f"{r['code']}: {who} đã chấp thuận", [r["created_by"]]
+    else:
+        r["status"], r["due"] = ("returned", None) if d == "return" else ("rejected", None)
+        if d == "reject":
+            r["closed"] = _iso(_now())
+        msg = f"{r['code']}: bị {'trả lại' if d == 'return' else 'từ chối'} — {note[:80]}"
+        to = [r["created_by"]] + (r["_followers"] if d == "reject" else [])
+    with db.cursor() as con:
+        _log(con, rid, me, d, r["round"], i, note)
+        _save(con, r)
+    _set_live(request, msg, [u for u in to if u != me])
+    return {"ok": True, "status": r["status"], "stage": r["stage"]}
+
+
+@router.post("/{rid}/cancel")
+def cancel(rid: int, body: dict, user=Depends(current_user)):
+    """Rút lại đề xuất: người tạo khi chưa ai chấp thuận ở vòng này (hoặc nháp / bị trả lại); quản lý đề xuất lúc nào cũng được."""
+    r = _get(rid)
+    _check_rev(r, body)
+    if r["status"] not in OPEN:
+        raise HTTPException(400, "Đề xuất đã kết thúc")
+    mine = r["created_by"] == user["username"]
+    if not is_manager(user):
+        if not mine:
+            raise HTTPException(403, "Chỉ người tạo được rút lại đề xuất")
+        if r["status"] == "pending" and _approved(rid, r["round"]):
+            raise HTTPException(400, "Đã có người chấp thuận — không rút lại được, nhờ người duyệt trả lại")
+    r["status"], r["closed"], r["due"] = "cancelled", _iso(_now()), None
+    with db.cursor() as con:
+        _save(con, r)
+        _log(con, rid, user["username"], "cancel", r["round"], r["stage"], str(body.get("note") or "").strip()[:500] or None)
+    return {"ok": True}
+
+
+@router.post("/{rid}/comment")
+def comment(rid: int, body: dict, request: Request, user=Depends(current_user)):
+    r = _get(rid)
+    if not can_see(user, r):
+        raise HTTPException(403, "Bạn không có quyền xem đề xuất này")
+    note = _need(body, "Nhập nội dung")
+    with db.cursor() as con:
+        _log(con, rid, user["username"], "comment", r["round"], r["stage"], note)
+    me = user["username"]
+    to = [u for u in [r["created_by"]] + _waiting(r, _approved(rid, r["round"])) + r["_followers"] if u != me]
+    _set_live(request, f"{r['code']} · {user.get('display_name') or me}: {' '.join(note.split())[:80]}", to)
+    return {"ok": True}
+
+
+@router.post("/{rid}/followers")
+def set_followers(rid: int, body: dict, user=Depends(current_user)):
+    r = _get(rid)
+    if not (r["created_by"] == user["username"] or is_manager(user)):
+        raise HTTPException(403, "Chỉ người tạo hoặc quản lý đề xuất được đổi người theo dõi")
+    ppl = _people()
+    r["_followers"] = _followers(_group_any(r["grp"]), body.get("users"), ppl)      # người theo dõi cố định của nhóm luôn được giữ
+    with db.cursor() as con:
+        _save(con, r)
+        _log(con, rid, user["username"], "follow", r["round"], r["stage"], ", ".join(r["_followers"]) or None)
+    return {"ok": True}
+
+
+@router.post("/{rid}/files")
+def add_file(rid: int, body: dict, user=Depends(current_user)):
+    r = _get(rid)
+    me = user["username"]
+    if r["status"] not in OPEN or not (r["created_by"] == me or is_manager(user) or me in _waiting(r, _approved(rid, r["round"]))):
+        raise HTTPException(403, "Chỉ người tạo hoặc người đang duyệt được đính kèm file khi đề xuất chưa kết thúc")
+    if _files_count(rid) >= MAX_FILES:
+        raise HTTPException(400, f"Mỗi đề xuất tối đa {MAX_FILES} file")
+    from . import files as fl
+    f = fl.save_b64(body, me)
+    with db.cursor() as con:
+        cur = con.execute("INSERT INTO rq_files(req_id,file_id,name,mime,bytes,by,at) VALUES(?,?,?,?,?,?,?)",
+                          (rid, f["id"], f["name"], f["mime"], f["bytes"], me, _iso(_now())))
+        _log(con, rid, me, "file", r["round"], r["stage"], f["name"] or "file")
+    return {"ok": True, "id": cur.lastrowid, "url": f["url"]}
+
+
+@router.post("/{rid}/files/{fid}/remove")
+def remove_file(rid: int, fid: int, user=Depends(current_user)):
+    f = db.one("SELECT * FROM rq_files WHERE id=? AND req_id=? AND removed IS NULL", (fid, rid))
+    if not f:
+        raise HTTPException(404, "Không tìm thấy file")
+    r, me = _get(rid), user["username"]
+    if not is_manager(user) and (f["by"] != me or r["status"] not in OPEN):
+        raise HTTPException(403, "Chỉ người tải lên được gỡ file khi đề xuất chưa kết thúc")
+    with db.cursor() as con:
+        con.execute("UPDATE rq_files SET removed=?, removed_by=? WHERE id=?", (_iso(_now()), me, fid))
+        _log(con, rid, me, "file_del", r["round"], r["stage"], f["name"] or "file")
+    return {"ok": True}

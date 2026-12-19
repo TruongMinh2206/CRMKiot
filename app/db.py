@@ -94,6 +94,27 @@ CREATE TABLE IF NOT EXISTS wf_files (
 );
 CREATE INDEX IF NOT EXISTS ix_wf_files ON wf_files(ticket_id, step);
 
+-- Đề xuất (app/request.py): nhóm đề xuất (mẫu ô nhập + chuỗi duyệt), đề xuất, nhật ký / ý kiến duyệt, tệp đính kèm
+CREATE TABLE IF NOT EXISTS rq_groups (
+  code TEXT PRIMARY KEY, name TEXT, cat TEXT, descr TEXT, fields TEXT, flow TEXT, cfg TEXT,
+  active INTEGER DEFAULT 1, position INTEGER DEFAULT 0, updated TEXT, updated_by TEXT
+);
+CREATE TABLE IF NOT EXISTS rq_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, grp TEXT, title TEXT, data TEXT, amount REAL, status TEXT DEFAULT 'draft',
+  round INTEGER DEFAULT 0, stage INTEGER DEFAULT 0, flow TEXT, picks TEXT, followers TEXT, created_by TEXT, created TEXT,
+  submitted TEXT, stage_at TEXT, due TEXT, closed TEXT, updated TEXT, rev INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_rq_st ON rq_requests(status, grp);
+CREATE TABLE IF NOT EXISTS rq_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, req_id INTEGER, at TEXT, who TEXT, action TEXT, round INTEGER, stage INTEGER, note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_rq_log ON rq_log(req_id, round);
+CREATE TABLE IF NOT EXISTS rq_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, req_id INTEGER, file_id TEXT, name TEXT, mime TEXT, bytes INTEGER, by TEXT, at TEXT,
+  removed TEXT, removed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_rq_files ON rq_files(req_id);
+
 -- Nhiệm vụ của quy trình xử lý đơn hàng trên Base Workflow (chỉ đọc về, ghép với hoá đơn KiotViet theo mã HD ở đầu tên nhiệm vụ)
 CREATE TABLE IF NOT EXISTS base_stages (id INTEGER PRIMARY KEY, workflow_id INTEGER, name TEXT, metatype TEXT, position INTEGER);
 CREATE TABLE IF NOT EXISTS base_jobs (
