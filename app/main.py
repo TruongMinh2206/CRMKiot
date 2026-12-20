@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for, cash_scope)
-from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr
 
 
 # ---------------------------------------------------------------------------
@@ -73,6 +73,7 @@ app.include_router(base_wf.router)
 from . import workflow  # noqa: E402
 app.include_router(workflow.router)
 app.include_router(kho.router)
+app.include_router(okr.router)
 
 
 def sale_scope(user, sale):

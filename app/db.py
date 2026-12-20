@@ -353,6 +353,17 @@ CREATE TABLE IF NOT EXISTS pack_scans (
   username TEXT, at TEXT, note TEXT, void INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_pack_code ON pack_scans(code);
+-- OKR: chu kỳ (quý / năm) → mục tiêu công ty / phòng ban (gắn mục tiêu cha) → kết quả then chốt (KR) → check-in hằng tuần
+CREATE TABLE IF NOT EXISTS okr_cycles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start_d TEXT, end_d TEXT, created TEXT, created_by TEXT);
+CREATE TABLE IF NOT EXISTS okr_objectives (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER, level TEXT, dept TEXT, owner TEXT, title TEXT, note TEXT,
+  parent_id INTEGER, kind TEXT DEFAULT 'aspirational', position INTEGER DEFAULT 0, created TEXT, created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS okr_krs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER, title TEXT, owner TEXT, unit TEXT, start_val REAL DEFAULT 0, target REAL,
+  current REAL, metric TEXT DEFAULT 'manual', params TEXT, position INTEGER DEFAULT 0, created TEXT
+);
+CREATE TABLE IF NOT EXISTS okr_checkins (id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER, at TEXT, by TEXT, value REAL, confidence INTEGER, note TEXT);
 CREATE INDEX IF NOT EXISTS ix_pack_at ON pack_scans(at);
 -- Hạn nợ riêng của từng khách (số ngày được nợ); khách không có dòng ở đây dùng hạn chung
 CREATE TABLE IF NOT EXISTS debt_terms (customer_id INTEGER PRIMARY KEY, days INTEGER, note TEXT, updated TEXT, updated_by TEXT);
