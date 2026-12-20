@@ -20,7 +20,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets",
           "cust_profiles", "care_campaigns", "care_members", "care_fb", "care_fb_touch", "care_touch", "ai_brief", "kpi_goals", "kpi_vals", "dept_docs", "kpi_logs", "kpi_board",
           "hr_profiles", "hr_contracts", "hr_jobs", "hr_candidates", "hr_reviews", "hr_review_items", "pos_support",
           "wf_templates", "wf_tickets", "wf_log", "wf_files", "pack_scans", "okr_cycles", "okr_objectives", "okr_krs", "okr_checkins", "okr_alignments", "okr_milestones", "okr_approvals", "okr_revisions",
-          "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations"]
+          "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations", "okr_weekly"]
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map",
                 "work_name_map", "work_recur_from_HCNS", "cn_token", "cn_hook_key", "cn_hook_on", "cn_bot_name", "cn_chat_id",

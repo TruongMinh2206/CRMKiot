@@ -34,7 +34,9 @@ Nguồn đặc tả: `LB-OKR-Master-Prompt.md` + `LB-OKR.html` (bản demo tham 
 - [x] Thư viện mẫu Q1/2027 (xem trước, nhân bản thành nháp, chọn owner)
 - [x] Giao diện: tab Của tôi / Phòng ban / Công ty / Tất cả / Sơ đồ / Lịch sử / Báo cáo / Cẩm nang, thẻ lọc theo sức khỏe, bảng cây, ngăn chi tiết 480px (toàn màn hình trên điện thoại), tạo theo bước (mẫu → thông tin → KR → xem trước), check-in nhanh, lọc trên URL (`#okr?tab=&cycle=&o=&dept=&h=`), Esc đóng ngăn
 - [x] Báo cáo tuần, tổng kết cuối quý, mức tham gia, lịch sử, xuất CSV (UTF-8, chống công thức)
-- [x] Nhắc check-in thứ Sáu 16h / hạn thứ Bảy 10h (trong app, mỗi mốc một lần)
+- [x] Check-in tuần theo từng người (`app/okr_weekly.py`, bảng `okr_weekly`): nháp chiều thứ Sáu → gửi → trưởng phòng mở trong buổi 1-1, chỉnh số,
+  chấm % tự tin của mình, nhận xét, việc cần làm → Chốt (thành check-in chính thức của KR, chống ghi trùng) → nhân viên xác nhận
+- [x] Nhắc trong app: nhân viên thứ Sáu 14h (hạn 18h, chỉ người chưa gửi); trưởng phòng thứ Hai 9h (người đã gửi chờ 1-1); mỗi mốc một lần
 - [x] Khóa kỳ (snapshot bất biến), mở lại có quyền + lý do + audit, chuyển kỳ tạo nháp liên kết
 - [x] Kiểm thử: công thức, quyền, vòng đời, trùng, đồng thời, khóa, export, lịch sử (`tests/test_okr.py`); xem trình duyệt 1440 / 1280 / 768 / 390 px trên DB dev
 - [x] Seed demo chỉ cho môi trường dev (`scripts/okr_seed_demo.py`, tên giả, tự dừng khi có DATABASE_URL / Railway / Render)
@@ -43,7 +45,7 @@ Nguồn đặc tả: `LB-OKR-Master-Prompt.md` + `LB-OKR.html` (bản demo tham 
 
 - Chu kỳ đầu tiên (đề xuất Quý I/2027: 01/01 → 31/03) và ai mở chu kỳ (hiện: BGĐ, HCNS, quản trị).
 - Trưởng phòng không có trang doanh số thì **không thấy số doanh thu** trong KR (đang ẩn) — giữ hay cho xem.
-- Lịch nhắc: thứ Sáu 16h, hạn thứ Bảy 10h (đổi được theo chu kỳ).
+- Lịch nhắc: nháp thứ Sáu 14h, hạn 18h; nhắc trưởng phòng review thứ Hai 9h (giờ nháp / hạn đổi được theo chu kỳ).
 - Thư viện mẫu Q1/2027 chỉ là đề xuất — số đầu kỳ / đích cần phòng ban điền theo số thật.
 
 ## Chưa làm / giới hạn

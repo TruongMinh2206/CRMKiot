@@ -330,7 +330,22 @@ def overview(cycle: int = None, user=Depends(current_user)):
             "depts": [{"code": d["code"], "name": d["name"]} for d in work.depts()],
             "metrics": {k: {"name": v[0], "unit": v[1]} for k, v in METRICS.items()},
             "levels": LEVELS, "kinds": KINDS, "status": STATUS, "vis": VIS, "kr_kinds": KR_KINDS, "health": S.HEALTH,
-            "support": _support_list(user, c) if c else []}
+            "support": _support_list(user, c) if c else [], "weekly": _weekly_state(user, c) if c else None}
+
+
+def _weekly_state(user, c):
+    """Trạng thái check-in tuần của người hỏi + số người chờ mình review 1-1 (cho dòng nhắc đầu trang)."""
+    from . import okr_weekly as W
+    w = W.default_week().isoformat()
+    r = db.one("SELECT status FROM okr_weekly WHERE cycle_id=? AND username=? AND week_d=?", (c["id"], user["username"], w))
+    wait = 0
+    if boss(user) or can(user, "work_manage"):
+        for x in db.rows("SELECT username, dept FROM okr_weekly WHERE cycle_id=? AND week_d=? AND status='submitted' AND username!=?",
+                         (c["id"], w, user["username"])):
+            from .main_auth import resolve
+            ou = resolve(x["username"])
+            wait += 1 if ou and W.can_review(user, ou, x["dept"]) and user["username"] in W.reviewers(ou) else 0
+    return {"week": w, "status": r["status"] if r else "none", "to_review": wait, "lead": boss(user) or can(user, "work_manage")}
 
 
 def _support_list(user, c):
@@ -399,7 +414,7 @@ async def cycle_save(request: Request, user=Depends(current_user)):
     kind = b.get("kind") if b.get("kind") in ("quarter", "year") else "quarter"
     rem = b.get("remind") or {}
     vals = (name, kind, int(b["parent_id"]) if b.get("parent_id") else None, s, e, 1 if rem.get("on", True) else 0,
-            int(rem.get("dow", 4)), int(rem.get("hour", 16)), int(rem.get("due_dow", 5)), int(rem.get("due_hour", 10)),
+            int(rem.get("dow", 4)), int(rem.get("hour", 14)), int(rem.get("due_dow", 4)), int(rem.get("due_hour", 18)),
             json.dumps([str(x)[:10] for x in (rem.get("holidays") or [])]))
     with db.cursor() as con:
         if b.get("id"):
@@ -1061,38 +1076,6 @@ def export_csv(cycle: int = None, ids: str = "", user=Depends(current_user)):
 # Nhắc check-in (trong app). Gọi từ vòng nền sync.start_scheduler mỗi ≤ 10 phút.
 # ---------------------------------------------------------------------------
 def remind(now=None):
-    now = now or _now()
-    today = now.date().isoformat()
-    sent = 0
-    for c in db.rows("SELECT * FROM okr_cycles WHERE status='open' AND remind_on=1 AND start_d<=? AND end_d>=?", (today, today)):
-        if today in json.loads(c["holidays"] or "[]"):
-            continue
-        slots = []
-        if now.weekday() == (c["remind_dow"] if c["remind_dow"] is not None else 4) and now.hour >= (c["remind_hour"] if c["remind_hour"] is not None else 16):
-            slots.append(("remind", "Nhắc check-in OKR tuần này"))
-        if now.weekday() == (c["due_dow"] if c["due_dow"] is not None else 5) and now.hour >= (c["due_hour"] if c["due_hour"] is not None else 10):
-            slots.append(("due", "Đến hạn check-in OKR"))
-        if not slots:
-            continue
-        week = "%d-W%02d" % now.isocalendar()[:2]
-        week0 = (now.date() - timedelta(days=now.weekday())).isoformat()
-        krs = db.rows("""SELECT k.id, k.owner, k.title FROM okr_krs k JOIN okr_objectives o ON o.id=k.obj_id
-                         WHERE o.cycle_id=? AND o.status='active'
-                           AND NOT EXISTS (SELECT 1 FROM okr_checkins ci WHERE ci.kr_id=k.id AND ci.at >= ?)""", (c["id"], week0))
-        for key, text in slots:
-            who = {}
-            with db.cursor() as con:
-                for k in krs:
-                    slot = f"{key}:{week}"
-                    if con.execute("SELECT 1 FROM okr_reminders WHERE kr_id=? AND slot=?", (k["id"], slot)).fetchone():
-                        continue
-                    con.execute("INSERT INTO okr_reminders(kr_id,slot,at) VALUES(?,?,?)", (k["id"], slot, work._iso(now)))
-                    who.setdefault(k["owner"], []).append(k["title"])
-            for u, titles in who.items():
-                sent += 1
-                try:
-                    from . import live
-                    live.emit("okr", text=f"{text}: {len(titles)} KR chưa cập nhật ({titles[0][:40]}…)", notify=[u])
-                except Exception:
-                    pass
-    return sent
+    """Nhắc theo bản check-in tuần của từng người (xem okr_weekly.remind)."""
+    from . import okr_weekly
+    return okr_weekly.remind(now)

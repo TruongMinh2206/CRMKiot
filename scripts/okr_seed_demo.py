@@ -8,7 +8,7 @@ khi DB_PATH không được đặt rõ, hoặc khi DB đã có mục tiêu OKR.
 
 Luồng mẫu: mục tiêu công ty C1 → mục tiêu phòng Kinh doanh → mục tiêu cá nhân NVKD Hà Nội → KR 9/15 đại lý
 → check-in "3 đại lý chờ lịch hàng" → nhờ Thu mua hỗ trợ → Thu mua phản hồi → lịch sử.
-Kèm các trường hợp: thiếu dữ liệu, vượt đích, chưa check-in tuần này, bị trả về, tự tin thấp.
+Kèm bản check-in tuần chờ review 1-1 và các trường hợp: thiếu dữ liệu, vượt đích, chưa check-in tuần này, bị trả về, tự tin thấp.
 """
 import os
 import sys
@@ -129,6 +129,14 @@ def main():
         tm = as_("demo.thumua")
         sid = db.one("SELECT id FROM okr_support WHERE to_user='demo.thumua'")["id"]
         ok(tm.post(f"/api/okr/support/{sid}", json={"response": "Hàng về thứ Tư tuần sau, sẽ báo lại sale", "resolve": False}))
+
+        # 3b. Bản check-in tuần đã gửi, chờ trưởng phòng review 1-1
+        hn = as_("demo.nv_kd_hn")
+        ok(hn.post("/api/okr/weekly/save", json={"cycle_id": cid, "submit": True, "done_text": "Gọi lại 12 đại lý ngừng nhập\nChốt 3 đơn quay lại",
+                                                 "obstacle": "3 đại lý chờ lịch hàng về", "support": "Thu mua báo lịch hàng",
+                                                 "next_plan": "Gặp trực tiếp 2 đại lý lớn", "items": [
+                                                     {"kr_id": k_hn, "value": 10, "confidence": 55, "note": "Thêm 1 đại lý có đơn thứ Năm"},
+                                                     {"kr_id": k_hn2, "value": 48, "confidence": 90}]}))
 
         # 4. Cá nhân NVKD HCM — đã duyệt nhưng chưa check-in tuần này + tự tin thấp ở KR khác
         hcm = as_("demo.nv_kd_hcm")

@@ -356,8 +356,8 @@ CREATE INDEX IF NOT EXISTS ix_pack_code ON pack_scans(code);
 -- OKR (docs/okr/PLAN.md): chu kỳ năm / quý → mục tiêu công ty / phòng / cá nhân (vòng đời duyệt) → KR → check-in nối tiếp
 CREATE TABLE IF NOT EXISTS okr_cycles (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, kind TEXT DEFAULT 'quarter', parent_id INTEGER, start_d TEXT, end_d TEXT,
-  status TEXT DEFAULT 'open', remind_on INTEGER DEFAULT 1, remind_dow INTEGER DEFAULT 4, remind_hour INTEGER DEFAULT 16,
-  due_dow INTEGER DEFAULT 5, due_hour INTEGER DEFAULT 10, holidays TEXT, created TEXT, created_by TEXT
+  status TEXT DEFAULT 'open', remind_on INTEGER DEFAULT 1, remind_dow INTEGER DEFAULT 4, remind_hour INTEGER DEFAULT 14,
+  due_dow INTEGER DEFAULT 4, due_hour INTEGER DEFAULT 18, holidays TEXT, created TEXT, created_by TEXT
 );
 CREATE TABLE IF NOT EXISTS okr_objectives (
   id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER REFERENCES okr_cycles(id), level TEXT, dept TEXT, owner TEXT, title TEXT, note TEXT,
@@ -392,6 +392,11 @@ CREATE TABLE IF NOT EXISTS okr_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 CREATE TABLE IF NOT EXISTS okr_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT, entity_id INTEGER, action TEXT, by TEXT, at TEXT, detail TEXT);
 CREATE INDEX IF NOT EXISTS ix_okr_audit ON okr_audit(entity, entity_id);
 CREATE TABLE IF NOT EXISTS okr_delegations (id INTEGER PRIMARY KEY AUTOINCREMENT, from_user TEXT, to_user TEXT, until_d TEXT, at TEXT, by TEXT);
+-- Check-in tuần của từng người (nháp thứ Sáu → gửi → chốt sau 1-1 với trưởng phòng → nhân viên xác nhận)
+CREATE TABLE IF NOT EXISTS okr_weekly (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER, username TEXT, dept TEXT, week_d TEXT,
+  status TEXT DEFAULT 'draft', done_text TEXT, obstacle TEXT, support TEXT, next_plan TEXT, confidence INTEGER, items TEXT, mgr_items TEXT,
+  mgr_note TEXT, actions TEXT, reviewer TEXT, staff_reply TEXT, created TEXT, updated TEXT, submitted_at TEXT, reviewed_at TEXT, confirmed_at TEXT,
+  version INTEGER DEFAULT 1, UNIQUE(cycle_id, username, week_d));
 CREATE INDEX IF NOT EXISTS ix_pack_at ON pack_scans(at);
 -- Hạn nợ riêng của từng khách (số ngày được nợ); khách không có dòng ở đây dùng hạn chung
 CREATE TABLE IF NOT EXISTS debt_terms (customer_id INTEGER PRIMARY KEY, days INTEGER, note TEXT, updated TEXT, updated_by TEXT);

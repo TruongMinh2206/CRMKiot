@@ -147,18 +147,70 @@ def test_diem_cong_ty_chi_tinh_muc_tieu_da_duyet_va_an_so_doanh_thu(client):
     assert "Nháp chưa duyệt" not in [o["title"] for o in h["objectives"]]
 
 
-def test_nhac_checkin_moi_moc_mot_lan(client):
+def _active_person_kr(client, L):
+    cid = L("sep.a").post("/api/okr/cycle", json={"name": "Q", "start": "2026-10-01", "end": "2026-12-31"}).json()["id"]
+    o = L("nv.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "person", "dept": "SALE", "title": "Tái kích hoạt đại lý"}).json()["id"]
+    k = L("nv.kd").post("/api/okr/kr", json={"obj_id": o, "title": "Đại lý quay lại", "start": 0, "target": 15}).json()["id"]
+    L("nv.kd").post(f"/api/okr/obj/{o}/action", json={"action": "submit"})
+    assert L("tp.kd").post(f"/api/okr/obj/{o}/action", json={"action": "approve"}).json()["status"] == "active"
+    return cid, o, k
+
+
+def test_nhac_checkin_tuan_chieu_thu_sau_va_review_thu_hai(client):
     from datetime import datetime
     _people()
     L = lambda u: login(client, u)                                       # noqa: E731
-    cid = L("sep.a").post("/api/okr/cycle", json={"name": "Q", "start": "2026-01-01", "end": "2026-12-31"}).json()["id"]
-    o = L("tp.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "dept", "dept": "SALE", "title": "Mục tiêu phòng"}).json()["id"]
-    L("tp.kd").post("/api/okr/kr", json={"obj_id": o, "title": "KR", "start": 0, "target": 10, "owner": "nv.kd"})
-    L("tp.kd").post(f"/api/okr/obj/{o}/action", json={"action": "submit"})
-    L("sep.a").post(f"/api/okr/obj/{o}/action", json={"action": "approve"})
-    fri = datetime(2026, 12, 11, 16, 30)                                  # thứ Sáu 16h30
-    assert okr.remind(fri) == 1 and okr.remind(fri) == 0                  # mỗi KR một lần mỗi mốc
-    assert okr.remind(datetime(2026, 12, 10, 16, 30)) == 0               # thứ Năm: không nhắc
+    cid, o, k = _active_person_kr(client, L)
+    assert okr.remind(datetime(2026, 12, 10, 15, 0)) == 0                # thứ Năm: không nhắc
+    assert okr.remind(datetime(2026, 12, 11, 13, 0)) == 0                # thứ Sáu trước 14h
+    assert okr.remind(datetime(2026, 12, 11, 14, 5)) == 1                # thứ Sáu 14h: nhắc nhân viên làm nháp
+    assert okr.remind(datetime(2026, 12, 11, 14, 30)) == 0               # mỗi mốc một lần
+    L("nv.kd").post("/api/okr/weekly/save", json={"cycle_id": cid, "week": "2026-12-11", "done_text": "Gọi 12 đại lý", "submit": True,
+                                                 "items": [{"kr_id": k, "value": 9, "confidence": 60}]})
+    assert okr.remind(datetime(2026, 12, 11, 18, 5)) == 0                # đã gửi → không nhắc hạn
+    assert okr.remind(datetime(2026, 12, 14, 9, 5)) == 1                 # thứ Hai 9h: nhắc trưởng phòng review 1-1
+    assert okr.remind(datetime(2026, 12, 14, 9, 30)) == 0
+
+
+def test_checkin_tuan_va_review_1_1(client):
+    _people()
+    L = lambda u: login(client, u)                                       # noqa: E731
+    cid, o, k = _active_person_kr(client, L)
+    me = L("nv.kd").get(f"/api/okr/weekly/me?cycle={cid}&week=2026-12-11").json()
+    assert me["week"] == "2026-12-07" and me["rec"]["status"] == "none" and [x["id"] for x in me["krs"]] == [k]
+    save = lambda **kw: L("nv.kd").post("/api/okr/weekly/save", json=dict(cycle_id=cid, week="2026-12-11", **kw))   # noqa: E731
+    r = save(done_text="", items=[{"kr_id": k, "value": 9, "confidence": 60}])
+    assert r.json()["status"] == "draft"                                 # nháp: lưu được khi chưa đủ
+    assert save(done_text="", submit=True, items=[{"kr_id": k, "value": 9, "confidence": 60}]).status_code == 400   # thiếu việc đã làm
+    assert save(done_text="Gọi 12 đại lý", submit=True, items=[{"kr_id": k, "value": 9, "confidence": 30}]).status_code == 400  # tự tin thấp, không lý do
+    assert save(done_text="Gọi 12 đại lý", obstacle="3 đại lý chờ lịch hàng", submit=True,
+                items=[{"kr_id": k, "value": 9, "confidence": 30}, {"kr_id": 99999, "value": 1}]).json()["status"] == "submitted"
+    assert db.one("SELECT current FROM okr_krs WHERE id=?", (k,))["current"] == 0          # chưa chốt 1-1 → chưa thành số chính thức
+
+    # quyền xem / review
+    assert L("nv.kho").get(f"/api/okr/weekly/person?cycle={cid}&username=nv.kd&week=2026-12-11").status_code == 404
+    assert L("nv.kd").get(f"/api/okr/weekly/team?cycle={cid}").status_code == 403
+    t = L("tp.kd").get(f"/api/okr/weekly/team?cycle={cid}&week=2026-12-11").json()
+    assert [(x["username"], x["status"]) for x in t["rows"]] == [("nv.kd", "submitted")]
+    assert L("tp.kho").get(f"/api/okr/weekly/team?cycle={cid}&week=2026-12-11").json()["rows"] == []      # trưởng phòng khác không thấy
+    body = dict(cycle_id=cid, week="2026-12-11", username="nv.kd", items=[{"kr_id": k, "value": 10, "confidence": 50}],
+                mgr_items=[{"kr_id": k, "confidence": 40, "note": "Cần chốt lịch hàng sớm"}], mgr_note="Bám sát 3 đại lý lớn",
+                actions="Thu mua báo lịch hàng trước thứ Tư")
+    assert L("tp.kho").post("/api/okr/weekly/review", json=dict(body, finalize=True)).status_code == 403
+    assert L("nv.kd").post("/api/okr/weekly/review", json=dict(body, finalize=True)).status_code == 403    # không tự review
+    assert L("tp.kd").post("/api/okr/weekly/review", json=dict(body, finalize=True)).status_code == 200
+    ci = db.rows("SELECT * FROM okr_checkins WHERE kr_id=?", (k,))
+    assert len(ci) == 1 and ci[0]["value"] == 10 and ci[0]["confidence"] == 5 and ci[0]["by"] == "nv.kd"
+    assert db.one("SELECT current FROM okr_krs WHERE id=?", (k,))["current"] == 10
+    assert L("tp.kd").post("/api/okr/weekly/review", json=dict(body, finalize=True)).status_code == 409    # chốt trùng
+    assert save(done_text="sửa", items=[]).status_code == 409                                              # đã chốt: nhân viên không sửa
+    rec = L("nv.kd").get(f"/api/okr/weekly/me?cycle={cid}&week=2026-12-11").json()["rec"]
+    assert rec["status"] == "reviewed" and rec["mgr_items"][0]["confidence"] == 40 and rec["actions"]
+    assert L("nv.kd").post("/api/okr/weekly/confirm", json={"id": rec["id"], "reply": "Đồng ý"}).status_code == 200
+    nxt = L("tp.kd").get(f"/api/okr/weekly/person?cycle={cid}&username=nv.kd&week=2026-12-14").json()
+    assert nxt["prev_actions"] == "Thu mua báo lịch hàng trước thứ Tư" and nxt["rec"]["status"] == "none"
+    ov = L("nv.kd").get(f"/api/okr?cycle={cid}").json()["weekly"]
+    assert ov["week"] == "2026-12-07" and ov["status"] == "confirmed"
 
 
 def test_mau_nhan_ban_thanh_nhap(client):
