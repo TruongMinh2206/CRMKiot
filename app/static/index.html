@@ -809,6 +809,15 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .okwkc{display:flex;flex-direction:column;gap:2px}.okwkc input{width:100%}.okwkc b{font-size:16px}.okwkm{border-top:1px dashed var(--border);margin-top:8px;padding-top:6px;background:color-mix(in srgb,var(--brand) 4%,transparent);border-radius:0 0 8px 8px}
 .okwkt{margin:6px 0 10px;font-size:14px}.okwkt b{display:block;font-size:13px;color:var(--muted);margin-bottom:2px}
 @media(max-width:900px){.okwkg{grid-template-columns:1fr}.okwks{position:static}.okwkrow{grid-template-columns:1fr}}
+.okhelpfab{position:fixed;right:18px;bottom:76px;z-index:44;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(16,17,19,.16)}
+.okhelpfab b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#102849,#235ce0);color:#fff;font-size:15px}.okhelpfab:hover{border-color:var(--brand)}
+body:has(#okrDrw.open) .okhelpfab{display:none}
+.okhelpt{margin:4px 0 12px;flex-wrap:wrap}.okhelp{line-height:1.6;font-size:14.5px}.okhelp h3{font-size:15px;margin:16px 0 6px}.okhelp table{width:100%}
+.okhelpg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:8px 0}.okhelpc{border:1px solid var(--border);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;gap:4px;background:var(--surface)}
+.okhelpc i{color:var(--muted);font-size:13px}.okhelpc ul{margin:4px 0 0;padding-left:18px}.okhelpflow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted)}
+.okhelpflow span{border:1px solid var(--border);border-radius:var(--r-md);padding:8px 12px;color:var(--text);font-weight:600;display:flex;flex-direction:column}.okhelpflow small{font-weight:400;color:var(--muted)}
+.okhelps{padding-left:20px}.okhelps li{margin-bottom:10px}.okhelpq dt{font-weight:700;margin-top:10px}.okhelpq dd{margin:2px 0 0}
+@media(max-width:760px){.okhelpfab{bottom:68px;right:12px;padding:6px}.okhelpfab span{display:none}}
 .okrguide ul{margin:6px 0 12px;padding-left:20px;line-height:1.6}.okrguide p{line-height:1.6}
 @media(max-width:1100px){.okcards{grid-template-columns:repeat(3,minmax(0,1fr))}.okhero{grid-column:1/-1}}
 @media(max-width:900px){.okhd{display:none}.okr-g{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.okr-g>.okt{grid-column:1/-1}.okr-g>.okown{order:3}.okr-g>span:nth-child(3){grid-column:1/-1;order:2}.okr-g>span:nth-child(4){order:4}.okr-g>.okact{order:5;grid-column:1/-1;text-align:left}.okact:empty{display:none}
@@ -2495,7 +2504,7 @@ async function pkReport(){const S=state.pk,[f,t]=pkPeriod();const d=await api(`/
 // ===== Mục tiêu OKR (API /api/okr — điểm, sức khỏe, quyền đều do máy chủ tính; giao diện chỉ hiển thị) =====
 const OKR_H={done:['Hoàn thành','okh-done'],on_track:['Đúng hướng','okh-ok'],attention:['Cần chú ý','okh-att'],risk:['Có rủi ro','okh-risk'],missing:['Thiếu dữ liệu','okh-miss'],not_started:['Chưa bắt đầu','okh-miss']};
 const OKR_ST={draft:'',pending:'warn',active:'info',review:'warn',locked:'good'};
-const OKR_TABS=[['week','Check-in tuần'],['review','Review 1-1'],['mine','Của tôi'],['dept','Phòng ban'],['company','Công ty'],['all','Tất cả'],['map','Sơ đồ liên kết'],['history','Lịch sử'],['report','Báo cáo'],['guide','Cẩm nang']];
+const OKR_TABS=[['week','Check-in tuần'],['review','Review 1-1'],['mine','Của tôi'],['dept','Phòng ban'],['company','Công ty'],['all','Tất cả'],['map','Sơ đồ liên kết'],['history','Lịch sử'],['report','Báo cáo']];
 const okrNum=v=>v==null?'–':(Math.round(v*100)/100).toLocaleString('vi-VN');
 const okrV=(v,k)=>v==null?'–':(k&&k.unit==='đ')?fmtK(v):okrNum(v);
 const okrTag=h=>{const x=OKR_H[h]||OKR_H.missing;return `<span class="okh ${x[1]}">● ${x[0]}</span>`};
@@ -2511,18 +2520,19 @@ function okrParse(){const S=state.okr||(state.okr={open:{}});if(S._h===location.
   if(p.get('tab'))S.tab=p.get('tab');if(p.get('cycle'))S.cycle=+p.get('cycle');if(p.has('dept'))S.dept=p.get('dept');S.health=p.get('h')||'';S.wk=p.get('w')||'';S.who=p.get('u')||'';S.o=p.get('o')?+p.get('o'):null;return S}
 async function okr(){const S=okrParse();let d;
   try{d=await api('/okr'+(S.cycle?'?cycle='+S.cycle:''))}catch(e){if(e.message==='stale')throw e;$('#main').innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false})+`<div class="card empty" role="alert">Không tải được OKR: ${esc(e.message)} <button class="btn" onclick="okr()">Thử lại</button></div>`;return}
-  state.okrD=d;const m=$('#main'),me=d.me,c=d.cycle;if(!S.tab||!OKR_TABS.some(t=>t[0]===S.tab))S.tab=me.default_tab;if(S.dept==null)S.dept=me.dept||'';
+  state.okrD=d;const m=$('#main'),me=d.me,c=d.cycle;if(S.tab==='guide'){S.tab=me.default_tab;setTimeout(()=>okrHelp('rules'))}if(!S.tab||!OKR_TABS.some(t=>t[0]===S.tab))S.tab=me.default_tab;if(S.dept==null)S.dept=me.dept||'';
   const canCycle=me.boss||me.hr;
   const extra=`${d.cycles.length?`<select class="f" onchange="state.okr.cycle=+this.value;state.okr.o=null;okr()" aria-label="Chu kỳ">${d.cycles.map(x=>`<option value="${x.id}" ${c&&x.id===c.id?'selected':''}>${esc(x.name)}${x.status==='locked'?' 🔒':''}</option>`).join('')}</select>`:''}
     ${canCycle?`<button class="btn" onclick="okrCycleForm()">＋ Chu kỳ</button>`:''}${c&&canCycle?`<button class="btn" onclick="okrCycleMenu()" aria-label="Quản lý chu kỳ">⚙ Chu kỳ</button>`:''}
     ${c&&c.status!=='locked'?`<button class="btn primary" onclick="okrWizard()">＋ Tạo mục tiêu</button>`:''}`;
-  if(!c){m.innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false,extra})+`<div class="card empty"><h3 style="justify-content:center">Chưa có chu kỳ OKR nào</h3><p>${canCycle?'Bấm <b>＋ Chu kỳ</b> để mở chu kỳ đầu tiên (vd Quý I/2027: 01/01 → 31/03).':'Ban giám đốc / HCNS sẽ mở chu kỳ OKR đầu tiên.'}</p></div>${okrGuide()}`;bindTopbar();okrUrl();return}
+  if(!c){m.innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false,extra})+`<div class="card empty"><h3 style="justify-content:center">Chưa có chu kỳ OKR nào</h3><p>${canCycle?'Bấm <b>＋ Chu kỳ</b> để mở chu kỳ đầu tiên (vd Quý I/2027: 01/01 → 31/03).':'Ban giám đốc / HCNS sẽ mở chu kỳ OKR đầu tiên.'}</p><button class="btn" onclick="okrHelp()">Tìm hiểu OKR là gì</button></div><button class="okhelpfab" onclick="okrHelp()" aria-label="Hướng dẫn OKR" title="OKR là gì, cách dùng, hướng dẫn"><b>?</b><span>Hướng dẫn OKR</span></button>`;bindTopbar();okrUrl();okrHelpFirst();return}
   const dl=d.days_left,stName={open:'Đang mở',review:'Chờ tổng kết',locked:'Đã khóa'}[c.status]||c.status;
   m.innerHTML=topbar('Mục tiêu &amp; kết quả then chốt',{dates:false,sale:false,extra})+
    `<div class="okcyc"><b>${esc(c.name)}</b> · ${dmy(c.start_d).slice(0,5)}–${dmy(c.end_d)} · ${dl<0?'đã kết thúc':dl===0?'ngày cuối':'còn <b>'+dl+'</b> ngày'} · <span class="tag ${c.status==='locked'?'good':c.status==='review'?'warn':'info'}">${stName}</span></div>
-   ${okrTodo(d)}<div class="subtabs okrtabs" role="tablist">${OKR_TABS.filter(([k])=>k!=='review'||(d.weekly&&d.weekly.lead)).map(([k,l])=>`<button class="chip ${S.tab===k?'on':''}" role="tab" aria-selected="${S.tab===k}" onclick="okrTab('${k}')">${l}</button>`).join('')}</div><div id="okrBody"></div>`;
-  bindTopbar();okrBody();okrUrl();
+   ${okrTodo(d)}<div class="subtabs okrtabs" role="tablist">${OKR_TABS.filter(([k])=>k!=='review'||(d.weekly&&d.weekly.lead)).map(([k,l])=>`<button class="chip ${S.tab===k?'on':''}" role="tab" aria-selected="${S.tab===k}" onclick="okrTab('${k}')">${l}</button>`).join('')}</div><div id="okrBody"></div><button class="okhelpfab" onclick="okrHelp()" aria-label="Hướng dẫn OKR" title="OKR là gì, cách dùng, hướng dẫn"><b>?</b><span>Hướng dẫn OKR</span></button>`;
+  bindTopbar();okrBody();okrUrl();okrHelpFirst();
   if(S.o&&!$('#okrDrw.open'))okrOpen(S.o).catch(()=>{})}
+function okrHelpFirst(){let seen=true;try{seen=!!localStorage.getItem('okrHelpSeen')}catch(e){}if(!seen&&!$('#modal').classList.contains('open'))okrHelp()}
 function okrTab(k){Object.assign(state.okr,{tab:k,health:'',who:'',wk:''});okr()}
 function okrTodo(d){const me=d.me.username,O=d.objectives,ap=O.filter(o=>o.perm.approve),sup=d.support.filter(s=>s.to_user===me),
   ck=[];O.forEach(o=>o.krs.forEach(k=>{if(o.perm.checkin.includes(k.id)&&(k.owner===me||(k.collaborators||[]).includes(me))&&k.stale)ck.push({o,k})}));
@@ -2537,7 +2547,7 @@ function okrScope(){const d=state.okrD,S=state.okr,me=d.me.username,O=d.objectiv
   if(S.tab==='dept')return O.filter(o=>o.level!=='company'&&o.dept===S.dept);
   if(S.tab==='company')return O.filter(o=>o.level==='company');return O}
 function okrBody(){const S=state.okr,B=$('#okrBody');if(!B)return;
-  if(S.tab==='guide'){B.innerHTML=okrGuide();return}if(S.tab==='week')return okrWeek();if(S.tab==='review')return okrTeam();if(S.tab==='history')return okrHistory();if(S.tab==='report')return okrReport();if(S.tab==='map'){B.innerHTML=okrMap();return}
+  if(S.tab==='week')return okrWeek();if(S.tab==='review')return okrTeam();if(S.tab==='history')return okrHistory();if(S.tab==='report')return okrReport();if(S.tab==='map'){B.innerHTML=okrMap();return}
   const d=state.okrD,base=okrScope(),sm=okrSum(base),cnt=sm.counts;
   const card=(h,n)=>`<button class="card okcard ${S.health===h?'on':''}" onclick="state.okr.health=state.okr.health==='${h}'?'':'${h}';okrBody();okrUrl()" aria-pressed="${S.health===h}"><span class="okcn ${OKR_H[h][1]}">${n}</span><span>${OKR_H[h][0]}</span></button>`;
   const ring=sm.avg==null?0:Math.max(0,Math.min(100,sm.avg));
@@ -2595,6 +2605,52 @@ async function okrReport(){const B=$('#okrBody'),d=state.okrD,c=d.cycle.id;B.inn
     ${q.rows.map(r=>`<tr class="ovclick" onclick="okrOpen(${r.id})"><td class="name">${esc(r.title)}</td><td>${d.levels[r.level]}${r.dept?' · '+esc(okrDept(r.dept)):''}</td><td>${esc(r.owner_name)}</td><td class="r">${r.score==null?'–':okrNum(r.score)+'%'}</td><td class="r">${okrNum(r.coverage)}%</td><td>${d.status[r.status]}</td><td class="small">${r.review&&r.review.result?esc(r.review.result.slice(0,80)):'<span class="muted">chưa</span>'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">Chưa có mục tiêu</td></tr>'}</tbody></table></div></div>
    ${p?`<div class="card" style="margin-top:12px"><h3>Mức tham gia check-in tuần này <span class="x">từ ${dmy(p.week0)}</span></h3><div class="tablewrap"><table><thead><tr><th>Người phụ trách</th><th>Phòng</th><th class="r">KR</th><th class="r">Đã cập nhật</th><th class="r">Tỷ lệ</th></tr></thead><tbody>
      ${p.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(okrDept(r.dept))}</td><td class="r">${r.n}</td><td class="r">${r.upd}</td><td class="r">${Math.round(100*r.upd/(r.n||1))}%</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có KR đang thực hiện</td></tr>'}</tbody></table></div></div>`:''}`}
+// ----- Nút hướng dẫn ở góc: OKR là gì, lợi ích, cách dùng theo vai trò, từng bước, câu hỏi thường gặp -----
+const OKR_HELP=[['what','OKR là gì'],['why','Kết quả mang lại'],['role','Ai làm gì'],['steps','Hướng dẫn từng bước'],['rules','Quy tắc tính điểm'],['faq','Câu hỏi thường gặp']];
+function okrHelp(sec){sec=sec||'what';try{localStorage.setItem('okrHelpSeen','1')}catch(e){}
+  evModal(`<h2>Hướng dẫn OKR — LB Global</h2><div class="chips okhelpt" role="tablist">${OKR_HELP.map(([k,l])=>`<button class="chip ${k===sec?'on':''}" role="tab" aria-selected="${k===sec}" onclick="okrHelp('${k}')">${l}</button>`).join('')}</div><div class="okhelp">${okrHelpBody(sec)}</div>
+   <div class="row" style="margin-top:12px">${(()=>{const i=OKR_HELP.findIndex(x=>x[0]===sec);return (i>0?`<button class="btn" onclick="okrHelp('${OKR_HELP[i-1][0]}')">← ${OKR_HELP[i-1][1]}</button>`:'')+'<span style="flex:1"></span>'+(i<OKR_HELP.length-1?`<button class="btn primary" onclick="okrHelp('${OKR_HELP[i+1][0]}')">${OKR_HELP[i+1][1]} →</button>`:`<button class="btn primary" onclick="closeModal()">Bắt đầu dùng</button>`)})()}</div>`);
+  $('#modalBody').style.width='min(860px,100%)'}
+function okrHelpBody(sec){
+  if(sec==='what')return `<p><b>OKR (Objectives &amp; Key Results — Mục tiêu và Kết quả then chốt)</b> là cách đặt mục tiêu được Intel, Google, LinkedIn… dùng để cả công ty cùng nhìn về một hướng và đo được mình đang đi đến đâu.</p>
+   <div class="okhelpg"><div class="okhelpc"><b>O — Mục tiêu</b><span>Muốn đi đến đâu? Ngắn gọn, rõ hướng, tạo động lực.</span><i>Vd: “Khôi phục đại lý ngừng nhập”</i></div>
+    <div class="okhelpc"><b>KR — Kết quả then chốt</b><span>Làm sao biết đã đến? Con số đo được, có điểm đầu kỳ và đích. Mỗi mục tiêu 2–4 KR.</span><i>Vd: “Đại lý quay lại sau 90 ngày: 0 → 60”</i></div></div>
+   <h3>Ba cấp liên kết với nhau</h3><div class="okhelpflow"><span>Công ty<small>BGĐ đặt</small></span>→<span>Phòng ban<small>Trưởng phòng đặt, gắn vào mục tiêu công ty</small></span>→<span>Cá nhân<small>Nhân viên tự đặt, gắn vào mục tiêu phòng</small></span></div>
+   <h3>OKR khác KPI và Giao việc thế nào?</h3><table class="small"><thead><tr><th></th><th>OKR</th><th>KPI / Giao việc</th></tr></thead><tbody>
+    <tr><td><b>Trả lời</b></td><td>Quý này cần <b>thay đổi / cải thiện</b> điều gì?</td><td>Việc hằng ngày đã làm đủ, đúng chưa?</td></tr>
+    <tr><td><b>Mức đặt</b></td><td>Thách thức — đạt ~70% đã là tốt</td><td>Phải đạt 100%</td></tr>
+    <tr><td><b>Lương thưởng</b></td><td><b>Không</b> gắn trực tiếp — để dám đặt cao, báo số thật</td><td>Gắn lương thưởng như hiện nay</td></tr>
+    <tr><td><b>Nhịp</b></td><td>Check-in hằng tuần, tổng kết cuối quý</td><td>Theo ngày / tháng</td></tr></tbody></table>
+   <p class="small muted">KR là <b>kết quả</b>, không phải <b>đầu việc</b>: “đăng 10 bài” là việc; “có 300 khách tiềm năng mới từ Facebook” là KR.</p>`;
+  if(sec==='why')return `<div class="okhelpg">${[['🎯','Cả công ty cùng một hướng','Mỗi mục tiêu cá nhân gắn vào mục tiêu phòng, mục tiêu phòng gắn vào mục tiêu công ty — ai cũng thấy việc mình đóng góp vào đâu (tab Sơ đồ liên kết).'],
+     ['📊','Biết sớm chỗ chậm','Thanh tiến độ có vạch kế hoạch đến hôm nay. Chậm hơn kế hoạch &gt; 20 điểm % là “Có rủi ro” — phát hiện từ tuần thứ 3–4, không đợi cuối quý.'],
+     ['🤝','Gỡ vướng nhanh, liên phòng','Khó khăn ghi ngay trong check-in, nhờ phòng khác hỗ trợ trực tiếp; trưởng phòng thấy trong buổi 1-1 mỗi tuần.'],
+     ['🗣️','Trưởng phòng – nhân viên nói chuyện đều đặn','Mỗi tuần 10–15 phút 1-1 dựa trên số liệu: tiến độ, % tự tin, khó khăn, việc tuần tới. Không còn “cuối tháng mới biết”.'],
+     ['🔍','Minh bạch, một nguồn số','Điểm do máy chủ tính, mọi màn hình cùng một con số; KR doanh số / khách tự lấy từ CRM, không phải nhập tay.'],
+     ['📚','Học được sau mỗi quý','Tổng kết quý ghi kết quả, nguyên nhân, bài học — quý sau đặt mục tiêu sát hơn.']].map(([i,t,d])=>`<div class="okhelpc"><b>${i} ${t}</b><span>${d}</span></div>`).join('')}</div>
+   <p>Kỳ vọng sau 1–2 quý: các phòng tự đặt được mục tiêu đo được, 100% nhân viên check-in mỗi tuần, các KR rủi ro được xử lý trong tuần thay vì cuối quý.</p>`;
+  if(sec==='role')return `<div class="okhelpg">${[['Nhân viên',['Đầu quý: đặt 1 mục tiêu cá nhân (2–4 KR), gắn vào mục tiêu phòng, gửi trưởng phòng duyệt.','<b>Chiều thứ Sáu</b>: làm bản <b>Check-in tuần</b> — việc đã làm, khó khăn, kéo tiến độ và % tự tin — gửi trưởng phòng.','Buổi 1-1: trao đổi, rồi xác nhận kết quả.','Cuối quý: tổng kết mục tiêu của mình.']],
+     ['Trưởng phòng / Leader',['Đầu quý: đặt mục tiêu phòng gắn vào mục tiêu công ty; duyệt mục tiêu cá nhân của nhân viên.','<b>Đầu tuần</b>: tab <b>Review 1-1</b> — mở bản check-in từng người, trao đổi, chấm % tự tin của mình, ghi việc cần làm, bấm <b>Chốt 1-1</b>.','Trả lời yêu cầu hỗ trợ; tự làm check-in tuần để BGĐ review.','Duyệt đề xuất thay đổi đích / trọng số của phòng.']],
+     ['Ban giám đốc',['Mở chu kỳ, đặt 2–3 mục tiêu công ty.','Duyệt mục tiêu phòng ban; review 1-1 với trưởng phòng.','Họp giao ban chỉ bàn KR Có rủi ro / tự tin thấp (tab Báo cáo).','Cuối quý: chuyển Chờ tổng kết → Khóa chu kỳ.']],
+     ['HCNS',['Mở / sửa chu kỳ, giờ nhắc, ngày nghỉ không nhắc.','Theo dõi mức tham gia check-in (tab Báo cáo).','Nhắc các phòng còn chậm; hỗ trợ đào tạo OKR cho nhân sự mới.']]].map(([t,L])=>`<div class="okhelpc"><b>${t}</b><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>`;
+  if(sec==='steps')return `<ol class="okhelps">
+   <li><b>Tạo mục tiêu</b> — bấm <b>＋ Tạo mục tiêu</b> (trên cùng bên phải). Chọn mẫu soạn sẵn hoặc bắt đầu trống → điền mục tiêu, chọn mục tiêu cha → thêm KR (đầu kỳ, đích, đơn vị, nguồn số, trọng số; bấm “Chia đều trọng số”) → xem trước → <b>Lưu và gửi duyệt</b>.</li>
+   <li><b>Chờ duyệt</b> — trưởng phòng (mục tiêu cá nhân) hoặc BGĐ (mục tiêu phòng / công ty) bấm <b>✓ Duyệt</b> hoặc <b>↩ Trả về</b> kèm lý do. Bị trả về thì sửa rồi gửi lại.</li>
+   <li><b>Check-in tuần</b> — chiều thứ Sáu vào tab <b>Check-in tuần</b>: ghi việc đã làm, khó khăn, cần hỗ trợ, kế hoạch tuần tới; với từng KR <b>kéo thanh tiến độ</b> (hoặc gõ số) và <b>kéo % tự tin</b>; bấm <b>Gửi trưởng phòng</b>. Nháp tự lưu, có thể sửa đến khi chốt.</li>
+   <li><b>Review 1-1</b> — trưởng phòng vào tab <b>Review 1-1</b> → <b>Mở 1-1</b> với từng người. Hai bên cùng xem, chỉnh số nếu cần; trưởng phòng kéo mức tự tin của mình, ghi nhận xét và việc cần làm → <b>Chốt 1-1</b>. Số trở thành check-in chính thức.</li>
+   <li><b>Xác nhận</b> — nhân viên mở lại tab Check-in tuần, đọc nhận xét, bấm <b>Xác nhận đã trao đổi</b>.</li>
+   <li><b>Theo dõi</b> — bấm tên mục tiêu để mở ngăn chi tiết: tiến độ, biểu đồ thực tế so với kế hoạch, lịch sử, trao đổi, minh chứng. Thẻ màu đầu trang để lọc nhanh KR rủi ro.</li>
+   <li><b>Đổi đích giữa quý</b> — ✎ Sửa KR, ghi lý do → thành <b>đề xuất thay đổi</b>, chờ người duyệt; bản cũ giữ nguyên đến khi được duyệt.</li>
+   <li><b>Cuối quý</b> — <b>Tổng kết</b> từng mục tiêu (kết quả, nguyên nhân, bài học, quyết định); BGĐ khóa chu kỳ; mục tiêu cần làm tiếp dùng <b>Chuyển sang chu kỳ khác</b>.</li></ol>
+   <p class="small muted">Thanh tiến độ: phần màu là tiến độ thực tế, vạch đứng là kế hoạch đến hôm nay. Màu: <span class="okh okh-ok">● Đúng hướng</span> <span class="okh okh-att">● Cần chú ý</span> <span class="okh okh-risk">● Có rủi ro</span> <span class="okh okh-done">● Hoàn thành</span> <span class="okh okh-miss">● Thiếu dữ liệu</span></p>`;
+  if(sec==='rules')return okrGuide();
+  return `<dl class="okhelpq">${[['Đạt 70% có bị đánh giá thấp không?','Không. Mục tiêu loại “Thách thức” đạt khoảng 70% là tốt; đạt 100% dễ dàng thường là đặt thấp. OKR không gắn trực tiếp lương thưởng.'],
+    ['Quên check-in thứ Sáu thì sao?','CRM nhắc lúc 14h và 18h. Vẫn làm được sau đó (chọn đúng tuần bằng nút ‹ ›) cho đến khi trưởng phòng chốt 1-1; trưởng phòng cũng có thể cùng bạn điền trong buổi 1-1.'],
+    ['KR doanh số có phải nhập tay không?','Không. KR có nguồn “Tự động” (doanh thu, số khách, khách quay lại, đơn đóng hàng, việc đã duyệt…) lấy số thẳng từ CRM; chỉ KR nhập tay mới cần kéo / gõ số.'],
+    ['Vì sao tôi không thấy số doanh thu ở một số KR?','Số doanh thu chỉ hiện với người được xem doanh số trong CRM; người khác vẫn thấy % tiến độ.'],
+    ['% tự tin là gì?','Bạn tin khả năng đạt đích cuối quý bao nhiêu phần trăm. Hãy báo thật: tự tin thấp sớm để được hỗ trợ sớm. ≤ 40% cần ghi khó khăn.'],
+    ['Đã chốt 1-1 nhưng nhập sai số?','Báo trưởng phòng: trưởng phòng dùng “Cập nhật” ở KR để ghi điều chỉnh kèm lý do (lịch sử vẫn giữ bản cũ).'],
+    ['Mục tiêu của tôi ai xem được?','Mục tiêu cá nhân: bạn, người phối hợp, trưởng phòng và BGĐ. Mục tiêu phòng: cả phòng và cấp trên. Mục tiêu công ty: mọi người. Bản nháp chỉ người tạo và quản lý thấy.']].map(([q,a])=>`<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl>`}
 // ----- Check-in tuần (nhân viên, chiều thứ Sáu) và review 1-1 (trưởng phòng) -----
 const okrWkLbl=(w,e)=>`${dmy(w).slice(0,5)} – ${dmy(e)}`;
 const okrWkTag=s=>`<span class="tag ${{none:'bad',draft:'warn',submitted:'info',reviewed:'good',confirmed:'good'}[s]||''}">${{none:'Chưa làm',draft:'Nháp',submitted:'Đã gửi — chờ 1-1',reviewed:'Đã review 1-1',confirmed:'Đã xác nhận'}[s]||s}</span>`;
