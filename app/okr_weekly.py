@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from . import db, okr, work
 from .main_auth import can, current_user
 
-router = APIRouter(prefix="/api/okr/weekly")
+router = APIRouter(prefix="/api/okr/weekly", dependencies=[Depends(okr.gate)])
 STATUS = {"none": "Chưa làm", "draft": "Nháp", "submitted": "Đã gửi — chờ 1-1", "reviewed": "Đã review 1-1", "confirmed": "Đã xác nhận"}
 REVIEW_DOW, REVIEW_HOUR = 0, 9          # nhắc trưởng phòng review: thứ Hai 9h
 

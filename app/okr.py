@@ -16,7 +16,17 @@ from . import db, work
 from . import okr_score as S
 from .main_auth import current_user, is_admin, can
 
-router = APIRouter(prefix="/api/okr")
+# Tạm thời chỉ tài khoản quản trị dùng OKR (đang chạy thử). Mở cho mọi người: đổi thành False (và sửa canPage trong index.html).
+ADMIN_ONLY = True
+
+
+def gate(user=Depends(current_user)):
+    if ADMIN_ONLY and not is_admin(user):
+        raise HTTPException(403, "Mục tiêu OKR đang chạy thử — chỉ quản trị xem được")
+    return user
+
+
+router = APIRouter(prefix="/api/okr", dependencies=[Depends(gate)])
 LEVELS = {"company": "Công ty", "dept": "Phòng ban", "person": "Cá nhân"}
 KINDS = {"committed": "Cam kết", "aspirational": "Thách thức"}
 STATUS = {"draft": "Nháp", "pending": "Chờ duyệt", "active": "Đang thực hiện", "review": "Chờ tổng kết", "locked": "Đã khóa"}
@@ -1077,5 +1087,7 @@ def export_csv(cycle: int = None, ids: str = "", user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 def remind(now=None):
     """Nhắc theo bản check-in tuần của từng người (xem okr_weekly.remind)."""
+    if ADMIN_ONLY:                      # đang ẩn: không nhắc ai
+        return 0
     from . import okr_weekly
     return okr_weekly.remind(now)

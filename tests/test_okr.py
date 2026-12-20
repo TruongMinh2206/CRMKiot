@@ -1,6 +1,8 @@
 """OKR theo đặc tả LB-OKR-Master-Prompt: công thức (ví dụ bắt buộc mục 6), quyền phía máy chủ, vòng đời duyệt,
 check-in nối tiếp, phiên bản đề xuất, khóa kỳ, chống trùng / ghi đè, xuất CSV đúng quyền. Tên người là tên giả."""
 from datetime import date, timedelta
+
+import pytest
 from decimal import Decimal
 
 from app import db, okr, work
@@ -8,6 +10,21 @@ from app import okr_score as S
 from conftest import TODAY, add_user, login
 
 T = TODAY.date()              # "hôm nay" cố định của bộ kiểm tra (work.now)
+
+
+@pytest.fixture(autouse=True)
+def _okr_mo(monkeypatch):
+    monkeypatch.setattr(okr, "ADMIN_ONLY", False)        # các bài dưới kiểm tra luồng đầy đủ khi OKR mở cho mọi người
+
+
+def test_dang_an_chi_quan_tri_xem(client, monkeypatch):
+    from datetime import datetime
+    monkeypatch.setattr(okr, "ADMIN_ONLY", True)
+    add_user("nv.x", role="sale", dept="SALE")
+    assert login(client, "nv.x").get("/api/okr").status_code == 403
+    assert client.get("/api/okr/weekly/me").status_code == 403
+    assert login(client, "admin", "admin-test").get("/api/okr").status_code == 200
+    assert okr.remind(datetime(2026, 12, 11, 14, 30)) == 0
 
 
 def test_cong_thuc_bat_buoc():
