@@ -256,7 +256,8 @@ def compute(cycle, user=None, as_of=None):
             raw, sc = S.kr_score(k, ms.get(k["id"]))
             due = k["due_d"] or cycle["end_d"]
             plan = S.plan_pct(cycle["start_d"], due, today) if plan_c is not None else None
-            hcode, why = S.health(sc, plan, True, ended, k["kind"] or "number", today.isoformat() > due)
+            hcode, why = (S.health(sc, plan, True, ended, k["kind"] or "number", today.isoformat() > due) if o["status"] in APPROVED
+                          else ("not_started", "Mục tiêu " + STATUS[o["status"]].lower() + " — chưa tính sức khỏe"))
             lc = last.get(k["id"])
             stale = o["status"] == "active" and (not lc or lc["at"][:10] < week0)
             sens = METRICS.get(k["metric"] or "manual", ("", "", False))[2]
@@ -616,9 +617,9 @@ def _notify_action(o, act, me, note):
             else:
                 from .main_auth import resolve
                 who = [p["username"] for p in work.people() if p["username"] != me and (lambda r: r and boss(r))(resolve(p["username"]))]
-            live.emit("okr", text=f"Mục tiêu chờ duyệt: {o['title'][:60]}", notify=who)
+            live.emit("okr", who=me, text=f"Mục tiêu chờ duyệt: {o['title'][:60]}", notify=who)
         elif act in ("approve", "return"):
-            live.emit("okr", text=("Đã duyệt: " if act == "approve" else "Trả về sửa: ") + o["title"][:60] + (f" — {note}" if note else ""),
+            live.emit("okr", who=me, text=("Đã duyệt: " if act == "approve" else "Trả về sửa: ") + o["title"][:60] + (f" — {note}" if note else ""),
                       notify=[x for x in {o["owner"], o["submitted_by"]} if x and x != me])
     except Exception:
         pass
@@ -800,7 +801,7 @@ async def checkin(kid: int, request: Request, user=Depends(current_user)):
     if helper:
         try:
             from . import live
-            live.emit("okr", text=f"Cần bạn hỗ trợ KR: {kr['title'][:60]}", notify=[helper])
+            live.emit("okr", who=me, text=f"Cần bạn hỗ trợ KR: {kr['title'][:60]}", notify=[helper])
         except Exception:
             pass
     return {"ok": True, "id": cid}
@@ -858,7 +859,7 @@ async def support_answer(sid: int, request: Request, user=Depends(current_user))
         _audit(con, "obj", o["id"], "support_" + ("resolve" if resolve else "reply"), user["username"], {"response": b.get("response")})
     try:
         from . import live
-        live.emit("okr", text=f"Phản hồi yêu cầu hỗ trợ: {kr['title'][:60]}", notify=[x for x in (s["from_user"],) if x != user["username"]])
+        live.emit("okr", who=user["username"], text=f"Phản hồi yêu cầu hỗ trợ: {kr['title'][:60]}", notify=[x for x in (s["from_user"],) if x != user["username"]])
     except Exception:
         pass
     return {"ok": True}
@@ -967,6 +968,33 @@ def report_weekly(cycle: int = None, user=Depends(current_user)):
     for s in sup:
         s["from_name"], s["to_name"] = names.get(s["from_user"], s["from_user"]), names.get(s["to_user"], s["to_user"])
     return {"cycle": c, "rows": rows, "late": late, "stale": stale, "support": sup}
+
+
+@router.get("/history")
+def history(cycle: int = None, user=Depends(current_user)):
+    """Dòng thời gian: check-in, duyệt / trả về, đề xuất thay đổi của các mục tiêu người hỏi xem được (mới nhất trước)."""
+    c = _cycle(cycle)
+    if not c:
+        return {"rows": []}
+    objs = {o["id"]: o for o in compute(c, user)}
+    if not objs:
+        return {"rows": []}
+    hidden = {k["id"] for o in objs.values() for k in o["krs"] if k["hidden"]}
+    krt = {k["id"]: (k["title"], o["id"]) for o in objs.values() for k in o["krs"]}
+    names = {p["username"]: p["name"] for p in work.people()}
+    q = ",".join("?" * len(objs))
+    rows = []
+    kq = ",".join("?" * len(krt)) if krt else "0"
+    for r in db.rows(f"SELECT * FROM okr_checkins WHERE kr_id IN ({kq}) ORDER BY id DESC LIMIT 150", tuple(krt)):
+        t, oid = krt[r["kr_id"]]
+        rows.append({"at": r["at"], "kind": "checkin", "obj_id": oid, "obj": objs[oid]["title"], "kr": t, "by": names.get(r["by"], r["by"]),
+                     "value": None if r["kr_id"] in hidden else r["value"], "prev": None if r["kr_id"] in hidden else r["prev_value"],
+                     "confidence": r["confidence"], "text": r["result"] or r["reason"] or ""})
+    for r in db.rows(f"SELECT * FROM okr_approvals WHERE obj_id IN ({q}) ORDER BY id DESC LIMIT 100", tuple(objs)):
+        rows.append({"at": r["at"], "kind": r["action"], "obj_id": r["obj_id"], "obj": objs[r["obj_id"]]["title"], "by": names.get(r["by"], r["by"]),
+                     "text": r["note"] or ""})
+    rows.sort(key=lambda x: x["at"] or "", reverse=True)
+    return {"cycle": c, "rows": rows[:200]}
 
 
 @router.get("/report/quarter")

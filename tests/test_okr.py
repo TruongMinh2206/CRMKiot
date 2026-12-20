@@ -171,3 +171,20 @@ def test_mau_nhan_ban_thanh_nhap(client):
     o = db.one("SELECT * FROM okr_objectives WHERE id=?", (oid,))
     assert (o["status"], o["dept"], o["owner"]) == ("draft", "SALE", "tp.kd")
     assert [k["metric"] for k in db.rows("SELECT metric FROM okr_krs WHERE obj_id=? ORDER BY position", (oid,))] == ["reactivated", "reactivated_revenue"]
+
+
+def test_lich_su_theo_quyen_va_kr_chua_duyet_khong_tinh_suc_khoe(client):
+    _people()
+    L = lambda u: login(client, u)                                       # noqa: E731
+    cid = L("sep.a").post("/api/okr/cycle", json={"name": "Quý thử", "start": str(T - timedelta(days=30)), "end": str(T + timedelta(days=60))}).json()["id"]
+    p = L("nv.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "person", "dept": "SALE", "title": "Mục tiêu riêng"}).json()["id"]
+    k = L("nv.kd").post("/api/okr/kr", json={"obj_id": p, "title": "Đại lý quay lại", "start": 0, "target": 15}).json()["id"]
+    o = next(x for x in L("nv.kd").get(f"/api/okr?cycle={cid}").json()["objectives"] if x["id"] == p)
+    assert o["krs"][0]["health"] == "not_started"                        # nháp: chưa tô rủi ro
+    L("nv.kd").post(f"/api/okr/obj/{p}/action", json={"action": "submit"})
+    L("tp.kd").post(f"/api/okr/obj/{p}/action", json={"action": "approve"})
+    assert L("nv.kd").post(f"/api/okr/kr/{k}/checkin", json={"value": 9, "confidence": 6, "result": "Thêm 3 đại lý"}).status_code == 200
+    h = L("nv.kd").get(f"/api/okr/history?cycle={cid}").json()["rows"]
+    assert [r["kind"] for r in h][:1] == ["checkin"] and {"submit", "approve"} <= {r["kind"] for r in h}
+    assert L("tp.kd").get(f"/api/okr/history?cycle={cid}").json()["rows"]          # trưởng phòng xem được
+    assert L("nv.kho").get(f"/api/okr/history?cycle={cid}").json()["rows"] == []   # phòng khác: mục tiêu riêng không lộ

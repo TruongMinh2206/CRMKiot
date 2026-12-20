@@ -32,9 +32,22 @@ Nguồn đặc tả: `LB-OKR-Master-Prompt.md` + `LB-OKR.html` (bản demo tham 
 - [x] Check-in nối tiếp: lý do khi giảm bất lợi / rủi ro, yêu cầu hỗ trợ, điều chỉnh, chống trùng, phiên bản
 - [x] Liên kết cha chính + đóng góp phụ, cấm chu trình
 - [x] Thư viện mẫu Q1/2027 (xem trước, nhân bản thành nháp, chọn owner)
-- [ ] Giao diện: tab Của tôi / Phòng ban / Công ty / Tất cả / Sơ đồ / Lịch sử / Báo cáo, thẻ lọc, bảng cây, ngăn chi tiết 480px, tạo theo bước, check-in nhanh, lọc trên URL, mobile
-- [x] API báo cáo tuần, tổng kết cuối quý, xuất CSV (UTF-8, chống công thức) — còn giao diện
+- [x] Giao diện: tab Của tôi / Phòng ban / Công ty / Tất cả / Sơ đồ / Lịch sử / Báo cáo / Cẩm nang, thẻ lọc theo sức khỏe, bảng cây, ngăn chi tiết 480px (toàn màn hình trên điện thoại), tạo theo bước (mẫu → thông tin → KR → xem trước), check-in nhanh, lọc trên URL (`#okr?tab=&cycle=&o=&dept=&h=`), Esc đóng ngăn
+- [x] Báo cáo tuần, tổng kết cuối quý, mức tham gia, lịch sử, xuất CSV (UTF-8, chống công thức)
 - [x] Nhắc check-in thứ Sáu 16h / hạn thứ Bảy 10h (trong app, mỗi mốc một lần)
 - [x] Khóa kỳ (snapshot bất biến), mở lại có quyền + lý do + audit, chuyển kỳ tạo nháp liên kết
-- [ ] Kiểm thử: công thức, quyền, vòng đời, trùng, đồng thời, khóa, export; xem desktop / mobile
-- [ ] Seed demo chỉ cho môi trường dev (`scripts/okr_seed_demo.py`, tên giả)
+- [x] Kiểm thử: công thức, quyền, vòng đời, trùng, đồng thời, khóa, export, lịch sử (`tests/test_okr.py`); xem trình duyệt 1440 / 1280 / 768 / 390 px trên DB dev
+- [x] Seed demo chỉ cho môi trường dev (`scripts/okr_seed_demo.py`, tên giả, tự dừng khi có DATABASE_URL / Railway / Render)
+
+## Việc cần BGĐ xác nhận trước khi dùng thật
+
+- Chu kỳ đầu tiên (đề xuất Quý I/2027: 01/01 → 31/03) và ai mở chu kỳ (hiện: BGĐ, HCNS, quản trị).
+- Trưởng phòng không có trang doanh số thì **không thấy số doanh thu** trong KR (đang ẩn) — giữ hay cho xem.
+- Lịch nhắc: thứ Sáu 16h, hạn thứ Bảy 10h (đổi được theo chu kỳ).
+- Thư viện mẫu Q1/2027 chỉ là đề xuất — số đầu kỳ / đích cần phòng ban điền theo số thật.
+
+## Chưa làm / giới hạn
+
+- Nhắc chỉ trong CRM (chưa gửi Zalo / email).
+- Minh chứng là đường dẫn (chưa tải tệp lên).
+- Số KR nhập tay không tự đối chiếu với nguồn ngoài (Base, Google Sheet).

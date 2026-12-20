@@ -770,11 +770,43 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .wfboard .wfcode{font-size:11.5px;font-weight:500;color:var(--muted)}.wfinv{font-weight:700}.wfmeta{font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wfmeta b{color:var(--text);font-weight:600}
 .wfbase{font-size:10.5px;font-weight:600;padding:0 5px;border-radius:4px;background:var(--brand-2);color:var(--brand)}.wfboard .tag{font-size:11px;padding:0 6px;line-height:17px}.wfboard .wfdue,.wfboard .wfme{font-size:11px;padding:0 6px;line-height:17px}
 .wfboard .wfwho{gap:6px;font-size:12px;flex-wrap:nowrap}.wfboard .wfwho .wkwho{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.wfdr{margin-left:auto;flex:none;white-space:nowrap}.wfboard .wftags{gap:3px}
-.okrobj{margin-bottom:12px}.okrobj.company{border-left:4px solid var(--s1)}.okrkids{margin-top:10px;padding-left:18px;border-left:2px dashed var(--border)}.okrkids .okrobj{box-shadow:none;background:var(--surface-2)}
-.okrt{font-size:17px;font-weight:700;line-height:1.35;margin:2px 0}.okrpw{display:flex;align-items:center;gap:8px;width:190px;flex:none}.okrpw.sm{width:160px}.okrbar{flex:1;height:8px;border-radius:5px;background:var(--border);overflow:hidden}.okrbar i{display:block;height:100%;border-radius:5px}.okrp{width:44px;text-align:right;font-size:14px}
-.okrkrs{margin-top:8px;display:flex;flex-direction:column}.okrkr{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}.okrv{width:190px;text-align:right;font-size:13.5px;flex:none}
-.okrconf{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;font-weight:700;font-size:13px}.okrguide ul{margin:6px 0 12px;padding-left:20px;line-height:1.6}.okrguide p{line-height:1.6}
-@media(max-width:760px){.okrkr{flex-wrap:wrap}.okrv,.okrpw,.okrpw.sm{width:auto}}
+.okcyc{color:var(--text-2);margin:-4px 0 12px;font-size:14px}.okrtabs{margin-top:4px}
+.oktodos{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.oktodo{border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));background:var(--warn-2);color:var(--warn-ink);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13.5px}.oktodo b{font-size:15px}
+.okh{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--okc) 12%,transparent);color:var(--okc)}
+.okh-ok{--okc:#0ba67e}.okh-att{--okc:#d88a12}.okh-risk{--okc:#dc5263}.okh-done{--okc:#3068e9}.okh-miss{--okc:var(--muted)}
+.okcards{display:grid;grid-template-columns:minmax(240px,1.6fr) repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.okhero{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,#102849,#235ce0);color:#fff;border:0}.okhero .small{color:rgba(255,255,255,.82)}.okht{font-weight:700;font-size:15px}
+.okring{--p:0;width:72px;height:72px;flex:none;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.22) 0);display:grid;place-items:center}.okring span{width:58px;height:58px;border-radius:50%;background:#173a73;display:grid;place-items:center;font-weight:700;font-size:15px}
+.okcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;text-align:left;font:inherit;color:var(--text)}.okcard.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}.okcard:hover{border-color:var(--brand)}
+.okcn{font-size:26px;font-weight:700;color:var(--okc)}
+.oktools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.oktools #okQ{min-width:240px;flex:0 1 320px}
+.oktree{padding:0;overflow:hidden}.okr-g{display:grid;grid-template-columns:minmax(0,1fr) 150px 220px 128px 92px;gap:12px;align-items:center;padding:10px 14px}
+.okhd{display:grid;grid-template-columns:minmax(0,1fr) 150px 220px 128px 92px;gap:12px;padding:9px 14px;background:var(--surface-2);font-size:12.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.okobj{border-top:1px solid var(--border)}.okobj>summary{list-style:none;cursor:pointer;padding-left:calc(14px + var(--dep,0)*22px)}.okobj>summary::-webkit-details-marker{display:none}
+.okobj>summary .okt::before{content:'▸';display:inline-block;width:14px;color:var(--muted);transition:transform .15s}.okobj[open]>summary .okt::before{transform:rotate(90deg)}
+.okobj.lv-company>summary{background:color-mix(in srgb,var(--brand) 5%,var(--surface))}.okobj>summary:hover{background:var(--surface-2)}
+.okt{min-width:0}.okta{font-weight:700;color:var(--text);text-decoration:none;font-size:15px;line-height:1.35}.okta:hover{color:var(--brand);text-decoration:underline}
+.okmeta{display:block;margin-top:3px;font-size:12.5px;line-height:1.6}.okkr{border-top:1px dashed var(--border);padding-left:calc(42px + var(--dep,0)*22px)}.okkt{font-weight:500}
+.okown{font-size:13.5px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.okact{text-align:right}.okc-low{color:var(--bad)}
+.okbarw{display:flex;align-items:center;gap:8px}.okbar{position:relative;flex:1;height:8px;border-radius:5px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border)}
+.okbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--okc)}.okbar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);opacity:.55;border-radius:1px}.okpct{width:52px;text-align:right;font-weight:600;font-size:13.5px}
+.okup{color:var(--good)}.okdown{color:var(--bad)}
+.oktreemap,.oktreemap ul{list-style:none;margin:0;padding:0}.oktreemap ul{margin-left:22px;padding-left:14px;border-left:2px dashed var(--border)}.oktreemap li{margin:8px 0}
+.okmap{border:1px solid var(--border);border-radius:var(--r-lg);padding:10px 12px;background:var(--surface);cursor:pointer;max-width:560px}.okmap:hover,.okmap:focus{border-color:var(--brand);outline:none}.okmap.lv-company{border-left:4px solid var(--brand)}.okmap .okbarw{margin-top:6px}
+.okhist{list-style:none;margin:0;padding:0}.okhist li{padding:7px 0;border-bottom:1px solid var(--border)}.okhist li:last-child{border-bottom:0}
+#okrDrw{position:fixed;top:0;right:0;bottom:0;width:480px;max-width:100%;background:var(--surface);border-left:1px solid var(--border);box-shadow:-12px 0 32px rgba(16,17,19,.14);z-index:45;transform:translateX(105%);transition:transform .2s ease;overflow:auto;visibility:hidden}
+#okrDrw.open{transform:none;visibility:visible}@media(min-width:761px){body:has(#okrDrw.open) #liveChip{right:496px}}.okdh{position:sticky;top:0;z-index:1;background:var(--surface);display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
+.okdh h2{font-size:17px;margin:2px 0 0;line-height:1.35;outline:none}.okdb{padding:12px 16px 24px}.okdb h3{font-size:14.5px;margin:16px 0 6px}.okdacts{gap:6px;flex-wrap:wrap;margin:10px 0}
+.okdk{border:1px solid var(--border);border-radius:var(--r-md);padding:10px 12px;margin-bottom:8px;background:var(--surface)}.okdnum{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0;font-size:12.5px;color:var(--muted)}.okdnum b{display:block;font-size:16px;color:var(--text)}
+.okdict{margin-top:6px}.okdict>summary{cursor:pointer;color:var(--brand)}.okms{list-style:none;padding:0;margin:6px 0}.okms li{padding:3px 0}
+.okwzs{display:flex;gap:6px;list-style:none;padding:0;margin:0 0 12px;flex-wrap:wrap}.okwzs li{padding:4px 10px;border-radius:999px;background:var(--surface-2);font-size:13px;color:var(--muted)}.okwzs li.on{background:var(--brand);color:#fff}.okwzs li.ok{color:var(--good-ink);background:var(--good-2)}
+.okwzt{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:60vh;overflow:auto}.okwzc{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;font:inherit;color:var(--text)}.okwzc:hover{border-color:var(--brand)}
+.okwzk{border:1px solid var(--border);border-radius:var(--r-md);padding:10px;margin-bottom:8px}.okwz4{grid-template-columns:repeat(3,minmax(0,1fr))}
+.okrguide ul{margin:6px 0 12px;padding-left:20px;line-height:1.6}.okrguide p{line-height:1.6}
+@media(max-width:1100px){.okcards{grid-template-columns:repeat(3,minmax(0,1fr))}.okhero{grid-column:1/-1}}
+@media(max-width:900px){.okhd{display:none}.okr-g{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.okr-g>.okt{grid-column:1/-1}.okr-g>.okown{order:3}.okr-g>span:nth-child(3){grid-column:1/-1;order:2}.okr-g>span:nth-child(4){order:4}.okr-g>.okact{order:5;grid-column:1/-1;text-align:left}.okact:empty{display:none}
+  .okkr{padding-left:calc(28px + var(--dep,0)*12px)}.okobj>summary{padding-left:calc(14px + var(--dep,0)*12px)}.oktools #okQ{flex:1 1 100%;min-width:0}}
+@media(max-width:760px){#okrDrw{width:100%;border-left:0}.okcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.okcard{padding:8px 10px;font-size:12.5px}.okcn{font-size:20px}.okrtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.okrtabs .chip{flex:none}.okwz4{grid-template-columns:1fr 1fr}.okring{width:60px;height:60px}.okring span{width:48px;height:48px;font-size:13px}}
 .ovclick{cursor:pointer}tr.ovclick:hover td{background:var(--hover,rgba(127,127,127,.08))}.card.tile.ovclick:hover{border-color:var(--s1)}
 .ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
 </style>
@@ -904,7 +936,7 @@ const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
 const canPage=k=>k==='tools'||k==='work'||k==='okr'||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
 const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work okr timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
+const NAV_GROUPS=[['','overview okr board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
@@ -2453,116 +2485,345 @@ async function pkReport(){const S=state.pk,[f,t]=pkPeriod();const d=await api(`/
   chart('pkC',{type:'bar',data:{labels:d.by_hour.map(x=>x.h+'h'),datasets:[{label:'Đóng xong',data:d.by_hour.map(x=>x.packed),backgroundColor:css('--s3'),borderRadius:3,stack:'s'},{label:'Giao vận chuyển',data:d.by_hour.map(x=>x.shipped),backgroundColor:css('--s1'),borderRadius:3,stack:'s'}]},
     options:Object.assign(gridOpt(false),{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:css('--border')}}},plugins:{legend:{display:true,position:'bottom'}}})})}
 // Mục tiêu OKR: chu kỳ → mục tiêu công ty / phòng ban (gắn mục tiêu cha) → KR (tự lấy số CRM hoặc nhập tay) → check-in tuần
-const okrCol=p=>p==null?'var(--border)':p>=70?'var(--good)':p>=40?'var(--warn)':'var(--bad)';
-const okrBar=p=>`<div class="okrbar"><i style="width:${Math.max(0,Math.min(100,p||0))}%;background:${okrCol(p)}"></i></div><b class="okrp" style="color:${okrCol(p)}">${p==null?'–':Math.round(p)+'%'}</b>`;
-const okrConf=c=>c==null?'<span class="small muted">chưa check-in</span>':`<span class="okrconf" style="background:${c>=7?'var(--good)':c>=5?'var(--warn)':'var(--bad)'}" title="Độ tự tin đạt KR (1–10)">${c}</span>`;
-const okrVal=(v,k)=>v==null?'–':k.metric==='revenue'?fmtK(v):fmt(v);
-async function okr(){const S=state.okr||(state.okr={tab:'tree',cycle:null,dept:''});
-  const d=await api('/okr'+(S.cycle?'?cycle='+S.cycle:''));state.okrD=d;const m=$('#main'),me=d.me,c=d.cycle;
-  const extra=`${d.cycles.length?`<select class="f" onchange="state.okr.cycle=+this.value;okr()" aria-label="Chu kỳ">${d.cycles.map(x=>`<option value="${x.id}" ${c&&x.id===c.id?'selected':''}>${esc(x.name)} (${dmy(x.start_d).slice(0,5)} → ${dmy(x.end_d).slice(0,5)})</option>`).join('')}</select>`:''}
-    ${me.boss?`<button class="btn" onclick="okrCycleForm()">＋ Chu kỳ</button>${c?`<button class="btn" onclick="okrCycleForm(state.okrD.cycle)">✎ Chu kỳ</button>`:''}`:''}
-    ${c&&(me.boss||me.dept_edit.length)?`<button class="btn primary" onclick="okrObjForm()">＋ Mục tiêu</button>`:''}`;
-  if(!c){m.innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false,extra})+`<div class="card empty"><h3 style="justify-content:center">Chưa có chu kỳ OKR nào</h3><p>${me.boss?'Bấm <b>＋ Chu kỳ</b> để tạo chu kỳ đầu tiên (vd Q1/2027: 01/01 → 31/03).':'Ban giám đốc sẽ mở chu kỳ OKR đầu tiên.'}</p></div>${okrGuide()}`;bindTopbar();return}
-  const s=d.summary,tile=(h,v,sub,cls)=>`<div class="card tile"><h3>${h}</h3><div class="v ${cls||''}">${v}</div><div class="d">${sub}</div></div>`;
-  m.innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false,extra})+`<div class="grid g4">${tile('Tiến độ mục tiêu công ty',s.company_pct==null?'–':Math.round(s.company_pct)+'%',esc(c.name)+' · '+dmy(c.start_d)+' → '+dmy(c.end_d))}
-    ${tile('Mục tiêu · KR',fmt(s.objectives)+' · '+fmt(s.krs),'công ty và phòng ban')}${tile('KR đang rủi ro',fmt(s.risk),'độ tự tin ≤ 4 ở lần check-in gần nhất',s.risk?'wkwarn':'')}
-    ${tile('Đã check-in tuần này',fmt(s.checked_week)+' / '+fmt(s.krs),'check-in mỗi thứ Hai: số hiện tại + độ tự tin')}</div>
-  <div class="subtabs" style="margin-top:14px">${[['tree','Toàn công ty'],['dept','Theo phòng'],['checkin','Check-in tuần này'],['guide','Cẩm nang OKR']].map(([k,l])=>`<span class="chip ${S.tab===k?'on':''}" onclick="state.okr.tab='${k}';okr()">${l}</span>`).join('')}</div><div id="okrBody"></div>`;
-  bindTopbar();const B=$('#okrBody'),O=d.objectives;
-  if(S.tab==='guide')B.innerHTML=okrGuide();
-  else if(S.tab==='checkin')B.innerHTML=okrCheckinList();
-  else if(S.tab==='dept'){const D=d.depts.filter(x=>O.some(o=>o.dept===x.code));if(!S.dept&&D.length)S.dept=(D.find(x=>x.code===me.dept)||D[0]).code;
-    B.innerHTML=`<div class="chips" style="margin-bottom:10px">${D.map(x=>`<button class="chip ${S.dept===x.code?'on':''}" onclick="state.okr.dept='${x.code}';okr()">${esc(x.name)}</button>`).join('')||'<span class="small muted">Chưa phòng nào đặt mục tiêu</span>'}</div>${O.filter(o=>o.level==='dept'&&o.dept===S.dept).map(o=>okrObj(o)).join('')}`}
-  else{const comp=O.filter(o=>o.level==='company'),loose=O.filter(o=>o.level==='dept'&&!comp.some(p=>p.id===o.parent_id));
-    B.innerHTML=(comp.map(o=>okrObj(o,O.filter(x=>x.parent_id===o.id))).join('')||`<div class="card empty">Chưa có mục tiêu công ty${me.boss?' — bấm <b>＋ Mục tiêu</b>':''}</div>`)
-      +(loose.length?`<h3 style="margin:18px 0 8px">Mục tiêu phòng ban chưa gắn mục tiêu công ty</h3>${loose.map(o=>okrObj(o)).join('')}`:'')}}
-function okrObj(o,kids){const d=state.okrD,dn=(d.depts.find(x=>x.code===o.dept)||{}).name||o.dept;
-  return `<div class="card okrobj ${o.level}"><div class="row" style="gap:8px;align-items:flex-start">
-    <div style="flex:1;min-width:0"><div class="small muted">${o.level==='company'?'MỤC TIÊU CÔNG TY':'PHÒNG '+esc(dn).toUpperCase()} · <span class="tag ${o.kind==='committed'?'info':'warn'}">${esc(d.kinds[o.kind]||'')}</span> · phụ trách ${esc(o.owner_name||'')}</div>
-      <div class="okrt">${esc(o.title)}</div>${o.note?`<div class="small muted">${esc(o.note)}</div>`:''}</div>
-    <div class="okrpw">${okrBar(o.pct)}</div>
-    ${o.can_edit?`<button class="btn small" onclick="okrKrForm(null,${o.id})">＋ KR</button><button class="btn small" onclick="okrObjForm(${o.id})">✎</button>`:''}</div>
-    <div class="okrkrs">${o.krs.map(k=>`<div class="okrkr"><div style="flex:1;min-width:0"><b>${esc(k.title)}</b><div class="small muted">${esc(k.owner_name||'')}${k.metric!=='manual'?' · <span class="tag info" title="'+esc(d.metrics[k.metric].name)+'">tự động từ CRM</span>':''}${k.last_note?' · “'+esc(k.last_note.slice(0,80))+'”':''}</div></div>
-      <div class="okrv">${k.hidden?'<span class="small muted">số được ẩn</span>':`${okrVal(k.current,k)} / <b>${okrVal(k.target,k)}</b> ${esc(k.unit||'')}`}</div>
-      <div class="okrpw sm">${okrBar(k.pct)}</div><div style="width:92px;text-align:center">${okrConf(k.confidence)}</div>
-      <div class="row" style="gap:4px;flex-wrap:nowrap">${o.can_checkin.includes(k.id)?`<button class="btn small primary" onclick="okrCheckin(${k.id})">Check-in</button>`:`<button class="btn small" onclick="okrCheckin(${k.id})">Lịch sử</button>`}${o.can_edit?`<button class="btn small" onclick="okrKrForm(${k.id},${o.id})">✎</button>`:''}</div></div>`).join('')||'<div class="small muted" style="padding:6px 0">Chưa có kết quả then chốt (KR) — mỗi mục tiêu nên có 2–4 KR đo được.</div>'}</div>
-    ${kids&&kids.length?`<div class="okrkids">${kids.map(x=>okrObj(x)).join('')}</div>`:''}</div>`}
-const okrFind=id=>{for(const o of state.okrD.objectives){if(o.id===id)return {o};const k=o.krs.find(x=>x.id===id);if(k)return {o,k}}return {}};
-const okrKr=id=>{for(const o of state.okrD.objectives){const k=o.krs.find(x=>x.id===id);if(k)return {o,k}}return {}};
-function okrCycleForm(c){c=c||{};const t=new Date(),y=t.getFullYear(),q=Math.floor(t.getMonth()/3)+1,nq=q===4?1:q+1,ny=q===4?y+1:y;
-  const ds=c.start_d||`${ny}-${String((nq-1)*3+1).padStart(2,'0')}-01`,de=c.end_d||(()=>{const x=new Date(ny,nq*3,0);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')})();
-  evModal(`<div class="row"><h2 style="flex:1;margin:0">${c.id?'Sửa':'Tạo'} chu kỳ OKR</h2><button class="btn" onclick="closeModal()">✕</button></div>
-  <label class="lb">Tên chu kỳ<input class="f" id="ocN" value="${esc(c.name||`Q${nq}/${ny}`)}" placeholder="Q1/2027"></label>
-  <div class="evgrid"><label class="lb">Bắt đầu<input class="f" id="ocS" type="date" value="${ds}"></label><label class="lb">Kết thúc<input class="f" id="ocE" type="date" value="${de}"></label></div>
-  <p class="small muted">Thường là một quý. OKR năm của công ty đặt thành chu kỳ riêng (vd “Năm 2027”).</p>
-  <div class="row"><button class="btn primary" onclick="evRun(this,okrCycleSave(${c.id||0}))">Lưu</button></div>`)}
-const okrCycleSave=id=>async()=>{const r=await api('/okr/cycle',{method:'POST',body:{id:id||null,name:$('#ocN').value,start:$('#ocS').value,end:$('#ocE').value}});state.okr.cycle=r.id;closeModal();okr()};
-function okrPeople(sel,dept){const P=state.okrD.people;return P.map(p=>`<option value="${esc(p.username)}" ${p.username===sel?'selected':''}>${esc(p.name)}${p.dept?' · '+esc(p.dept):''}</option>`).join('')}
-function okrObjForm(id){const d=state.okrD,o=id?okrFind(id).o:{level:d.me.boss?'company':'dept',dept:d.me.dept_edit[0]||'',owner:d.me.username,kind:'aspirational'};
-  const comp=d.objectives.filter(x=>x.level==='company'&&x.id!==id),dd=d.depts.filter(x=>d.me.boss||d.me.dept_edit.includes(x.code));
-  evModal(`<div class="row"><h2 style="flex:1;margin:0">${id?'Sửa':'Thêm'} mục tiêu (O)</h2><button class="btn" onclick="closeModal()">✕</button></div>
-  <label class="lb">Mục tiêu — ngắn, truyền cảm hứng, nói điều muốn đạt (không phải đầu việc)<textarea class="f" id="ooT" rows="2" placeholder="vd: Trở thành nhà phân phối được khách sỉ tin chọn nhất miền Bắc">${esc(o.title||'')}</textarea></label>
-  <label class="lb">Vì sao quan trọng (không bắt buộc)<textarea class="f" id="ooN" rows="2">${esc(o.note||'')}</textarea></label>
-  <div class="evgrid"><label class="lb">Cấp<select class="f" id="ooL" onchange="$('#ooDw').hidden=this.value!=='dept';$('#ooPw').hidden=this.value!=='dept'">${d.me.boss?`<option value="company" ${o.level==='company'?'selected':''}>Công ty</option>`:''}<option value="dept" ${o.level==='dept'?'selected':''}>Phòng ban</option></select></label>
-   <label class="lb" id="ooDw" ${o.level==='dept'?'':'hidden'}>Phòng<select class="f" id="ooD">${dd.map(x=>`<option value="${x.code}" ${x.code===o.dept?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
-   <label class="lb">Người phụ trách<select class="f" id="ooO">${okrPeople(o.owner)}</select></label>
-   <label class="lb">Loại<select class="f" id="ooK"><option value="aspirational" ${o.kind!=='committed'?'selected':''}>Thách thức — đạt ~70% là tốt</option><option value="committed" ${o.kind==='committed'?'selected':''}>Cam kết — phải đạt 100%</option></select></label>
-   <label class="lb" id="ooPw" ${o.level==='dept'?'':'hidden'}>Góp vào mục tiêu công ty<select class="f" id="ooP"><option value="">— chưa gắn —</option>${comp.map(x=>`<option value="${x.id}" ${x.id===o.parent_id?'selected':''}>${esc(x.title.slice(0,70))}</option>`).join('')}</select></label></div>
-  <div class="row"><button class="btn primary" onclick="evRun(this,okrObjSave(${id||0}))">Lưu</button>${id?`<button class="btn danger" onclick="okrObjDel(${id})">Xoá mục tiêu</button>`:''}</div>`)}
-const okrObjSave=id=>async()=>{const L=$('#ooL').value;await api('/okr/objective',{method:'POST',body:{id:id||null,cycle_id:state.okrD.cycle.id,level:L,dept:L==='dept'?$('#ooD').value:'',owner:$('#ooO').value,title:$('#ooT').value,note:$('#ooN').value,kind:$('#ooK').value,parent_id:L==='dept'?$('#ooP').value||null:null}});closeModal();okr()};
-async function okrObjDel(id){if(!confirm('Xoá mục tiêu này cùng mọi KR và check-in của nó?'))return;await api('/okr/objective',{method:'POST',body:{id,delete:true}});closeModal();okr()}
-function okrKrForm(kid,oid){const d=state.okrD,o=okrFind(oid).o,k=kid?okrKr(kid).k:{metric:'manual',owner:o.owner,start:0,params:{}};
-  const pr=k.params||{};
-  evModal(`<div class="row"><h2 style="flex:1;margin:0">${kid?'Sửa':'Thêm'} kết quả then chốt (KR)</h2><button class="btn" onclick="closeModal()">✕</button></div>
-  <p class="small muted" style="margin:6px 0">Mục tiêu: <b>${esc(o.title)}</b></p>
-  <label class="lb">KR — kết quả đo được, có con số (không phải việc phải làm)<input class="f" id="okT" value="${esc(k.title||'')}" placeholder="vd: Doanh số khách sỉ đạt 15 tỷ trong quý"></label>
-  <div class="evgrid"><label class="lb">Lấy số từ<select class="f" id="okM" onchange="okrKrParams()">${Object.entries(d.metrics).map(([x,v])=>`<option value="${x}" ${x===k.metric?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
-   <label class="lb">Người phụ trách KR<select class="f" id="okO">${okrPeople(k.owner)}</select></label>
-   <label class="lb" id="okSw">Chỉ tính cho sale / người bán (cách nhau dấu phẩy; trống = cả công ty)<input class="f" id="okS" value="${esc((pr.sales||[]).join(', '))}"></label>
-   <label class="lb" id="okDw">Phòng<select class="f" id="okD"><option value="">— mọi phòng —</option>${d.depts.map(x=>`<option value="${x.code}" ${x.code===pr.dept?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
-   <label class="lb" id="okWw">Chỉ tính cho người<select class="f" id="okW"><option value="">— tất cả —</option>${okrPeople(pr.who)}</select></label>
-   <label class="lb" id="okUw">Đơn vị<input class="f" id="okU" value="${esc(k.unit||'')}" placeholder="%, khách, đơn…"></label>
-   <label class="lb">Điểm xuất phát<input class="f" id="okA" inputmode="decimal" value="${k.start??0}"></label>
-   <label class="lb">Chỉ tiêu cần đạt<input class="f" id="okB" inputmode="decimal" value="${k.target??''}"></label></div>
-  <p class="small muted">Chỉ tiêu nhỏ hơn điểm xuất phát nghĩa là cần <b>giảm</b> (vd nợ quá hạn từ 8 tỷ xuống 5 tỷ). KR tự động: số tính trong khoảng ngày của chu kỳ, cập nhật theo dữ liệu CRM.</p>
-  <div class="row"><button class="btn primary" onclick="evRun(this,okrKrSave(${kid||0},${oid}))">Lưu</button>${kid?`<button class="btn danger" onclick="okrKrDel(${kid})">Xoá KR</button>`:''}</div>`);okrKrParams()}
-function okrKrParams(){const m=$('#okM').value;$('#okSw').hidden=!['revenue','buyers','new_customers'].includes(m);$('#okDw').hidden=m!=='work_done';$('#okWw').hidden=!['work_done','pack_orders'].includes(m);$('#okUw').hidden=m!=='manual'}
-const okrKrSave=(kid,oid)=>async()=>{const m=$('#okM').value,p={};if(!$('#okSw').hidden)p.sales=$('#okS').value.split(',').map(x=>x.trim()).filter(Boolean);if(!$('#okDw').hidden&&$('#okD').value)p.dept=$('#okD').value;if(!$('#okWw').hidden&&$('#okW').value)p.who=$('#okW').value;
-  await api('/okr/kr',{method:'POST',body:{id:kid||null,obj_id:oid,title:$('#okT').value,owner:$('#okO').value,metric:m,params:p,unit:$('#okU').value,start:$('#okA').value,target:$('#okB').value}});closeModal();okr()};
-async function okrKrDel(id){if(!confirm('Xoá KR này cùng lịch sử check-in?'))return;await api('/okr/kr',{method:'POST',body:{id,delete:true}});closeModal();okr()}
-async function okrCheckin(kid){const {o,k}=okrKr(kid),can=o.can_checkin.includes(kid),h=await api(`/okr/kr/${kid}/history`);
-  evModal(`<div class="row"><h2 style="flex:1;margin:0">${can?'Check-in':'Lịch sử'} KR</h2><button class="btn" onclick="closeModal()">✕</button></div>
-  <p style="margin:6px 0"><b>${esc(k.title)}</b><br><span class="small muted">${esc(o.title)}</span></p>
-  <div class="row" style="gap:16px;margin:8px 0"><span>Hiện tại: <b>${k.hidden?'(ẩn)':okrVal(k.current,k)+' '+esc(k.unit||'')}</b> / ${k.hidden?'–':okrVal(k.target,k)}</span><span class="okrpw">${okrBar(k.pct)}</span></div>
-  ${can?`${k.metric==='manual'?`<label class="lb">Số hiện tại<input class="f" id="oiV" inputmode="decimal" value="${k.current??''}"></label>`:'<p class="small muted">KR này tự lấy số từ CRM — chỉ cần chọn độ tự tin và ghi chú.</p>'}
-  <div class="lb">Độ tự tin đạt KR đến cuối chu kỳ (1 = gần như không, 10 = chắc chắn)<div class="chips" id="oiC" style="margin-top:6px">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip ${n===(k.confidence||5)?'on':''}" data-n="${n}" onclick="this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===this))">${n}</button>`).join('')}</div></div>
-  <label class="lb">Ghi chú: tuần qua làm được gì, vướng gì, cần ai hỗ trợ<textarea class="f" id="oiN" rows="2"></textarea></label>
-  <div class="row"><button class="btn primary" onclick="evRun(this,okrCheckinSave(${kid}))">Lưu check-in</button></div>`:''}
-  <h3 style="margin-top:14px">Lịch sử check-in</h3>${h.rows.length?`<div class="tablewrap" style="max-height:260px"><table><thead><tr><th>Lúc</th><th>Người</th><th class="r">Số</th><th class="r">Tự tin</th><th>Ghi chú</th></tr></thead><tbody>${h.rows.map(r=>`<tr><td class="small">${dmy(r.at)} ${(r.at||'').slice(11,16)}</td><td class="small">${esc(r.by_name)}</td><td class="r">${r.value==null?'–':okrVal(r.value,k)}</td><td class="r">${okrConf(r.confidence)}</td><td class="small">${esc(r.note||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small muted">Chưa có check-in.</p>'}`)}
-const okrCheckinSave=kid=>async()=>{const c=$('#oiC .chip.on');await api(`/okr/kr/${kid}/checkin`,{method:'POST',body:{value:$('#oiV')?$('#oiV').value:null,confidence:c?+c.dataset.n:5,note:$('#oiN').value}});toast('Đã check-in');closeModal();okr()};
-function okrCheckinList(){const d=state.okrD,L=[];d.objectives.forEach(o=>o.krs.forEach(k=>{if(o.can_checkin.includes(k.id))L.push({o,k})}));
-  return L.length?`<div class="card"><h3>KR bạn cần check-in <span class="x">làm mỗi thứ Hai, 5 phút: cập nhật số + độ tự tin + vướng mắc</span></h3><div class="okrkrs">${L.map(({o,k})=>`<div class="okrkr"><div style="flex:1;min-width:0"><b>${esc(k.title)}</b><div class="small muted">${esc(o.title)}</div></div>
-    <div class="okrv">${k.hidden?'–':okrVal(k.current,k)+' / <b>'+okrVal(k.target,k)+'</b> '+esc(k.unit||'')}</div><div class="okrpw sm">${okrBar(k.pct)}</div><div style="width:110px;text-align:center">${okrConf(k.confidence)}<div class="small muted">${k.last_at?dmy(k.last_at).slice(0,5):''}</div></div>
-    <button class="btn small primary" onclick="okrCheckin(${k.id})">Check-in</button></div>`).join('')}</div></div>`:'<div class="card empty">Bạn chưa phụ trách KR nào trong chu kỳ này.</div>'}
+// ===== Mục tiêu OKR (API /api/okr — điểm, sức khỏe, quyền đều do máy chủ tính; giao diện chỉ hiển thị) =====
+const OKR_H={done:['Hoàn thành','okh-done'],on_track:['Đúng hướng','okh-ok'],attention:['Cần chú ý','okh-att'],risk:['Có rủi ro','okh-risk'],missing:['Thiếu dữ liệu','okh-miss'],not_started:['Chưa bắt đầu','okh-miss']};
+const OKR_ST={draft:'',pending:'warn',active:'info',review:'warn',locked:'good'};
+const OKR_TABS=[['mine','Của tôi'],['dept','Phòng ban'],['company','Công ty'],['all','Tất cả'],['map','Sơ đồ liên kết'],['history','Lịch sử'],['report','Báo cáo'],['guide','Cẩm nang']];
+const okrNum=v=>v==null?'–':(Math.round(v*100)/100).toLocaleString('vi-VN');
+const okrV=(v,k)=>v==null?'–':(k&&k.unit==='đ')?fmtK(v):okrNum(v);
+const okrTag=h=>{const x=OKR_H[h]||OKR_H.missing;return `<span class="okh ${x[1]}">● ${x[0]}</span>`};
+const okrBar=(s,plan,h)=>`<div class="okbarw"><div class="okbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s==null?0:Math.round(s)}" aria-label="Tiến độ"><i class="${(OKR_H[h]||OKR_H.missing)[1]}" style="width:${Math.max(0,Math.min(100,s||0))}%"></i>${plan!=null?`<b style="left:${Math.min(100,plan)}%" title="Kế hoạch đến hôm nay: ${okrNum(plan)}%"></b>`:''}</div><span class="okpct">${s==null?'–':okrNum(s)+'%'}</span></div>`;
+const okrFold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
+const okrName=u=>((state.okrD.people.find(p=>p.username===u)||{}).name)||u||'';
+const okrDept=c=>((state.okrD.depts.find(x=>x.code===c)||{}).name)||c||'';
+const okrObjById=id=>state.okrD.objectives.find(o=>o.id===id);
+const okrKrById=id=>{for(const o of state.okrD.objectives){const k=o.krs.find(x=>x.id===id);if(k)return {o,k}}return {}};
+function okrUrl(){const S=state.okr,p=new URLSearchParams();if(S.tab)p.set('tab',S.tab);if(S.cycle)p.set('cycle',S.cycle);if(S.o)p.set('o',S.o);if(S.dept)p.set('dept',S.dept);if(S.health)p.set('h',S.health);
+  const h='#okr'+(p.toString()?'?'+p:'');S._h=h;if(location.hash!==h)history.replaceState(null,'',h)}
+function okrParse(){const S=state.okr||(state.okr={open:{}});if(S._h===location.hash)return S;const p=new URLSearchParams((location.hash.split('?')[1])||'');
+  if(p.get('tab'))S.tab=p.get('tab');if(p.get('cycle'))S.cycle=+p.get('cycle');if(p.has('dept'))S.dept=p.get('dept');S.health=p.get('h')||'';S.o=p.get('o')?+p.get('o'):null;return S}
+async function okr(){const S=okrParse();let d;
+  try{d=await api('/okr'+(S.cycle?'?cycle='+S.cycle:''))}catch(e){if(e.message==='stale')throw e;$('#main').innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false})+`<div class="card empty" role="alert">Không tải được OKR: ${esc(e.message)} <button class="btn" onclick="okr()">Thử lại</button></div>`;return}
+  state.okrD=d;const m=$('#main'),me=d.me,c=d.cycle;if(!S.tab||!OKR_TABS.some(t=>t[0]===S.tab))S.tab=me.default_tab;if(S.dept==null)S.dept=me.dept||'';
+  const canCycle=me.boss||me.hr;
+  const extra=`${d.cycles.length?`<select class="f" onchange="state.okr.cycle=+this.value;state.okr.o=null;okr()" aria-label="Chu kỳ">${d.cycles.map(x=>`<option value="${x.id}" ${c&&x.id===c.id?'selected':''}>${esc(x.name)}${x.status==='locked'?' 🔒':''}</option>`).join('')}</select>`:''}
+    ${canCycle?`<button class="btn" onclick="okrCycleForm()">＋ Chu kỳ</button>`:''}${c&&canCycle?`<button class="btn" onclick="okrCycleMenu()" aria-label="Quản lý chu kỳ">⚙ Chu kỳ</button>`:''}
+    ${c&&c.status!=='locked'?`<button class="btn primary" onclick="okrWizard()">＋ Tạo mục tiêu</button>`:''}`;
+  if(!c){m.innerHTML=topbar('Mục tiêu OKR',{dates:false,sale:false,extra})+`<div class="card empty"><h3 style="justify-content:center">Chưa có chu kỳ OKR nào</h3><p>${canCycle?'Bấm <b>＋ Chu kỳ</b> để mở chu kỳ đầu tiên (vd Quý I/2027: 01/01 → 31/03).':'Ban giám đốc / HCNS sẽ mở chu kỳ OKR đầu tiên.'}</p></div>${okrGuide()}`;bindTopbar();okrUrl();return}
+  const dl=d.days_left,stName={open:'Đang mở',review:'Chờ tổng kết',locked:'Đã khóa'}[c.status]||c.status;
+  m.innerHTML=topbar('Mục tiêu &amp; kết quả then chốt',{dates:false,sale:false,extra})+
+   `<div class="okcyc"><b>${esc(c.name)}</b> · ${dmy(c.start_d).slice(0,5)}–${dmy(c.end_d)} · ${dl<0?'đã kết thúc':dl===0?'ngày cuối':'còn <b>'+dl+'</b> ngày'} · <span class="tag ${c.status==='locked'?'good':c.status==='review'?'warn':'info'}">${stName}</span></div>
+   ${okrTodo(d)}<div class="subtabs okrtabs" role="tablist">${OKR_TABS.map(([k,l])=>`<button class="chip ${S.tab===k?'on':''}" role="tab" aria-selected="${S.tab===k}" onclick="okrTab('${k}')">${l}</button>`).join('')}</div><div id="okrBody"></div>`;
+  bindTopbar();okrBody();okrUrl();
+  if(S.o&&!$('#okrDrw.open'))okrOpen(S.o).catch(()=>{})}
+function okrTab(k){state.okr.tab=k;state.okr.health='';okr()}
+function okrTodo(d){const me=d.me.username,O=d.objectives,ap=O.filter(o=>o.perm.approve),sup=d.support.filter(s=>s.to_user===me),
+  ck=[];O.forEach(o=>o.krs.forEach(k=>{if(o.perm.checkin.includes(k.id)&&(k.owner===me||(k.collaborators||[]).includes(me))&&k.stale)ck.push({o,k})}));
+  const rv=O.filter(o=>o.rev_pending&&(o.perm.manage||d.me.boss)&&o.owner!==me);
+  if(!ap.length&&!sup.length&&!ck.length&&!rv.length)return '';
+  const it=(n,l,fn)=>n?`<button class="oktodo" onclick="${fn}"><b>${n}</b> ${l}</button>`:'';
+  return `<div class="oktodos" aria-label="Việc OKR cần bạn xử lý">${it(ck.length,'KR cần check-in tuần này',ck.length===1?`okrCheckin(${ck[0].k.id})`:"okrTab('mine')")}${it(ap.length,'mục tiêu chờ bạn duyệt',ap.length===1?`okrOpen(${ap[0].id})`:"state.okr.status='pending';okrTab('all')")}
+    ${it(rv.length,'đề xuất thay đổi chờ duyệt',`okrOpen(${rv[0]&&rv[0].id})`)}${it(sup.length,'yêu cầu hỗ trợ gửi bạn',`okrOpen(${sup[0]&&sup[0].obj_id})`)}</div>`}
+function okrScope(){const d=state.okrD,S=state.okr,me=d.me.username,O=d.objectives;
+  if(S.tab==='mine')return O.filter(o=>o.owner===me||o.created_by===me||o.krs.some(k=>k.owner===me||(k.collaborators||[]).includes(me)));
+  if(S.tab==='dept')return O.filter(o=>o.level!=='company'&&o.dept===S.dept);
+  if(S.tab==='company')return O.filter(o=>o.level==='company');return O}
+function okrBody(){const S=state.okr,B=$('#okrBody');if(!B)return;
+  if(S.tab==='guide'){B.innerHTML=okrGuide();return}if(S.tab==='history')return okrHistory();if(S.tab==='report')return okrReport();if(S.tab==='map'){B.innerHTML=okrMap();return}
+  const d=state.okrD,base=okrScope(),sm=okrSum(base),cnt=sm.counts;
+  const card=(h,n)=>`<button class="card okcard ${S.health===h?'on':''}" onclick="state.okr.health=state.okr.health==='${h}'?'':'${h}';okrBody();okrUrl()" aria-pressed="${S.health===h}"><span class="okcn ${OKR_H[h][1]}">${n}</span><span>${OKR_H[h][0]}</span></button>`;
+  const ring=sm.avg==null?0:Math.max(0,Math.min(100,sm.avg));
+  const deptSel=S.tab==='dept'?`<select class="f" onchange="state.okr.dept=this.value;okrBody();okrUrl()" aria-label="Phòng ban">${d.depts.map(x=>`<option value="${x.code}" ${x.code===S.dept?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
+  B.innerHTML=`<div class="okcards"><div class="card okhero"><div class="okring" style="--p:${ring}"><span>${sm.avg==null?'–':okrNum(sm.avg)+'%'}</span></div><div><div class="okht">${S.tab==='company'&&d.summary.company_score!=null?'Điểm công ty':'Tiến độ trung bình'}</div>
+      <div class="small">${sm.n} mục tiêu${sm.miss?` · ${sm.miss} chưa có số`:''}${d.summary.company_score!=null&&S.tab!=='company'?` · điểm công ty ${okrNum(d.summary.company_score)}%`:''}</div><div class="small">Kế hoạch đến hôm nay: ${okrNum(base[0]&&base[0].plan)}%</div></div></div>
+    ${['on_track','attention','risk','missing','done'].map(h=>card(h,cnt[h]||0)).join('')}</div>
+   <div class="oktools">${deptSel}<input class="f" id="okQ" type="search" placeholder="Tìm mục tiêu, KR, người phụ trách" value="${esc(S.q||'')}" aria-label="Tìm" oninput="state.okr.q=this.value;okrList()">
+    <select class="f" onchange="state.okr.status=this.value;okrList()" aria-label="Trạng thái"><option value="">Mọi trạng thái</option>${Object.entries(d.status).map(([k,v])=>`<option value="${k}" ${S.status===k?'selected':''}>${v}</option>`).join('')}</select>
+    <label class="small"><input type="checkbox" ${S.stale?'checked':''} onchange="state.okr.stale=this.checked;okrList()"> Chưa check-in tuần này</label>
+    <span style="flex:1"></span><button class="btn" onclick="okrFoldAll()">Mở / thu tất cả</button><button class="btn" onclick="okrCsv()">⬇ CSV</button></div>
+   <div id="okrList"></div>`;okrList()}
+function okrSum(O){const cnt={};O.forEach(o=>cnt[o.health]=(cnt[o.health]||0)+1);const have=O.filter(o=>o.score!=null);
+  return {n:O.length,miss:O.length-have.length,avg:have.length?have.reduce((a,o)=>a+o.score,0)/have.length:null,counts:cnt}}
+function okrFiltered(){const S=state.okr,q=okrFold(S.q);return okrScope().filter(o=>(!S.health||o.health===S.health)&&(!S.status||o.status===S.status)&&(!S.stale||o.stale)
+  &&(!q||okrFold([o.title,o.owner_name,okrDept(o.dept),...o.krs.map(k=>k.title+' '+k.owner_name)].join(' ')).includes(q)))}
+function okrList(){const L=$('#okrList');if(!L)return;const O=okrFiltered(),ids=new Set(O.map(o=>o.id));
+  if(!O.length){const all=okrScope().length;L.innerHTML=`<div class="card empty">${all?'Không có mục tiêu khớp bộ lọc. <button class="btn" onclick="Object.assign(state.okr,{q:\'\',health:\'\',status:\'\',stale:false});okrBody()">Xoá lọc</button>':state.okr.tab==='mine'?'Bạn chưa có mục tiêu / KR nào trong chu kỳ này.':'Chưa có mục tiêu nào ở đây.'}${state.okrD.cycle.status!=='locked'?' <button class="btn primary" onclick="okrWizard()">＋ Tạo mục tiêu</button>':''}</div>`;return}
+  const kids=id=>O.filter(o=>o.parent_id===id),roots=O.filter(o=>!o.parent_id||!ids.has(o.parent_id));
+  const tree=(o,dep)=>okrRow(o,dep)+kids(o.id).map(x=>tree(x,dep+1)).join('');
+  L.innerHTML=`<div class="card oktree"><div class="okhd" aria-hidden="true"><span>Mục tiêu / KR</span><span>Phụ trách</span><span>Tiến độ</span><span>Trạng thái</span><span></span></div>${roots.map(o=>tree(o,0)).join('')}</div>`}
+function okrRow(o,dep){const d=state.okrD,S=state.okr,open=S.open[o.id]!==false;
+  const meta=`<span class="tag ${o.level==='company'?'info':''}">${d.levels[o.level]}</span>${o.dept?` <span class="small muted">${esc(okrDept(o.dept))}</span>`:''} <span class="tag ${OKR_ST[o.status]}">${o.status_name}</span>${o.rev_pending?' <span class="tag warn">Có đề xuất thay đổi</span>':''}${o.stale?' <span class="tag warn" title="Có KR chưa check-in tuần này">Chưa check-in</span>':''}${o.low_conf?' <span class="tag bad">Tự tin thấp</span>':''}${!o.complete&&o.score!=null?` <span class="small muted" title="Điểm tạm tính trên phần trọng số đã có số">phủ ${okrNum(o.coverage)}%</span>`:''}`;
+  return `<details class="okobj lv-${o.level}" style="--dep:${dep}" ${open?'open':''} ontoggle="state.okr.open[${o.id}]=this.open"><summary class="okr-g">
+    <span class="okt"><a href="#" class="okta" onclick="event.preventDefault();okrOpen(${o.id})">${esc(o.title)}</a><span class="okmeta">${meta}</span></span>
+    <span class="okown">${esc(o.owner_name)}</span><span>${okrBar(o.score,o.plan,o.health)}</span><span title="${esc(o.health_why||'')}">${okrTag(o.health)}</span>
+    <span class="okact">${o.perm.approve?`<button class="btn small primary" onclick="event.preventDefault();okrOpen(${o.id})">Duyệt</button>`:`<button class="btn small" onclick="event.preventDefault();okrOpen(${o.id})" aria-label="Chi tiết">Chi tiết</button>`}</span></summary>
+    ${o.krs.map(k=>`<div class="okr-g okkr"><span class="okt"><span class="okkt">${esc(k.title)}</span><span class="okmeta small muted">${k.hidden?'số được ẩn':`${okrV(k.current,k)} / ${okrV(k.target,k)} ${esc(k.unit||'')}`} · trọng số ${okrNum(k.weight)}%${k.connected?` · <span title="${esc((d.metrics[k.metric]||{}).name||'')}">tự động</span>`:''}${k.confidence!=null?` · tự tin <b class="${k.confidence<=4?'okc-low':''}">${k.confidence}/10</b>`:''}${k.support_open?` · <span class="tag warn">${k.support_open} cần hỗ trợ</span>`:''}${k.last_at?' · '+dmy(k.last_at).slice(0,5):''}</span></span>
+      <span class="okown">${esc(k.owner_name)}</span><span>${okrBar(k.score,k.plan,k.health)}</span><span title="${esc(k.health_why||'')}">${okrTag(k.health)}</span>
+      <span class="okact">${o.perm.checkin.includes(k.id)?`<button class="btn small ${k.stale?'primary':''}" onclick="okrCheckin(${k.id})">Cập nhật</button>`:''}</span></div>`).join('')||`<div class="okkr small muted" style="padding:8px 14px">Chưa có KR — mỗi mục tiêu nên có 2–4 KR đo được.${o.perm.edit&&o.status==='draft'?` <button class="btn small" onclick="okrKrForm(null,${o.id})">＋ KR</button>`:''}</div>`}</details>`}
+function okrFoldAll(){const O=okrFiltered(),S=state.okr,anyOpen=O.some(o=>S.open[o.id]!==false);O.forEach(o=>S.open[o.id]=!anyOpen);okrList()}
+function okrCsv(){const ids=okrFiltered().map(o=>o.id).join(',');window.location=`/api/okr/export.csv?cycle=${state.okrD.cycle.id}&ids=${ids||0}`}
+function okrMap(){const d=state.okrD,O=d.objectives,ids=new Set(O.map(o=>o.id));if(!O.length)return '<div class="card empty">Chưa có mục tiêu nào trong chu kỳ.</div>';
+  const node=o=>{const ch=O.filter(x=>x.parent_id===o.id),al=O.filter(x=>(x.aligned||[]).includes(o.id));
+    return `<li><div class="okmap lv-${o.level}" tabindex="0" role="button" onclick="okrOpen(${o.id})" onkeydown="if(event.key==='Enter')okrOpen(${o.id})"><div class="small muted">${d.levels[o.level]}${o.dept?' · '+esc(okrDept(o.dept)):''} · ${esc(o.owner_name)}</div><b>${esc(o.title)}</b>${okrBar(o.score,o.plan,o.health)}
+      ${al.length?`<div class="small muted">Đóng góp phụ: ${al.map(x=>esc(x.title)).join('; ')}</div>`:''}</div>${ch.length?`<ul>${ch.map(node).join('')}</ul>`:''}</li>`};
+  const roots=O.filter(o=>!o.parent_id||!ids.has(o.parent_id)),loose=roots.filter(o=>o.level!=='company');
+  return `<div class="card"><p class="small muted" style="margin-top:0">Mục tiêu cấp dưới gắn vào mục tiêu cha (liên kết chính). Bấm một ô để xem chi tiết.</p><ul class="oktreemap">${roots.filter(o=>o.level==='company').map(node).join('')}</ul>
+    ${loose.length?`<h3 style="margin-top:16px">Chưa gắn mục tiêu cha</h3><ul class="oktreemap">${loose.map(node).join('')}</ul>`:''}</div>`}
+async function okrHistory(){const B=$('#okrBody');B.innerHTML='<div class="card empty">Đang tải…</div>';const r=await api(`/okr/history?cycle=${state.okrD.cycle.id}`);
+  const L={checkin:'Check-in',submit:'Gửi duyệt',approve:'Duyệt',return:'Trả về'};
+  B.innerHTML=`<div class="card">${r.rows.length?`<ul class="okhist">${r.rows.map(x=>`<li><span class="small muted">${dmy(x.at)} ${(x.at||'').slice(11,16)}</span> <span class="tag ${x.kind==='approve'?'good':x.kind==='return'?'bad':x.kind==='checkin'?'info':'warn'}">${L[x.kind]||x.kind}</span>
+    <b>${esc(x.by)}</b> — <a href="#" onclick="event.preventDefault();okrOpen(${x.obj_id})">${esc(x.obj)}</a>${x.kr?` · ${esc(x.kr)}`:''}${x.kind==='checkin'&&x.value!=null?` · ${okrNum(x.prev)} → <b>${okrNum(x.value)}</b>`:''}${x.confidence?` · tự tin ${x.confidence}/10`:''}${x.text?`<div class="small">${esc(x.text)}</div>`:''}</li>`).join('')}</ul>`:'<div class="empty">Chưa có hoạt động nào trong chu kỳ.</div>'}</div>`}
+async function okrReport(){const B=$('#okrBody'),d=state.okrD,c=d.cycle.id;B.innerHTML='<div class="card empty">Đang tải…</div>';
+  const mgr=d.me.boss||d.me.hr||d.me.manager;const [w,q,p]=await Promise.all([api(`/okr/report/weekly?cycle=${c}`),api(`/okr/report/quarter?cycle=${c}`),mgr?api(`/okr/participation?cycle=${c}`):Promise.resolve(null)]);
+  const dl=(a,b)=>a==null||b==null?'':`<span class="${a-b>=0?'okup':'okdown'}">${a-b>=0?'▲':'▼'} ${okrNum(Math.abs(a-b))}</span>`;
+  const krl=(L,empty)=>L.length?`<ul class="okhist">${L.map(k=>`<li><a href="#" onclick="event.preventDefault();okrOpen(${k.obj_id})">${esc(k.title)}</a> <span class="small muted">· ${esc(k.owner_name)} · ${esc(k.obj)}</span> ${okrTag(k.health)}</li>`).join('')}</ul>`:`<div class="small muted">${empty}</div>`;
+  B.innerHTML=`<div class="row" style="margin-bottom:10px"><button class="btn" onclick="window.location='/api/okr/export.csv?cycle=${c}'">⬇ Xuất CSV cả chu kỳ</button></div>
+   <div class="grid g2"><div class="card"><h3>Báo cáo tuần <span class="x">điểm hiện tại so với 7 ngày trước</span></h3><div class="tablewrap"><table><thead><tr><th>Mục tiêu</th><th>Phụ trách</th><th class="r">Điểm</th><th class="r">7 ngày</th><th>Trạng thái</th></tr></thead><tbody>
+     ${w.rows.map(r=>`<tr class="ovclick" onclick="okrOpen(${r.id})"><td class="name">${esc(r.title)}</td><td>${esc(r.owner_name)}</td><td class="r">${r.score==null?'–':okrNum(r.score)+'%'}</td><td class="r">${dl(r.score,r.score_7d)}</td><td>${okrTag(r.health)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có mục tiêu đã duyệt</td></tr>'}</tbody></table></div></div>
+    <div class="card"><h3>Cần chú ý</h3><h4>KR có rủi ro (${w.late.length})</h4>${krl(w.late,'Không có KR rủi ro.')}<h4>Chưa check-in tuần này (${w.stale.length})</h4>${krl(w.stale,'Mọi KR đã cập nhật.')}
+     <h4>Yêu cầu hỗ trợ đang mở (${w.support.length})</h4>${w.support.length?`<ul class="okhist">${w.support.map(s=>`<li><b>${esc(s.from_name)}</b> → <b>${esc(s.to_name)}</b>: ${esc(s.text)} <span class="small muted">· ${esc(s.kr_title)}${s.due_d?' · hạn '+dmy(s.due_d):''}</span></li>`).join('')}</ul>`:'<div class="small muted">Không có.</div>'}</div></div>
+   <div class="card" style="margin-top:12px"><h3>Tổng kết chu kỳ <span class="x">điểm công ty ${q.summary.company_score==null?'–':okrNum(q.summary.company_score)+'%'} (phủ ${okrNum(q.summary.company_coverage)}%) · trung bình danh sách ${q.summary.list_avg==null?'–':okrNum(q.summary.list_avg)+'%'}</span></h3>
+    <div class="tablewrap"><table><thead><tr><th>Mục tiêu</th><th>Cấp</th><th>Phụ trách</th><th class="r">Điểm</th><th class="r">Phủ</th><th>Trạng thái</th><th>Tổng kết</th></tr></thead><tbody>
+    ${q.rows.map(r=>`<tr class="ovclick" onclick="okrOpen(${r.id})"><td class="name">${esc(r.title)}</td><td>${d.levels[r.level]}${r.dept?' · '+esc(okrDept(r.dept)):''}</td><td>${esc(r.owner_name)}</td><td class="r">${r.score==null?'–':okrNum(r.score)+'%'}</td><td class="r">${okrNum(r.coverage)}%</td><td>${d.status[r.status]}</td><td class="small">${r.review&&r.review.result?esc(r.review.result.slice(0,80)):'<span class="muted">chưa</span>'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">Chưa có mục tiêu</td></tr>'}</tbody></table></div></div>
+   ${p?`<div class="card" style="margin-top:12px"><h3>Mức tham gia check-in tuần này <span class="x">từ ${dmy(p.week0)}</span></h3><div class="tablewrap"><table><thead><tr><th>Người phụ trách</th><th>Phòng</th><th class="r">KR</th><th class="r">Đã cập nhật</th><th class="r">Tỷ lệ</th></tr></thead><tbody>
+     ${p.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(okrDept(r.dept))}</td><td class="r">${r.n}</td><td class="r">${r.upd}</td><td class="r">${Math.round(100*r.upd/(r.n||1))}%</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có KR đang thực hiện</td></tr>'}</tbody></table></div></div>`:''}`}
+// ----- Ngăn chi tiết bên phải (480px, toàn màn hình trên điện thoại) -----
+function okrDrwEl(){let el=$('#okrDrw');if(!el){el=document.createElement('aside');el.id='okrDrw';el.setAttribute('role','dialog');el.setAttribute('aria-labelledby','okrDrwT');document.body.appendChild(el)}return el}
+function okrClose(){const el=$('#okrDrw');if(el)el.classList.remove('open');if(state.okr){state.okr.o=null;if(state.page==='okr')okrUrl()}const f=state._okrFocus;state._okrFocus=null;if(f&&f.isConnected)f.focus()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#okrDrw.open')&&!$('#modal').classList.contains('open')){okrClose();e.stopPropagation()}});
+async function okrOpen(id){if(!id)return;const el=okrDrwEl();if(!el.classList.contains('open'))state._okrFocus=document.activeElement;
+  el.innerHTML='<div class="okdh"><b id="okrDrwT">Đang tải…</b><button class="btn small" onclick="okrClose()" aria-label="Đóng">✕</button></div>';el.classList.add('open');
+  let r;try{r=await api(`/okr/obj/${id}?_=${Date.now()}`)}catch(e){el.innerHTML=`<div class="okdh"><b id="okrDrwT">Không mở được</b><button class="btn small" onclick="okrClose()" aria-label="Đóng">✕</button></div><div class="empty">${esc(e.message)}</div>`;return}
+  state.okrDet=r;state.okr.o=id;if(state.page==='okr')okrUrl();okrDrw()}
+function okrDrw(){const r=state.okrDet,o=r.objective,d=state.okrD,el=$('#okrDrw'),me=d.me.username,locked=o.status==='locked';
+  const btn=(l,fn,cls='')=>`<button class="btn small ${cls}" onclick="${fn}">${l}</button>`;
+  const acts=[o.perm.approve?btn('✓ Duyệt',`okrAct(${o.id},'approve')`,'primary')+btn('↩ Trả về',`okrReturn(${o.id})`):'',
+    o.status==='draft'&&o.perm.edit?btn('Gửi duyệt',`okrAct(${o.id},'submit')`,'primary'):'',
+    o.perm.edit&&!locked?btn('✎ Sửa mục tiêu',`okrObjForm(${o.id})`):'',o.perm.edit&&o.status==='draft'?btn('＋ KR',`okrKrForm(null,${o.id})`):'',
+    o.perm.edit&&['active','review'].includes(o.status)?btn('Tổng kết',`okrReview(${o.id})`):'',btn('Chuyển sang chu kỳ khác',`okrCarry(${o.id})`),
+    o.status==='draft'&&o.perm.edit?btn('Xoá',`okrDel(${o.id})`,'danger'):''].join('');
+  const hist=kid=>r.checkins.filter(c=>c.kr_id===kid);
+  const kr=k=>{const H=hist(k.id),df=k.dict||{};return `<div class="okdk"><div class="row" style="gap:6px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(k.title)}</b><div class="small muted">${esc(k.owner_name)} · ${d.kr_kinds[k.kind]} · trọng số ${okrNum(k.weight)}% · hạn ${dmy(k.due)}${(k.collaborators||[]).length?' · phối hợp: '+k.collaborators.map(x=>esc(okrName(x))).join(', '):''}</div></div>${okrTag(k.health)}</div>
+    ${k.kind==='number'?`<div class="okdnum"><span>Đầu kỳ<b>${k.hidden?'–':okrV(k.start,k)}</b></span><span>Hiện tại<b>${k.hidden?'ẩn':okrV(k.current,k)}</b></span><span>Đích<b>${k.hidden?'–':okrV(k.target,k)}</b></span><span>${esc(k.unit||'')}</span></div>`:''}
+    ${okrBar(k.score,k.plan,k.health)}<div class="small muted">${esc(k.health_why||'')}${k.raw!=null&&k.raw>100?` · thực đạt ${okrNum(k.raw)}% (vượt đích)`:''}</div>
+    ${k.kind==='milestone'?`<ul class="okms">${k.milestones.map(m=>`<li><label><input type="checkbox" ${m.done?'checked':''} ${o.perm.checkin.includes(k.id)?'':'disabled'} onchange="okrMs(${k.id},${m.id},this.checked)"> ${esc(m.title)} <span class="small muted">(${okrNum(m.weight)})</span></label></li>`).join('')}</ul>`:''}
+    <details class="okdict"><summary class="small">Từ điển đo lường · nguồn</summary><div class="small">${[['Định nghĩa',df.definition],['Công thức',df.formula],['Nguồn dữ liệu',k.connected?(d.metrics[k.metric]||{}).name:(df.source||'Chưa kết nối — nhập tay kèm minh chứng')],['Kỳ tính',df.period],['Người cung cấp số',df.provider]].filter(x=>x[1]).map(x=>`<div><b>${x[0]}:</b> ${esc(x[1])}</div>`).join('')||'Chưa khai báo.'}</div></details>
+    ${k.kind==='number'&&!k.hidden&&H.length?`<div class="chart" style="height:150px"><canvas id="okC${k.id}" aria-label="Biểu đồ thực tế so với kế hoạch"></canvas></div>`:''}
+    ${H.length?`<details class="okdict"><summary class="small">Lịch sử check-in (${H.length})</summary><ul class="okhist">${H.map(c=>`<li><span class="small muted">${dmy(c.at)} ${c.at.slice(11,16)} · ${esc(c.by_name)}</span>${c.value!=null?` · ${okrNum(c.prev_value)} → <b>${okrNum(c.value)}</b>`:''} · tự tin ${c.confidence}/10${c.correction_of?' · <span class="tag warn">điều chỉnh</span>':''}
+       ${[['Kết quả',c.result],['Vướng mắc',c.obstacle],['Bước tiếp',c.next_step],['Lý do',c.reason]].filter(x=>x[1]).map(x=>`<div class="small"><b>${x[0]}:</b> ${esc(x[1])}</div>`).join('')}${c.link?`<div class="small"><a href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">Minh chứng</a></div>`:''}</li>`).join('')}</ul></details>`:''}
+    <div class="row" style="gap:6px;margin-top:6px">${o.perm.checkin.includes(k.id)?btn('Cập nhật',`okrCheckin(${k.id})`,'primary'):''}${o.perm.edit&&!locked?btn('✎ Sửa KR',`okrKrForm(${k.id},${o.id})`):''}</div></div>`};
+  const sup=r.support.filter(s=>s.status==='open');
+  el.innerHTML=`<div class="okdh"><div style="min-width:0"><div class="small muted">${d.levels[o.level]}${o.dept?' · '+esc(okrDept(o.dept)):''} · ${esc(o.owner_name)} · <span class="tag ${OKR_ST[o.status]}">${o.status_name}</span></div><h2 id="okrDrwT">${esc(o.title)}</h2></div><button class="btn small" onclick="okrClose()" aria-label="Đóng">✕</button></div>
+   <div class="okdb">${okrBar(o.score,o.plan,o.health)}<div class="small muted">${okrTag(o.health)} ${esc(o.health_why||'')}${!o.complete&&o.score!=null?` · điểm tạm tính, độ phủ ${okrNum(o.coverage)}%`:''}</div>
+    ${o.note?`<p class="small">${esc(o.note)}</p>`:''}${o.parent_id&&okrObjById(o.parent_id)?`<div class="small">Mục tiêu cha: <a href="#" onclick="event.preventDefault();okrOpen(${o.parent_id})">${esc(okrObjById(o.parent_id).title)}</a></div>`:''}
+    ${r.children.length?`<div class="small">Mục tiêu con: ${r.children.map(x=>okrObjById(x)?`<a href="#" onclick="event.preventDefault();okrOpen(${x})">${esc(okrObjById(x).title)}</a>`:'').join(' · ')}</div>`:''}
+    ${!o.weight_ok&&o.krs.length?'<div class="small" style="color:var(--warn-ink)">⚠ Tổng trọng số KR chưa đúng 100%.</div>':''}
+    <div class="row okdacts">${acts}</div>
+    ${sup.length?`<h3>Yêu cầu hỗ trợ đang mở</h3>${sup.map(s=>`<div class="okdk"><b>${esc(s.from_user_name)}</b> → <b>${esc(s.to_user_name)}</b>${s.due_d?' · hạn '+dmy(s.due_d):''}<div class="small">${esc(s.text)}</div>${s.response?`<div class="small"><b>Phản hồi:</b> ${esc(s.response)}</div>`:''}
+      ${[s.to_user,s.from_user].includes(me)||o.perm.manage?`<div class="row" style="gap:6px;margin-top:4px"><input class="f" id="okSp${s.id}" placeholder="Phản hồi" style="flex:1;min-width:0"><button class="btn small" onclick="okrSup(${s.id},false)">Gửi</button><button class="btn small" onclick="okrSup(${s.id},true)">Đã xử lý</button></div>`:''}</div>`).join('')}`:''}
+    <h3>Kết quả then chốt (${o.krs.length})</h3>${o.krs.map(kr).join('')||'<div class="small muted">Chưa có KR.</div>'}
+    ${r.revisions.length?`<h3>Đề xuất thay đổi</h3>${r.revisions.map(v=>`<div class="okdk small"><b>${esc(v.by_name)}</b> · ${dmy(v.at)} · <span class="tag ${v.status==='pending'?'warn':v.status==='approved'?'good':'bad'}">${{pending:'Chờ duyệt',approved:'Đã duyệt',rejected:'Từ chối'}[v.status]}</span>
+      <div>${Object.entries(JSON.parse(v.changes||'{}')).map(([k,x])=>`${esc({target:'Đích',start_val:'Đầu kỳ',weight:'Trọng số',owner:'Người phụ trách',metric:'Nguồn',params:'Tham số'}[k]||k)} → <b>${esc(k==='owner'?okrName(x):x)}</b>`).join(' · ')}${v.kr_id?' (KR: '+esc((o.krs.find(k=>k.id===v.kr_id)||{}).title||'')+')':''}</div>${v.note?`<div class="muted">${esc(v.note)}</div>`:''}
+      ${v.status==='pending'&&r.can_revise&&v.by!==me?`<div class="row" style="gap:6px;margin-top:4px">${btn('Duyệt',`okrRev(${v.id},true)`,'primary')}${btn('Từ chối',`okrRev(${v.id},false)`)}</div>`:''}</div>`).join('')}`:''}
+    ${o.review&&o.review.result?`<h3>Tổng kết</h3><div class="okdk small">${[['Kết quả',o.review.result],['Nguyên nhân',o.review.cause],['Bài học',o.review.lesson],['Quyết định',{done:'Hoàn tất',carry:'Chuyển tiếp',drop:'Dừng'}[o.review.decision]]].filter(x=>x[1]).map(x=>`<div><b>${x[0]}:</b> ${esc(x[1])}</div>`).join('')}</div>`:''}
+    <h3>Trao đổi</h3>${r.comments.map(c=>`<div class="okdk small"><b>${esc(c.by_name)}</b> <span class="muted">${dmy(c.at)} ${c.at.slice(11,16)}</span><div>${esc(c.text)}</div></div>`).join('')||'<div class="small muted">Chưa có bình luận.</div>'}
+    <div class="row" style="gap:6px;margin-top:6px"><textarea class="f" id="okCm" rows="2" placeholder="Viết bình luận…" style="flex:1;min-width:0" aria-label="Bình luận"></textarea><button class="btn small" onclick="evRun(this,okrComment(${o.id}))">Gửi</button></div>
+    ${r.evidence.length?`<h3>Minh chứng</h3><ul class="okhist">${r.evidence.map(e=>`<li class="small"><a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.name||e.url)}</a> <span class="muted">· ${esc(e.by_name)} · ${dmy(e.at)}</span></li>`).join('')}</ul>`:''}
+    <h3>Nhật ký duyệt</h3>${r.approvals.length?`<ul class="okhist">${r.approvals.map(a=>`<li class="small">${dmy(a.at)} ${a.at.slice(11,16)} · <b>${esc(a.by_name)}</b> · ${{submit:'Gửi duyệt',approve:'Duyệt',return:'Trả về'}[a.action]||a.action}${a.note?' — '+esc(a.note):''}</li>`).join('')}</ul>`:'<div class="small muted">Chưa gửi duyệt.</div>'}</div>`;
+  o.krs.forEach(k=>{if(k.kind!=='number'||k.hidden)return;const H=hist(k.id).filter(c=>c.value!=null).slice().reverse();if(!H.length||!$('#okC'+k.id))return;
+    const c=r.cycle,s0=new Date(c.start_d),e0=new Date(k.due||c.end_d),pl=t=>{const p=Math.max(0,Math.min(1,(new Date(t.slice(0,10))-s0)/((e0-s0)||1)));return k.start+(k.target-k.start)*p};
+    chart('okC'+k.id,{type:'line',data:{labels:H.map(x=>dmy(x.at).slice(0,5)),datasets:[{label:'Thực tế',data:H.map(x=>x.value),borderColor:css('--s1'),backgroundColor:css('--s1'),tension:.25,pointRadius:3},
+      {label:'Kế hoạch',data:H.map(x=>pl(x.at)),borderColor:css('--muted'),borderDash:[5,4],pointRadius:0}]},options:Object.assign(gridOpt(false),{plugins:{legend:{display:true,position:'bottom'}}})})});
+  const h=el.querySelector('h2');if(h)h.focus({preventScroll:true})}
+const okrReload=async()=>{await okr();if(state.okr.o&&$('#okrDrw.open'))await okrOpen(state.okr.o)};
+async function okrAct(id,action,extra={}){await api(`/okr/obj/${id}/action`,{method:'POST',body:Object.assign({action},extra),done:{submit:'Đã gửi duyệt',approve:'Đã duyệt',return:'Đã trả về'}[action]});closeModal();await okrReload()}
+function okrReturn(id){evModal(`<h2>Trả về để sửa</h2><label class="lb">Lý do (bắt buộc)<textarea class="f" id="okRt" rows="3"></textarea></label><div class="row"><button class="btn primary" onclick="evRun(this,()=>okrAct(${id},'return',{note:$('#okRt').value}))">Trả về</button></div>`)}
+async function okrDel(id){if(!confirm('Xoá mục tiêu nháp này cùng mọi KR?'))return;await api('/okr/obj',{method:'POST',body:{id,delete:true}});okrClose();okr()}
+async function okrMs(kid,mid,done){try{await api(`/okr/kr/${kid}/milestone/${mid}`,{method:'POST',body:{done}})}finally{await okrReload()}}
+async function okrSup(sid,resolve){await api(`/okr/support/${sid}`,{method:'POST',body:{response:($('#okSp'+sid)||{}).value||'',resolve}});await okrReload()}
+async function okrRev(rid,approve){const note=approve?'':prompt('Lý do từ chối (không bắt buộc)')||'';await api(`/okr/revision/${rid}/decide`,{method:'POST',body:{approve,note}});await okrReload()}
+const okrComment=id=>async()=>{const t=$('#okCm').value.trim();if(!t)return toast('Nhập nội dung bình luận','err');await api('/okr/comment',{method:'POST',body:{obj_id:id,text:t}});await okrOpen(id)};
+function okrCarry(id){const d=state.okrD,C=d.cycles.filter(c=>c.status!=='locked'&&c.id!==d.cycle.id);
+  evModal(`<h2>Chuyển sang chu kỳ khác</h2><p class="small muted">Tạo bản nháp mới ở chu kỳ được chọn với cùng nội dung và KR (không mang theo số đã thực hiện), liên kết với mục tiêu này.</p>
+   ${C.length?`<label class="lb">Chu kỳ<select class="f" id="okCy">${C.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><div class="row"><button class="btn primary" onclick="evRun(this,async()=>{const r=await api('/okr/obj/${id}/action',{method:'POST',body:{action:'carry',cycle_id:+$('#okCy').value}});closeModal();state.okr.cycle=+$('#okCy').value;state.okr.o=r.id;okr()})">Tạo bản nháp</button></div>`:'<div class="empty">Chưa có chu kỳ khác đang mở — tạo chu kỳ mới trước.</div>'}`)}
+function okrReview(id){const o=state.okrDet.objective,v=o.review||{};
+  evModal(`<h2>Tổng kết mục tiêu</h2><div class="small muted">${esc(o.title)} · điểm ${o.score==null?'–':okrNum(o.score)+'%'}</div>
+   <label class="lb">Kết quả đạt được<textarea class="f" id="okRv1" rows="2">${esc(v.result||'')}</textarea></label><label class="lb">Nguyên nhân chính<textarea class="f" id="okRv2" rows="2">${esc(v.cause||'')}</textarea></label>
+   <label class="lb">Bài học<textarea class="f" id="okRv3" rows="2">${esc(v.lesson||'')}</textarea></label><label class="lb">Quyết định<select class="f" id="okRv4">${[['','—'],['done','Hoàn tất'],['carry','Chuyển tiếp sang kỳ sau'],['drop','Dừng']].map(([k,l])=>`<option value="${k}" ${v.decision===k?'selected':''}>${l}</option>`).join('')}</select></label>
+   <div class="row"><button class="btn primary" onclick="evRun(this,async()=>{await api('/okr/obj/${id}/review',{method:'POST',body:{result:$('#okRv1').value,cause:$('#okRv2').value,lesson:$('#okRv3').value,decision:$('#okRv4').value,version:${o.version}}});closeModal();await okrReload()})">Lưu tổng kết</button></div>`)}
+// ----- Check-in nhanh -----
+function okrCheckin(kid){const {o,k}=okrKrById(kid);if(!k)return;const manual=k.kind==='number'&&k.metric==='manual';state._okrNonce=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  const P=state.okrD.people;
+  evModal(`<h2>Cập nhật KR</h2><div><b>${esc(k.title)}</b><div class="small muted">${esc(o.title)}</div></div>
+   ${k.kind==='number'?`<div class="okdnum"><span>Đầu kỳ<b>${okrV(k.start,k)}</b></span><span>Hiện tại<b>${k.hidden?'ẩn':okrV(k.current,k)}</b></span><span>Đích<b>${okrV(k.target,k)}</b></span><span>${esc(k.unit||'')}</span></div>`:''}
+   ${manual?`<label class="lb">Giá trị mới (${esc(k.unit||'')})<input class="f" id="okV" inputmode="decimal" value="${k.current??''}" oninput="okrCkCalc(${kid})" autocomplete="off"></label><div class="small" id="okVp"></div>`
+     :k.kind==='binary'?`<label class="lb"><span><input type="checkbox" id="okDn" ${k.binary_done?'checked':''}> Đã hoàn thành</span></label>`
+     :k.kind==='milestone'?'<div class="small muted">Tiến độ tính theo các mốc đã đánh dấu trong ngăn chi tiết.</div>':`<div class="small muted">Số lấy tự động từ CRM: <b>${okrV(k.current,k)}</b> — chỉ cần cập nhật mức tự tin và ghi chú.</div>`}
+   <div class="lb">Mức tự tin đạt đích (1–10)<div class="chips" id="okCf" role="radiogroup">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" role="radio" aria-checked="${n===(k.confidence||7)}" class="chip ${n===(k.confidence||7)?'on':''}" data-n="${n}" onclick="okrCf(${n},${kid})">${n}</button>`).join('')}</div></div>
+   <div class="evgrid"><label class="lb">Kết quả tuần này<textarea class="f" id="okR1" rows="2"></textarea></label><label class="lb">Vướng mắc<textarea class="f" id="okR2" rows="2"></textarea></label></div>
+   <label class="lb">Bước tiếp theo<textarea class="f" id="okR3" rows="2"></textarea></label>
+   <label class="lb" id="okRsW" hidden><span>Lý do <b style="color:var(--bad)">(bắt buộc vì số đi xuống hoặc tự tin ≤ 4)</b></span><textarea class="f" id="okRs" rows="2"></textarea></label>
+   <details class="okdict"><summary class="small">Cần hỗ trợ · minh chứng</summary><div class="evgrid"><label class="lb">Nhờ ai hỗ trợ<select class="f" id="okHp"><option value="">— không —</option>${P.filter(p=>p.username!==state.okrD.me.username).map(p=>`<option value="${esc(p.username)}">${esc(p.name)}${p.dept?' · '+esc(p.dept):''}</option>`).join('')}</select></label>
+    <label class="lb">Hạn hỗ trợ<input class="f" type="date" id="okHd"></label></div><label class="lb">Nội dung cần hỗ trợ<input class="f" id="okHt"></label>
+    <div class="evgrid"><label class="lb">Đường dẫn minh chứng<input class="f" id="okLk" type="url" placeholder="https://…"></label><label class="lb">Tên minh chứng<input class="f" id="okLn"></label></div></details>
+   <div class="row"><button class="btn primary" onclick="evRun(this,okrCkSave(${kid}))">Lưu cập nhật</button><span class="small muted">Lỗi sẽ giữ nguyên nội dung đã nhập.</span></div>`);okrCkCalc(kid)}
+function okrCf(n,kid){$('#okCf').querySelectorAll('.chip').forEach(c=>{const on=+c.dataset.n===n;c.classList.toggle('on',on);c.setAttribute('aria-checked',on)});okrCkCalc(kid)}
+function okrCkCalc(kid){const {k}=okrKrById(kid),c=$('#okCf .chip.on'),conf=c?+c.dataset.n:7;let worse=false;const v=$('#okV');
+  if(v&&k.target!=null){const x=parseFloat(String(v.value).replace(',','.'));if(!isNaN(x)){const p=(x-k.start)/((k.target-k.start)||1)*100;$('#okVp').innerHTML=`Tiến độ dự kiến: <b>${okrNum(Math.max(0,Math.min(100,p)))}%</b>${p>100?` (thực đạt ${okrNum(p)}%)`:''}`;
+    worse=k.current!=null&&(k.target>=k.start?x<k.current:x>k.current)}else $('#okVp').textContent='Nhập số (dùng dấu chấm hoặc phẩy cho số lẻ)'}
+  $('#okRsW').hidden=!(worse||conf<=4)}
+const okrCkSave=kid=>async()=>{const c=$('#okCf .chip.on'),g=x=>($(x)||{}).value||'';
+  await api(`/okr/kr/${kid}/checkin`,{method:'POST',done:'Đã cập nhật KR',body:{value:$('#okV')?g('#okV'):null,done:$('#okDn')?$('#okDn').checked:undefined,confidence:c?+c.dataset.n:7,
+    result:g('#okR1'),obstacle:g('#okR2'),next_step:g('#okR3'),reason:g('#okRs'),support_user:g('#okHp'),support_due:g('#okHd'),support_text:g('#okHt'),link:g('#okLk'),link_name:g('#okLn'),nonce:state._okrNonce}});
+  closeModal();await okrReload()};
+// ----- Chu kỳ -----
+function okrCycleForm(c){c=c||{};const t=new Date(),y=t.getFullYear(),q=Math.floor(t.getMonth()/3)+1,nq=q===4?1:q+1,ny=q===4?y+1:y,R=['I','II','III','IV'];
+  const s=c.start_d||`${ny}-${String((nq-1)*3+1).padStart(2,'0')}-01`,e=c.end_d||iso(new Date(ny,nq*3,0)),DOW=['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật'];
+  evModal(`<h2>${c.id?'Sửa chu kỳ':'Chu kỳ OKR mới'}</h2><div class="evgrid"><label class="lb">Tên chu kỳ<input class="f" id="ocN" value="${esc(c.name||`Quý ${R[nq-1]}/${ny}`)}"></label>
+   <label class="lb">Loại<select class="f" id="ocK"><option value="quarter">Quý</option><option value="year" ${c.kind==='year'?'selected':''}>Năm</option></select></label>
+   <label class="lb">Bắt đầu<input class="f" type="date" id="ocS" value="${s}"></label><label class="lb">Kết thúc<input class="f" type="date" id="ocE" value="${e}"></label>
+   <label class="lb">Nhắc check-in<select class="f" id="ocD">${DOW.map((x,i)=>`<option value="${i}" ${(c.remind_dow??4)===i?'selected':''}>${x}</option>`).join('')}</select></label><label class="lb">Giờ nhắc<input class="f" type="number" min="0" max="23" id="ocH" value="${c.remind_hour??16}"></label>
+   <label class="lb">Hạn check-in<select class="f" id="ocDd">${DOW.map((x,i)=>`<option value="${i}" ${(c.due_dow??5)===i?'selected':''}>${x}</option>`).join('')}</select></label><label class="lb">Giờ hạn<input class="f" type="number" min="0" max="23" id="ocDh" value="${c.due_hour??10}"></label></div>
+   <label class="lb"><span><input type="checkbox" id="ocOn" ${c.remind_on===0?'':'checked'}> Gửi nhắc trong CRM cho người chưa check-in</span></label>
+   <label class="lb">Ngày nghỉ không nhắc (cách nhau dấu phẩy, dạng 2027-01-29)<input class="f" id="ocHo" value="${esc(JSON.parse(c.holidays||'[]').join(', '))}"></label>
+   <div class="row"><button class="btn primary" onclick="evRun(this,okrCycleSave(${c.id||0}))">Lưu</button></div>`)}
+const okrCycleSave=id=>async()=>{const r=await api('/okr/cycle',{method:'POST',body:{id:id||null,name:$('#ocN').value,kind:$('#ocK').value,start:$('#ocS').value,end:$('#ocE').value,
+  remind:{on:$('#ocOn').checked,dow:+$('#ocD').value,hour:+$('#ocH').value,due_dow:+$('#ocDd').value,due_hour:+$('#ocDh').value,holidays:$('#ocHo').value.split(',').map(x=>x.trim()).filter(Boolean)}}});state.okr.cycle=r.id;closeModal();okr()};
+function okrCycleMenu(){const d=state.okrD,c=d.cycle,me=d.me;
+  evModal(`<h2>Quản lý chu kỳ: ${esc(c.name)}</h2><div class="okdacts row">${c.status!=='locked'?`<button class="btn" onclick="okrCycleForm(state.okrD.cycle)">✎ Sửa ngày / nhắc lịch</button>`:''}
+   ${me.boss&&c.status==='open'?`<button class="btn" onclick="okrCycleSt('review')">Chuyển sang Chờ tổng kết</button>`:''}${me.boss&&c.status!=='locked'?`<button class="btn danger" onclick="okrCycleSt('lock')">🔒 Khóa chu kỳ</button>`:''}
+   ${me.admin&&c.status==='locked'?`<button class="btn" onclick="okrCycleSt('reopen')">Mở lại (cần lý do)</button>`:''}${me.boss||me.manager?`<button class="btn" onclick="okrDelegate()">Ủy quyền duyệt</button>`:''}</div>
+   <p class="small muted">Khóa chu kỳ lưu bản chụp điểm số bất biến; sau khi khóa không ai sửa được, chỉ quản trị mở lại kèm lý do (ghi nhật ký).</p>`)}
+async function okrCycleSt(action){const L={review:'Chuyển mọi mục tiêu đang thực hiện sang Chờ tổng kết?',lock:'Khóa chu kỳ? Sau khi khóa không sửa được số liệu.',reopen:'Lý do mở lại chu kỳ:'};
+  let reason='';if(action==='reopen'){reason=prompt(L.reopen)||'';if(!reason.trim())return}else if(!confirm(L[action]))return;
+  await api(`/okr/cycle/${state.okrD.cycle.id}/status`,{method:'POST',body:{action,reason}});closeModal();okr()}
+function okrDelegate(){evModal(`<h2>Ủy quyền duyệt OKR</h2><p class="small muted">Người nhận được duyệt thay bạn đến hết ngày đã chọn (vd khi đi công tác).</p><div class="evgrid"><label class="lb">Người nhận<select class="f" id="okDg">${okrPeople('')}</select></label><label class="lb">Đến hết ngày<input class="f" type="date" id="okDu"></label></div>
+  <div class="row"><button class="btn primary" onclick="evRun(this,async()=>{await api('/okr/delegate',{method:'POST',body:{to:$('#okDg').value,until:$('#okDu').value}});closeModal()})">Lưu ủy quyền</button></div>`)}
+function okrPeople(sel,dept){return state.okrD.people.filter(p=>!dept||p.dept===dept||p.username===sel).map(p=>`<option value="${esc(p.username)}" ${p.username===sel?'selected':''}>${esc(p.name)}${p.dept?' · '+esc(p.dept):''}</option>`).join('')}
+function okrParents(level,sel,self){const O=state.okrD.objectives.filter(o=>o.id!==self&&(level==='dept'?o.level==='company':o.level!=='person'));
+  return `<option value="">— không gắn —</option>`+O.map(o=>`<option value="${o.id}" ${o.id===sel?'selected':''}>${esc(o.level==='company'?'[Công ty] ':'['+okrDept(o.dept)+'] ')}${esc(o.title)}</option>`).join('')}
+// ----- Tạo mục tiêu theo bước: mẫu / trống → thông tin → KR → xem trước -----
+async function okrWizard(){const d=state.okrD,me=d.me;let T=[];try{T=await api('/okr/templates')}catch(e){}
+  const lv=me.boss?'company':me.manager?'dept':'person';
+  state.okrW={step:1,tpl:null,T,o:{level:lv,dept:lv==='company'?'':me.dept,owner:me.username,title:'',note:'',parent_id:'',kind:'aspirational',visibility:''},krs:[{title:'',kind:'number',start:0,target:'',unit:'',metric:'manual',weight:''}]};okrWz()}
+function okrWz(){const W=state.okrW,d=state.okrD,st=W.step,steps=['Mẫu','Thông tin','Kết quả then chốt','Xem trước'];
+  const head=`<h2>Tạo mục tiêu</h2><ol class="okwzs">${steps.map((s,i)=>`<li class="${i+1===st?'on':i+1<st?'ok':''}">${i+1}. ${s}</li>`).join('')}</ol>`;
+  let body='';
+  if(st===1)body=`<p class="small muted">Chọn mẫu Q1/2027 đã soạn sẵn (sửa được ở bước sau) hoặc bắt đầu trống. Mẫu chỉ là đề xuất — cần người có thẩm quyền duyệt.</p>
+    <div class="okwzt"><button class="card okwzc" onclick="okrWzTpl(null)"><b>＋ Bắt đầu trống</b><span class="small muted">Tự viết mục tiêu và KR</span></button>
+    ${W.T.map((t,i)=>okrWzLv(t)?`<button class="card okwzc" onclick="okrWzTpl(${i})"><span class="small muted">${d.levels[t.level]}${t.dept?' · '+esc(okrDept(t.dept)):''} · ${t.code}</span><b>${esc(t.title)}</b><span class="small">${t.krs.map(k=>esc(k.title)).join(' · ')}</span></button>`:'').join('')}</div>`;
+  if(st===2){const o=W.o;body=`<label class="lb">Mục tiêu (O) — ngắn, rõ hướng đi<input class="f" id="wzT" value="${esc(o.title)}" maxlength="300"></label>
+    <div class="evgrid"><label class="lb">Cấp<select class="f" id="wzL" onchange="okrWzKeep();state.okrW.o.level=this.value;okrWz()">${Object.entries(d.levels).filter(([k])=>d.me.boss||k==='person'||(k==='dept'&&d.me.manager)).map(([k,v])=>`<option value="${k}" ${o.level===k?'selected':''}>${v}</option>`).join('')}</select></label>
+     ${o.level!=='company'?`<label class="lb">Phòng ban<select class="f" id="wzD">${d.depts.map(x=>`<option value="${x.code}" ${o.dept===x.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`:'<span></span>'}
+     <label class="lb">Người phụ trách<select class="f" id="wzO" ${d.me.boss||d.me.manager?'':'disabled'}>${okrPeople(o.owner)}</select></label>
+     ${o.level!=='company'?`<label class="lb">Gắn vào mục tiêu cha<select class="f" id="wzP">${okrParents(o.level,+o.parent_id||null)}</select></label>`:'<span></span>'}
+     <label class="lb">Loại<select class="f" id="wzK">${Object.entries(d.kinds).map(([k,v])=>`<option value="${k}" ${o.kind===k?'selected':''}>${v}</option>`).join('')}</select></label>
+     <label class="lb">Ai được xem<select class="f" id="wzV"><option value="">Mặc định theo cấp</option>${Object.entries(d.vis).map(([k,v])=>`<option value="${k}" ${o.visibility===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
+    <label class="lb">Ghi chú / bối cảnh<textarea class="f" id="wzN" rows="2">${esc(o.note)}</textarea></label>`}
+  if(st===3){const sum=W.krs.reduce((a,k)=>a+(parseFloat(k.weight)||0),0),allSet=W.krs.every(k=>k.weight!==''&&k.weight!=null),noneSet=W.krs.every(k=>k.weight===''||k.weight==null);
+    body=`<p class="small muted">Mỗi mục tiêu 2–4 KR đo được. KR là <b>kết quả</b> (số khách, tỷ lệ…), không phải đầu việc. Nguồn “tự động” lấy số từ CRM; còn lại nhập tay khi check-in kèm minh chứng.</p>
+     ${W.krs.map((k,i)=>`<div class="okwzk"><div class="row" style="gap:6px"><b>KR ${i+1}</b><span style="flex:1"></span>${W.krs.length>1?`<button class="btn small" onclick="okrWzKeep();state.okrW.krs.splice(${i},1);okrWz()" aria-label="Bỏ KR ${i+1}">✕</button>`:''}</div>
+      <label class="lb">Nội dung KR<input class="f wzk" data-i="${i}" data-f="title" value="${esc(k.title)}"></label>
+      <div class="evgrid okwz4"><label class="lb">Loại<select class="f wzk" data-i="${i}" data-f="kind" onchange="okrWzKeep();okrWz()">${Object.entries(d.kr_kinds).map(([x,v])=>`<option value="${x}" ${k.kind===x?'selected':''}>${v}</option>`).join('')}</select></label>
+       ${k.kind==='number'?`<label class="lb">Nguồn số<select class="f wzk" data-i="${i}" data-f="metric">${Object.entries(d.metrics).map(([x,v])=>`<option value="${x}" ${k.metric===x?'selected':''}>${x==='manual'?'Nhập tay':'Tự động: '+esc(v.name)}</option>`).join('')}</select></label>
+       <label class="lb">Đầu kỳ<input class="f wzk" data-i="${i}" data-f="start" inputmode="decimal" value="${k.start??0}"></label><label class="lb">Đích<input class="f wzk" data-i="${i}" data-f="target" inputmode="decimal" value="${k.target??''}"></label>
+       <label class="lb">Đơn vị<input class="f wzk" data-i="${i}" data-f="unit" value="${esc(k.unit||'')}" placeholder="%, đại lý, đ…"></label>`:''}
+       <label class="lb">Trọng số (%)<input class="f wzk" data-i="${i}" data-f="weight" inputmode="decimal" value="${k.weight??''}"></label></div>
+      ${k.kind==='milestone'?'<div class="small muted">Thêm các mốc sau khi lưu (✎ Sửa KR).</div>':''}</div>`).join('')}
+     <div class="row" style="gap:6px"><button class="btn" onclick="okrWzKeep();state.okrW.krs.push({title:'',kind:'number',start:0,target:'',unit:'',metric:'manual',weight:''});okrWz()">＋ Thêm KR</button><button class="btn" onclick="okrWzKeep();okrWzSplit();okrWz()">Chia đều trọng số</button>
+      <span class="small ${allSet&&Math.abs(sum-100)>=.01||(!allSet&&!noneSet)?'okdown':'muted'}">${noneSet?'Chưa đặt trọng số → mặc định chia đều':`Tổng trọng số: ${okrNum(sum)}%${Math.abs(sum-100)>=.01||!allSet?' — cần đúng 100% trước khi gửi duyệt':''}`}</span></div>`}
+  if(st===4){const o=W.o;body=`<div class="okdk"><div class="small muted">${d.levels[o.level]}${o.dept?' · '+esc(okrDept(o.dept)):''} · ${esc(okrName(o.owner))} · ${d.kinds[o.kind]}</div><b>${esc(o.title)}</b>${o.parent_id?`<div class="small">Gắn vào: ${esc((okrObjById(+o.parent_id)||{}).title||'')}</div>`:''}</div>
+    <table class="small"><thead><tr><th>KR</th><th>Loại / nguồn</th><th class="r">Đầu kỳ → đích</th><th class="r">Trọng số</th></tr></thead><tbody>${W.krs.map(k=>`<tr><td>${esc(k.title)}</td><td>${d.kr_kinds[k.kind]}${k.kind==='number'?' · '+(k.metric==='manual'?'nhập tay':'tự động'):''}</td><td class="r">${k.kind==='number'?`${okrV(parseFloat(String(k.start).replace(',','.')),k)} → ${okrV(parseFloat(String(k.target).replace(',','.')),k)} ${k.unit==='đ'?'':esc(k.unit)}`:'–'}</td><td class="r">${k.weight===''?'chia đều':esc(k.weight)+'%'}</td></tr>`).join('')}</tbody></table>
+    <p class="small muted">“Lưu nháp” để sửa tiếp; “Lưu và gửi duyệt” chuyển cho ${o.level==='person'?'trưởng phòng':'Ban giám đốc'} duyệt. Sau khi duyệt, đổi đích / trọng số / người phụ trách cần đề xuất và được duyệt lại.</p>`}
+  evModal(head+`<div id="wzBody">${body}</div><div class="row" style="margin-top:12px">${st>1?`<button class="btn" onclick="okrWzKeep();state.okrW.step--;okrWz()">← Quay lại</button>`:''}<span style="flex:1"></span>
+    ${st>1&&st<4?`<button class="btn primary" onclick="okrWzNext()">Tiếp →</button>`:''}${st===4?`<button class="btn" onclick="evRun(this,okrWzSave(false))">Lưu nháp</button><button class="btn primary" onclick="evRun(this,okrWzSave(true))">Lưu và gửi duyệt</button>`:''}</div>`);
+  const f=$('#wzBody input,#wzBody select');if(f&&st>1)f.focus()}
+// cấp người dùng được tạo từ mẫu: BGĐ mọi cấp; trưởng phòng mẫu phòng / cá nhân; nhân viên chỉ mẫu cá nhân hoặc mẫu phòng mình (chuyển thành cá nhân)
+function okrWzLv(t){const me=state.okrD.me;if(me.boss)return t.level;if(t.level==='company')return '';if(me.manager)return t.level;return t.level==='person'||t.dept===me.dept?'person':''}
+function okrWzTpl(i){const W=state.okrW,d=state.okrD;if(i!=null){const t=W.T[i];W.tpl=t.code;Object.assign(W.o,{level:okrWzLv(t)||'person',dept:t.dept||(t.level==='company'?'':d.me.dept),title:t.title,note:'Tạo từ mẫu '+t.code});
+  W.krs=t.krs.map(k=>({title:k.title,kind:'number',start:k.start,target:k.target,unit:k.unit,metric:k.metric,weight:k.weight,source:k.source}))}W.step=2;okrWz()}
+function okrWzKeep(){const W=state.okrW;if(W.step===2){const v=x=>($(x)||{}).value;Object.assign(W.o,{title:v('#wzT')||'',dept:W.o.level==='company'?'':(v('#wzD')??W.o.dept),owner:v('#wzO')||W.o.owner,parent_id:v('#wzP')||'',kind:v('#wzK')||W.o.kind,visibility:v('#wzV')||'',note:v('#wzN')||''})}
+  if(W.step===3)document.querySelectorAll('.wzk').forEach(el=>{W.krs[+el.dataset.i][el.dataset.f]=el.value})}
+function okrWzSplit(){const W=state.okrW,n=W.krs.length,b=Math.floor(10000/n)/100;W.krs.forEach((k,i)=>k.weight=i===n-1?Math.round((100-b*(n-1))*100)/100:b)}
+function okrWzNext(){okrWzKeep();const W=state.okrW;
+  if(W.step===2&&!W.o.title.trim())return toast('Nhập nội dung mục tiêu','err');
+  if(W.step===3){if(W.krs.some(k=>!k.title.trim()))return toast('Nhập nội dung cho mọi KR','err');
+    const bad=W.krs.find(k=>k.kind==='number'&&(k.target===''||isNaN(parseFloat(String(k.target).replace(',','.')))||parseFloat(String(k.target).replace(',','.'))===parseFloat(String(k.start||0).replace(',','.'))));if(bad)return toast(`KR “${bad.title}”: đích phải là số và khác đầu kỳ`,'err');
+    const prev=W.krs.find(k=>k.kind==='number'&&k.metric!=='manual'&&!k.unit);if(prev)prev.unit=(state.okrD.metrics[prev.metric]||{}).unit||''}
+  W.step++;okrWz()}
+const okrWzSave=submit=>async()=>{const W=state.okrW,o=W.o,cid=state.okrD.cycle.id;
+  const r=await api('/okr/obj',{method:'POST',busy:'Đang tạo mục tiêu…',body:{cycle_id:cid,level:o.level,dept:o.dept,owner:o.owner,title:o.title,note:o.note,parent_id:o.parent_id||null,kind:o.kind,visibility:o.visibility||null}});
+  for(const k of W.krs)await api('/okr/kr',{method:'POST',quiet:true,body:{obj_id:r.id,title:k.title,kind:k.kind,start:k.start,target:k.target,unit:k.unit,metric:k.metric,weight:k.weight,owner:o.owner,dict:k.source?{source:k.source}:{}}});
+  if(submit){try{await api(`/okr/obj/${r.id}/action`,{method:'POST',body:{action:'submit'},done:'Đã gửi duyệt'})}catch(e){toast('Đã lưu nháp nhưng chưa gửi duyệt được: '+e.message,'err')}}
+  else toast('Đã lưu nháp');
+  closeModal();state.okr.o=r.id;await okr()};
+// ----- Sửa mục tiêu / KR -----
+function okrObjForm(id){const d=state.okrD,o=okrObjById(id),ap=['active','review'].includes(o.status);
+  evModal(`<h2>Sửa mục tiêu</h2><label class="lb">Mục tiêu<input class="f" id="ooT" value="${esc(o.title)}" maxlength="300"></label>
+   <div class="evgrid">${ap?'':`<label class="lb">Cấp<select class="f" id="ooL">${Object.entries(d.levels).filter(([k])=>k!=='company'||d.me.boss).map(([k,v])=>`<option value="${k}" ${o.level===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="lb">Phòng ban<select class="f" id="ooD"><option value="">—</option>${d.depts.map(x=>`<option value="${x.code}" ${o.dept===x.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`}
+    <label class="lb">Người phụ trách<select class="f" id="ooO">${okrPeople(o.owner)}</select></label>${o.level!=='company'?`<label class="lb">Mục tiêu cha<select class="f" id="ooP">${okrParents(o.level,o.parent_id,o.id)}</select></label>`:''}
+    <label class="lb">Loại<select class="f" id="ooK">${Object.entries(d.kinds).map(([k,v])=>`<option value="${k}" ${o.kind===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="lb">Ai được xem<select class="f" id="ooV">${Object.entries(d.vis).map(([k,v])=>`<option value="${k}" ${o.visibility===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    ${o.level==='company'?`<label class="lb">Trọng số trong điểm công ty (%)<input class="f" id="ooW" inputmode="decimal" value="${o.weight??''}" placeholder="trống = chia đều"></label>`:''}</div>
+   <label class="lb">Ghi chú<textarea class="f" id="ooN" rows="2">${esc(o.note||'')}</textarea></label>
+   ${ap?`<label class="lb">Lý do thay đổi (đổi người phụ trách / trọng số sẽ thành đề xuất chờ duyệt)<input class="f" id="ooR"></label>`:''}
+   <div class="row"><button class="btn primary" onclick="evRun(this,okrObjSave(${id}))">Lưu</button></div>`)}
+const okrObjSave=id=>async()=>{const o=okrObjById(id),v=x=>$(x)?$(x).value:undefined;
+  await api('/okr/obj',{method:'POST',body:{id,version:o.version,cycle_id:state.okrD.cycle.id,title:v('#ooT'),level:v('#ooL')||o.level,dept:v('#ooD')??o.dept,owner:v('#ooO'),parent_id:v('#ooP')||null,kind:v('#ooK'),visibility:v('#ooV'),note:v('#ooN'),weight:v('#ooW')??o.weight,reason:v('#ooR')||'',aligned:o.aligned}});
+  closeModal();await okrReload()};
+function okrKrForm(kid,oid){const d=state.okrD,o=okrObjById(oid),k=kid?o.krs.find(x=>x.id===kid):{kind:'number',metric:'manual',owner:o.owner,start:0,params:{},dict:{},milestones:[],collaborators:[],weight:''},ap=['active','review'].includes(o.status),df=k.dict||{},pr=k.params||{};
+  state._okrMs=(k.milestones||[]).map(m=>({title:m.title,weight:m.weight}));
+  evModal(`<h2>${kid?'Sửa KR':'Thêm KR'}</h2><div class="small muted">${esc(o.title)}</div>
+   <label class="lb">Nội dung KR<input class="f" id="okT" value="${esc(k.title||'')}" maxlength="300"></label>
+   <div class="evgrid"><label class="lb">Loại<select class="f" id="okK" onchange="okrKrKind()" ${ap?'disabled':''}>${Object.entries(d.kr_kinds).map(([x,v])=>`<option value="${x}" ${k.kind===x?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="lb">Người phụ trách KR<select class="f" id="okO">${okrPeople(k.owner)}</select></label>
+    <label class="lb okn">Nguồn số<select class="f" id="okM" onchange="okrKrParams()">${Object.entries(d.metrics).map(([x,v])=>`<option value="${x}" ${x===k.metric?'selected':''}>${x==='manual'?'Nhập tay (kèm minh chứng)':'Tự động: '+esc(v.name)}</option>`).join('')}</select></label>
+    <label class="lb okn">Đơn vị<input class="f" id="okU" value="${esc(k.unit||'')}"></label>
+    <label class="lb okn">Đầu kỳ<input class="f" id="okA" inputmode="decimal" value="${k.start??0}"></label><label class="lb okn">Đích<input class="f" id="okB" inputmode="decimal" value="${k.target??''}"></label>
+    <label class="lb">Trọng số (%)<input class="f" id="okWt" inputmode="decimal" value="${k.weight_set===false?'':(k.weight??'')}" placeholder="trống = chia đều"></label><label class="lb">Hạn KR<input class="f" type="date" id="okDue" value="${kid&&k.due!==d.cycle.end_d?k.due:''}"></label>
+    <label class="lb" id="okSw">Chỉ tính cho sale (tên trên KiotViet, cách nhau dấu phẩy)<input class="f" id="okS" value="${esc((pr.sales||[]).join(', '))}"></label>
+    <label class="lb" id="okDw">Chỉ tính việc của phòng<select class="f" id="okD"><option value="">— tất cả —</option>${d.depts.map(x=>`<option value="${x.code}" ${pr.dept===x.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <label class="lb" id="okWw">Chỉ tính cho người<select class="f" id="okW"><option value="">— tất cả —</option>${okrPeople(pr.who)}</select></label></div>
+   <label class="lb">Người phối hợp (được check-in)<select class="f" id="okCo" multiple size="4">${okrPeople('').replace(/<option value="([^"]*)"/g,(s,u)=>(k.collaborators||[]).includes(u.replace(/&quot;/g,'"'))?s+' selected':s)}</select></label>
+   <div id="okMsW"></div>
+   <details class="okdict" ${df.definition?'open':''}><summary class="small">Từ điển đo lường (định nghĩa, công thức, nguồn, kỳ tính)</summary><div class="evgrid"><label class="lb">Định nghĩa<input class="f" id="okF1" value="${esc(df.definition||'')}"></label><label class="lb">Công thức<input class="f" id="okF2" value="${esc(df.formula||'')}"></label>
+    <label class="lb">Nguồn dữ liệu<input class="f" id="okF3" value="${esc(df.source||'')}"></label><label class="lb">Kỳ tính<input class="f" id="okF4" value="${esc(df.period||'')}" placeholder="Lũy kế quý / theo tháng…"></label><label class="lb">Người cung cấp số<input class="f" id="okF5" value="${esc(df.provider||'')}"></label></div></details>
+   ${ap?`<label class="lb">Lý do thay đổi (đổi đích / đầu kỳ / trọng số / người phụ trách / nguồn sẽ thành đề xuất chờ duyệt)<input class="f" id="okRz"></label>`:''}
+   <div class="row"><button class="btn primary" onclick="evRun(this,okrKrSave(${kid||0},${oid}))">Lưu</button>${kid&&o.status==='draft'?`<button class="btn danger" onclick="okrKrDel(${kid})">Xoá KR</button>`:''}</div>`);okrKrKind()}
+function okrKrKind(){const kd=$('#okK').value;document.querySelectorAll('.okn').forEach(e=>e.hidden=kd!=='number');okrKrParams();
+  const W=$('#okMsW');if(kd!=='milestone'){W.innerHTML='';return}const M=state._okrMs;if(!M.length)M.push({title:'',weight:''});
+  W.innerHTML=`<div class="lb">Các mốc (trọng số tương đối)</div>${M.map((m,i)=>`<div class="row" style="gap:6px;margin-bottom:4px"><input class="f okms-t" data-i="${i}" value="${esc(m.title)}" placeholder="Mốc ${i+1}" style="flex:1;min-width:0"><input class="f okms-w" data-i="${i}" value="${m.weight??''}" placeholder="trọng số" style="width:90px" inputmode="decimal"></div>`).join('')}
+   <button class="btn small" onclick="okrMsKeep();state._okrMs.push({title:'',weight:''});okrKrKind()">＋ Mốc</button>`}
+function okrMsKeep(){document.querySelectorAll('.okms-t').forEach(e=>state._okrMs[+e.dataset.i].title=e.value);document.querySelectorAll('.okms-w').forEach(e=>state._okrMs[+e.dataset.i].weight=e.value)}
+function okrKrParams(){const num=$('#okK').value==='number',m=num?$('#okM').value:'manual';$('#okSw').hidden=!['revenue','buyers','new_customers','repurchase','reactivated','reactivated_revenue'].includes(m);$('#okDw').hidden=m!=='work_done';$('#okWw').hidden=!['work_done','pack_orders'].includes(m)}
+const okrKrSave=(kid,oid)=>async()=>{const o=okrObjById(oid),k=kid?o.krs.find(x=>x.id===kid):{},m=$('#okM').value,p={};okrMsKeep();
+  if(!$('#okSw').hidden)p.sales=$('#okS').value.split(',').map(x=>x.trim()).filter(Boolean);if(!$('#okDw').hidden&&$('#okD').value)p.dept=$('#okD').value;if(!$('#okWw').hidden&&$('#okW').value)p.who=$('#okW').value;
+  const wt=$('#okWt').value;
+  await api('/okr/kr',{method:'POST',body:{id:kid||null,obj_id:oid,version:k.version,title:$('#okT').value,kind:$('#okK').value,owner:$('#okO').value,metric:m,params:p,unit:$('#okU').value,start:$('#okA').value,target:$('#okB').value,
+    weight:wt===''&&kid&&k.weight_set===false?null:wt,due:$('#okDue').value,collaborators:[...$('#okCo').selectedOptions].map(x=>x.value),milestones:state._okrMs.filter(x=>x.title.trim()),reason:($('#okRz')||{}).value||'',
+    dict:{definition:$('#okF1').value,formula:$('#okF2').value,source:$('#okF3').value,period:$('#okF4').value,provider:$('#okF5').value}}});closeModal();await okrReload()};
+async function okrKrDel(id){if(!confirm('Xoá KR này?'))return;await api('/okr/kr',{method:'POST',body:{id,delete:true}});closeModal();await okrReload()}
 function okrGuide(){return `<div class="card okrguide"><h3>Cẩm nang OKR của LB Global</h3>
-  <p><b>OKR = Mục tiêu (O) + Kết quả then chốt (KR).</b> O trả lời “muốn đi đến đâu” — ngắn, truyền cảm hứng. KR trả lời “làm sao biết đã đến” — con số đo được, có điểm xuất phát và chỉ tiêu.</p>
-  <ul><li><b>Hai cấp:</b> Công ty (Ban giám đốc đặt, 3 mục tiêu / quý) và Phòng ban (trưởng phòng đặt, tối đa 3 mục tiêu, gắn vào mục tiêu công ty). Không bắt buộc OKR cá nhân — việc hằng ngày ở <b>Giao việc &amp; KPI</b>.</li>
-   <li><b>Mỗi mục tiêu 2–4 KR.</b> KR là <i>kết quả</i> (doanh số, số khách, tỷ lệ đúng hạn…), không phải <i>đầu việc</i> (“làm 10 bài đăng” là việc; “có 300 khách tiềm năng mới từ Facebook” là KR).</li>
-   <li><b>Cam kết</b> = phải đạt 100% (vd doanh số tối thiểu). <b>Thách thức</b> = đặt cao, đạt khoảng <b>70% là tốt</b>; đạt 100% thường nghĩa là đặt thấp.</li>
-   <li><b>OKR không gắn trực tiếp với lương thưởng.</b> Lương thưởng vẫn theo KPI năng suất / KPI chỉ tiêu / KPI sale. Tách ra để mọi người dám đặt mục tiêu cao và báo thật.</li>
-   <li><b>Minh bạch:</b> ai cũng xem được OKR của công ty và các phòng (số doanh số chỉ hiện với người được xem doanh số).</li></ul>
-  <h3>Nhịp vận hành</h3><ul>
-   <li><b>2 tuần trước quý mới:</b> Ban giám đốc chốt 3 mục tiêu công ty → các phòng đề xuất OKR phòng, gắn vào mục tiêu công ty → họp duyệt chéo.</li>
-   <li><b>Thứ Hai hằng tuần (5–15 phút):</b> người phụ trách KR <b>check-in</b> trên CRM: số hiện tại + độ tự tin 1–10 + vướng mắc. Họp giao ban chỉ bàn các KR có độ tự tin ≤ 4.</li>
-   <li><b>Giữa quý:</b> rà lại, được phép sửa KR nếu bối cảnh đổi (ghi rõ lý do).</li>
-   <li><b>Cuối quý:</b> chấm điểm (tiến độ % của từng KR), họp rút kinh nghiệm 30 phút: điều gì làm tốt, điều gì học được, OKR quý sau.</li></ul>
-  <h3>Gợi ý mục tiêu mẫu</h3><ul>
-   <li><b>Công ty:</b> “Tăng trưởng doanh số bền vững từ khách sỉ” — KR: doanh số quý đạt [__] tỷ (tự động) · số khách có mua đạt [__] · tỷ lệ khách VIP ngừng mua giảm từ [__]% xuống [__]%.</li>
-   <li><b>Sale:</b> “Giữ chân và kích hoạt lại khách cũ” — KR: [__] khách ngừng mua quay lại mua · data nóng mỗi sale ≥ [__] khách · 100% đơn qua Bước 6 trong 48 giờ.</li>
-   <li><b>Kho:</b> “Giao hàng nhanh và không sai sót” — KR: 100% đơn được quét đóng hàng (tự động) · tỷ lệ đơn đóng trong ngày ≥ [__]% · sai sót đóng hàng = 0.</li>
-   <li><b>Thu mua:</b> “Không để hết hàng bán chạy” — KR: số mã hàng bán chạy bị hết hàng ≤ [__] · hàng tồn lâu giảm [__]%.</li>
-   <li><b>Marketing:</b> “Tạo nguồn khách mới chất lượng” — KR: [__] khách mới (tự động) · [__] khách tiềm năng từ sự kiện / Facebook · [__]% khách tiềm năng mua đơn đầu.</li>
-   <li><b>Kế toán / HCNS:</b> “Vận hành gọn, số liệu đúng” — KR: nợ quá hạn giảm từ [__] xuống [__] · 100% hoá đơn được kiểm tra trong 24 giờ · tuyển đủ [__] vị trí.</li></ul></div>`}
+  <p><b>OKR = Mục tiêu (O) + Kết quả then chốt (KR).</b> O trả lời “muốn đi đến đâu” — ngắn, rõ hướng. KR trả lời “làm sao biết đã đến” — con số đo được, có điểm đầu kỳ và đích.</p>
+  <ul><li><b>Ba cấp:</b> Công ty (Ban giám đốc đặt) → Phòng ban (trưởng phòng đặt, gắn vào mục tiêu công ty) → Cá nhân (tự đặt hoặc quản lý tạo, gắn vào mục tiêu phòng). Việc hằng ngày vẫn ở <b>Giao việc &amp; KPI</b>.</li>
+   <li><b>Mỗi mục tiêu 2–4 KR</b>, tổng trọng số KR = 100%. KR là <i>kết quả</i> (số đại lý quay lại, tỷ lệ đúng hẹn…), không phải <i>đầu việc</i>.</li>
+   <li><b>Cam kết</b> = phải đạt 100%. <b>Thách thức</b> = đặt cao, đạt khoảng 70% là tốt.</li>
+   <li><b>OKR không gắn trực tiếp với lương thưởng</b> — để mọi người dám đặt mục tiêu cao và báo số thật.</li>
+   <li><b>Quyền xem:</b> mục tiêu công ty ai cũng xem; mục tiêu phòng trong phòng và cấp trên; nháp chỉ người tạo / phụ trách / quản lý. Số doanh thu chỉ hiện với người được xem doanh số.</li></ul>
+  <h3>Vòng đời</h3><ul>
+   <li><b>Nháp → Chờ duyệt → Đang thực hiện → Chờ tổng kết → Đã khóa.</b> Mục tiêu cá nhân do trưởng phòng duyệt; mục tiêu phòng / công ty do Ban giám đốc duyệt. Không ai tự duyệt mục tiêu của mình.</li>
+   <li>Sau khi duyệt, đổi <b>đích, đầu kỳ, trọng số, người phụ trách, nguồn số</b> thành <b>đề xuất thay đổi</b> — bản cũ giữ nguyên đến khi được duyệt.</li>
+   <li>Cuối kỳ: <b>Tổng kết</b> (kết quả, nguyên nhân, bài học, quyết định) → Ban giám đốc <b>khóa chu kỳ</b> (lưu bản chụp, không sửa được nữa).</li></ul>
+  <h3>Cách tính điểm (máy chủ tính, mọi màn hình cùng một số)</h3><ul>
+   <li>KR số: tiến độ = (hiện tại − đầu kỳ) / (đích − đầu kỳ) × 100 — dùng được cho chỉ số cần <b>giảm</b> (vd nợ quá hạn). Vượt đích vẫn lưu số thật, điểm tối đa 100.</li>
+   <li>KR mốc: tổng trọng số các mốc đã xác nhận. KR đạt / không đạt: 0 hoặc 100.</li>
+   <li>Điểm mục tiêu = trung bình có trọng số các KR. Thiếu số ở KR nào thì điểm là <b>tạm tính</b> kèm độ phủ.</li>
+   <li><b>Sức khỏe</b> so với kế hoạch đến hôm nay (vạch đứng trên thanh tiến độ): chậm ≤ 10 điểm % là <b>Đúng hướng</b>, 10–20 là <b>Cần chú ý</b>, &gt; 20 hoặc quá hạn chưa đạt là <b>Có rủi ro</b>.</li></ul>
+  <h3>Nhịp hằng tuần</h3><ul>
+   <li><b>Thứ Sáu</b> CRM nhắc check-in; hạn <b>thứ Bảy 10h</b>. Mỗi lần: số mới (KR nhập tay), mức tự tin 1–10, kết quả, vướng mắc, bước tiếp theo.</li>
+   <li>Số đi xuống hoặc tự tin ≤ 4 thì phải ghi lý do. Cần phòng khác giúp → chọn <b>Nhờ ai hỗ trợ</b>, người đó nhận thông báo và trả lời ngay trên CRM.</li>
+   <li>Họp giao ban chỉ bàn KR <b>Có rủi ro</b>, tự tin thấp hoặc đang chờ hỗ trợ (tab <b>Báo cáo</b>).</li></ul></div>`}
 async function stockWatch(){
   const d=await api('/report/products/expiry');const m=$('#main');const B=d.bands;const tab=state.prodTab;
   const BT={expired:'bad',m3:'bad',m6:'warn',m12:'info',ok:'good',none:''};const z=v=>v?fmt(v):'<span class="muted">–</span>';
@@ -5148,7 +5409,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
-  birthdays:['birthdays'],settings:['settings'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();
