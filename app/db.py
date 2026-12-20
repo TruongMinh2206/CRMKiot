@@ -353,17 +353,45 @@ CREATE TABLE IF NOT EXISTS pack_scans (
   username TEXT, at TEXT, note TEXT, void INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_pack_code ON pack_scans(code);
--- OKR: chu kỳ (quý / năm) → mục tiêu công ty / phòng ban (gắn mục tiêu cha) → kết quả then chốt (KR) → check-in hằng tuần
-CREATE TABLE IF NOT EXISTS okr_cycles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start_d TEXT, end_d TEXT, created TEXT, created_by TEXT);
+-- OKR (docs/okr/PLAN.md): chu kỳ năm / quý → mục tiêu công ty / phòng / cá nhân (vòng đời duyệt) → KR → check-in nối tiếp
+CREATE TABLE IF NOT EXISTS okr_cycles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, kind TEXT DEFAULT 'quarter', parent_id INTEGER, start_d TEXT, end_d TEXT,
+  status TEXT DEFAULT 'open', remind_on INTEGER DEFAULT 1, remind_dow INTEGER DEFAULT 4, remind_hour INTEGER DEFAULT 16,
+  due_dow INTEGER DEFAULT 5, due_hour INTEGER DEFAULT 10, holidays TEXT, created TEXT, created_by TEXT
+);
 CREATE TABLE IF NOT EXISTS okr_objectives (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER, level TEXT, dept TEXT, owner TEXT, title TEXT, note TEXT,
-  parent_id INTEGER, kind TEXT DEFAULT 'aspirational', position INTEGER DEFAULT 0, created TEXT, created_by TEXT
+  id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER REFERENCES okr_cycles(id), level TEXT, dept TEXT, owner TEXT, title TEXT, note TEXT,
+  parent_id INTEGER, kind TEXT DEFAULT 'aspirational', weight REAL, visibility TEXT DEFAULT 'private', status TEXT DEFAULT 'draft',
+  version INTEGER DEFAULT 1, prev_id INTEGER, review TEXT, position INTEGER DEFAULT 0, created TEXT, created_by TEXT,
+  submitted_by TEXT, approved_by TEXT, approved_at TEXT, updated TEXT
 );
+CREATE INDEX IF NOT EXISTS ix_okr_obj ON okr_objectives(cycle_id, level, dept, owner, status);
 CREATE TABLE IF NOT EXISTS okr_krs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER, title TEXT, owner TEXT, unit TEXT, start_val REAL DEFAULT 0, target REAL,
-  current REAL, metric TEXT DEFAULT 'manual', params TEXT, position INTEGER DEFAULT 0, created TEXT
+  id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER REFERENCES okr_objectives(id), title TEXT, owner TEXT, unit TEXT, kind TEXT DEFAULT 'number',
+  start_val REAL DEFAULT 0, target REAL, current REAL, metric TEXT DEFAULT 'manual', params TEXT, weight REAL, due_d TEXT, dict TEXT,
+  collaborators TEXT, binary_done INTEGER DEFAULT 0, verified_by TEXT, version INTEGER DEFAULT 1, position INTEGER DEFAULT 0, created TEXT, updated TEXT
 );
-CREATE TABLE IF NOT EXISTS okr_checkins (id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER, at TEXT, by TEXT, value REAL, confidence INTEGER, note TEXT);
+CREATE INDEX IF NOT EXISTS ix_okr_kr ON okr_krs(obj_id, owner);
+CREATE TABLE IF NOT EXISTS okr_alignments (id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER, parent_id INTEGER);
+CREATE TABLE IF NOT EXISTS okr_checkins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER REFERENCES okr_krs(id), at TEXT, by TEXT, value REAL, prev_value REAL, confidence INTEGER,
+  result TEXT, obstacle TEXT, next_step TEXT, reason TEXT, link TEXT, correction_of INTEGER, nonce TEXT, note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_okr_ci ON okr_checkins(kr_id, at);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_okr_ci_nonce ON okr_checkins(nonce) WHERE nonce IS NOT NULL;
+CREATE TABLE IF NOT EXISTS okr_milestones (id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER, title TEXT, weight REAL, verified_by TEXT, verified_at TEXT, position INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS okr_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER, action TEXT, by TEXT, note TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS okr_revisions (id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER, kr_id INTEGER, changes TEXT, status TEXT, by TEXT, at TEXT,
+  decided_by TEXT, decided_at TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS okr_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, obj_id INTEGER, kr_id INTEGER, by TEXT, text TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS okr_evidence (id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER, checkin_id INTEGER, url TEXT, name TEXT, by TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS okr_support (id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER, checkin_id INTEGER, from_user TEXT, to_user TEXT, text TEXT,
+  due_d TEXT, status TEXT DEFAULT 'open', response TEXT, resolved_by TEXT, resolved_at TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS okr_reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, kr_id INTEGER, slot TEXT, at TEXT, UNIQUE(kr_id, slot));
+CREATE TABLE IF NOT EXISTS okr_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER, data TEXT, at TEXT, by TEXT, reason TEXT);
+CREATE TABLE IF NOT EXISTS okr_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT, entity_id INTEGER, action TEXT, by TEXT, at TEXT, detail TEXT);
+CREATE INDEX IF NOT EXISTS ix_okr_audit ON okr_audit(entity, entity_id);
+CREATE TABLE IF NOT EXISTS okr_delegations (id INTEGER PRIMARY KEY AUTOINCREMENT, from_user TEXT, to_user TEXT, until_d TEXT, at TEXT, by TEXT);
 CREATE INDEX IF NOT EXISTS ix_pack_at ON pack_scans(at);
 -- Hạn nợ riêng của từng khách (số ngày được nợ); khách không có dòng ở đây dùng hạn chung
 CREATE TABLE IF NOT EXISTS debt_terms (customer_id INTEGER PRIMARY KEY, days INTEGER, note TEXT, updated TEXT, updated_by TEXT);
@@ -470,7 +498,17 @@ def init():
                         ("care_members", ("src TEXT",)),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
-                        ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT"))):
+                        ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT")),
+                        # OKR bản đầu (chưa từng lên production) → nâng cấp cột cho DB thử nghiệm cũ
+                        ("okr_cycles", ("kind TEXT DEFAULT 'quarter'", "parent_id INTEGER", "status TEXT DEFAULT 'open'", "remind_on INTEGER DEFAULT 1",
+                                        "remind_dow INTEGER DEFAULT 4", "remind_hour INTEGER DEFAULT 16", "due_dow INTEGER DEFAULT 5",
+                                        "due_hour INTEGER DEFAULT 10", "holidays TEXT")),
+                        ("okr_objectives", ("weight REAL", "visibility TEXT DEFAULT 'private'", "status TEXT DEFAULT 'draft'", "version INTEGER DEFAULT 1",
+                                            "prev_id INTEGER", "review TEXT", "submitted_by TEXT", "approved_by TEXT", "approved_at TEXT", "updated TEXT")),
+                        ("okr_krs", ("kind TEXT DEFAULT 'number'", "weight REAL", "due_d TEXT", "dict TEXT", "collaborators TEXT",
+                                     "binary_done INTEGER DEFAULT 0", "verified_by TEXT", "version INTEGER DEFAULT 1", "updated TEXT")),
+                        ("okr_checkins", ("prev_value REAL", "result TEXT", "obstacle TEXT", "next_step TEXT", "reason TEXT", "link TEXT",
+                                          "correction_of INTEGER", "nonce TEXT"))):
             have = [r[1] for r in con.execute(f"PRAGMA table_info({t})")]
             for a in adds:
                 if a.split()[0] not in have:

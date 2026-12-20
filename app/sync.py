@@ -792,6 +792,11 @@ def start_scheduler():
         time.sleep(90)
         while True:
             wait = 10
+            try:                                    # nhắc check-in OKR trong app (thứ Sáu 16h / hạn thứ Bảy 10h, mỗi KR một lần mỗi mốc)
+                from . import okr
+                okr.remind()
+            except Exception:
+                log.exception("okr remind failed")
             try:
                 from . import workflow
                 if config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET and workflow.auto_on():

@@ -1,64 +1,173 @@
-"""OKR: chu kỳ → mục tiêu công ty / phòng ban → KR (tự lấy số CRM hoặc nhập tay) → check-in; quyền sửa và ẩn số doanh số."""
-from datetime import date
+"""OKR theo đặc tả LB-OKR-Master-Prompt: công thức (ví dụ bắt buộc mục 6), quyền phía máy chủ, vòng đời duyệt,
+check-in nối tiếp, phiên bản đề xuất, khóa kỳ, chống trùng / ghi đè, xuất CSV đúng quyền. Tên người là tên giả."""
+from datetime import date, timedelta
+from decimal import Decimal
 
-from app import db, work
-from conftest import add_user, login
+from app import db, okr, work
+from app import okr_score as S
+from conftest import TODAY, add_user, login
 
-T = date.today().isoformat()
-
-
-def _cycle(c):
-    r = c.post("/api/okr/cycle", json={"name": "Quý thử", "start": T[:8] + "01", "end": T[:4] + "-12-31"})
-    assert r.status_code == 200, r.text
-    return r.json()["id"]
+T = TODAY.date()              # "hôm nay" cố định của bộ kiểm tra (work.now)
 
 
-def test_okr_luong_chinh_va_quyen(admin, client):
-    add_user("tp.kho", role="head", dept="KHO", display_name="TP Kho")
+def test_cong_thuc_bat_buoc():
+    assert round(float(S.raw_progress(0, 30, 22)), 2) == 73.33
+    assert round(float(S.raw_progress(12, 6, 8)), 2) == 66.67           # chỉ tiêu giảm
+    assert float(S.raw_progress(0, 10, 12)) == 120 and float(S.clamp(S.raw_progress(0, 10, 12))) == 100
+    assert float(S.raw_progress(50, 60, 55)) == 50                       # điểm % khác % tăng trưởng
+    assert S.raw_progress(5, 5, 7) is None                                # T = B bị chặn
+    sc, cov, full = S.weighted([(Decimal(80), 60), (Decimal(50), 40)])
+    assert float(sc) == 68 and full
+    sc, cov, full = S.weighted([(Decimal(80), 60), (None, 40)])          # thiếu số → điểm tạm tính + độ phủ
+    assert float(sc) == 80 and float(cov) == 60 and not full
+    assert S.health(Decimal(57), Decimal(67))[0] == "on_track"
+    assert S.health(Decimal(47), Decimal(67))[0] == "attention"
+    assert S.health(Decimal(46), Decimal(67))[0] == "risk"
+    assert S.health(Decimal(100), Decimal(67))[0] == "done"
+    assert S.health(None, Decimal(67))[0] == "missing"
+    assert S.health(Decimal(90), Decimal(67), complete=False)[0] == "missing"   # thiếu dữ liệu không tô xanh
+    assert S.health(Decimal(10), None)[0] == "not_started"
+    assert S.kr_score({"kind": "milestone"}, [{"weight": 30, "verified_by": "a"}, {"weight": 70, "verified_by": None}])[1] == 30
+    assert S.kr_score({"kind": "binary", "binary_done": 1})[1] == 100
+
+
+def _people():
+    add_user("sep.a", role="bgd", dept="BGD", display_name="Sếp A")
+    add_user("sep.b", role="bgd", dept="BGD", display_name="Sếp B")
+    add_user("tp.kd", role="head", dept="SALE", display_name="TP Kinh doanh")
+    add_user("nv.kd", role="sale", dept="SALE", sale_name="Sale 1", display_name="NV Kinh doanh")
     add_user("nv.kho", role="kho", dept="KHO", display_name="NV Kho")
+    add_user("tp.kho", role="head", dept="KHO", display_name="TP Kho")
     add_user("hc.a", role="hcns", dept="HCNS", display_name="HCNS A")
     work._people_cache[1] = None
+
+
+def test_vong_doi_va_quyen(client):
+    _people()
+    L = lambda u: login(client, u)                                       # noqa: E731 — client dùng chung: đăng nhập lại khi đổi người
+    assert L("nv.kd").post("/api/okr/cycle", json={"name": "x", "start": str(T), "end": str(T)}).status_code == 403
+    cid = L("hc.a").post("/api/okr/cycle", json={"name": "Quý thử", "start": str(T - timedelta(days=30)), "end": str(T + timedelta(days=60))}).json()["id"]
+
+    assert L("tp.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "company", "title": "x"}).status_code == 403
+    c1 = L("sep.a").post("/api/okr/obj", json={"cycle_id": cid, "level": "company", "title": "Tăng trưởng bền vững từ đại lý"}).json()["id"]
+    L("sep.a").post("/api/okr/kr", json={"obj_id": c1, "title": "Doanh thu", "start": 0, "target": 30, "weight": 60})
+    assert L("sep.a").post(f"/api/okr/obj/{c1}/action", json={"action": "submit"}).status_code == 400     # thiếu trọng số KR còn lại
+    L("sep.a").post("/api/okr/kr", json={"obj_id": c1, "title": "Tỷ lệ mua lại", "start": 50, "target": 70, "weight": 40})
+    assert L("sep.a").post(f"/api/okr/obj/{c1}/action", json={"action": "submit"}).json()["status"] == "pending"
+    assert L("sep.a").post(f"/api/okr/obj/{c1}/action", json={"action": "submit"}).status_code == 409     # gửi trùng
+    assert L("sep.a").post(f"/api/okr/obj/{c1}/action", json={"action": "approve"}).status_code == 403    # cấm tự duyệt
+    assert L("sep.b").post(f"/api/okr/obj/{c1}/action", json={"action": "approve"}).json()["status"] == "active"
+
+    assert L("tp.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "dept", "dept": "KHO", "title": "x"}).status_code == 403
+    d1 = L("tp.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "dept", "dept": "SALE", "title": "Khôi phục đại lý ngừng nhập",
+                                                  "parent_id": c1}).json()["id"]
+    L("tp.kd").post("/api/okr/kr", json={"obj_id": d1, "title": "Đại lý quay lại", "start": 0, "target": 60})
+    L("tp.kd").post(f"/api/okr/obj/{d1}/action", json={"action": "submit"})
+    assert L("tp.kho").post(f"/api/okr/obj/{d1}/action", json={"action": "approve"}).status_code in (403, 404)
+    assert L("sep.a").post(f"/api/okr/obj/{d1}/action", json={"action": "return"}).status_code == 400
+    assert L("sep.a").post(f"/api/okr/obj/{d1}/action", json={"action": "return", "note": "Thiếu KR doanh thu"}).json()["status"] == "draft"
+    L("tp.kd").post(f"/api/okr/obj/{d1}/action", json={"action": "submit"})
+    assert L("sep.a").post(f"/api/okr/obj/{d1}/action", json={"action": "approve"}).json()["status"] == "active"
+
+    p1 = L("nv.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "person", "dept": "SALE", "title": "Tái kích hoạt đại lý Hà Nội",
+                                                 "parent_id": d1}).json()["id"]
+    kp = L("nv.kd").post("/api/okr/kr", json={"obj_id": p1, "title": "Đại lý quay lại", "start": 0, "target": 15, "unit": "đại lý"}).json()["id"]
+    L("nv.kd").post(f"/api/okr/obj/{p1}/action", json={"action": "submit"})
+    assert L("nv.kho").get(f"/api/okr/obj/{p1}").status_code == 404                                       # truy cập khác phòng bằng ID
+    assert p1 not in [o["id"] for o in L("nv.kho").get(f"/api/okr?cycle={cid}").json()["objectives"]]
+    assert L("tp.kho").post(f"/api/okr/obj/{p1}/action", json={"action": "approve"}).status_code in (403, 404)
+    assert L("tp.kd").post(f"/api/okr/obj/{p1}/action", json={"action": "approve"}).json()["status"] == "active"
+
+    c = L("nv.kd")
+    assert c.post(f"/api/okr/kr/{kp}/checkin", json={"value": 9, "confidence": 7, "result": "Thêm 4 đại lý", "nonce": "n1"}).status_code == 200
+    assert c.post(f"/api/okr/kr/{kp}/checkin", json={"value": 9, "confidence": 7, "nonce": "n1"}).json().get("duplicate")
+    assert c.post(f"/api/okr/kr/{kp}/checkin", json={"value": 8, "confidence": 6}).status_code == 400          # số giảm cần lý do
+    assert c.post(f"/api/okr/kr/{kp}/checkin", json={"value": 9, "confidence": 4, "reason": "3 đại lý chờ lịch hàng", "obstacle": "Chờ lịch hàng",
+                                                     "support_user": "tp.kd", "support_due": str(T + timedelta(days=3))}).status_code == 200
+    sid = db.one("SELECT id FROM okr_support WHERE kr_id=?", (kp,))["id"]
+    assert L("nv.kho").post(f"/api/okr/support/{sid}", json={"response": "x"}).status_code == 403
+    assert L("tp.kd").post(f"/api/okr/support/{sid}", json={"response": "Đã nhờ Thu mua xác nhận lịch", "resolve": True}).status_code == 200
+    assert L("nv.kho").post(f"/api/okr/kr/{kp}/checkin", json={"value": 10, "confidence": 8}).status_code in (403, 404)
+
+    d = L("tp.kd").get(f"/api/okr?cycle={cid}").json()
+    P = next(o for o in d["objectives"] if o["id"] == p1)
+    assert P["krs"][0]["current"] == 9 and P["score"] == 60.0 and P["krs"][0]["low_conf"]
+    det = L("nv.kd").get(f"/api/okr/obj/{p1}").json()
+    assert len(det["checkins"]) == 2 and det["support"][0]["status"] == "resolved"
+
+    v = det["objective"]["krs"][0]["version"]                           # sửa đích sau duyệt → đề xuất, giữ bản cũ
+    L("nv.kd").post("/api/okr/kr", json={"id": kp, "title": "Đại lý quay lại", "start": 0, "target": 20, "unit": "đại lý", "version": v,
+                                          "reason": "Thêm khu vực"})
+    assert db.one("SELECT target FROM okr_krs WHERE id=?", (kp,))["target"] == 15
+    rid = db.one("SELECT id FROM okr_revisions WHERE kr_id=? AND status='pending'", (kp,))["id"]
+    assert L("nv.kd").post(f"/api/okr/revision/{rid}/decide", json={"approve": True}).status_code == 403
+    assert L("tp.kd").post(f"/api/okr/revision/{rid}/decide", json={"approve": True}).status_code == 200
+    assert db.one("SELECT target FROM okr_krs WHERE id=?", (kp,))["target"] == 20
+    assert L("tp.kd").post("/api/okr/kr", json={"id": kp, "title": "Đổi tên", "start": 0, "target": 20, "version": v}).status_code == 409
+
+    assert L("sep.a").post("/api/okr/obj", json={"id": d1, "cycle_id": cid, "level": "dept", "dept": "SALE", "title": "Khôi phục đại lý ngừng nhập",
+                                                  "parent_id": p1}).status_code == 400              # liên kết vòng
+
+    L("nv.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "person", "dept": "SALE", "title": "=HYPERLINK(\"x\")"})
+    csv_kd = L("nv.kd").get(f"/api/okr/export.csv?cycle={cid}").content.decode("utf-8-sig")
+    assert "'=HYPERLINK" in csv_kd and "Tái kích hoạt" in csv_kd
+    assert "Tái kích hoạt" not in L("nv.kho").get(f"/api/okr/export.csv?cycle={cid}").content.decode("utf-8-sig")
+
+    assert L("tp.kd").post(f"/api/okr/cycle/{cid}/status", json={"action": "lock"}).status_code == 403
+    assert L("sep.a").post(f"/api/okr/cycle/{cid}/status", json={"action": "review"}).status_code == 200
+    assert L("nv.kd").post(f"/api/okr/obj/{p1}/review", json={"result": "Đạt 9/15", "cause": "Thiếu hàng", "lesson": "Chốt lịch hàng sớm",
+                                                              "decision": "carry"}).status_code == 200
+    assert L("sep.a").post(f"/api/okr/cycle/{cid}/status", json={"action": "lock"}).status_code == 200
+    assert db.one("SELECT COUNT(*) n FROM okr_snapshots WHERE cycle_id=?", (cid,))["n"] == 1
+    assert L("nv.kd").post(f"/api/okr/kr/{kp}/checkin", json={"value": 12, "confidence": 8}).status_code == 409
+    assert L("sep.a").post("/api/okr/obj", json={"id": c1, "title": "Sửa sau khóa"}).status_code == 409
+    assert L("sep.a").post(f"/api/okr/cycle/{cid}/status", json={"action": "reopen", "reason": "x"}).status_code == 403
+    adm = login(client, "admin", "admin-test")
+    assert adm.post(f"/api/okr/cycle/{cid}/status", json={"action": "reopen"}).status_code == 400
+    assert adm.post(f"/api/okr/cycle/{cid}/status", json={"action": "reopen", "reason": "Kế toán chốt lại số"}).status_code == 200
+    assert db.one("SELECT COUNT(*) n FROM okr_audit WHERE entity='cycle' AND action='reopen'")["n"] == 1
+
+
+def test_diem_cong_ty_chi_tinh_muc_tieu_da_duyet_va_an_so_doanh_thu(client):
+    _people()
     with db.cursor() as con:
-        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,sold_by_name) VALUES(1,'HD1',1,?,1,600,'Sale A')", (T + " 10:00:00",))
-        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,sold_by_name) VALUES(2,'HD2',2,?,1,400,'Sale B')", (T + " 11:00:00",))
-        con.execute("INSERT INTO pack_scans(code,step,username,at) VALUES('HD1','packed','nv.kho',?)", (T + " 09:00:00",))
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,sold_by_name) VALUES(1,'HD1',1,?,1,600,'Sale 1')", (str(T) + " 10:00:00",))
+    L = lambda u: login(client, u)                                       # noqa: E731
+    cid = L("sep.a").post("/api/okr/cycle", json={"name": "Q", "start": str(T - timedelta(days=10)), "end": str(T + timedelta(days=10))}).json()["id"]
+    a = L("sep.a").post("/api/okr/obj", json={"cycle_id": cid, "level": "company", "title": "Doanh thu", "visibility": "company"}).json()["id"]
+    L("sep.a").post("/api/okr/kr", json={"obj_id": a, "title": "Doanh thu 1.000", "start": 0, "target": 1000, "metric": "revenue", "weight": 100})
+    L("sep.a").post(f"/api/okr/obj/{a}/action", json={"action": "submit"})
+    L("sep.b").post(f"/api/okr/obj/{a}/action", json={"action": "approve"})
+    L("sep.a").post("/api/okr/obj", json={"cycle_id": cid, "level": "company", "title": "Nháp chưa duyệt"})
+    d = L("sep.a").get(f"/api/okr?cycle={cid}").json()
+    assert d["summary"]["company_score"] == 60.0 and d["summary"]["company_n"] == 1
+    h = L("hc.a").get(f"/api/okr?cycle={cid}").json()                  # HCNS không xem doanh số: thấy %, không thấy số
+    kr = h["objectives"][0]["krs"][0]
+    assert kr["hidden"] and kr["current"] is None and kr["score"] == 60.0
+    assert "Nháp chưa duyệt" not in [o["title"] for o in h["objectives"]]
 
-    assert login(client, "tp.kho").post("/api/okr/cycle", json={"name": "x", "start": T, "end": T}).status_code == 403
-    adm = lambda: login(client, "admin", "admin-test")          # một client dùng chung: đăng nhập lại khi đổi người
-    admin = adm()
-    cid = _cycle(admin)
-    co = admin.post("/api/okr/objective", json={"cycle_id": cid, "level": "company", "title": "Tăng trưởng bền vững", "kind": "committed"}).json()["id"]
-    admin.post("/api/okr/kr", json={"obj_id": co, "title": "Doanh số đạt 2.000", "metric": "revenue", "start": 0, "target": 2000})
-    admin.post("/api/okr/kr", json={"obj_id": co, "title": "Doanh số Sale A đạt 600", "metric": "revenue", "params": {"sales": ["Sale A"]}, "target": 600})
 
-    tp = login(client, "tp.kho")
-    assert tp.post("/api/okr/objective", json={"cycle_id": cid, "level": "company", "title": "x"}).status_code == 403
-    assert tp.post("/api/okr/objective", json={"cycle_id": cid, "level": "dept", "dept": "HCNS", "title": "x"}).status_code == 403
-    ko = tp.post("/api/okr/objective", json={"cycle_id": cid, "level": "dept", "dept": "KHO", "title": "Giao hàng nhanh", "parent_id": co}).json()["id"]
-    k1 = tp.post("/api/okr/kr", json={"obj_id": ko, "title": "Đơn đóng đạt 4", "metric": "pack_orders", "target": 4, "owner": "nv.kho"}).json()["id"]
-    k2 = tp.post("/api/okr/kr", json={"obj_id": ko, "title": "Sai sót còn 0", "metric": "manual", "start": 10, "target": 0, "unit": "lỗi"}).json()["id"]
+def test_nhac_checkin_moi_moc_mot_lan(client):
+    from datetime import datetime
+    _people()
+    L = lambda u: login(client, u)                                       # noqa: E731
+    cid = L("sep.a").post("/api/okr/cycle", json={"name": "Q", "start": "2026-01-01", "end": "2026-12-31"}).json()["id"]
+    o = L("tp.kd").post("/api/okr/obj", json={"cycle_id": cid, "level": "dept", "dept": "SALE", "title": "Mục tiêu phòng"}).json()["id"]
+    L("tp.kd").post("/api/okr/kr", json={"obj_id": o, "title": "KR", "start": 0, "target": 10, "owner": "nv.kd"})
+    L("tp.kd").post(f"/api/okr/obj/{o}/action", json={"action": "submit"})
+    L("sep.a").post(f"/api/okr/obj/{o}/action", json={"action": "approve"})
+    fri = datetime(2026, 12, 11, 16, 30)                                  # thứ Sáu 16h30
+    assert okr.remind(fri) == 1 and okr.remind(fri) == 0                  # mỗi KR một lần mỗi mốc
+    assert okr.remind(datetime(2026, 12, 10, 16, 30)) == 0               # thứ Năm: không nhắc
 
-    nv = login(client, "nv.kho")                       # người phụ trách KR check-in được KR của mình, không sửa được mục tiêu
-    assert nv.post(f"/api/okr/kr/{k1}/checkin", json={"confidence": 8, "note": "ổn"}).status_code == 200
-    assert nv.post(f"/api/okr/kr/{k2}/checkin", json={"value": 5, "confidence": 6}).status_code == 403
-    assert nv.post("/api/okr/kr", json={"id": k1, "title": "x", "target": 1}).status_code == 403
-    assert login(client, "tp.kho").post(f"/api/okr/kr/{k2}/checkin", json={"value": 4, "confidence": 4}).status_code == 200
 
-    d = adm().get("/api/okr").json()
-    O = {o["id"]: o for o in d["objectives"]}
-    krs = {k["title"]: k for k in O[co]["krs"]}
-    assert krs["Doanh số đạt 2.000"]["current"] == 1000 and krs["Doanh số đạt 2.000"]["pct"] == 50
-    assert krs["Doanh số Sale A đạt 600"]["pct"] == 100
-    kk = {k["id"]: k for k in O[ko]["krs"]}
-    assert (kk[k1]["current"], kk[k1]["pct"], kk[k1]["confidence"]) == (1, 25, 8)
-    assert (kk[k2]["current"], kk[k2]["pct"]) == (4, 60)          # giảm từ 10 xuống 0: còn 4 → 60%
-    assert O[ko]["parent_id"] == co and O[ko]["pct"] == 42.5 and d["summary"]["risk"] == 1
-
-    h = login(client, "hc.a").get("/api/okr").json()   # không xem doanh số: thấy %, không thấy số
-    kr = next(k for o in h["objectives"] for k in o["krs"] if k["title"] == "Doanh số đạt 2.000")
-    assert kr["hidden"] and kr["current"] is None and kr["pct"] == 50
-    assert all(not o["can_edit"] for o in h["objectives"])
-    assert login(client, "hc.a").get(f"/api/okr/kr/{k2}/history").json()["rows"][0]["value"] == 4
-
-    assert adm().post("/api/okr/objective", json={"id": ko, "delete": True}).status_code == 200
-    assert db.one("SELECT COUNT(*) n FROM okr_krs WHERE obj_id=?", (ko,))["n"] == 0
+def test_mau_nhan_ban_thanh_nhap(client):
+    _people()
+    L = lambda u: login(client, u)                                       # noqa: E731
+    cid = L("sep.a").post("/api/okr/cycle", json={"name": "Q1/2027", "start": "2027-01-01", "end": "2027-03-31"}).json()["id"]
+    assert len(L("nv.kd").get("/api/okr/templates").json()) >= 11
+    assert L("nv.kd").post("/api/okr/templates/clone", json={"code": "C1", "cycle_id": cid}).status_code == 403
+    oid = L("tp.kd").post("/api/okr/templates/clone", json={"code": "KD", "cycle_id": cid}).json()["id"]
+    o = db.one("SELECT * FROM okr_objectives WHERE id=?", (oid,))
+    assert (o["status"], o["dept"], o["owner"]) == ("draft", "SALE", "tp.kd")
+    assert [k["metric"] for k in db.rows("SELECT metric FROM okr_krs WHERE obj_id=? ORDER BY position", (oid,))] == ["reactivated", "reactivated_revenue"]
