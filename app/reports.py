@@ -1228,6 +1228,48 @@ def excl_brand(name):
     return "Khác"
 
 
+def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
+    """Top khách theo từng mã hàng độc quyền (cùng điều kiện với exclusive): mỗi mã có tổng doanh thu, top `limit` khách
+    kèm tỷ trọng doanh thu của khách trong tổng của mã đó, và phần "khách khác". Mã xếp theo doanh thu giảm dần."""
+    f, t = from_d + " 00:00:00", to_d + " 23:59:59"
+    cm = cat_map()
+    marks = [k for k, v in cm.items() if v in EXCL_LABEL] or ["-"]
+    ph = ",".join("?" * len(marks))
+    tm = "COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '')"
+    sf, sp = _sale_filter(sale)
+    bf = {"sale": " AND COALESCE(c.is_boss,0)=0", "boss": " AND COALESCE(c.is_boss,0)=1"}.get(boss, "")
+    rows = db.rows(f"""SELECT d.product_id pid, MAX(COALESCE(p.code, d.product_code)) pcode, MAX(COALESCE(p.name, d.product_name)) pname,
+            MAX({tm}) tm, i.customer_id cid, MAX(COALESCE(c.code, i.customer_code)) ccode, MAX(COALESCE(c.name, i.customer_name)) cname,
+            MAX({CUST_EXPR}) sale, SUM(d.quantity) qty, SUM(d.sub_total) rev
+        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+        LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
+        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND {tm} IN ({ph}) {sf} {bf}
+        GROUP BY d.product_id, i.customer_id""", (f, t) + tuple(marks) + sp)
+    prods = {}
+    for r in rows:
+        P = prods.setdefault(r["pid"], {"pid": r["pid"], "code": r["pcode"], "name": r["pname"], "group": cm.get(r["tm"], ""),
+                                        "rev": 0, "qty": 0, "custs": []})
+        P["rev"] += r["rev"] or 0
+        P["qty"] += r["qty"] or 0
+        P["custs"].append({"id": r["cid"], "code": r["ccode"] or "", "name": r["cname"] or "(khách lẻ)", "sale": r["sale"],
+                           "qty": r["qty"] or 0, "rev": r["rev"] or 0})
+    out = []
+    for P in sorted(prods.values(), key=lambda x: -x["rev"]):
+        cs = sorted(P.pop("custs"), key=lambda x: -x["rev"])
+        tot = P["rev"] or 0
+        for c in cs:
+            c["share"] = round(c["rev"] / tot * 100, 1) if tot else 0
+        rest = cs[limit:]
+        P.update(customers=len(cs), top=cs[:limit], others={"n": len(rest), "qty": sum(c["qty"] for c in rest),
+                                                               "rev": sum(c["rev"] for c in rest),
+                                                               "share": round(sum(c["rev"] for c in rest) / tot * 100, 1) if tot else 0})
+        out.append(P)
+    total = sum(p["rev"] for p in out)
+    for p in out:
+        p["share"] = round(p["rev"] / total * 100, 1) if total else 0
+    return {"from": from_d, "to": to_d, "total": total, "products": out}
+
+
 def exclusive(from_d, to_d, sale=None, boss="all"):
     """Doanh thu = mọi hoá đơn HOÀN THÀNH trong kỳ (kể cả đơn sửa .01), KHÔNG trừ hàng trả.
     Hàng trả và đơn huỷ chỉ hiện thêm cột để xem, không cộng / trừ vào doanh thu."""

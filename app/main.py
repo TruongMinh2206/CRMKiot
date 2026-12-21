@@ -465,6 +465,14 @@ def r_expiry(user=Depends(current_user)):
     return reports.stock_watch()
 
 
+@app.get("/api/report/products/exclusive/top")
+def r_exclusive_top(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, boss: str = "all",
+                    user=Depends(current_user)):
+    """Top 10 khách theo từng mã hàng độc quyền + tỷ trọng doanh thu từng khách trong mã, tỷ trọng từng mã trong tổng."""
+    f, t = _dates(from_d, to_d)
+    return reports.exclusive_top(f, t, sale_scope(user, sale), boss)
+
+
 @app.get("/api/report/products/exclusive")
 def r_exclusive(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, boss: str = "all",
                 user=Depends(current_user)):
