@@ -73,6 +73,10 @@ def kpi_get(ym: str = None, user=Depends(current_user)):
     r["rows"] = [x for x in r["rows"] if allowed(user, x["sale"])]
     ed = kpi_editable(user)
     r["edit_sales"] = None if ed is None else sorted(ed)       # None = đặt được cho mọi sale; [] = chỉ xem
+    tm = {t["sale"]: (t["team"] or "").strip() for t in db.rows("SELECT sale, team FROM teams ORDER BY position, team")}
+    for x in r["rows"]:
+        x["team"] = tm.get(x["sale"], "")
+    r["teams"] = list(dict.fromkeys(t for t in tm.values() if t and t in {x["team"] for x in r["rows"]}))   # thứ tự như bảng Xếp team
     return r
 
 
