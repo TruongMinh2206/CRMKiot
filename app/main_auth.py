@@ -46,7 +46,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}

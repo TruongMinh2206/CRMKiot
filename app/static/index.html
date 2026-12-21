@@ -828,6 +828,14 @@ body:has(#okrDrw.open) .okhelpfab{display:none}
 .cbx{position:relative;display:inline-block;vertical-align:middle}.cbx.full{display:block;width:100%}.cbx .cbxi{width:100%;box-sizing:border-box;padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 14px) 52%,calc(100% - 9px) 52%;background-size:5px 5px;background-repeat:no-repeat}
 .cbxl{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:80;max-height:300px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:0 10px 28px rgba(16,17,19,.18);padding:4px;min-width:220px}
 .cbxo{padding:7px 10px;border-radius:6px;cursor:pointer;font-size:14px;line-height:1.35}.cbxo.on{background:var(--brand-2);color:var(--brand)}.cbxo.sel{font-weight:700}.cbxe{padding:8px 10px;color:var(--muted);font-size:13.5px}
+.tdobar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.tdocard{padding:0;overflow:hidden}
+.tdotbl th,.tdotbl td{text-align:center;padding:6px 6px;vertical-align:middle}.tdotbl .tdosale{text-align:left;position:sticky;left:0;background:var(--surface);z-index:1;min-width:170px}
+.tdocat{background:var(--surface-2);font-size:12.5px;text-transform:uppercase;letter-spacing:.03em}.tdoit{font-size:12.5px;min-width:92px;line-height:1.3}.tdoit small{display:block;font-weight:400;color:var(--muted)}
+.tdoteam td{text-align:left!important;background:var(--surface-2);font-weight:700;font-size:13px}
+.tdoc{min-width:80px;min-height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;padding:3px 6px;line-height:1.2}
+.tdoc small{font-weight:400;font-size:11px}.tdoc:hover{border-color:var(--brand)}
+.tdo-pass{background:var(--good-2);color:var(--good-ink);border-color:color-mix(in srgb,var(--good) 40%,transparent)}.tdo-fail{background:var(--bad-2);color:var(--bad-ink);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.tdo-low{background:var(--warn-2);color:var(--warn-ink);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}.tdo-sent{background:var(--brand-2);color:var(--brand);border-color:color-mix(in srgb,var(--brand) 40%,transparent)}.tdoall{display:block;margin-top:4px;font-size:11.5px}
 .bntabs{align-items:center}.bnlbl{font-size:13px;font-weight:600;color:var(--muted)}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
 .bngrp{margin-bottom:12px}.bntbl td{vertical-align:middle}.bntbl .name{min-width:220px}.bntbl tr.bn-posted td:first-child{box-shadow:inset 3px 0 0 var(--good)}.bntbl tr.bn-sent td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
 .bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
@@ -3020,6 +3028,73 @@ function cbxUp(sel){if(sel._cbx||sel.multiple||sel.dataset.nosearch!==undefined|
   sel.addEventListener('change',sync);new MutationObserver(sync).observe(sel,{childList:true,attributes:true,attributeFilter:['disabled']});sync()}
 const cbxScan=root=>{(root.querySelectorAll?root:document).querySelectorAll('select').forEach(cbxUp)};
 new MutationObserver(M=>{for(const m of M)for(const n of m.addedNodes)if(n.nodeType===1){if(n.tagName==='SELECT')cbxUp(n);else if(n.querySelector&&n.querySelector('select'))cbxScan(n)}}).observe(document.body,{childList:true,subtree:true});
+// ===== To-do list sale: mỗi ngày mỗi sale một dòng; sale báo số + ảnh, kế toán / trưởng nhóm chấm ĐẠT / CHƯA ĐẠT =====
+const TDO_ST={pass:['ĐẠT','tdo-pass'],fail:['CHƯA ĐẠT','tdo-fail'],sent:['Chờ soát','tdo-sent'],'':['–','tdo-none']};
+function tdoShift(n){const x=new Date((state.tdo.d||iso(new Date()))+'T00:00:00');x.setDate(x.getDate()+n);state.tdo.d=iso(x);tdoLoad()}
+async function tdoLoad(){const S=state.tdo||(state.tdo={d:iso(new Date()),team:'',view:'day',ym:iso(new Date()).slice(0,7)}),W=$('#tdoWrap');if(!W)return;
+  if(S.view==='month')return tdoMonth();
+  const d=await api('/todo?d='+S.d);state.tdoD=d;const me=d.me,I=d.items,cats=[];I.forEach(i=>{const c=cats[cats.length-1];if(c&&c[0]===i.cat)c[1]++;else cats.push([i.cat,1])});
+  const teams=[...new Set(d.sales.map(s=>s.team))],L=d.sales.filter(s=>!S.team||s.team===S.team),C=d.checks;
+  const st=(s,k)=>((C[s]||{})[k]||{}).status||'',cnt=f=>L.reduce((a,s)=>a+I.filter(i=>f(st(s.sale,i.k))).length,0);
+  const reported=L.filter(s=>I.some(i=>st(s.sale,i.k))).length,rv=me.review,canRv=s=>rv===null||(rv||[]).includes(s);
+  W.innerHTML=`<div class="tdobar"><div class="chips"><button class="chip on">Theo ngày</button><button class="chip" onclick="state.tdo.view='month';tdoLoad()">Tổng hợp tháng</button></div>
+     <div class="okwknav"><button class="btn small" onclick="tdoShift(-1)" aria-label="Ngày trước">‹</button><input class="f" type="date" value="${S.d}" onchange="state.tdo.d=this.value;tdoLoad()" aria-label="Ngày"><button class="btn small" onclick="tdoShift(1)" aria-label="Ngày sau">›</button>${S.d!==iso(new Date())?`<button class="btn small" onclick="state.tdo.d=iso(new Date());tdoLoad()">Hôm nay</button>`:''}</div>
+     <span class="bnlbl">Team:</span><div class="chips">${['',...teams].map(t=>`<button class="chip ${S.team===t?'on':''}" onclick="state.tdo.team='${esc(t)}';tdoLoad()">${t?esc(t):'Tất cả'}</button>`).join('')}</div>
+     <span style="flex:1"></span>${me.full?`<button class="btn" onclick="tdoItems()">⚙ Danh sách việc</button>`:''}</div>
+   <div class="grid g4"><div class="card tile"><h3>Sale đã báo cáo</h3><div class="v">${reported}/${L.length}</div><div class="d">ngày ${dmy(S.d)}</div></div>
+     <div class="card tile"><h3>Việc ĐẠT</h3><div class="v" style="color:var(--good)">${cnt(x=>x==='pass')}</div><div class="d">trên ${L.length*I.length} ô việc</div></div>
+     <div class="card tile"><h3>Chờ soát</h3><div class="v" style="color:var(--s1)">${cnt(x=>x==='sent')}</div><div class="d">sale đã báo, chưa chấm</div></div>
+     <div class="card tile"><h3>CHƯA ĐẠT</h3><div class="v" style="color:var(--bad)">${cnt(x=>x==='fail')}</div><div class="d">+ ${cnt(x=>!x)} ô chưa báo</div></div></div>
+   <p class="small muted" style="margin:10px 0">Sale bấm ô của mình để báo số đã làm và tải ảnh minh chứng${me.edit_days?` (trong ${me.edit_days} ngày gần nhất)`:''}. Kế toán / trưởng nhóm bấm ô để chấm ĐẠT / CHƯA ĐẠT. Cột có ⚡ sẽ tự điền số khi nối Zalo CRM.</p>
+   <div class="card tdocard"><div class="tablewrap"><table class="tdotbl"><thead><tr><th rowspan="2" class="tdosale">Sale</th>${cats.map(([c,n])=>`<th colspan="${n}" class="tdocat">${esc(c)}</th>`).join('')}<th rowspan="2" class="r">Đạt</th></tr>
+     <tr>${I.map(i=>`<th class="tdoit" title="${esc(i.req||'')}${i.kpi!=null?' — KPI '+i.kpi+' '+esc(i.unit||''):''}">${i.auto?'⚡ ':''}${esc(i.name)}${i.kpi!=null?`<small>KPI ${okrNum(i.kpi)} ${esc(i.unit||'')}</small>`:''}</th>`).join('')}</tr></thead><tbody>
+     ${teams.filter(t=>!S.team||t===S.team).map(t=>`<tr class="tdoteam"><td colspan="${I.length+2}">${esc(t)}</td></tr>`+L.filter(s=>s.team===t).map(s=>{const p=I.filter(i=>st(s.sale,i.k)==='pass').length,snt=I.filter(i=>st(s.sale,i.k)==='sent'&&tdoOk(i,(C[s.sale]||{})[i.k])).map(i=>i.k);
+       return `<tr><td class="tdosale"><b>${esc(s.sale)}</b>${s.sale===me.sale?' <span class="tag info">bạn</span>':''}${canRv(s.sale)&&snt.length?`<button class="btn small tdoall" onclick="tdoPassAll('${esc(s.sale)}')" title="Chấm ĐẠT cho ${snt.length} việc sale đã báo đủ KPI">✓ Đạt ${snt.length} việc đủ KPI</button>`:''}</td>
+         ${I.map(i=>{const c=(C[s.sale]||{})[i.k]||{},x=TDO_ST[c.status||'']||TDO_ST[''],low=c.status==='sent'&&!tdoOk(i,c);return `<td><button class="tdoc ${low?'tdo-low':x[1]}" title="${low?'Dưới KPI':''}" onclick="tdoOpen('${esc(s.sale)}','${i.k}')" aria-label="${esc(i.name)} — ${esc(s.sale)}: ${x[0]}">${c.status==='pass'||c.status==='fail'?x[0]:c.value!=null?okrNum(c.value):c.status==='sent'?'Đã báo':'–'}${(c.proof||[]).length?`<small>📎${c.proof.length}</small>`:''}</button></td>`}).join('')}
+         <td class="r"><b>${p}/${I.length}</b></td></tr>`}).join('')).join('')||`<tr><td colspan="${I.length+2}" class="muted">Chưa có sale nào trong bảng Xếp team (Bảng doanh số → Xếp team).</td></tr>`}</tbody></table></div></div>`}
+// việc đủ KPI: không đặt KPI số thì chỉ cần đã báo; có KPI thì số đã làm ≥ KPI
+const tdoOk=(i,c)=>!!c&&(i.kpi==null||(c.value!=null&&c.value>=i.kpi));
+async function tdoPassAll(sale){const d=state.tdoD,K=d.items.filter(i=>{const c=(d.checks[sale]||{})[i.k];return c&&c.status==='sent'&&tdoOk(i,c)}).map(i=>i.k);if(!K.length)return;
+  await api('/todo/review',{method:'POST',body:{d:d.d,sale,items:K,status:'pass'},done:`Đã chấm ĐẠT ${K.length} việc`});tdoLoad()}
+function tdoOpen(sale,k){const d=state.tdoD,me=d.me,it=d.items.find(i=>i.k===k),c=((d.checks[sale]||{})[k])||{},rv=me.review===null||(me.review||[]).includes(sale);
+  const ed=rv||(sale===me.sale&&me.edit_day),x=TDO_ST[c.status||'']||TDO_ST[''];state.tdoCur={sale,k};
+  evModal(`<h2>${esc(it.name)} <span class="small muted">· ${esc(it.cat)}</span></h2><div class="small muted">${esc(sale)} · ngày ${dmy(d.d)} · <span class="tdoc ${x[1]}" style="display:inline-flex;min-height:0;padding:1px 8px">${x[0]}</span></div>
+   ${it.req||it.kpi!=null?`<div class="okdk small" style="margin-top:8px"><b>Yêu cầu:</b> ${esc(it.req||'')}${it.kpi!=null?` · <b>KPI:</b> ${okrNum(it.kpi)} ${esc(it.unit||'')}`:''}</div>`:''}
+   ${it.auto==='zalo'?'<div class="small muted">⚡ Việc này sẽ tự điền số khi nối Zalo CRM — hiện báo tay.</div>':''}
+   <h3>Sale báo cáo</h3>${ed?`<div class="evgrid"><label class="lb">Số đã làm${it.unit?` (${esc(it.unit)})`:''}<input class="f" id="tdV" inputmode="decimal" value="${c.value??''}" placeholder="${it.kpi!=null?'KPI '+okrNum(it.kpi):''}"></label><span></span></div>
+     <label class="lb">Ghi chú (đã làm gì, chi tiết cuộc gọi…)<textarea class="f" id="tdN" rows="3">${esc(c.note||'')}</textarea></label>`
+     :`<div class="small">${c.value!=null?`Số đã làm: <b>${okrNum(c.value)}</b> ${esc(it.unit||'')}`:'Chưa báo số.'}</div>${c.note?`<div class="small">${esc(c.note).replace(/\n/g,'<br>')}</div>`:''}`}
+   <div class="bnproof" style="margin:8px 0">${(c.proof||[]).map(u=>`<span class="bnth"><a href="${esc(u)}" target="_blank" rel="noopener">${/\.pdf$/.test(u)?'<span class="bnpdf">PDF</span>':`<img src="${esc(u)}" alt="Ảnh minh chứng">`}</a>${ed?`<button onclick="tdoSave({proof_remove:'${esc(u)}'})" aria-label="Bỏ ảnh">×</button>`:''}</span>`).join('')}
+     ${ed?`<label class="btn small bnup">📎 Tải ảnh minh chứng<input type="file" accept="image/*,application/pdf" multiple hidden onchange="tdoProof(this)"></label>`:''}${!(c.proof||[]).length&&!ed?'<span class="small muted">Chưa có ảnh.</span>':''}</div>
+   ${ed?`<div class="row"><button class="btn primary" onclick="evRun(this,()=>tdoSave({value:$('#tdV').value,note:$('#tdN').value},true))">Lưu báo cáo</button></div>`:''}
+   ${rv?`<h3>Soát & chấm</h3><label class="lb">Đánh giá (không bắt buộc)<input class="f" id="tdR" value="${esc(c.review_note||'')}"></label>
+     <div class="row" style="gap:6px"><button class="btn primary" onclick="evRun(this,()=>tdoRev('pass'))">✓ ĐẠT</button><button class="btn danger" onclick="evRun(this,()=>tdoRev('fail'))">✗ CHƯA ĐẠT</button>${c.status==='pass'||c.status==='fail'?`<button class="btn" onclick="evRun(this,()=>tdoRev(''))">Bỏ chấm</button>`:''}</div>`
+     :c.review_note?`<h3>Đánh giá</h3><div class="small">${esc(c.review_note)}</div>`:''}
+   ${c.reviewed_by?`<div class="small muted" style="margin-top:6px">Chấm bởi ${esc(c.reviewed_by)} lúc ${dmy(c.reviewed_at)} ${(c.reviewed_at||'').slice(11,16)}</div>`:''}`)}
+async function tdoSave(body,close){const d=state.tdoD,{sale,k}=state.tdoCur;const r=await api('/todo/report',{method:'POST',body:Object.assign({d:d.d,sale,item:k},body),quiet:!close});
+  (d.checks[sale]||(d.checks[sale]={}))[k]=r.check;if(close){closeModal();toast('Đã lưu báo cáo');tdoLoad()}else tdoOpen(sale,k)}
+async function tdoProof(inp){const F=[...inp.files];if(!F.length)return;toast('Đang tải ảnh…','busy');
+  try{for(const f of F){const url=await fUpload(f);await tdoSave({proof_add:url})}toast('Đã lưu ảnh minh chứng');tdoLoad()}catch(e){toast(e.message||'Không tải được ảnh','err')}}
+async function tdoRev(status){const d=state.tdoD,{sale,k}=state.tdoCur;await api('/todo/review',{method:'POST',body:{d:d.d,sale,item:k,status,review_note:$('#tdR').value},done:status==='pass'?'Đã chấm ĐẠT':status==='fail'?'Đã chấm CHƯA ĐẠT':'Đã bỏ chấm'});closeModal();tdoLoad()}
+async function tdoMonth(){const S=state.tdo,W=$('#tdoWrap');const d=await api('/todo/month?ym='+S.ym),I=d.items,teams=[...new Set(d.sales.map(s=>s.team))],L=d.sales.filter(s=>!S.team||s.team===S.team);
+  const cell=a=>{if(!a||!(a.pass+a.fail))return `<td class="r muted">${a&&a.sent?a.sent+' chờ':'–'}</td>`;const p=Math.round(100*a.pass/(a.pass+a.fail));return `<td class="r" title="${a.pass} ngày đạt / ${a.fail} ngày chưa đạt${a.sent?' · '+a.sent+' chờ soát':''}"><b style="color:${p>=80?'var(--good)':p>=50?'var(--warn)':'var(--bad)'}">${a.pass}</b><span class="muted">/${a.pass+a.fail}</span></td>`};
+  W.innerHTML=`<div class="tdobar"><div class="chips"><button class="chip" onclick="state.tdo.view='day';tdoLoad()">Theo ngày</button><button class="chip on">Tổng hợp tháng</button></div>
+     <input class="f" type="month" value="${S.ym}" onchange="state.tdo.ym=this.value;tdoLoad()" aria-label="Tháng"><span class="bnlbl">Team:</span><div class="chips">${['',...teams].map(t=>`<button class="chip ${S.team===t?'on':''}" onclick="state.tdo.team='${esc(t)}';tdoLoad()">${t?esc(t):'Tất cả'}</button>`).join('')}</div></div>
+   <p class="small muted" style="margin:10px 0">Mỗi ô: số ngày ĐẠT / số ngày đã chấm trong tháng ${S.ym.slice(5)}/${S.ym.slice(0,4)}.</p>
+   <div class="card tdocard"><div class="tablewrap"><table class="tdotbl"><thead><tr><th class="tdosale">Sale</th>${I.map(i=>`<th class="tdoit" title="${esc(i.req||'')}">${esc(i.name)}<small>${esc(i.cat)}</small></th>`).join('')}<th class="r">Tỷ lệ đạt</th></tr></thead><tbody>
+   ${L.map(s=>{const A=d.agg[s.sale]||{},p=I.reduce((a,i)=>a+((A[i.k]||{}).pass||0),0),t=I.reduce((a,i)=>a+((A[i.k]||{}).pass||0)+((A[i.k]||{}).fail||0),0);
+     return `<tr><td class="tdosale"><b>${esc(s.sale)}</b> <span class="small muted">${esc(s.team)}</span></td>${I.map(i=>cell(A[i.k])).join('')}<td class="r"><b>${t?Math.round(100*p/t)+'%':'–'}</b></td></tr>`}).join('')||`<tr><td colspan="${I.length+2}" class="muted">Chưa có dữ liệu.</td></tr>`}</tbody></table></div></div>`}
+function tdoItems(){state.tdoIt=structuredClone(state.tdoD.items);tdoItemsDraw()}
+function tdoItemsDraw(){const L=state.tdoIt;
+  evModal(`<h2>Danh sách việc của to-do list</h2><p class="small muted">Sửa yêu cầu / KPI áp dụng cho mọi sale từ hôm nay. Đổi tên nhóm (Chào hàng, Đăng bài…) để gom cột. ⚡ = sẽ tự điền khi nối Zalo CRM.</p>
+   <div class="tablewrap" style="max-height:60vh"><table class="small"><thead><tr><th>Nhóm</th><th>Việc</th><th>Yêu cầu</th><th>KPI</th><th>Đơn vị</th><th>⚡</th><th></th></tr></thead><tbody>
+   ${L.map((i,n)=>`<tr><td><input class="f tdi" data-n="${n}" data-f="cat" value="${esc(i.cat)}" style="width:110px"></td><td><input class="f tdi" data-n="${n}" data-f="name" value="${esc(i.name)}" style="width:150px"></td>
+     <td><input class="f tdi" data-n="${n}" data-f="req" value="${esc(i.req||'')}" style="width:260px"></td><td><input class="f tdi" data-n="${n}" data-f="kpi" value="${i.kpi??''}" style="width:60px" inputmode="decimal"></td>
+     <td><input class="f tdi" data-n="${n}" data-f="unit" value="${esc(i.unit||'')}" style="width:70px"></td><td><input type="checkbox" class="tdi" data-n="${n}" data-f="auto" ${i.auto==='zalo'?'checked':''} aria-label="Tự điền từ Zalo CRM"></td>
+     <td><button class="btn small" onclick="tdoItKeep();state.tdoIt.splice(${n},1);tdoItemsDraw()" aria-label="Bỏ việc">✕</button></td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="gap:6px"><button class="btn" onclick="tdoItKeep();state.tdoIt.push({k:'',cat:'Khác',name:'',req:'',kpi:null,unit:''});tdoItemsDraw()">＋ Thêm việc</button><span style="flex:1"></span>
+    <button class="btn primary" onclick="evRun(this,async()=>{tdoItKeep();await api('/todo/items',{method:'POST',body:{items:state.tdoIt}});closeModal();tdoLoad()})">Lưu danh sách</button></div>`);$('#modalBody').style.width='min(980px,100%)'}
+function tdoItKeep(){document.querySelectorAll('.tdi').forEach(e=>{const i=state.tdoIt[+e.dataset.n];if(!i)return;if(e.dataset.f==='auto'){if(e.checked)i.auto='zalo';else delete i.auto}else i[e.dataset.f]=e.value})}
 // ===== Chiến dịch banner: mỗi chiến dịch một tab; sale ghi khách đã gửi content (ảnh minh chứng) và link bài khách đăng =====
 const BN_ST=[['','Mọi trạng thái'],['todo','Chưa gửi content'],['sent','Đã gửi, chưa có link bài'],['posted','Đã có link bài'],['noproof','Đã tích gửi nhưng thiếu ảnh']];
 async function bnLoad(){const S=state.bn||(state.bn={cid:null,team:'',q:'',st:''});
@@ -4472,7 +4547,7 @@ async function tasks(){
   tkDraw()}
 function tkDraw(){
   const K=window._tk||{open:[],sug:[]},S=state.tk,open=K.open,od=open.filter(t=>t.overdue),td=open.filter(t=>t.today&&!t.overdue),up=open.filter(t=>!t.overdue&&!t.today);
-  const tabs=[['open','Việc cần làm',open.length],['sug','Gợi ý từ hệ thống',K.sug.length],['done','Đã xong',null],['cn','Cảm nghĩ',null]],T=hasPg('tasks')?tabs.concat(hasPg('banner')?[['bn','Chiến dịch banner',null]]:[]):[['bn','Chiến dịch banner',null]];
+  const tabs=[['open','Việc cần làm',open.length],['sug','Gợi ý từ hệ thống',K.sug.length],['done','Đã xong',null],['cn','Cảm nghĩ',null]],T=hasPg('tasks')?tabs.concat([['td','To-do list sale',null]],hasPg('banner')?[['bn','Chiến dịch banner',null]]:[]):[['bn','Chiến dịch banner',null]];
   let body='';
   if(S.tab==='open'){
     const fl=[['all','Tất cả',open.length,''],['od','Quá hạn',od.length,'bad'],['td','Hôm nay',td.length,'warn'],['up','Sắp tới',up.length,'']];
@@ -4491,13 +4566,14 @@ function tkDraw(){
       ${l.length>lim?`<button class="tkmore" onclick="tkMore('s${k}')">Xem thêm ${l.length-lim} khách</button>`:''}</div>`}).join('')
       :'<div class="card empty"><h3 style="justify-content:center">Chưa có gợi ý mới</h3><p>Gợi ý tự cập nhật theo dữ liệu bán hàng.</p></div>');
   }else if(S.tab==='bn')body='<div id="bnWrap"><div class="empty">Đang tải…</div></div>';
+  else if(S.tab==='td')body='<div id="tdoWrap"><div class="empty">Đang tải…</div></div>';
   else if(S.tab==='cn')body='<div id="cnBody"><div class="empty">Đang tải…</div></div>';
   else body='<div class="card" id="tkHist"><div class="empty">Đang tải…</div></div>';
   const P=window._tkP,who=P.people.length>1?`<select id="tkWho" class="f" aria-label="Xem việc của" onchange="state.tkWho=this.value;tasks()"><option value="" ${state.tkWho===''?'selected':''}>${P.all?'Tất cả mọi người':'Cả team'}</option><option value="${esc(P.me)}" ${state.tkWho===P.me?'selected':''}>Việc của tôi</option>${P.people.filter(p=>p.value!==P.me).map(p=>`<option value="${esc(p.value)}" ${state.tkWho===p.value?'selected':''}>${esc(p.label)}</option>`).join('')}</select>`:'';
-  $('#main').innerHTML=topbar('Công việc',{dates:false,sale:false,extra:S.tab==='bn'?'':who+'<button class="btn primary" onclick="newTask()">＋ Thêm việc</button>'})+
-    `<p class="tkhelp">${S.tab==='bn'?'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng.':`Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
+  $('#main').innerHTML=topbar('Công việc',{dates:false,sale:false,extra:S.tab==='bn'||S.tab==='td'?'':who+'<button class="btn primary" onclick="newTask()">＋ Thêm việc</button>'})+
+    `<p class="tkhelp">${S.tab==='td'?'To-do list hằng ngày của sale: báo việc đã làm kèm ảnh minh chứng, kế toán / trưởng nhóm soát và chấm ĐẠT / CHƯA ĐẠT.':S.tab==='bn'?'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng.':`Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
     <div class="tktabs" role="tablist">${T.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="tkTab('${k}')">${l}${n==null?'':`<span class="tkn">${n}</span>`}</button>`).join('')}</div>${body}`;
-  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad();if(S.tab==='bn')bnLoad()}
+  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad();if(S.tab==='bn')bnLoad();if(S.tab==='td')tdoLoad()}
 function tkRow(t){const d=tkDays(t.due_date),lbl=d<0?`Trễ ${-d} ngày`:d===0?'Hôm nay':d===1?'Ngày mai':dmy(t.due_date),cls=d<0?'bad':d===0?'warn':'',ph=tkPhone(t.contact_number||t.lead_phone);
   return `<div class="tk" onclick="taskModal(${t.id})"><button class="tkchk" aria-label="Hoàn thành: ${esc(t.title)}" onclick="event.stopPropagation();taskModal(${t.id})"></button>
     <div class="tkb"><div class="tkt">${esc(t.title)}</div><div class="tkm">${tkWho(t)}${ph?` · <a href="tel:${ph}" onclick="event.stopPropagation()">${ph}</a>`:''}${state.tkWho!==window._tkP.me&&t.assigned_to?' · '+esc(tkName(t.assigned_to)):''}</div></div>
@@ -5681,7 +5757,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
-  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks'],todo:['tasks'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();

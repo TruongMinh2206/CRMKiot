@@ -43,6 +43,9 @@ VIEWS = {
     "okr": ("/api/okr", "Mục tiêu OKR của chu kỳ hiện tại (hoặc cycle = mã chu kỳ): mục tiêu công ty / phòng ban, KR, tiến độ %, độ tự tin check-in", ["cycle"]),
     "chien_dich_banner": ("/api/banner", "Chiến dịch banner: khách đã được gửi content đăng banner (kèm ảnh minh chứng), link bài khách đã đăng, "
                           "theo team / sale; campaign = mã chiến dịch (mặc định chiến dịch đang mở mới nhất)", ["campaign"]),
+    "todo_list_sale": ("/api/todo", "To-do list hằng ngày của sale (d = ngày): từng việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn) "
+                       "— số sale tự báo, ảnh minh chứng, trạng thái ĐẠT / CHƯA ĐẠT do kế toán / trưởng nhóm chấm", ["d"]),
+    "todo_list_thang": ("/api/todo/month", "Tổng hợp to-do list sale theo tháng (ym = YYYY-MM): số ngày ĐẠT / CHƯA ĐẠT từng việc của từng sale", ["ym"]),
     "okr_review_tuan": ("/api/okr/weekly/team", "Trưởng phòng / BGĐ: ai đã gửi check-in OKR tuần, ai chờ review 1-1, ai chưa làm, % tự tin "
                         "trung bình (week = ngày bất kỳ trong tuần, mặc định tuần cần review)", ["week", "cycle"]),
     "okr_checkin_tuan_cua_toi": ("/api/okr/weekly/me", "Bản check-in OKR tuần của người hỏi: việc đã làm, khó khăn, tiến độ và % tự tin từng KR, "
@@ -103,7 +106,7 @@ VIEWS = {
 
 
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
-INTERNAL = {"giao_viec", "okr", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
+INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su",
             "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
 

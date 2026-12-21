@@ -242,6 +242,14 @@ CREATE TABLE IF NOT EXISTS banner_rows (
 );
 CREATE INDEX IF NOT EXISTS ix_banner_rows ON banner_rows(campaign_id);
 
+-- To-do list hằng ngày của sale: sale báo số đã làm + ảnh, kế toán / trưởng nhóm chấm (app/todo.py)
+CREATE TABLE IF NOT EXISTS todo_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, d TEXT, sale TEXT, item TEXT,
+  status TEXT DEFAULT '',          -- '' chưa báo | sent đã báo, chờ soát | pass ĐẠT | fail CHƯA ĐẠT
+  value REAL, note TEXT, proof TEXT, review_note TEXT, reviewed_by TEXT, reviewed_at TEXT, updated TEXT, updated_by TEXT,
+  UNIQUE(d, sale, item)
+);
+
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
   code TEXT PRIMARY KEY, customer_id INTEGER, name TEXT, phone TEXT, sale TEXT, data TEXT, updated TEXT, updated_by TEXT

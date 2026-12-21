@@ -1,0 +1,236 @@
+"""To-do list hằng ngày của sale (thay sheet "Báo cáo công việc hằng ngày của sale").
+
+Mỗi ngày, mỗi sale có một dòng gồm các việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn…). Sale tự báo số đã làm
+và tải ảnh minh chứng ngay trên CRM; kế toán / quản lý / trưởng nhóm soát lại, chấm ĐẠT hoặc CHƯA ĐẠT, ghi đánh giá.
+Danh sách việc, yêu cầu, KPI lưu ở meta todo_items (quản lý sửa trên giao diện). Việc có auto="zalo" sẽ tự điền số khi nối Zalo CRM.
+Quyền: sale xem cả team, sửa phần báo cáo của mình (trong 3 ngày gần nhất); trưởng nhóm chấm team mình; quản lý / BGĐ tất cả.
+"""
+import json
+import re
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from . import db, work
+from .main_auth import can, current_user, is_admin, team_names
+
+router = APIRouter(prefix="/api/todo")
+FILE_RE = re.compile(r"/api/files/[A-Za-z0-9_-]{20,40}\.(jpg|png|webp|pdf)")
+EDIT_DAYS = 3                        # sale sửa báo cáo của mình trong 3 ngày gần nhất
+SKIP_TEAMS = {"Kế toán", "Khác"}
+DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SALE"
+    {"k": "zl_greet", "cat": "Chào hàng", "name": "Zalo cá nhân", "req": "Chào 50 người/lần – 1 lần/ngày", "kpi": 99, "unit": "KH", "auto": "zalo"},
+    {"k": "zl_group", "cat": "Chào hàng", "name": "Nhóm cộng đồng Zalo", "req": "Full nhóm – 5 lần/ngày", "kpi": 5, "unit": "lần", "auto": "zalo"},
+    {"k": "fb_friend", "cat": "Chào hàng", "name": "Bạn bè Facebook", "req": "Chào 5 người/ngày", "kpi": 5, "unit": "KH"},
+    {"k": "fb_group", "cat": "Chào hàng", "name": "Nhóm cộng đồng Facebook", "req": "Chào & tìm hàng 5 lần/ngày (data NCC chuyển thu mua)", "kpi": 5, "unit": "lần"},
+    {"k": "post_page", "cat": "Đăng bài", "name": "Fanpage", "req": "Mỗi thành viên đăng 2 bài/ngày lên fanpage của team", "kpi": 2, "unit": "bài"},
+    {"k": "post_product", "cat": "Đăng bài", "name": "Sản phẩm",
+     "req": "Zalo 8 bài – FB 8 bài – nhóm sỉ riêng 8 bài: 2 bài hàng độc quyền mới, 2 độc quyền cũ, 2 tồn kho / cận date, 2 hàng hot", "kpi": 24, "unit": "bài"},
+    {"k": "call_cust", "cat": "Gọi điện", "name": "Khách hàng", "req": "Gọi 5 khách/ngày (5 khách cũ + 5 khách mới)", "kpi": 5, "unit": "KH"},
+    {"k": "call_detail", "cat": "Gọi điện", "name": "Chi tiết cuộc gọi", "req": "Ghi rõ khách nào, nội dung gì (mời hàng, công nợ, kết thân, check giá, khiếu nại…)", "kpi": None, "unit": "ghi chú"},
+    {"k": "add_fb", "cat": "Kết bạn", "name": "Facebook", "req": "Kết bạn 10 người/ngày, ghi số người chấp nhận", "kpi": 10, "unit": "người"},
+    {"k": "add_zl", "cat": "Kết bạn", "name": "Zalo", "req": "Kết bạn 10 người/ngày, ghi số người chấp nhận", "kpi": 10, "unit": "người", "auto": "zalo"},
+    {"k": "grp_si", "cat": "Kết bạn", "name": "Nhóm sỉ riêng của NVKD", "req": "Add tối thiểu 50 người/ngày", "kpi": 50, "unit": "người"},
+    {"k": "grp_content", "cat": "Kết bạn", "name": "Nhóm content", "req": "Add tối thiểu 50 người/ngày", "kpi": 50, "unit": "người"},
+    {"k": "grp_photo", "cat": "Đăng bài", "name": "Nhóm tư liệu ảnh SP đẹp",
+     "req": "Linh Bé: 3 sp tồn lâu/ngày · Vân Anh: 3 sp cận date/ngày · TL Linh: 3 bài sp độc quyền", "kpi": 3, "unit": "bài"},
+]
+
+
+def items():
+    try:
+        v = json.loads(db.get_meta("todo_items") or "null")
+    except ValueError:
+        v = None
+    return v if isinstance(v, list) and v else DEFAULT_ITEMS
+
+
+def full(u):
+    return is_admin(u) or can(u, "manage") or can(u, "task_all")
+
+
+def _see(u):
+    return None if full(u) else team_names(u, team=True)
+
+
+def _review(u):
+    """Tên sale được chấm (None = tất cả): quản lý / BGĐ tất cả; trưởng nhóm cả team (trừ chính mình); còn lại không ai."""
+    if full(u):
+        return None
+    if (u.get("scope") or "") != "team":
+        return set()
+    me = (u.get("sale_name") or "").strip()
+    return {n for n in (team_names(u) or []) if n != me}
+
+
+def _day(s):
+    try:
+        return date.fromisoformat(str(s)[:10]) if s else work.now().date()
+    except ValueError:
+        raise HTTPException(400, "Ngày không hợp lệ")
+
+
+def _sales(see):
+    """Sale có trong bảng Xếp team (trừ Kế toán / Khác), theo thứ tự team."""
+    rows = db.rows("SELECT sale, team FROM teams WHERE COALESCE(team,'')<>'' ORDER BY position, team, sale")
+    return [{"sale": r["sale"], "team": r["team"]} for r in rows
+            if r["team"] not in SKIP_TEAMS and (see is None or r["sale"] in see)]
+
+
+def _out(r):
+    r = dict(r)
+    r["proof"] = json.loads(r["proof"] or "[]")
+    return r
+
+
+@router.get("")
+def day_view(d: str = None, user=Depends(current_user)):
+    day = _day(d)
+    see, rv = _see(user), _review(user)
+    sales = _sales(see)
+    names = [s["sale"] for s in sales] or ["__none__"]
+    checks = {}
+    for r in db.rows(f"SELECT * FROM todo_checks WHERE d=? AND sale IN ({','.join('?' * len(names))})", (day.isoformat(), *names)):
+        checks.setdefault(r["sale"], {})[r["item"]] = _out(r)
+    me = (user.get("sale_name") or "").strip()
+    can_edit_day = (work.now().date() - day).days < EDIT_DAYS and day <= work.now().date()
+    return {"d": day.isoformat(), "items": items(), "sales": sales, "checks": checks,
+            "me": {"sale": me, "full": full(user), "review": None if rv is None else sorted(rv),
+                   "edit_day": can_edit_day, "edit_days": EDIT_DAYS}}
+
+
+@router.get("/month")
+def month_view(ym: str = None, user=Depends(current_user)):
+    ym = (ym or work.now().strftime("%Y-%m"))[:7]
+    see = _see(user)
+    sales = _sales(see)
+    names = [s["sale"] for s in sales] or ["__none__"]
+    agg = {}
+    for r in db.rows(f"""SELECT sale, item, SUM(status='pass') p, SUM(status='fail') f, SUM(status='sent') s, COUNT(DISTINCT d) days
+                         FROM todo_checks WHERE substr(d,1,7)=? AND sale IN ({','.join('?' * len(names))}) GROUP BY sale, item""",
+                     (ym, *names)):
+        agg.setdefault(r["sale"], {})[r["item"]] = {"pass": r["p"] or 0, "fail": r["f"] or 0, "sent": r["s"] or 0}
+    return {"ym": ym, "items": items(), "sales": sales, "agg": agg}
+
+
+def _check(con, day, sale, item):
+    r = con.execute("SELECT * FROM todo_checks WHERE d=? AND sale=? AND item=?", (day, sale, item)).fetchone()
+    if r:
+        return r
+    con.execute("INSERT INTO todo_checks(d,sale,item,status,proof,updated) VALUES(?,?,?,'','[]',?)", (day, sale, item, work._iso(work.now())))
+    return con.execute("SELECT * FROM todo_checks WHERE d=? AND sale=? AND item=?", (day, sale, item)).fetchone()
+
+
+def _valid(b):
+    day = _day(b.get("d")).isoformat()
+    sale = str(b.get("sale") or "").strip()
+    item = str(b.get("item") or "").strip()
+    if not sale or item not in {i["k"] for i in items()}:
+        raise HTTPException(400, "Thiếu sale hoặc việc không hợp lệ")
+    return day, sale, item
+
+
+def _emit(by):
+    try:
+        from . import live
+        live.emit("todo", who=by)
+    except Exception:
+        pass
+
+
+@router.post("/report")
+async def report(request: Request, user=Depends(current_user)):
+    """Sale báo việc đã làm: số đạt được, ghi chú, ảnh minh chứng. Quản lý / trưởng nhóm cũng sửa hộ được."""
+    b = await request.json()
+    day, sale, item = _valid(b)
+    me = (user.get("sale_name") or "").strip()
+    rv = _review(user)
+    is_rev = rv is None or sale in rv
+    if not is_rev:
+        if sale != me:
+            raise HTTPException(403, "Bạn chỉ báo cáo việc của chính mình")
+        if (work.now().date() - date.fromisoformat(day)).days >= EDIT_DAYS or date.fromisoformat(day) > work.now().date():
+            raise HTTPException(409, f"Chỉ báo cáo trong {EDIT_DAYS} ngày gần nhất — nhờ trưởng nhóm / kế toán sửa hộ")
+    with db.cursor() as con:
+        r = _check(con, day, sale, item)
+        vals = {}
+        proof = json.loads(r["proof"] or "[]")
+        if b.get("proof_add"):
+            u = str(b["proof_add"])
+            if not FILE_RE.fullmatch(u):
+                raise HTTPException(400, "Ảnh minh chứng không hợp lệ")
+            if u not in proof:
+                proof.append(u)
+            vals["proof"] = json.dumps(proof[-12:])
+        if b.get("proof_remove"):
+            vals["proof"] = json.dumps([x for x in proof if x != b["proof_remove"]])
+        if "value" in b:
+            v = b.get("value")
+            try:
+                vals["value"] = None if v in (None, "") else max(0.0, float(str(v).replace(",", ".")))
+            except ValueError:
+                raise HTTPException(400, "Số đã làm không hợp lệ")
+        if "note" in b:
+            vals["note"] = str(b.get("note") or "")[:2000]
+        if not vals:
+            return {"ok": True, "check": _out(r)}
+        if not r["status"] or r["status"] == "sent":
+            vals["status"] = "sent"                      # đã báo, chờ soát
+        vals.update(updated=work._iso(work.now()), updated_by=user["username"])
+        con.execute(f"UPDATE todo_checks SET {','.join(k + '=?' for k in vals)} WHERE id=?", (*vals.values(), r["id"]))
+        out = _out(con.execute("SELECT * FROM todo_checks WHERE id=?", (r["id"],)).fetchone())
+    _emit(user["username"])
+    return {"ok": True, "check": out}
+
+
+@router.post("/review")
+async def review(request: Request, user=Depends(current_user)):
+    """Kế toán / quản lý / trưởng nhóm chấm: status pass | fail | '' (bỏ chấm); items = [..] để chấm nhiều việc một lần."""
+    b = await request.json()
+    day, sale, item0 = _valid(dict(b, item=b.get("item") or (b.get("items") or [None])[0]))
+    rv = _review(user)
+    if rv is not None and sale not in rv:
+        raise HTTPException(403, "Chỉ kế toán / quản lý / trưởng nhóm của sale này được chấm")
+    st = b.get("status") if b.get("status") in ("pass", "fail", "") else None
+    if st is None:
+        raise HTTPException(400, "Chọn ĐẠT hoặc CHƯA ĐẠT")
+    keys = {i["k"] for i in items()}
+    targets = [x for x in (b.get("items") or [item0]) if x in keys]
+    now = work._iso(work.now())
+    with db.cursor() as con:
+        for it in targets:
+            r = _check(con, day, sale, it)
+            new = st or ("sent" if (r["value"] is not None or json.loads(r["proof"] or "[]") or r["note"]) else "")
+            note = str(b.get("review_note") or "")[:1000] if "review_note" in b else r["review_note"]
+            con.execute("UPDATE todo_checks SET status=?, review_note=?, reviewed_by=?, reviewed_at=? WHERE id=?",
+                        (new, note, user["username"] if st else None, now if st else None, r["id"]))
+    _emit(user["username"])
+    return {"ok": True, "n": len(targets)}
+
+
+@router.post("/items")
+async def items_save(request: Request, user=Depends(current_user)):
+    if not full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ sửa danh sách việc")
+    b = await request.json()
+    out, seen = [], set()
+    for i, it in enumerate(b.get("items") or []):
+        name = str(it.get("name") or "").strip()[:80]
+        if not name:
+            continue
+        k = re.sub(r"[^a-z0-9_]", "", str(it.get("k") or "").lower())[:30] or f"item{i + 1}"
+        while k in seen:
+            k += "x"
+        seen.add(k)
+        kpi = it.get("kpi")
+        try:
+            kpi = None if kpi in (None, "") else float(kpi)
+        except ValueError:
+            kpi = None
+        out.append({"k": k, "cat": str(it.get("cat") or "Khác").strip()[:40], "name": name, "req": str(it.get("req") or "")[:400],
+                    "kpi": kpi, "unit": str(it.get("unit") or "")[:20], **({"auto": "zalo"} if it.get("auto") == "zalo" else {})})
+    if not out:
+        raise HTTPException(400, "Cần ít nhất một việc")
+    db.set_meta("todo_items", json.dumps(out, ensure_ascii=False))
+    _emit(user["username"])
+    return {"ok": True, "items": out}
