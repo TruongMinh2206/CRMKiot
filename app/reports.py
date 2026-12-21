@@ -1274,10 +1274,25 @@ def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
                                             "qty": 0, "rev": 0})
         c["qty"] += r["qty"] or 0
         c["rev"] += r["rev"] or 0
+    # khách × thương hiệu: tổng doanh thu của khách và phần ở từng dòng hàng
+    allc, all_items = {}, set()
+    for P in prods.values():
+        all_items |= P["items"]
+        for c in P["custs"].values():
+            a = allc.setdefault(c["id"], {"id": c["id"], "code": c["code"], "name": c["name"], "sale": c["sale"], "qty": 0, "rev": 0, "by": {}})
+            a["qty"] += c["qty"]
+            a["rev"] += c["rev"]
+            a["by"][P["code"]] = a["by"].get(P["code"], 0) + c["rev"]
+    if prods:
+        prods["__all__"] = {"code": "__all__", "name": "TỔNG TẤT CẢ THƯƠNG HIỆU", "rev": sum(p["rev"] for p in prods.values()),
+                            "qty": sum(p["qty"] for p in prods.values()), "items": all_items,
+                            "custs": {k: {x: v[x] for x in ("id", "code", "name", "sale", "qty", "rev")} for k, v in allc.items()}}
     out = []
-    for P in sorted(prods.values(), key=lambda x: (x["code"] == "Khác", -x["rev"])):
+    for P in sorted(prods.values(), key=lambda x: (x["code"] != "__all__", x["code"] == "Khác", -x["rev"])):
         cs = sorted(P.pop("custs").values(), key=lambda x: -x["rev"])
         P["items"] = len(P["items"])                 # số mã hàng của dòng có bán trong kỳ
+        for c in cs[:limit]:
+            c["by"] = allc[c["id"]]["by"]            # cơ cấu thương hiệu của khách (mọi dòng hàng)
         tot = P["rev"] or 0
         for c in cs:
             c["share"] = round(c["rev"] / tot * 100, 1) if tot else 0
@@ -1286,10 +1301,14 @@ def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
                                                                "rev": sum(c["rev"] for c in rest),
                                                                "share": round(sum(c["rev"] for c in rest) / tot * 100, 1) if tot else 0})
         out.append(P)
-    total = sum(p["rev"] for p in out)
+    total = out[0]["rev"] if out else 0                  # dòng "__all__" luôn đứng đầu
     for p in out:
         p["share"] = round(p["rev"] / total * 100, 1) if total else 0
-    return {"from": from_d, "to": to_d, "total": total, "products": out}
+    custs = sorted(allc.values(), key=lambda x: -x["rev"])
+    for c in custs:
+        c["share"] = round(c["rev"] / total * 100, 2) if total else 0
+    return {"from": from_d, "to": to_d, "total": total, "products": out, "brands": [p["code"] for p in out if p["code"] != "__all__"],
+            "customers": custs[:2000], "customers_n": len(custs)}
 
 
 def exclusive(from_d, to_d, sale=None, boss="all"):

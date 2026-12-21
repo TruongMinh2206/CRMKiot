@@ -836,9 +836,12 @@ body:has(#okrDrw.open) .okhelpfab{display:none}
 .tdoc small{font-weight:400;font-size:11px}.tdoc:hover{border-color:var(--brand)}
 .tdo-pass{background:var(--good-2);color:var(--good-ink);border-color:color-mix(in srgb,var(--good) 40%,transparent)}.tdo-fail{background:var(--bad-2);color:var(--bad-ink);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .tdo-low{background:var(--warn-2);color:var(--warn-ink);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}.tdo-sent{background:var(--brand-2);color:var(--brand);border-color:color-mix(in srgb,var(--brand) 40%,transparent)}.tdoall{display:block;margin-top:4px;font-size:11.5px}
-tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:var(--text)}.kpsex{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.kpsex label{font-weight:400;display:flex;gap:5px;align-items:center}.kpsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.bnhd{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}.bnhd h3{margin:0}.bnsales{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px}.bnsp{display:inline-flex;gap:10px;align-items:center;padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);font-size:13.5px}.bnsp-t{background:var(--brand-2);border-color:transparent}.bnsp b{font-size:14.5px}.bngood{color:var(--good)}.xtmain{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}.xtgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}.xtcard{box-shadow:none}
+tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:var(--text)}.kpsex{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.kpsex label{font-weight:400;display:flex;gap:5px;align-items:center}.kpsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.bnhd{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}.bnhd h3{margin:0}.bnsales{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px}.bnsp{display:inline-flex;gap:10px;align-items:center;padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);font-size:13.5px}.bnsp-t{background:var(--brand-2);border-color:transparent}.bnsp b{font-size:14.5px}.bngood{color:var(--good)}.xtmix{display:flex;height:14px;border-radius:4px;overflow:hidden;background:var(--surface-2);min-width:140px}.xtmix i{display:block;height:100%}
+.xtdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}.xttabs .chip{display:inline-flex;align-items:center;gap:2px}.xttabs .chip.on .muted{color:inherit;opacity:.85}
+#xtM th.xtsort{cursor:pointer;white-space:nowrap}#xtM th.xtsort.on{color:var(--brand)}#xtM td.xtcur{background:color-mix(in srgb,var(--brand) 7%,transparent)}#xtMb tr.xton td{background:color-mix(in srgb,var(--brand) 12%,transparent)}
+.xtcust{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,1fr);gap:14px;align-items:center;padding:10px 12px;margin-bottom:10px;border:1px solid var(--border);border-radius:10px}
 .xtbar{position:relative;height:20px;border-radius:5px;background:var(--surface-2);overflow:hidden}.xtbar i{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--brand) 35%,transparent)}.xtbar b{position:relative;padding-left:6px;font-size:12.5px;line-height:20px}
-@media(max-width:1200px){.xtmain{grid-template-columns:1fr}}@media(max-width:900px){.xtgrid{grid-template-columns:1fr}}
+.xtcust>*{min-width:0}.xtcust table{width:100%}@media(max-width:900px){.xtcust{grid-template-columns:minmax(0,1fr)}}
 .bntabs{align-items:center}.bnlbl{font-size:13px;font-weight:600;color:var(--muted)}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
 .bngrp{margin-bottom:12px}.bntbl td{vertical-align:middle}.bntbl .name{min-width:220px}.bntbl tr.bn-posted td:first-child{box-shadow:inset 3px 0 0 var(--good)}.bntbl tr.bn-sent td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
 .bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
@@ -922,6 +925,7 @@ const ICONS={
  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
  more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+ trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
  menu:'<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
@@ -981,9 +985,9 @@ const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)|
 const hasPg=k=>isAdmin()||(state.user.pages||[]).includes(k);
 const bnGo=()=>{state.tk=Object.assign(state.tk||{f:'all',more:{}},{tab:'bn'});location.replace('#tasks')};
 const canPage=k=>(k==='tasks'&&hasPg('banner'))||k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
-const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview okr board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const PAGES=[['overview','Tổng quan','overview'],['top10','Top 10 khách','trophy'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='workflow'?'<b class="navn" id="navWf" hidden></b>':''}</a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
@@ -1069,7 +1073,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack,okr,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,top10,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack,okr,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -1082,9 +1086,9 @@ async function overview(){
   </div><div class="grid g2" style="margin-top:14px">
     <div class="card"><h3>Doanh số theo ngày</h3><div class="chart pie"><canvas id="cDaily"></canvas></div></div>
     <div class="card"><h3>Tỷ trọng doanh số theo sale <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart pie"><canvas id="cSale"></canvas></div></div>
-  </div><div id="ovCash"></div><div id="ovWork"></div><div id="ovXtop"></div>`;
+  </div><div id="ovCash"></div><div id="ovWork"></div>`;
   bindTopbar();
-  ovCash();ovWork();ovXtop();
+  ovCash();ovWork();
   chart('cDaily',{type:'bar',data:{labels:s.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[{data:s.daily.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},
     options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+s.daily[c.dataIndex].n+' HĐ'}}}})});
   const sr=(await api('/report/sales?'+qs())).filter(r=>r.revenue>0).slice(0,12);
@@ -1093,9 +1097,6 @@ async function overview(){
 
 // Tổng quan · Sổ quỹ: quản trị / BGĐ / kế toán quỹ (quyền "Xem sổ quỹ đầy đủ") thấy mọi phiếu; kế toán khác chỉ phiếu của khách (máy chủ tự lọc)
 const OV_PT={C:'Khách hàng',S:'Nhà cung cấp',U:'Nhân viên',D:'Đối tác giao hàng',O:'Khác','':'Khác'};
-// Tổng quan: top 10 khách theo từng mã hàng độc quyền (cùng kỳ / sale đang chọn) — người xem được trang Hàng nhanh / chậm
-function ovXtop(){const el=$('#ovXtop');if(!el||!hasPg('products'))return;el.innerHTML='<div class="card" style="margin-top:14px" id="xtopBox"><h3>Top 10 khách theo từng dòng hàng độc quyền</h3><div class="empty">Đang tải…</div></div>';
-  xtopLoad().catch(e=>{const b=$('#xtopBox');if(b&&e.message!=='stale')b.innerHTML='<div class="empty">Không tải được top khách theo mã: '+esc(e.message)+'</div>'})}
 async function ovCash(){const el=$('#ovCash');if(!el||!(isAdmin()||can('cashbook_all')||can('manage')))return;
   let d;try{d=await api('/cashbook/summary?'+qs())}catch(e){return}
   if(state.page!=='overview'||!$('#ovCash'))return;state.ovCashD=d;
@@ -2451,8 +2452,8 @@ async function exclusive(){
    <div class="card" style="margin-top:14px"><h3>Theo thương hiệu</h3><div class="tablewrap"><table><thead><tr><th>Nhóm</th><th>Thương hiệu</th><th class="r">Số mã</th><th class="r">Số lượng</th><th class="r">Doanh thu</th><th class="r">Tỷ trọng</th>${xh}</tr></thead><tbody>
     ${d.brands.map(b=>`<tr><td><span class="tag ${b.group==='excl_new'?'good':'info'}">${b.group_label}</span></td><td><b>${esc(b.brand)}</b></td><td class="r">${b.products}</td><td class="r">${fmt(b.qty)}</td><td class="r">${fmt(b.rev)}</td><td class="r muted">${pc(b.rev,T.rev)}</td>${xc(b)}</tr>`).join('')||'<tr><td colspan="8" class="empty">Không có dữ liệu</td></tr>'}</tbody></table></div></div>
   <div class="card" style="margin-top:14px"><h3>2. Kết quả theo team → từng sale <span class="x">sale = sale phụ trách khách · bấm tên team để thu gọn</span></h3><div class="tablewrap"><table><thead><tr><th>Team / Sale</th>${head}<th class="r">Tỷ trọng</th><th class="r" title="Phần doanh thu đến từ khách sếp">Trong đó khách sếp</th></tr></thead><tbody id="exT"></tbody></table></div></div>
-  <div class="card" style="margin-top:14px" id="xtopBox"><h3>3. Top 10 khách theo từng dòng hàng</h3><div class="empty">Đang tải…</div></div>
-  <div class="card" style="margin-top:14px"><h3>Theo từng mã hàng <span class="x">${d.products.length} mã có bán trong kỳ · bấm một dòng để xem top 10 khách của dòng hàng</span></h3><div class="tablewrap"><table id="t"><thead><tr><th>Mã</th><th>Tên hàng</th><th>Nhóm</th><th>Thương hiệu</th><th class="r">Số lượng</th><th class="r">Giá bán TB</th><th class="r">Doanh thu</th>${xh}</tr></thead><tbody id="tb"></tbody></table></div>
+  ${canPage('top10')?`<div class="card" style="margin-top:14px"><h3>3. Top 10 khách theo thương hiệu <span class="x"><a href="#top10">mở trang Top 10 khách →</a></span></h3><div class="small muted">Top 10 khách của từng thương hiệu (KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C…) và của tổng, doanh thu từng khách theo thương hiệu kèm biểu đồ.</div></div>`:''}
+  <div class="card" style="margin-top:14px"><h3>Theo từng mã hàng <span class="x">${d.products.length} mã có bán trong kỳ${canPage('top10')?' · bấm một dòng để xem top 10 khách của thương hiệu':''}</span></h3><div class="tablewrap"><table id="t"><thead><tr><th>Mã</th><th>Tên hàng</th><th>Nhóm</th><th>Thương hiệu</th><th class="r">Số lượng</th><th class="r">Giá bán TB</th><th class="r">Doanh thu</th>${xh}</tr></thead><tbody id="tb"></tbody></table></div>
    <p class="small muted"><b>Doanh thu</b> = mọi hoá đơn hoàn thành trong kỳ, kể cả đơn sửa (.01), không trừ hàng trả. Cột <b>Hàng trả</b> và <b>Đơn huỷ</b> chỉ để xem, không cộng / trừ vào doanh thu.</p>
    <p class="small muted">Nhóm “độc quyền mới / cũ” lấy theo <b>nhãn hiệu của mã hàng trên KiotViet</b> (${d.marks.map(esc).join(', ')}) — đổi nhãn trên KiotViet là báo cáo tự đổi theo. Số lượng và doanh thu tính trên mọi hoá đơn hoàn thành trong kỳ, nên có thể cao hơn file kế toán nhập tay nếu file đó chưa nhập đủ đơn.</p></div>`;
   if(d.cancelled.length)m.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:14px"><h3>Đơn huỷ trong kỳ (có hàng độc quyền) <span class="x">${d.cancelled.length} đơn · ${d.cancelled_replaced} đơn đã có đơn sửa thay thế · chỉ để xem, không tính vào doanh thu</span></h3>
@@ -2468,37 +2469,73 @@ async function exclusive(){
   window._exDraw=drawT;drawT();
   pieChart('exP1',d.brands.map(b=>b.brand+' ('+(b.group==='excl_new'?'mới':'cũ')+')'),d.brands.map(b=>b.rev),i=>fmt(d.brands[i].rev)+' đ · '+fmt(d.brands[i].qty)+' sp');
   pieChart('exP2',d.teams.map(t=>'Team '+t.team),d.teams.map(t=>t.rev),i=>fmt(d.teams[i].rev)+' đ · '+fmt(d.teams[i].qty)+' sp');
-  const draw=()=>{$('#tb').innerHTML=d.products.map(p=>`<tr class="ovclick" onclick="xtopPick('${esc(p.brand)}')"><td class="muted">${esc(p.code)}</td><td class="name">${esc(p.name)}</td><td><span class="tag ${p.group==='excl_new'?'good':'info'}">${p.group_label}</span></td><td>${esc(p.brand)}</td><td class="r"><b>${fmt(p.qty)}</b></td><td class="r">${fmt(p.price)}</td><td class="r">${fmt(p.rev)}</td>${xc(p)}</tr>`).join('')||'<tr><td colspan="9" class="empty">Không có dữ liệu</td></tr>'};
+  const draw=()=>{$('#tb').innerHTML=d.products.map(p=>`<tr ${canPage('top10')?`class="ovclick" onclick="xtopGo('${esc(p.brand)}')"`:''}><td class="muted">${esc(p.code)}</td><td class="name">${esc(p.name)}</td><td><span class="tag ${p.group==='excl_new'?'good':'info'}">${p.group_label}</span></td><td>${esc(p.brand)}</td><td class="r"><b>${fmt(p.qty)}</b></td><td class="r">${fmt(p.price)}</td><td class="r">${fmt(p.rev)}</td>${xc(p)}</tr>`).join('')||'<tr><td colspan="9" class="empty">Không có dữ liệu</td></tr>'};
   draw();sortable('#t',draw);if($('#tc'))sortable('#tc');
-  xtopLoad().catch(e=>{const b=$('#xtopBox');if(b&&e.message!=='stale')b.innerHTML='<div class="empty">Không tải được top khách theo mã: '+esc(e.message)+'</div>'});
 }
 
-// ----- Hàng độc quyền · Top 10 khách theo từng mã hàng: tỷ trọng từng khách trong doanh thu của mã, biểu đồ tròn -----
+// ----- Top 10 khách (trang riêng): theo từng thương hiệu độc quyền + tổng; mỗi khách có doanh thu và biểu đồ theo thương hiệu -----
+async function top10(){const m=$('#main');
+  m.innerHTML=topbar('Top 10 khách theo thương hiệu',{extra:`<select class="f" id="fBoss" aria-label="Nhóm khách"><option value="all">Tất cả khách</option><option value="sale">Chỉ khách sale</option><option value="boss">Chỉ khách sếp</option></select>`})+'<div id="xtopBox"><div class="empty">Đang tải…</div></div>';
+  bindTopbar();$('#fBoss').value=state.exBoss||'all';$('#fBoss').onchange=e=>{state.exBoss=e.target.value;loadPage()};
+  await xtopLoad()}
 async function xtopLoad(){const B=$('#xtopBox');if(!B)return;const d=await api('/report/products/exclusive/top?'+qs({boss:state.exBoss||'all'}));state.xtopD=d;xtopDraw()}
-function xtopPick(code){state.xtop=Object.assign(state.xtop||{},{code,all:false});xtopDraw();const b=$('#xtopBox');if(b)b.scrollIntoView({behavior:'smooth',block:'start'})}
-function xtopTable(P,compact){const bar=v=>`<div class="xtbar"><i style="width:${Math.min(100,v)}%"></i><b>${okrNum(v)}%</b></div>`;
-  return `<div class="tablewrap"><table class="xttbl"><thead><tr><th class="r">#</th>${compact?'':'<th>Mã KH</th>'}<th>Khách hàng</th>${compact?'':'<th>Sale</th><th class="r">Số lượng</th>'}<th class="r">Doanh thu</th><th style="min-width:${compact?110:160}px">Tỷ trọng trong dòng hàng</th></tr></thead><tbody>
-   ${P.top.map((c,i)=>`<tr><td class="r">${i+1}</td>${compact?'':`<td class="muted">${esc(c.code)}</td>`}<td class="name">${c.id?`<a href="#" onclick="openCustomer(${c.id});return false">${esc(c.name)}</a>`:esc(c.name)}</td>${compact?'':`<td>${esc(c.sale||'')}</td><td class="r">${fmt(c.qty)}</td>`}<td class="r"><b>${fmt(c.rev)}</b></td><td>${bar(c.share)}</td></tr>`).join('')}
-   ${P.others.n?`<tr class="muted"><td></td>${compact?'':'<td></td>'}<td>Khách khác (${P.others.n} khách)</td>${compact?'':`<td></td><td class="r">${fmt(P.others.qty)}</td>`}<td class="r">${fmt(P.others.rev)}</td><td>${bar(P.others.share)}</td></tr>`:''}
-   <tr class="kpiteam"><td></td>${compact?'':'<td></td>'}<td><b>TỔNG ${P.customers} KHÁCH</b></td>${compact?'':`<td></td><td class="r"><b>${fmt(P.qty)}</b></td>`}<td class="r"><b>${fmt(P.rev)}</b></td><td><b>100%</b></td></tr></tbody></table></div>`}
-function xtopDraw(){const B=$('#xtopBox'),d=state.xtopD;if(!B||!d)return;const S=state.xtop||(state.xtop={code:null,all:false}),L=d.products;
-  if(!L.length){B.innerHTML='<h3>3. Top 10 khách theo từng mã hàng</h3><div class="empty">Không có hàng độc quyền bán trong kỳ</div>';return}
-  const P=L.find(x=>x.code===S.code)||L[0];S.code=P.code;
-  const head=`<h3>${state.page==="overview"?"Top 10 khách theo từng dòng hàng độc quyền":"3. Top 10 khách theo từng dòng hàng"} <span class="x">KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C… · tỷ trọng = doanh thu của khách / tổng doanh thu của dòng hàng trong kỳ</span></h3>
-   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><select class="f" style="min-width:320px;max-width:100%" onchange="state.xtop.code=this.value;state.xtop.all=false;xtopDraw()" aria-label="Chọn dòng hàng">${L.map(x=>`<option value="${esc(x.code)}" ${x.code===P.code&&!S.all?'selected':''}>${esc(x.name)} — ${fmtK(x.rev)} (${okrNum(x.share)}%) · ${x.items} mã hàng</option>`).join('')}</select>
-    <button class="btn ${S.all?'primary':''}" onclick="state.xtop.all=!state.xtop.all;xtopDraw()">${S.all?'← Xem từng dòng':'Xem tất cả dòng hàng'}</button>${state.page==="products"?'<span class="small muted">Bấm một dòng ở bảng “Theo từng mã hàng” để xem nhanh dòng hàng của mã đó.</span>':''}</div>`;
-  if(S.all){B.innerHTML=head+`<div class="xtgrid">${L.map(x=>`<div class="card xtcard"><h3 style="margin:0 0 4px"><a href="#" onclick="xtopPick('${esc(x.code)}');return false">${esc(x.name)}</a></h3><div class="small muted" style="margin-bottom:6px">Doanh thu ${fmt(x.rev)} đ · ${okrNum(x.share)}% tổng hàng ĐQ · ${x.items} mã hàng · ${x.customers} khách</div>${xtopTable(x,true)}</div>`).join('')}</div>`;return}
-  B.innerHTML=head+`<div class="grid g4" style="margin-bottom:12px"><div class="card tile"><h3>Doanh thu ${esc(P.name)}</h3><div class="v">${fmtK(P.rev)}</div><div class="d">${okrNum(P.share)}% tổng doanh thu hàng độc quyền · ${P.items} mã hàng</div></div>
+function xtopGo(code){state.xtop=Object.assign(state.xtop||{},{code,cust:null,n:100});location.hash='#top10'}
+function xtopPick(code){state.xtop=Object.assign(state.xtop||{},{code,cust:null,n:100,sk:null});xtopDraw()}
+const xtopCol=c=>{const i=(state.xtopD?.brands||[]).indexOf(c);return css(PAL[(i<0?7:i)%PAL.length])};
+const xtopName=c=>((state.xtopD?.products||[]).find(x=>x.code===c)||{name:c}).name;
+// thanh cơ cấu thương hiệu của một khách
+function xtopMix(by){const B=(state.xtopD?.brands||[]).filter(b=>by&&by[b]>0),t=B.reduce((a,b)=>a+by[b],0);if(!t)return '<span class="muted">–</span>';
+  return `<div class="xtmix">${B.map(b=>`<i style="width:${by[b]/t*100}%;background:${xtopCol(b)}" title="${esc(xtopName(b))}: ${fmt(by[b])} đ · ${okrNum(by[b]/t*100)}%"></i>`).join('')}</div>`}
+function xtopTable(P){const bar=v=>`<div class="xtbar"><i style="width:${Math.min(100,v)}%"></i><b>${okrNum(v)}%</b></div>`,all=P.code==='__all__';
+  return `<div class="tablewrap"><table class="xttbl"><thead><tr><th class="r">#</th><th>Mã KH</th><th>Khách hàng</th><th>Sale</th><th class="r">Số lượng</th><th class="r">Doanh thu ${all?'hàng ĐQ':esc(P.name)}</th><th style="min-width:150px">${all?'Tỷ trọng trong tổng':'Tỷ trọng trong '+esc(P.name)}</th><th style="min-width:160px" title="Doanh thu hàng độc quyền của khách chia theo thương hiệu">Cơ cấu thương hiệu của khách</th></tr></thead><tbody>
+   ${P.top.map((c,i)=>`<tr class="ovclick" onclick="xtopCust('${c.id}',1)"><td class="r">${i+1}</td><td class="muted">${esc(c.code)}</td><td class="name">${c.id?`<a href="#" onclick="event.stopPropagation();openCustomer(${c.id});return false">${esc(c.name)}</a>`:esc(c.name)}</td><td>${esc(c.sale||'')}</td><td class="r">${fmt(c.qty)}</td><td class="r"><b>${fmt(c.rev)}</b></td><td>${bar(c.share)}</td><td>${xtopMix(c.by)}</td></tr>`).join('')}
+   ${P.others.n?`<tr class="muted"><td></td><td></td><td>Khách khác (${P.others.n} khách)</td><td></td><td class="r">${fmt(P.others.qty)}</td><td class="r">${fmt(P.others.rev)}</td><td>${bar(P.others.share)}</td><td></td></tr>`:''}
+   <tr class="kpiteam"><td></td><td></td><td><b>TỔNG ${P.customers} KHÁCH</b></td><td></td><td class="r"><b>${fmt(P.qty)}</b></td><td class="r"><b>${fmt(P.rev)}</b></td><td><b>100%</b></td><td></td></tr></tbody></table></div>`}
+function xtopDraw(){const B=$('#xtopBox'),d=state.xtopD;if(!B||!d)return;const S=state.xtop||(state.xtop={});S.n=S.n||100;const L=d.products;
+  if(!L.length){B.innerHTML='<div class="card"><div class="empty">Không có hàng độc quyền bán trong kỳ</div></div>';return}
+  const P=L.find(x=>x.code===S.code)||L[0];S.code=P.code;const all=P.code==='__all__',BR=L.filter(x=>x.code!=='__all__');
+  const tabs=`<div class="subtabs xttabs">${L.map(x=>`<span class="chip ${x.code===P.code?'on':''}" onclick="xtopPick('${esc(x.code)}')">${x.code==='__all__'?'Tổng tất cả thương hiệu':`<i class="xtdot" style="background:${xtopCol(x.code)}"></i>${esc(x.name)}`} <span class="muted">${fmtK(x.rev)}</span></span>`).join('')}</div>`;
+  B.innerHTML=tabs+`<div class="grid g4"><div class="card tile"><h3>${all?'Tổng doanh thu hàng độc quyền':'Doanh thu '+esc(P.name)}</h3><div class="v">${fmtK(P.rev)}</div><div class="d">${all?BR.length+' thương hiệu':okrNum(P.share)+'% tổng hàng độc quyền'} · ${P.items} mã hàng</div></div>
      <div class="card tile"><h3>Số lượng bán</h3><div class="v">${fmt(P.qty)}</div><div class="d">sản phẩm</div></div>
-     <div class="card tile"><h3>Khách mua</h3><div class="v">${fmt(P.customers)}</div><div class="d">top 10 chiếm ${okrNum(100-P.others.share)}% doanh thu dòng hàng</div></div>
-     <div class="card tile"><h3>Khách lớn nhất</h3><div class="v" style="font-size:18px">${P.top[0]?esc(P.top[0].name):'–'}</div><div class="d">${P.top[0]?okrNum(P.top[0].share)+'% doanh thu dòng hàng':''}</div></div></div>
-   ${xtopTable(P,false)}
-   <div class="grid g2" style="margin-top:12px"><div class="card" style="box-shadow:none"><h3>Tỷ trọng khách trong ${esc(P.name)}</h3><div class="chart pie"><canvas id="xtP1"></canvas></div></div>
-    <div class="card" style="box-shadow:none"><h3>Biểu đồ tròn tổng · tỷ trọng doanh thu theo dòng hàng <span class="x">tổng ${fmt(d.total)} đ, ${L.length} dòng hàng</span></h3><div class="chart pie"><canvas id="xtP2"></canvas></div></div></div>`;
+     <div class="card tile"><h3>Khách mua</h3><div class="v">${fmt(P.customers)}</div><div class="d">top 10 chiếm ${okrNum(100-P.others.share)}% doanh thu</div></div>
+     <div class="card tile"><h3>Khách lớn nhất</h3><div class="v" style="font-size:18px">${P.top[0]?esc(P.top[0].name):'–'}</div><div class="d">${P.top[0]?fmtK(P.top[0].rev)+' · '+okrNum(P.top[0].share)+'%':''}</div></div></div>
+   <div class="card" style="margin-top:14px"><h3>Top 10 khách ${all?'theo tổng doanh thu hàng độc quyền':'· '+esc(P.name)} <span class="x">tỷ trọng = doanh thu của khách / tổng ${all?'hàng độc quyền':'của thương hiệu'} trong kỳ · bấm một khách để xem biểu đồ theo thương hiệu</span></h3>${xtopTable(P)}</div>
+   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Tỷ trọng khách trong ${all?'tổng hàng độc quyền':esc(P.name)}</h3><div class="chart pie"><canvas id="xtP1"></canvas></div></div>
+    <div class="card"><h3>Tỷ trọng doanh thu theo thương hiệu <span class="x">tổng ${fmt(d.total)} đ</span></h3><div class="chart pie"><canvas id="xtP2"></canvas></div></div></div>
+   <div class="card" style="margin-top:14px"><h3>Top 10 khách · doanh thu theo từng thương hiệu</h3><div class="chart tall"><canvas id="xtP3"></canvas></div></div>
+   <div class="card" style="margin-top:14px"><h3>Doanh thu từng khách theo thương hiệu <span class="x" id="xtMn"></span></h3><div id="xtC"></div>
+    <div class="row" style="gap:8px;margin:6px 0 10px"><input class="f" id="xtQ" placeholder="Tìm khách theo tên / mã / sale" style="min-width:260px" value="${esc(S.q||'')}"></div>
+    <div class="tablewrap" style="max-height:620px"><table id="xtM"><thead><tr><th class="r">#</th><th>Khách hàng</th><th>Sale</th>${[['rev','Tổng hàng ĐQ'],['share','% tổng']].concat(BR.map(x=>[x.code,x.name])).map(([k,l])=>`<th class="r xtsort" data-k="${esc(k)}">${k!=='rev'&&k!=='share'?`<i class="xtdot" style="background:${xtopCol(k)}"></i>`:''}${esc(l)}</th>`).join('')}<th style="min-width:160px">Biểu đồ</th></tr></thead><tbody id="xtMb"></tbody></table></div></div>`;
+  $('#xtQ').oninput=e=>{S.q=e.target.value;S.n=100;xtopMx()};
+  B.querySelectorAll('#xtM .xtsort').forEach(th=>th.onclick=()=>{const k=th.dataset.k;S.sd=S.sk===k?-S.sd:-1;S.sk=k;xtopMx()});
+  xtopMx();xtopCust(S.cust??(P.top[0]&&String(P.top[0].id)),0);
   const cl=P.top.map(c=>c.name),cv=P.top.map(c=>c.rev);if(P.others.n){cl.push('Khách khác ('+P.others.n+')');cv.push(P.others.rev)}
   pieChart('xtP1',cl,cv,i=>fmt(cv[i])+' đ · '+(i<P.top.length?okrNum(P.top[i].share):okrNum(P.others.share))+'%');
-  const pl=L.map(x=>x.name),pv=L.map(x=>x.rev);
-  pieChart('xtP2',pl,pv,i=>fmt(pv[i])+' đ · '+okrNum(d.total?pv[i]/d.total*100:0)+'%')}
+  pieChart('xtP2',BR.map(x=>x.name),BR.map(x=>x.rev),i=>fmt(BR[i].rev)+' đ · '+BR[i].customers+' khách');
+  chart('xtP3',{type:'bar',data:{labels:P.top.map(c=>c.name.length>30?c.name.slice(0,29)+'…':c.name),datasets:BR.map(x=>({label:x.name,data:P.top.map(c=>(c.by||{})[x.code]||0),backgroundColor:xtopCol(x.code),borderRadius:3}))},
+    options:{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false}},x:{stacked:true,beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}}},
+      plugins:{legend:{display:true,position:'bottom'},tooltip:{filter:c=>c.raw>0,callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}}})}
+// bảng khách × thương hiệu: lọc theo thương hiệu đang chọn, tìm, xếp theo cột
+function xtopMx(){const d=state.xtopD,S=state.xtop,tb=$('#xtMb');if(!tb||!d)return;const BR=d.brands,code=S.code==='__all__'?null:S.code;
+  const sk=S.sk||code||'rev',sd=S.sd||-1,q=(S.q||'').trim().toLowerCase(),val=c=>sk==='rev'||sk==='share'?c.rev:(c.by[sk]||0);
+  const L=d.customers.filter(c=>(!code||c.by[code]>0)&&(!q||(c.name+' '+c.code+' '+(c.sale||'')).toLowerCase().includes(q))).sort((a,b)=>(val(a)-val(b))*sd);
+  $('#xtMn').textContent=fmt(L.length)+' khách'+(code?' có mua '+xtopName(code):'')+(d.customers_n>d.customers.length?' · hiện '+fmt(d.customers.length)+' / '+fmt(d.customers_n)+' khách lớn nhất':'');
+  document.querySelectorAll('#xtM .xtsort').forEach(th=>th.classList.toggle('on',th.dataset.k===sk||(sk==='rev'&&th.dataset.k==='share')));
+  const z=v=>v?fmt(v):'<span class="muted">–</span>';
+  tb.innerHTML=L.slice(0,S.n).map((c,i)=>`<tr class="ovclick ${String(c.id)===String(S.cust)?'xton':''}" onclick="xtopCust('${c.id}',1)"><td class="r muted">${i+1}</td><td class="name">${esc(c.name)} <span class="small muted">${esc(c.code)}</span></td><td>${esc(c.sale||'')}</td><td class="r"><b>${fmt(c.rev)}</b></td><td class="r muted">${okrNum(c.share)}%</td>${BR.map(b=>`<td class="r${b===code?' xtcur':''}">${z(c.by[b])}</td>`).join('')}<td>${xtopMix(c.by)}</td></tr>`).join('')
+    +(L.length>S.n?`<tr><td colspan="${BR.length+6}" style="text-align:center"><button class="btn small" onclick="state.xtop.n+=100;xtopMx()">Hiện thêm (còn ${fmt(L.length-S.n)} khách)</button></td></tr>`:'')
+    ||`<tr><td colspan="${BR.length+6}" class="empty">Không có khách phù hợp</td></tr>`}
+// chi tiết một khách: doanh thu từng thương hiệu + biểu đồ tròn
+function xtopCust(id,scroll){const d=state.xtopD,S=state.xtop,el=$('#xtC');if(!el||!d)return;const c=d.customers.find(x=>String(x.id)===String(id));S.cust=c?String(c.id):null;
+  document.querySelectorAll('#xtMb tr.ovclick').forEach(tr=>tr.classList.toggle('xton',!!c&&tr.getAttribute('onclick')===`xtopCust('${c.id}',1)`));
+  if(!c){el.innerHTML='<div class="small muted" style="margin-bottom:6px">Bấm một khách để xem doanh thu và biểu đồ theo từng thương hiệu của khách đó.</div>';return}
+  const B=d.brands.filter(b=>c.by[b]>0).sort((a,b)=>c.by[b]-c.by[a]);
+  el.innerHTML=`<div class="xtcust"><div><div class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:16px">${c.id?`<a href="#" onclick="openCustomer(${c.id});return false">${esc(c.name)}</a>`:esc(c.name)}</b><span class="muted small">${esc(c.code)} · ${esc(c.sale||'')}</span><span style="flex:1"></span><button class="btn small" onclick="xtopCust('',0)" aria-label="Đóng">✕</button></div>
+     <div class="small muted" style="margin:4px 0 8px">Tổng hàng độc quyền <b>${fmt(c.rev)} đ</b> · ${okrNum(c.share)}% tổng · ${fmt(c.qty)} sản phẩm</div>
+     <table><tbody>${B.map(b=>`<tr><td><i class="xtdot" style="background:${xtopCol(b)}"></i>${esc(xtopName(b))}</td><td class="r"><b>${fmt(c.by[b])}</b></td><td class="r muted">${okrNum(c.by[b]/c.rev*100)}%</td></tr>`).join('')}</tbody></table></div>
+    <div class="chart pie" style="height:240px"><canvas id="xtP4"></canvas></div></div>`;
+  pieChart('xtP4',B.map(xtopName),B.map(b=>c.by[b]),i=>fmt(c.by[B[i]])+' đ');
+  if(scroll)el.scrollIntoView({behavior:'smooth',block:'nearest'})}
 // ----- Hàng cận date / tồn lâu (lô - hạn sử dụng lấy từ KiotViet) -----
 function prodTabs(){return `<div class="subtabs">${[['','Bán nhanh / chậm'],['excl','Hàng độc quyền'],['expiry','Cận date'],['stale','Tồn lâu']].map(([k,l])=>`<span class="chip ${(state.prodTab||'')===k?'on':''}" onclick="state.prodTab='${k}';loadPage()">${l}</span>`).join('')}</div>`}
 // Kho · Tồn theo kho: tồn từng hàng ở từng chi nhánh / kho KiotViet (đồng bộ 30 phút / lần)
@@ -5836,7 +5873,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
-  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks'],todo:['tasks'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks'],todo:['tasks'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();

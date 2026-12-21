@@ -17,7 +17,14 @@ def test_top_khach_theo_ma(client):
         con.execute("INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,quantity,sub_total) VALUES(3,5,5,'SP5','TPCN Tinh Nghệ Today Curcumin 365',2,4000)")  # không gắn nhãn ĐQ nhưng là nghệ
         con.execute("INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,quantity,sub_total) VALUES(3,6,6,'SP6','Túi Cross (Hàng Tặng Thạch Nghệ)',1,777)")  # hàng tặng: không tính
     d = login(client, "admin", "admin-test").get("/api/report/products/exclusive/top?from=2026-12-01&to=2026-12-31").json()
-    assert [(p["code"], p["name"]) for p in d["products"]] == [("Krlab", "KRLAB"), ("Nghệ", "NGHỆ 365"), ("Dermaxilic", "DERMAXILIC")]   # gom theo dòng hàng
+    assert [(p["code"], p["name"]) for p in d["products"]][1:] == [("Krlab", "KRLAB"), ("Nghệ", "NGHỆ 365"), ("Dermaxilic", "DERMAXILIC")]   # gom theo dòng hàng
+    al = d["products"][0]
+    assert al["code"] == "__all__" and al["rev"] == 14500 and al["share"] == 100
+    assert al["top"][0]["code"] == "KH3" and al["top"][0]["rev"] == 300 + 4000               # khách 3: Krlab + Nghệ
+    k1 = next(c for c in d["customers"] if c["code"] == "KH1")
+    assert k1["by"] == {"Krlab": 100, "Dermaxilic": 2200} and k1["rev"] == 2300                # khách × thương hiệu
+    assert d["brands"] == ["Krlab", "Nghệ", "Dermaxilic"] and d["customers_n"] == 12
+    d["products"] = d["products"][1:]
     assert d["products"][1]["rev"] == 4000                                # nghệ không gắn nhãn vẫn tính, hàng tặng không tính
     p = d["products"][0]
     assert p["rev"] == 8300 and p["items"] == 2 and p["customers"] == 12 and len(p["top"]) == 10
@@ -25,3 +32,25 @@ def test_top_khach_theo_ma(client):
     assert [c["code"] for c in p["top"]].count("KH2") == 1 and next(c for c in p["top"] if c["code"] == "KH2")["rev"] == 700  # gộp 2 mã của 1 khách
     assert round(sum(c["share"] for c in p["top"]) + p["others"]["share"]) == 100
     assert d["total"] == 14500 and d["products"][2]["share"] == round(2200 / 14500 * 100, 1)
+
+
+def test_trang_top10_quyen(client):
+    """Trang Top 10 khách tách khỏi Tổng quan: vai trò xem Tổng quan / Hàng nhanh chậm được cấp trang, API mở cho cả hai trang."""
+    from app import main_auth
+    from conftest import add_user
+    assert main_auth.pages_for("/api/report/products/exclusive/top") == {"top10", "products"}
+    assert main_auth.pages_for("/api/report/products/exclusive") == {"products"}
+    with db.cursor() as con:
+        pages = {r["code"]: r["pages"] for r in con.execute("SELECT code, pages FROM roles")}
+    assert "top10" in pages["sale"] and "top10" in pages["kho"] and "top10" not in pages["mkt"]
+    with db.cursor() as con:                     # vai trò chỉ có trang Top 10: xem được top khách, không xem được hàng nhanh / chậm
+        con.execute("UPDATE roles SET pages='[\"top10\"]' WHERE code='hcns'")
+    add_user("nv.top", role="hcns")
+    c = login(client, "nv.top")
+    assert c.get("/api/report/products/exclusive/top?from=2026-12-01&to=2026-12-31").status_code == 200
+    assert c.get("/api/report/products?from=2026-12-01&to=2026-12-31").status_code == 403
+
+
+def test_top10_khong_co_hang(client):
+    d = login(client, "admin", "admin-test").get("/api/report/products/exclusive/top?from=2026-12-01&to=2026-12-31").json()
+    assert d["products"] == [] and d["customers"] == [] and d["total"] == 0
