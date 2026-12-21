@@ -252,6 +252,8 @@ CREATE TABLE IF NOT EXISTS todo_checks (
 
 -- KPI chấm điểm: số khách đang nợ / quá hạn của từng sale chốt mỗi ngày (app/kpi_score.py)
 CREATE TABLE IF NOT EXISTS kpi_debt_daily (d TEXT, sale TEXT, owing INTEGER, overdue INTEGER, detail TEXT, at TEXT, PRIMARY KEY(d, sale));
+-- % theo ngày nhập từ sheet KPI cũ (trả lời KH / làm việc nhóm / list công việc): có thì dùng thay cho số tính từ to-do list
+CREATE TABLE IF NOT EXISTS kpi_day_manual (d TEXT, sale TEXT, part TEXT, pct REAL, source TEXT, at TEXT, PRIMARY KEY(d, sale, part));
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (

@@ -54,3 +54,22 @@ def test_nhap_han_muc_tu_sheet(client):
     assert r["updated"] == 1 and r["missing"] == ["KH9"]
     t = db.one("SELECT days, limit_amount FROM debt_terms WHERE customer_id=1")
     assert t["days"] == 15 and t["limit_amount"] == 3_000_000
+
+
+def test_nhap_lich_su_kpi_va_todo(client):
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale Một','Team Một')")
+    admin = login(client, "admin", "admin-test")
+    d = TODAY.date().isoformat()
+    r = admin.post("/api/kpiscore/import", json={"rows": [{"d": d, "sale": "Sale Một", "owing": 20, "overdue": 2, "reply": 1, "teamwork": 0.5, "list": 0.9}]}).json()
+    assert r == {"ok": True, "debt_days": 1, "part_days": 3}
+    row = {x["sale"]: x for x in admin.get(f"/api/kpiscore?ym={d[:7]}").json()["rows"]}["Sale Một"]
+    assert (row["debt"], row["reply"], row["teamwork"], row["list"]) == (90.0, 100.0, 50.0, 90.0)   # 1 ngày (ngày bắt đầu = ngày nhập)
+    t = admin.post("/api/todo/import", json={"rows": [{"d": d, "sale": "Sale Một", "item": "zl_greet", "status": "pass"},
+                                                      {"d": d, "sale": "Sale Một", "item": "xx", "status": "pass"}]}).json()
+    assert t["imported"] == 1
+    admin.post("/api/todo/review", json={"d": d, "sale": "Sale Một", "item": "zl_greet", "status": "fail"})
+    assert admin.post("/api/todo/import", json={"rows": [{"d": d, "sale": "Sale Một", "item": "zl_greet", "status": "pass"}]}).json()["kept"] == 1
+    add_user("sale.x", role="sale", dept="SALE", sale_name="Sale Một")
+    assert login(client, "sale.x").post("/api/kpiscore/import", json={"rows": []}).status_code == 403
+    assert client.post("/api/todo/import", json={"rows": []}).status_code == 403

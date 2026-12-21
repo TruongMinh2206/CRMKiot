@@ -120,6 +120,8 @@ def daily(sales, y, m):
     for r in db.rows(f"SELECT d, sale, item FROM todo_checks WHERE status='pass' AND d IN ({q}) AND sale IN ({qs})", (*ds, *sales)):
         passed.setdefault((r["sale"], r["d"]), set()).add(r["item"])
     G = _groups()
+    manual = {(r["sale"], r["d"], r["part"]): r["pct"] for r in db.rows(
+        f"SELECT d, sale, part, pct FROM kpi_day_manual WHERE d IN ({q}) AND sale IN ({qs})", (*ds, *sales))}
     out = {}
     for s in sales:
         for d in ds:
@@ -135,6 +137,8 @@ def daily(sales, y, m):
             p = passed.get((s, d), set())
             for k, items in G.items():
                 row[k] = (len(p & set(items)) / len(items)) if items else None
+                if (s, d, k) in manual:                                     # số cũ nhập từ sheet KPI
+                    row[k] = manual[(s, d, k)]
             out.setdefault(s, {})[d] = row
     return out, days
 
@@ -210,6 +214,40 @@ async def settings(request: Request, user=Depends(current_user)):
         raise HTTPException(400, f"Tổng trọng số phải bằng 100% (hiện {sum(weights.values()):g}%)")
     db.set_meta("kpi_score_cfg", json.dumps({"weights": weights, "rule": "or" if b.get("rule") == "or" else "and"}))
     return {"ok": True, "cfg": cfg()}
+
+
+@router.post("/import")
+async def import_history(request: Request, user=Depends(current_user)):
+    """Nhập lịch sử từ sheet KPI SALE cũ (chỉ quản lý): rows = [{d, sale, owing, overdue, reply, teamwork, list}] — % dạng 0–1,
+    thiếu cột nào thì bỏ qua cột đó. Ngày đã có số chốt tự động thì số công nợ trong sheet ghi đè (sheet là số kế toán đã chốt)."""
+    if not todo.full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ nhập lịch sử KPI")
+    b = await request.json()
+    now = work._iso(_now())
+    n_debt = n_part = 0
+    with db.cursor() as con:
+        for r in (b.get("rows") or [])[:20000]:
+            try:
+                d = date.fromisoformat(str(r.get("d"))[:10]).isoformat()
+            except ValueError:
+                continue
+            sale = str(r.get("sale") or "").strip()
+            if not sale:
+                continue
+            if r.get("owing") not in (None, "") and r.get("overdue") not in (None, ""):
+                con.execute("""INSERT INTO kpi_debt_daily(d,sale,owing,overdue,detail,at) VALUES(?,?,?,?,'[]',?)
+                               ON CONFLICT(d,sale) DO UPDATE SET owing=excluded.owing, overdue=excluded.overdue, at=excluded.at""",
+                            (d, sale, int(float(r["owing"])), int(float(r["overdue"])), now))
+                n_debt += 1
+            for k in ("reply", "teamwork", "list"):
+                v = r.get(k)
+                if v in (None, ""):
+                    continue
+                v = max(0.0, min(1.0, float(v)))
+                con.execute("""INSERT INTO kpi_day_manual(d,sale,part,pct,source,at) VALUES(?,?,?,?,'sheet',?)
+                               ON CONFLICT(d,sale,part) DO UPDATE SET pct=excluded.pct, at=excluded.at""", (d, sale, k, v, now))
+                n_part += 1
+    return {"ok": True, "debt_days": n_debt, "part_days": n_part}
 
 
 @router.post("/snapshot")

@@ -213,6 +213,36 @@ async def review(request: Request, user=Depends(current_user)):
     return {"ok": True, "n": len(targets)}
 
 
+@router.post("/import")
+async def import_history(request: Request, user=Depends(current_user)):
+    """Nhập kết quả to-do list cũ từ sheet (chỉ quản lý): rows = [{d, sale, item, status: pass|fail}].
+    Ô đã có người chấm trên CRM thì giữ nguyên, không ghi đè."""
+    if not full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ nhập lịch sử to-do list")
+    b = await request.json()
+    keys = {i["k"] for i in items()}
+    now = work._iso(work.now())
+    n = kept = 0
+    with db.cursor() as con:
+        for r in (b.get("rows") or [])[:50000]:
+            try:
+                d = date.fromisoformat(str(r.get("d"))[:10]).isoformat()
+            except ValueError:
+                continue
+            sale, item, st = str(r.get("sale") or "").strip(), str(r.get("item") or ""), r.get("status")
+            if not sale or item not in keys or st not in ("pass", "fail"):
+                continue
+            old = con.execute("SELECT reviewed_by FROM todo_checks WHERE d=? AND sale=? AND item=?", (d, sale, item)).fetchone()
+            if old and old["reviewed_by"] and old["reviewed_by"] != "sheet":
+                kept += 1
+                continue
+            con.execute("""INSERT INTO todo_checks(d,sale,item,status,proof,reviewed_by,reviewed_at,updated,updated_by) VALUES(?,?,?,?,'[]','sheet',?,?,'sheet')
+                           ON CONFLICT(d,sale,item) DO UPDATE SET status=excluded.status, reviewed_by='sheet', reviewed_at=excluded.reviewed_at""",
+                        (d, sale, item, st, now, now))
+            n += 1
+    return {"ok": True, "imported": n, "kept": kept}
+
+
 @router.post("/items")
 async def items_save(request: Request, user=Depends(current_user)):
     if not full(user):
