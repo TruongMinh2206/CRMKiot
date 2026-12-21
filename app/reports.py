@@ -1213,11 +1213,16 @@ def boss_daily(from_d, to_d):
 #   Nhóm hàng lấy theo nhãn hiệu KiotViet (ánh xạ trong Cài đặt), sale = sale phụ trách khách.
 #   Doanh thu là tiền hàng trên hoá đơn hoàn thành (chưa trừ hàng trả; hàng trả hiện riêng).
 # ---------------------------------------------------------------------------
-EXCL_BRANDS = (("Dermaxilic", ("dermaxilic",)), ("Krlab", ("krlab", "kr lab")), ("Nghệ", ("turmeric", "nghệ")),
+EXCL_BRANDS = (("Dermaxilic", ("dermaxilic",)), ("Krlab", ("krlab", "kr lab")), ("Nghệ", ("turmeric", "nghệ", "curcumin")),
                ("Eundan", ("eundan",)), ("Medianswer", ("medianswer",)), ("Tiptoe", ("tiptoe", "son tint", "son thỏi")),
                ("Wonder Bath", ("wonder bath",)), ("Enzym", ("enzym",)), ("Inner", ("inner",)), ("Ronas", ("ronas",)),
                ("Arbutin", ("arbutin",)))
 EXCL_LABEL = {"excl_new": "Độc quyền mới", "excl_old": "Độc quyền cũ"}
+
+
+def is_gift(name):
+    """Hàng tặng kèm (túi, bông tắm "hàng tặng Dermaxilic"…): mang tên thương hiệu nhưng không phải sản phẩm của dòng hàng."""
+    return "hàng tặng" in (name or "").lower()
 
 
 def excl_brand(name):
@@ -1228,9 +1233,17 @@ def excl_brand(name):
     return "Khác"
 
 
+# tên dòng hàng như sheet "TOP 10 KH CÓ DOANH SỐ CAO NHẤT" của kế toán
+EXCL_BRAND_LABEL = {"Krlab": "KRLAB", "Nghệ": "NGHỆ 365", "Dermaxilic": "DERMAXILIC", "Eundan": "EUNDAN VTM C", "Enzym": "ENZYM",
+                    "Wonder Bath": "WONDER BATH", "Tiptoe": "TIPTOE"}
+
+
 def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
-    """Top khách theo từng mã hàng độc quyền (cùng điều kiện với exclusive): mỗi mã có tổng doanh thu, top `limit` khách
-    kèm tỷ trọng doanh thu của khách trong tổng của mã đó, và phần "khách khác". Mã xếp theo doanh thu giảm dần."""
+    """Top khách theo từng dòng hàng độc quyền (KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C…; dòng hàng = thương hiệu nhận
+    từ tên hàng, như bảng "Theo thương hiệu"; cùng điều kiện với exclusive): mỗi dòng có tổng doanh thu, top `limit` khách
+    kèm tỷ trọng doanh thu của khách trong tổng của dòng, và phần "khách khác". Dòng xếp theo doanh thu giảm dần.
+    Mã có tên thuộc một dòng hàng (VD "Tinh Nghệ Today Curcumin 365", hàng MÓP) vẫn tính vào dòng đó dù trên KiotViet không gắn
+    nhãn độc quyền; hàng tặng kèm ("hàng tặng Dermaxilic") không tính."""
     f, t = from_d + " 00:00:00", to_d + " 23:59:59"
     cm = cat_map()
     marks = [k for k, v in cm.items() if v in EXCL_LABEL] or ["-"]
@@ -1238,24 +1251,33 @@ def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
     tm = "COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '')"
     sf, sp = _sale_filter(sale)
     bf = {"sale": " AND COALESCE(c.is_boss,0)=0", "boss": " AND COALESCE(c.is_boss,0)=1"}.get(boss, "")
+    # mã thuộc dòng hàng theo tên (không phụ thuộc nhãn KiotViet), lọc bằng Python vì LIKE của SQLite không phân biệt hoa / thường tiếng Việt
+    by_name = [r["id"] for r in db.rows("SELECT id, name FROM products")
+               if excl_brand(r["name"]) != "Khác" and not is_gift(r["name"])] or [-1]
     rows = db.rows(f"""SELECT d.product_id pid, MAX(COALESCE(p.code, d.product_code)) pcode, MAX(COALESCE(p.name, d.product_name)) pname,
             MAX({tm}) tm, i.customer_id cid, MAX(COALESCE(c.code, i.customer_code)) ccode, MAX(COALESCE(c.name, i.customer_name)) cname,
             MAX({CUST_EXPR}) sale, SUM(d.quantity) qty, SUM(d.sub_total) rev
         FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
         LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
-        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND {tm} IN ({ph}) {sf} {bf}
-        GROUP BY d.product_id, i.customer_id""", (f, t) + tuple(marks) + sp)
+        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ?
+          AND ({tm} IN ({ph}) OR d.product_id IN ({",".join("?" * len(by_name))})) {sf} {bf}
+        GROUP BY d.product_id, i.customer_id""", (f, t) + tuple(marks) + tuple(by_name) + sp)
+    rows = [r for r in rows if not is_gift(r["pname"])]
     prods = {}
     for r in rows:
-        P = prods.setdefault(r["pid"], {"pid": r["pid"], "code": r["pcode"], "name": r["pname"], "group": cm.get(r["tm"], ""),
-                                        "rev": 0, "qty": 0, "custs": []})
+        b = excl_brand(r["pname"])
+        P = prods.setdefault(b, {"code": b, "name": EXCL_BRAND_LABEL.get(b, b.upper()), "rev": 0, "qty": 0, "custs": {}, "items": set()})
         P["rev"] += r["rev"] or 0
         P["qty"] += r["qty"] or 0
-        P["custs"].append({"id": r["cid"], "code": r["ccode"] or "", "name": r["cname"] or "(khách lẻ)", "sale": r["sale"],
-                           "qty": r["qty"] or 0, "rev": r["rev"] or 0})
+        P["items"].add(r["pcode"])
+        c = P["custs"].setdefault(r["cid"], {"id": r["cid"], "code": r["ccode"] or "", "name": r["cname"] or "(khách lẻ)", "sale": r["sale"],
+                                            "qty": 0, "rev": 0})
+        c["qty"] += r["qty"] or 0
+        c["rev"] += r["rev"] or 0
     out = []
-    for P in sorted(prods.values(), key=lambda x: -x["rev"]):
-        cs = sorted(P.pop("custs"), key=lambda x: -x["rev"])
+    for P in sorted(prods.values(), key=lambda x: (x["code"] == "Khác", -x["rev"])):
+        cs = sorted(P.pop("custs").values(), key=lambda x: -x["rev"])
+        P["items"] = len(P["items"])                 # số mã hàng của dòng có bán trong kỳ
         tot = P["rev"] or 0
         for c in cs:
             c["share"] = round(c["rev"] / tot * 100, 1) if tot else 0
