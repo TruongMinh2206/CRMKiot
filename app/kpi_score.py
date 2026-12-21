@@ -6,8 +6,8 @@
   (debt_terms.limit_amount); khách chưa đăng ký giới hạn tiền thì không tính. Quy tắc "or": một trong hai.
 * % ngày Trả lời KH / Làm việc nhóm / List công việc = số việc ĐẠT / số việc của nhóm đó trong To-do list sale (todo.py,
   mỗi việc có trường group = reply | team | list).
-* % tháng = tổng % các ngày làm việc (thứ Hai – thứ Bảy) / số ngày làm việc — như NETWORKDAYS.INTL của sheet;
-  các ngày trước ngày bắt đầu dùng tính năng (ngày chốt công nợ đầu tiên) không tính.
+* % tháng = tổng % các ngày làm việc (thứ Hai – thứ Bảy) / số ngày làm việc có số liệu — như NETWORKDAYS.INTL của sheet,
+  nhưng bỏ ngày trống hoàn toàn (trước ngày bắt đầu dùng, máy chủ tắt, sheet cũ không điền).
   Tháng đang chạy chia cho số ngày làm việc đã qua (tạm tính); tháng đã qua chia cho cả tháng.
 * Tổng KPI tháng = Σ trọng số × % tháng. Trọng số ở meta kpi_score_cfg.
 """
@@ -144,13 +144,27 @@ def daily(sales, y, m):
     return out, days
 
 
+def data_days(days):
+    """Ngày làm việc có số liệu (đã chốt công nợ, có to-do đã chấm hoặc số nhập từ sheet) — ngày trống hoàn toàn
+    (máy chủ tắt, sheet cũ không điền) không đưa vào mẫu số; ngày có số mà sale không làm vẫn tính 0%."""
+    if not days:
+        return []
+    ds = [d.isoformat() for d in days]
+    q = ",".join("?" * len(ds))
+    have = {r["d"] for r in db.rows(f"""SELECT DISTINCT d FROM kpi_debt_daily WHERE d IN ({q})
+                                         UNION SELECT DISTINCT d FROM todo_checks WHERE status IN ('pass','fail') AND d IN ({q})
+                                         UNION SELECT DISTINCT d FROM kpi_day_manual WHERE d IN ({q})""", (*ds, *ds, *ds))}
+    return [d for d in days if d.isoformat() in have]
+
+
 def month_report(sales, ym):
     y, m = int(ym[:4]), int(ym[5:7])
     today = _now().date()
     all_days = workdays(y, m, since=started())
     current = (y, m) == (today.year, today.month)
     D, days = daily([s["sale"] for s in sales], y, m)
-    base = len(days) if current else len(all_days)
+    have = data_days(days)
+    base = len(have)                                    # chỉ ngày có số liệu (xem data_days)
     c = cfg()
     rows = []
     for s in sales:
@@ -163,6 +177,7 @@ def month_report(sales, ym):
         rows.append(r)
     st = started()
     return {"ym": ym, "rows": rows, "workdays": len(all_days), "elapsed": len(days), "current": current, "base": base,
+            "no_data": [d.isoformat() for d in days if d not in have],
             "since": st.isoformat() if st and st > date(y, m, 1) else None}
 
 

@@ -76,3 +76,15 @@ def test_nhap_lich_su_kpi_va_todo(client):
     add_user("sale.x", role="sale", dept="SALE", sale_name="Sale Một")
     assert login(client, "sale.x").post("/api/kpiscore/import", json={"rows": []}).status_code == 403
     assert client.post("/api/todo/import", json={"rows": []}).status_code == 403
+
+
+def test_bo_ngay_khong_co_so_lieu(client):
+    """Ngày trống hoàn toàn (không chốt công nợ, không to-do, không số từ sheet) không kéo % tháng xuống."""
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale Một','Team Một')")
+    admin = login(client, "admin", "admin-test")
+    d0 = TODAY.date().replace(day=1).isoformat()                       # 01/12: có số; 02/12 → 11/12: trống
+    admin.post("/api/kpiscore/import", json={"rows": [{"d": d0, "sale": "Sale Một", "owing": 10, "overdue": 1, "reply": 1, "teamwork": 1, "list": 1}]})
+    r = admin.get(f"/api/kpiscore?ym={d0[:7]}").json()
+    assert r["base"] == 1 and len(r["no_data"]) == r["elapsed"] - 1
+    assert {x["sale"]: x for x in r["rows"]}["Sale Một"]["debt"] == 90.0
