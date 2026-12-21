@@ -818,7 +818,7 @@ body:has(#okrDrw.open) .okhelpfab{display:none}
 .okhelpflow span{border:1px solid var(--border);border-radius:var(--r-md);padding:8px 12px;color:var(--text);font-weight:600;display:flex;flex-direction:column}.okhelpflow small{font-weight:400;color:var(--muted)}
 .okhelps{padding-left:20px}.okhelps li{margin-bottom:10px}.okhelpq dt{font-weight:700;margin-top:10px}.okhelpq dd{margin:2px 0 0}
 @media(max-width:760px){.okhelpfab{bottom:68px;right:12px;padding:6px}.okhelpfab span{display:none}}
-.bntabs{align-items:center}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
+.bntabs{align-items:center}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
 .bngrp{margin-bottom:12px}.bntbl td{vertical-align:middle}.bntbl .name{min-width:220px}.bntbl tr.bn-posted td:first-child{box-shadow:inset 3px 0 0 var(--good)}.bntbl tr.bn-sent td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
 .bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
 .bnth{position:relative;display:inline-block}.bnth img,.bnpdf{width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--border);display:grid;place-items:center;font-size:10px;font-weight:700;background:var(--surface-2)}
@@ -957,9 +957,11 @@ const isAdmin=()=>state.user.role==='admin';
 const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
-const canPage=k=>k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
+const hasPg=k=>isAdmin()||(state.user.pages||[]).includes(k);
+const bnGo=()=>{state.tk=Object.assign(state.tk||{f:'all',more:{}},{tab:'bn'});location.replace('#tasks')};
+const canPage=k=>(k==='tasks'&&hasPg('banner'))||k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
 const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['debts','Công nợ','card'],['products','Hàng nhanh / chậm','box'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview okr board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks banner work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
+const NAV_GROUPS=[['','overview okr board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
@@ -1046,7 +1048,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack,okr,banner}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+  try{await ({overview,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos,events,tools,work,timesheet,hrm,workflow,pack,okr,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -2966,16 +2968,16 @@ function okrGuide(){return `<div class="card okrguide"><h3>Cẩm nang OKR của 
    <li>Trưởng phòng / leader do Ban giám đốc review. Họp giao ban chỉ bàn KR <b>Có rủi ro</b>, tự tin thấp hoặc đang chờ hỗ trợ (tab <b>Báo cáo</b>).</ul></div>`}
 // ===== Chiến dịch banner: mỗi chiến dịch một tab; sale ghi khách đã gửi content (ảnh minh chứng) và link bài khách đăng =====
 const BN_ST=[['','Mọi trạng thái'],['todo','Chưa gửi content'],['sent','Đã gửi, chưa có link bài'],['posted','Đã có link bài'],['noproof','Đã tích gửi nhưng thiếu ảnh']];
-async function banner(){const S=state.bn||(state.bn={cid:null,team:'',q:'',st:''});
-  const d=await api('/banner'+(S.cid?'?campaign='+S.cid:''));state.bnD=d;S.cid=d.campaign&&d.campaign.id;const m=$('#main'),me=d.me,c=d.campaign;
+async function bnLoad(){const S=state.bn||(state.bn={cid:null,team:'',q:'',st:''});
+  const d=await api('/banner'+(S.cid?'?campaign='+S.cid:''));state.bnD=d;S.cid=d.campaign&&d.campaign.id;const m=$('#bnWrap'),me=d.me,c=d.campaign;if(!m)return;
   const open=d.campaigns.filter(x=>x.status==='open'),closed=d.campaigns.filter(x=>x.status!=='open');
   const extra=`${me.manage?`<button class="btn" onclick="bnCamp()">＋ Chiến dịch</button>`:''}${c&&me.manage?`<button class="btn" onclick="bnCamp(state.bnD.campaign)">✎ Sửa chiến dịch</button>`:''}${c?`<button class="btn" onclick="window.location='/api/banner/export.csv?campaign=${c.id}'">⬇ CSV</button>`:''}`;
-  if(!c){m.innerHTML=topbar('Chiến dịch banner',{dates:false,sale:false,extra})+`<div class="card empty"><h3 style="justify-content:center">Chưa có chiến dịch nào</h3><p>${me.manage?'Bấm <b>＋ Chiến dịch</b> để tạo (VD “Chiến dịch Hàn Quốc T4”).':'Quản lý / trưởng nhóm sẽ tạo chiến dịch; sau đó bạn thêm khách và cập nhật tại đây.'}</p></div>`;bindTopbar();return}
-  m.innerHTML=topbar('Chiến dịch banner',{dates:false,sale:false,extra})+
-   `<div class="subtabs bntabs">${open.map(x=>`<button class="chip ${x.id===c.id?'on':''}" onclick="state.bn.cid=${x.id};state.bn.team='';banner()">${esc(x.name)} <span class="small">${x.n}</span></button>`).join('')}
-     ${closed.length?`<select class="f" onchange="if(this.value){state.bn.cid=+this.value;state.bn.team='';banner()}" aria-label="Chiến dịch đã kết thúc"><option value="">Đã kết thúc (${closed.length}) ▾</option>${closed.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}</div>
+  if(!c){m.innerHTML=`<div class="bnbar">${extra}</div>`+`<div class="card empty"><h3 style="justify-content:center">Chưa có chiến dịch nào</h3><p>${me.manage?'Bấm <b>＋ Chiến dịch</b> để tạo (VD “Chiến dịch Hàn Quốc T4”).':'Quản lý / trưởng nhóm sẽ tạo chiến dịch; sau đó bạn thêm khách và cập nhật tại đây.'}</p></div>`;return}
+  m.innerHTML=`<div class="bnbar">${extra}</div>`+
+   `<div class="subtabs bntabs">${open.map(x=>`<button class="chip ${x.id===c.id?'on':''}" onclick="state.bn.cid=${x.id};state.bn.team='';bnLoad()">${esc(x.name)} <span class="small">${x.n}</span></button>`).join('')}
+     ${closed.length?`<select class="f" onchange="if(this.value){state.bn.cid=+this.value;state.bn.team='';bnLoad()}" aria-label="Chiến dịch đã kết thúc"><option value="">Đã kết thúc (${closed.length}) ▾</option>${closed.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}</div>
    <div class="bnhead"><b>${esc(c.name)}</b>${c.start_d||c.end_d?` · ${c.start_d?dmy(c.start_d):'…'} → ${c.end_d?dmy(c.end_d):'…'}`:''} ${c.status==='open'?'<span class="tag info">Đang chạy</span>':'<span class="tag">Đã kết thúc — chỉ xem</span>'}${c.note?`<div class="small muted">${esc(c.note)}</div>`:''}</div>
-   <div id="bnBody"></div>`;bindTopbar();bnDraw()}
+   <div id="bnBody"></div>`;bnDraw()}
 const bnState=r=>r.post_url?'posted':r.sent?'sent':'todo';
 function bnDraw(){const d=state.bnD,S=state.bn,c=d.campaign,B=$('#bnBody');if(!B)return;const open=c.status==='open',q=(S.q||'').toLowerCase();
   const all=d.rows,n=all.length,sent=all.filter(r=>r.sent).length,posted=all.filter(r=>r.post_url).length,proof=all.filter(r=>r.proof.length).length;
@@ -3013,15 +3015,15 @@ async function bnSet(id,body){const S=state.bn,a=document.activeElement;if(a&&a.
 async function bnProof(id,inp){const F=[...inp.files];if(!F.length)return;toast('Đang tải ảnh…','busy');
   try{for(const f of F){const url=await fUpload(f);const r=await api(`/banner/row/${id}`,{method:'POST',body:{proof_add:url},quiet:true});const L=state.bnD.rows,i=L.findIndex(x=>x.id===id);if(r.row&&i>=0)L[i]=r.row}toast('Đã lưu ảnh minh chứng')}
   catch(e){toast(e.message||'Không tải được ảnh','err')}bnDraw()}
-async function bnDel(id){const r=state.bnD.rows.find(x=>x.id===id);if(!confirm(`Xoá “${r.name}” khỏi chiến dịch này?`))return;await api(`/banner/row/${id}/delete`,{method:'POST',body:{}});banner()}
+async function bnDel(id){const r=state.bnD.rows.find(x=>x.id===id);if(!confirm(`Xoá “${r.name}” khỏi chiến dịch này?`))return;await api(`/banner/row/${id}/delete`,{method:'POST',body:{}});bnLoad()}
 function bnCamp(c){c=c||{};const has=c.id&&state.bnD.rows.length;
   evModal(`<h2>${c.id?'Sửa chiến dịch':'Chiến dịch mới'}</h2><label class="lb">Tên chiến dịch<input class="f" id="bcN" value="${esc(c.name||'')}" placeholder="VD: Chiến dịch Hàn Quốc T4"></label>
    <div class="evgrid"><label class="lb">Từ ngày<input class="f" type="date" id="bcS" value="${c.start_d||''}"></label><label class="lb">Đến ngày<input class="f" type="date" id="bcE" value="${c.end_d||''}"></label></div>
    <label class="lb">Ghi chú (nội dung banner, yêu cầu đăng…)<textarea class="f" id="bcT" rows="3">${esc(c.note||'')}</textarea></label>
    ${c.id?`<label class="lb"><span><input type="checkbox" id="bcC" ${c.status==='closed'?'checked':''}> Đã kết thúc (khoá, chỉ xem)</span></label>`:''}
    <div class="row"><button class="btn primary" onclick="evRun(this,bnCampSave(${c.id||0}))">Lưu</button>${c.id&&!has?`<button class="btn danger" onclick="evRun(this,bnCampDel(${c.id}))">Xoá chiến dịch</button>`:''}</div>`)}
-const bnCampSave=id=>async()=>{const r=await api('/banner/campaign',{method:'POST',body:{id:id||null,name:$('#bcN').value,start:$('#bcS').value,end:$('#bcE').value,note:$('#bcT').value,status:$('#bcC')&&$('#bcC').checked?'closed':'open'}});state.bn.cid=r.id;closeModal();banner()};
-const bnCampDel=id=>async()=>{if(!confirm('Xoá chiến dịch trống này?'))return;await api('/banner/campaign',{method:'POST',body:{id,delete:true}});state.bn.cid=null;closeModal();banner()};
+const bnCampSave=id=>async()=>{const r=await api('/banner/campaign',{method:'POST',body:{id:id||null,name:$('#bcN').value,start:$('#bcS').value,end:$('#bcE').value,note:$('#bcT').value,status:$('#bcC')&&$('#bcC').checked?'closed':'open'}});state.bn.cid=r.id;closeModal();bnLoad()};
+const bnCampDel=id=>async()=>{if(!confirm('Xoá chiến dịch trống này?'))return;await api('/banner/campaign',{method:'POST',body:{id,delete:true}});state.bn.cid=null;closeModal();bnLoad()};
 function bnAdd(tab){tab=tab||'find';const d=state.bnD,me=d.me;state.bnPick=new Set();
   evModal(`<h2>Thêm khách vào “${esc(d.campaign.name)}”</h2><div class="chips" style="margin-bottom:10px">${[['find','Tìm khách'],['codes','Dán nhiều mã KH'],['other','Khách ngoài KiotViet']].map(([k,l])=>`<button class="chip ${k===tab?'on':''}" onclick="bnAdd('${k}')">${l}</button>`).join('')}</div>
    ${tab==='find'?`<input class="f" id="baQ" placeholder="Gõ tên, mã KH hoặc số điện thoại" oninput="clearTimeout(state.bnT);state.bnT=setTimeout(bnFind,300)" style="width:100%"><div id="baL" class="bnfind"><div class="small muted">Gõ ít nhất 2 ký tự.</div></div>
@@ -3035,7 +3037,7 @@ async function bnFind(){const q=$('#baQ').value.trim(),L=$('#baL');if(q.length<2
     <span><b>${esc(c.code)}</b> · ${esc(c.name)}<span class="small muted"> · ${esc(c.sale)}${have.has(c.id)?' · đã có trong chiến dịch':''}</span></span></label>`).join('')||'<div class="small muted">Không thấy khách (chỉ hiện khách trong phạm vi bạn xem được).</div>'}
 const bnAddSave=body=>async()=>{const r=await api('/banner/rows',{method:'POST',quiet:true,body:Object.assign({campaign_id:state.bnD.campaign.id},body)});
   const msg=[`Đã thêm ${r.added} khách`,r.skipped?`${r.skipped} khách đã có sẵn`:'',r.missing.length?`không thấy mã: ${r.missing.slice(0,8).join(', ')}${r.missing.length>8?'…':''}`:'',r.denied.length?`không thuộc khách của bạn: ${r.denied.slice(0,5).join(', ')}`:''].filter(Boolean).join(' · ');
-  toast(msg,r.missing.length||r.denied.length?'':'ok');if(!r.missing.length&&!r.denied.length)closeModal();banner()};
+  toast(msg,r.missing.length||r.denied.length?'':'ok');if(!r.missing.length&&!r.denied.length)closeModal();bnLoad()};
 async function stockWatch(){
   const d=await api('/report/products/expiry');const m=$('#main');const B=d.bands;const tab=state.prodTab;
   const BT={expired:'bad',m3:'bad',m6:'warn',m12:'info',ok:'good',none:''};const z=v=>v?fmt(v):'<span class="muted">–</span>';
@@ -4404,6 +4406,7 @@ const tkWho=t=>t.customer_name?`<a href="#" onclick="event.stopPropagation();ope
 const tkAct=(f,id,txt,cls='')=>`<button class="btn small ${cls}" onclick="evRun(this,()=>${f})">${txt}</button>`;
 
 async function tasks(){
+  if(!hasPg('tasks')){state.tk=Object.assign(state.tk||{f:'all',more:{}},{tab:'bn'});window._tk=null;window._tkP={people:[]};return tkDraw()}
   const P=window._tkP=await api('/tasks/people');
   if(state.tkWho===undefined||(state.tkWho&&!P.people.some(p=>p.value===state.tkWho)))state.tkWho=P.default;   // mặc định: quản lý xem tất cả, nhân viên xem việc của mình
   const q=encodeURIComponent(state.tkWho);
@@ -4412,8 +4415,8 @@ async function tasks(){
   if(!state.tk)state.tk={tab:'open',f:'all',more:{}};
   tkDraw()}
 function tkDraw(){
-  const K=window._tk,S=state.tk,open=K.open,od=open.filter(t=>t.overdue),td=open.filter(t=>t.today&&!t.overdue),up=open.filter(t=>!t.overdue&&!t.today);
-  const tabs=[['open','Việc cần làm',open.length],['sug','Gợi ý từ hệ thống',K.sug.length],['done','Đã xong',null],['cn','Cảm nghĩ',null]];
+  const K=window._tk||{open:[],sug:[]},S=state.tk,open=K.open,od=open.filter(t=>t.overdue),td=open.filter(t=>t.today&&!t.overdue),up=open.filter(t=>!t.overdue&&!t.today);
+  const tabs=[['open','Việc cần làm',open.length],['sug','Gợi ý từ hệ thống',K.sug.length],['done','Đã xong',null],['cn','Cảm nghĩ',null]],T=hasPg('tasks')?tabs.concat(hasPg('banner')?[['bn','Chiến dịch banner',null]]:[]):[['bn','Chiến dịch banner',null]];
   let body='';
   if(S.tab==='open'){
     const fl=[['all','Tất cả',open.length,''],['od','Quá hạn',od.length,'bad'],['td','Hôm nay',td.length,'warn'],['up','Sắp tới',up.length,'']];
@@ -4431,13 +4434,14 @@ function tkDraw(){
       ${l.slice(0,lim).map(x=>`<div class="sgi"><div class="tkb"><div class="tkt"><a href="#" onclick="openCustomer(${x.customer_id});return false">${esc(x.customer_name)}</a> <span class="muted small">${esc(tkPhone(x.phone)||'')}</span></div><div class="tkm">${esc(x.reason)}${state.user.scope!=='own'?' · '+esc(x.sale):''}</div></div>${tkAct(`addSug(${JSON.stringify(x.auto_key).replace(/"/g,'&quot;')})`,0,'+ Thêm việc')}</div>`).join('')}
       ${l.length>lim?`<button class="tkmore" onclick="tkMore('s${k}')">Xem thêm ${l.length-lim} khách</button>`:''}</div>`}).join('')
       :'<div class="card empty"><h3 style="justify-content:center">Chưa có gợi ý mới</h3><p>Gợi ý tự cập nhật theo dữ liệu bán hàng.</p></div>');
-  }else if(S.tab==='cn')body='<div id="cnBody"><div class="empty">Đang tải…</div></div>';
+  }else if(S.tab==='bn')body='<div id="bnWrap"><div class="empty">Đang tải…</div></div>';
+  else if(S.tab==='cn')body='<div id="cnBody"><div class="empty">Đang tải…</div></div>';
   else body='<div class="card" id="tkHist"><div class="empty">Đang tải…</div></div>';
   const P=window._tkP,who=P.people.length>1?`<select id="tkWho" class="f" aria-label="Xem việc của" onchange="state.tkWho=this.value;tasks()"><option value="" ${state.tkWho===''?'selected':''}>${P.all?'Tất cả mọi người':'Cả team'}</option><option value="${esc(P.me)}" ${state.tkWho===P.me?'selected':''}>Việc của tôi</option>${P.people.filter(p=>p.value!==P.me).map(p=>`<option value="${esc(p.value)}" ${state.tkWho===p.value?'selected':''}>${esc(p.label)}</option>`).join('')}</select>`:'';
-  $('#main').innerHTML=topbar('Công việc',{dates:false,sale:false,extra:who+'<button class="btn primary" onclick="newTask()">＋ Thêm việc</button>'})+
-    `<p class="tkhelp">Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.</p>
-    <div class="tktabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="tkTab('${k}')">${l}${n==null?'':`<span class="tkn">${n}</span>`}</button>`).join('')}</div>${body}`;
-  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad()}
+  $('#main').innerHTML=topbar('Công việc',{dates:false,sale:false,extra:S.tab==='bn'?'':who+'<button class="btn primary" onclick="newTask()">＋ Thêm việc</button>'})+
+    `<p class="tkhelp">${S.tab==='bn'?'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng.':`Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
+    <div class="tktabs" role="tablist">${T.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="tkTab('${k}')">${l}${n==null?'':`<span class="tkn">${n}</span>`}</button>`).join('')}</div>${body}`;
+  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad();if(S.tab==='bn')bnLoad()}
 function tkRow(t){const d=tkDays(t.due_date),lbl=d<0?`Trễ ${-d} ngày`:d===0?'Hôm nay':d===1?'Ngày mai':dmy(t.due_date),cls=d<0?'bad':d===0?'warn':'',ph=tkPhone(t.contact_number||t.lead_phone);
   return `<div class="tk" onclick="taskModal(${t.id})"><button class="tkchk" aria-label="Hoàn thành: ${esc(t.title)}" onclick="event.stopPropagation();taskModal(${t.id})"></button>
     <div class="tkb"><div class="tkt">${esc(t.title)}</div><div class="tkm">${tkWho(t)}${ph?` · <a href="tel:${ph}" onclick="event.stopPropagation()">${ph}</a>`:''}${state.tkWho!==window._tkP.me&&t.assigned_to?' · '+esc(tkName(t.assigned_to)):''}</div></div>
@@ -5621,7 +5625,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
-  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['banner'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks'],kiot:['overview','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();
