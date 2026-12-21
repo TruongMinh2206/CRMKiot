@@ -24,8 +24,7 @@ def test_quyen_va_luong_chien_dich_banner(client):
     r = L("sale.a").post("/api/banner/rows", json={"campaign_id": cid, "codes": "KH1\nKH2, KH9"}).json()
     assert r["added"] == 1 and r["denied"] == ["KH2"] and r["missing"] == ["KH9"]                 # khách của sale khác: không thêm
     assert L("sale.a").post("/api/banner/rows", json={"campaign_id": cid, "customer_ids": [1]}).json()["skipped"] == 1
-    L("lead.1").post("/api/banner/rows", json={"campaign_id": cid, "codes": "KH2 - Chị Khách Hai - Sale B
-VIP không có mã"})
+    L("lead.1").post("/api/banner/rows", json={"campaign_id": cid, "codes": "KH2 - Chị Khách Hai - Sale B\nVIP không có mã"})
     L("sale.c").post("/api/banner/rows", json={"campaign_id": cid, "customer_ids": [3]})
     d = L("sale.a").get(f"/api/banner?campaign={cid}").json()
     assert {(x["code"], x["team"], x["can_edit"]) for x in d["rows"]} == {("KH1", "Team Một", True), ("KH2", "Team Một", False)}  # cả team, không thấy team khác

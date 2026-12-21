@@ -130,7 +130,7 @@ async def rows_add(request: Request, user=Depends(current_user)):
     edit = _edit(user)
     ids = [int(x) for x in (b.get("customer_ids") or []) if str(x).isdigit()]
     # dán được cả cột "Khách hàng" của sheet cũ ("KH002346 - Chị … - My LyByn"): chỉ lấy mã KH trong mỗi dòng
-    codes = list(dict.fromkeys(x.upper() for x in re.findall(r"[A-Za-z]{2,4}\d{3,}", str(b.get("codes") or ""))))
+    codes = list(dict.fromkeys(x.upper() for x in re.findall(r"(?<![A-Za-z0-9])[A-Za-z]{2,4}\d+(?![A-Za-z0-9])", str(b.get("codes") or ""))))
     found = []
     if ids:
         found += db.rows(f"SELECT c.id, c.code, c.name, {sale_expr()} sale FROM customers c WHERE c.id IN ({','.join('?' * len(ids))})", tuple(ids))
