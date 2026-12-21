@@ -1810,10 +1810,12 @@ const wfPickNext=t=>{const S=wfSteps(t),st=S[t.step]||{},nx=S[t.step+1];return !
 function wfNext(t){const st=wfSteps(t)[t.step],pick=wfPickNext(t),inv=st.need_invoice&&!t.invoice_code;
   if(t.hold)return toast(`${t.code}: phiếu đang tạm dừng vì ${t.hold} xin huỷ đơn này — chờ xử lý xong phiếu huỷ`,'err');
   if(t.waiting)return wfPost(t.id,'move',{to:'next',rev:t.rev},document.querySelector('#modal.open'));
-  if(t.files_need){toast(`Cần tải lên ${t.files_need} file “${(st.files||{}).label||'ảnh / chứng từ'}” trước khi chuyển bước`,'err');return wfOpen(t.id)}
-  if(st.check&&!inv&&!pick){if(!confirm(`${t.code}: ${st.check}?`))return;return wfPost(t.id,'move',{to:'next',rev:t.rev,checked:true},document.querySelector('#modal.open'))}
+  const fl=(st.files||{}).label||'ảnh / chứng từ',sk=!!t.files_need;state.wf.skip=sk;
+  if(sk&&!t.skip_files){toast(`Cần tải lên ${t.files_need} file “${fl}” trước khi chuyển bước`,'err');return wfOpen(t.id)}
+  if(sk&&!confirm(`${t.code}: bước này còn thiếu ${t.files_need} file “${fl}”.\nBạn là quản trị / Ban giám đốc nên vẫn chuyển được, lịch sử phiếu sẽ ghi lại. Vẫn chuyển bước?`))return;
+  if(st.check&&!inv&&!pick){if(!confirm(`${t.code}: ${st.check}?`))return;return wfPost(t.id,'move',{to:'next',rev:t.rev,checked:true,skip_files:sk},document.querySelector('#modal.open'))}
   if(st.check||inv||pick)return wfNextModal(t);
-  return wfPost(t.id,'move',{to:'next',rev:t.rev},document.querySelector('#modal.open'))}
+  return wfPost(t.id,'move',{to:'next',rev:t.rev,skip_files:sk},document.querySelector('#modal.open'))}
 function wfNextModal(t){const S=wfSteps(t),st=S[t.step],nx=S[t.step+1];const pick=wfPickNext(t);state.wf.cur=t;
   const ppl=pick?wfGrpPeople(wfWhoGrp(nx.who)):[];const verb=wfVerb(st,t);
   evModal(`<h2>${verb}: ${esc(t.code)}</h2><p class="muted" style="margin-top:0">${esc(st.name)} → <b>${nx?esc(nx.name):'Hoàn thành'}</b></p>
@@ -1827,7 +1829,7 @@ function wfVerb(st,t){return wfAppr(st,t)?'Duyệt':st.mode==='review'?'Gửi du
 function wfMainL(st,t){if(wfAppr(st,t)||st.mode==='review')return wfVerb(st,t);
   if(t.tpl==='huydon'&&t.step===0)return 'Gửi duyệt huỷ';
   return st.check&&st.check.length<=40?st.check:wfPickNext(t)?'Chọn người làm bước sau':t.steps&&t.step>=t.steps.length-1?'Hoàn thành phiếu':'Xong bước này'}
-function wfNextSave(id){const t=state.wf.cur;const b={to:'next',rev:t.rev,note:$('#wfNote').value};
+function wfNextSave(id){const t=state.wf.cur;const b={to:'next',rev:t.rev,note:$('#wfNote').value,skip_files:!!state.wf.skip};
   if($('#wfInv'))b.invoice_code=$('#wfInv').value.trim();if($('#wfChk'))b.checked=$('#wfChk').checked;if($('#wfPick'))b.assignee=$('#wfPick').value;
   return wfPost(id,'move',b,true)}
 function wfReason(t,to){const S=wfSteps(t);state.wf.cur=t;const fail=to==='fail',ap=wfAppr(S[t.step]||{},t);
@@ -1871,7 +1873,7 @@ async function wfOpen(id,keep){const t=await api('/wf/tickets/'+id);state.wf.cur
       ${st.guide?`<div class="wfguide" aria-label="Hướng dẫn bước này">${esc(st.guide)}</div>`:''}
       ${st.mode==='review'?`<div class="small">${t.waiting?`<b>${esc(t.sent_by||'Người làm')}</b> đã gửi duyệt — chờ <b>${esc(t.approvers.join(', ')||'BGĐ / quản lý')}</b> duyệt`:`Làm xong bấm “Gửi duyệt” — người duyệt: <b>${esc(t.approvers.join(', ')||'BGĐ / quản lý')}</b>`}</div>`:''}
       ${st.check&&st.check.length>40?`<div class="small">Cần xác nhận: ${esc(st.check)}</div>`:''}
-      <div class="row" style="gap:8px;flex-wrap:wrap">${t.act?`${t.hold?'':needUp?wfUpBtn(t,fc,'btn primary','Tải '):`<button class="btn primary" onclick="wfNext(state.wf.cur)">${esc(wfMainL(st,t))} ${ic('arrow')}</button>`}${st.alt&&!t.waiting?`<button class="btn" onclick="wfAlt(state.wf.cur)">${esc(st.alt.label)}</button>`:''}${t.waiting?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step})">Chưa duyệt, trả lại</button>`:t.step>0&&(ap||!st.alt)?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step-1})">${ap?'Trả lại bổ sung':'Trả lại'}</button>`:''}${ap?`<button class="btn danger" onclick="wfReason(state.wf.cur,'fail')">Không duyệt</button>`:''}`:''}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${t.act?`${t.hold?'':needUp?wfUpBtn(t,fc,'btn primary','Tải ')+(t.skip_files?`<button class="btn" onclick="wfNext(state.wf.cur)" title="Chỉ quản trị / Ban giám đốc — lịch sử phiếu ghi lại">Vẫn chuyển bước</button>`:''):`<button class="btn primary" onclick="wfNext(state.wf.cur)">${esc(wfMainL(st,t))} ${ic('arrow')}</button>`}${st.alt&&!t.waiting?`<button class="btn" onclick="wfAlt(state.wf.cur)">${esc(st.alt.label)}</button>`:''}${t.waiting?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step})">Chưa duyệt, trả lại</button>`:t.step>0&&(ap||!st.alt)?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step-1})">${ap?'Trả lại bổ sung':'Trả lại'}</button>`:''}${ap?`<button class="btn danger" onclick="wfReason(state.wf.cur,'fail')">Không duyệt</button>`:''}`:''}
         ${claim?`<button class="btn" onclick="wfPost(${t.id},'assign',{assignee:'${esc(me)}',rev:${t.rev}}).then(ok=>ok&&wfOpen(${t.id}))" title="Báo cho mọi người biết bạn đang làm phiếu này">Nhận việc</button>`:''}
         ${canAssign?`<button class="btn" onclick="wfAssignModal(state.wf.cur)">Giao việc…</button>`:''}${t.close&&!ap?`<button class="btn small wfquiet" onclick="wfReason(state.wf.cur,'fail')" style="margin-left:auto">Đóng phiếu…</button>`:''}</div>
       ${!t.act&&!claim?`<div class="small muted">Chỉ xem — ${t.waiting?'đang chờ người duyệt':'bước của người khác'}</div>`:''}</div>`

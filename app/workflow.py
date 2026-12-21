@@ -716,6 +716,11 @@ def _file_counts(tid=None):
     return {(r["ticket_id"], r["step"]): r["n"] for r in db.rows(q, (EXTRA_FILE, tid) if tid else (EXTRA_FILE,))}
 
 
+def _can_skip_files(user, t, tp=None):
+    """Chuyển bước khi còn thiếu ảnh / chứng từ bắt buộc: chỉ quản trị quy trình và Ban giám đốc (phải xác nhận, ghi lịch sử)."""
+    return _admin_of(user, t, tp) or (user.get("dept") or "").upper() == BOSS
+
+
 def _files_need(t, st, fc):
     """Còn thiếu bao nhiêu file bắt buộc ở bước đang làm."""
     f = (st or {}).get("files") or {}
@@ -743,7 +748,7 @@ def _card(t, st, user, names, ppl, now, hol, fc=None, tp=None):
             "close": _can_close(user, t, st, ppl, tp),
             "todo": is_todo(user, t, st, ppl), "alert": t.get("alert") if t["status"] == "open" else None,
             "waiting": waiting(t, st), "hold": t["_data"].get("hold"),
-            "files_need": _files_need(t, st, fc)}
+            "files_need": _files_need(t, st, fc), "skip_files": _can_skip_files(user, t, tp)}
 
 
 @router.get("")
@@ -1483,11 +1488,17 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
         if miss:
             raise HTTPException(400, "Bổ sung ô bắt buộc trước khi chuyển bước: " + ", ".join(miss))
         fcfg = {} if sent else (st.get("files") or {})          # đã gửi duyệt: điều kiện đã kiểm khi người làm gửi
+        skipped = ""
         if fcfg.get("min"):                      # ảnh / chứng từ bắt buộc: đếm riêng bước này (ảnh ở bước khác không tính)
             n = _file_counts(tid).get((tid, frm), 0)
             if n < int(fcfg["min"]):
-                raise HTTPException(400, f"Cần tải lên ít nhất {fcfg['min']} file \"{fcfg.get('label') or 'Ảnh / chứng từ'}\" "
-                                         f"ở bước này trước khi chuyển (hiện có {n})")
+                lb = fcfg.get("label") or "Ảnh / chứng từ"
+                if not (body.get("skip_files") and _can_skip_files(user, t)):     # nhân viên: không có ngoại lệ
+                    raise HTTPException(400, f"Cần tải lên ít nhất {fcfg['min']} file \"{lb}\" "
+                                             f"ở bước này trước khi chuyển (hiện có {n})")
+                skipped = f"Chuyển bước khi chưa đủ \"{lb}\" ({n}/{fcfg['min']} file)"
+        if skipped:                              # ghi vào lịch sử phiếu để tra lại ai đã cho qua
+            note = f"{skipped} — {note}" if note else skipped
         if st.get("need_invoice") and not t.get("invoice_code"):
             inv = (body.get("invoice_code") or "").strip().upper()
             if not inv:

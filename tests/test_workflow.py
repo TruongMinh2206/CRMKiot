@@ -417,6 +417,34 @@ def test_anh_chung_tu_theo_buoc_quyen_va_doi_chieu(client, admin):
     assert client.post(f"/api/wf/tickets/{tid}/files/{fid}/remove").status_code == 403   # không phải người tải lên
 
 
+def test_thieu_anh_chi_quan_tri_va_bgd_duoc_chuyen_buoc(client, admin):
+    _people()
+    add_user("gd", role="sale", dept="BGD", display_name="Giám đốc")
+    _order()
+    _enable(admin, auto_step1=True)
+    workflow.ingest()
+    _invoice()
+    workflow.ingest()
+    tid = db.one("SELECT id FROM wf_tickets")["id"]
+    login(client, "qlk")
+    assert client.post(f"/api/wf/tickets/{tid}/move", json={"to": "next", "assignee": "kho1", "rev": _t(tid)["rev"]}).status_code == 200
+    login(client, "kho1")                                                  # nhân viên: không có ngoại lệ, kể cả gửi skip_files
+    d = client.get(f"/api/wf/tickets/{tid}").json()
+    assert d["files_need"] == 1 and not d["skip_files"]
+    r = client.post(f"/api/wf/tickets/{tid}/move", json={"to": "next", "checked": True, "skip_files": True, "rev": _t(tid)["rev"]})
+    assert r.status_code == 400 and "Ảnh đóng gói" in r.json()["detail"]
+    login(client, "admin", "admin-test")                                   # quản trị: phải xác nhận bỏ qua
+    assert client.get(f"/api/wf/tickets/{tid}").json()["skip_files"]
+    assert client.post(f"/api/wf/tickets/{tid}/move", json={"to": "next", "checked": True, "rev": _t(tid)["rev"]}).status_code == 400
+    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"assignee": "gd", "rev": _t(tid)["rev"]}).status_code == 200
+    login(client, "gd")                                                    # Ban giám đốc: được chuyển, lịch sử ghi lại
+    assert client.get(f"/api/wf/tickets/{tid}").json()["skip_files"]
+    r = client.post(f"/api/wf/tickets/{tid}/move", json={"to": "next", "checked": True, "skip_files": True, "rev": _t(tid)["rev"]})
+    assert r.status_code == 200 and r.json()["step"] == 3
+    log = db.one("SELECT note FROM wf_log WHERE ticket_id=? AND action='next' ORDER BY id DESC", (tid,))
+    assert "chưa đủ \"Ảnh đóng gói\" (0/1 file)" in log["note"]
+
+
 def test_giao_chua_thanh_cong_va_cai_dat_buoc(client, admin):
     _people()
     _order()
