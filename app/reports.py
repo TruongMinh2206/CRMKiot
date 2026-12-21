@@ -43,15 +43,28 @@ def hidden_sales():
     return sorted({k.strip() for k, v in m.items() if k.strip() and not (v or "").strip()})
 
 
+def merged_sales():
+    """Tên sale đã gộp sang tên khác (Cài đặt gộp tên sale): {tên cũ: tên mới}."""
+    import json
+    try:
+        m = json.loads(db.get_meta("sale_map") or "{}")
+    except ValueError:
+        return {}
+    return {k.strip(): v.strip() for k, v in m.items() if k.strip() and (v or "").strip() and v.strip() != k.strip()}
+
+
 def inv_seller(alias="i", unknown="(Không rõ)"):
-    """Người bán trên hoá đơn; tên đã bỏ thì quy về "(Chưa gán)"."""
+    """Người bán trên hoá đơn; tên đã bỏ thì quy về "(Chưa gán)", tên đã gộp thì tính cho tên mới
+    (VD sale nghỉ, chuyển hết sang trưởng nhóm: hoá đơn cũ đứng tên người nghỉ cũng tính cho trưởng nhóm)."""
     col = f"{alias}.sold_by_name"
-    hid = hidden_sales()
+    hid, mg = hidden_sales(), merged_sales()
     base = f"COALESCE(NULLIF({col},''),'{unknown}')"
-    if not hid:
+    if not hid and not mg:
         return base
-    q = ",".join("'" + h.replace("'", "''") + "'" for h in hid)
-    return f"(CASE WHEN TRIM({col}) IN ({q}) THEN '(Chưa gán)' ELSE {base} END)"
+    sq = lambda x: "'" + x.replace("'", "''") + "'"         # noqa: E731
+    whens = [f"WHEN TRIM({col}) IN ({','.join(sq(h) for h in hid)}) THEN '(Chưa gán)'"] if hid else []
+    whens += [f"WHEN TRIM({col}) = {sq(o)} THEN {sq(n)}" for o, n in mg.items()]
+    return f"(CASE {' '.join(whens)} ELSE {base} END)"
 
 
 def sales_list():

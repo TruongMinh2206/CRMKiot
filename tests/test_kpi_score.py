@@ -88,3 +88,17 @@ def test_bo_ngay_khong_co_so_lieu(client):
     r = admin.get(f"/api/kpiscore?ym={d0[:7]}").json()
     assert r["base"] == 1 and len(r["no_data"]) == r["elapsed"] - 1
     assert {x["sale"]: x for x in r["rows"]}["Sale Một"]["debt"] == 90.0
+
+
+def test_khong_cham_kpi_va_gop_nguoi_ban(client):
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale Một','Team Một'),('Sale Thử','Team Một')")
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale Một')")
+        con.execute("INSERT INTO invoices(id,code,purchase_date,customer_id,total,status,sold_by_name) VALUES(1,'HD1','2026-12-05T10:00:00',1,1000,1,'Sale Nghỉ')")
+    admin = login(client, "admin", "admin-test")
+    admin.post("/api/kpiscore/settings", json={"weights": {"debt": 30, "reply": 20, "teamwork": 20, "list": 30}, "rule": "and", "exclude": ["Sale Thử"]})
+    r = admin.get("/api/kpiscore?ym=2026-12").json()
+    assert "Sale Thử" not in [x["sale"] for x in r["rows"]] and "Sale Một" in [x["sale"] for x in r["rows"]] and r["excluded"] == ["Sale Thử"]
+    from app import reports
+    db.set_meta("sale_map", '{"Sale Nghỉ": "Sale Một"}')
+    assert db.one(f"SELECT {reports.inv_seller()} s FROM invoices i")["s"] == "Sale Một"       # hoá đơn của người nghỉ tính cho người nhận

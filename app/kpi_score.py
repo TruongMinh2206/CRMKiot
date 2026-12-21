@@ -30,7 +30,8 @@ def cfg():
     except ValueError:
         v = {}
     w = {**DEFAULT_CFG["weights"], **(v.get("weights") or {})}
-    return {"weights": {k: float(w.get(k) or 0) for k, _ in PARTS}, "rule": v.get("rule") if v.get("rule") in ("and", "or") else "and"}
+    return {"weights": {k: float(w.get(k) or 0) for k, _ in PARTS}, "rule": v.get("rule") if v.get("rule") in ("and", "or") else "and",
+            "exclude": [str(x) for x in (v.get("exclude") or []) if str(x).strip()]}       # sale chưa lên chính thức: không chấm KPI
 
 
 def _now():
@@ -188,8 +189,12 @@ def _see(user):
 @router.get("")
 def overview(ym: str = None, user=Depends(current_user)):
     ym = (ym or _now().strftime("%Y-%m"))[:7]
-    sales = todo._sales(_see(user))
+    all_sales = todo._sales(_see(user))
+    ex = set(cfg()["exclude"])
+    sales = [s for s in all_sales if s["sale"] not in ex]
     r = month_report(sales, ym)
+    r["excluded"] = [s["sale"] for s in all_sales if s["sale"] in ex]
+    r["all_sales"] = [s["sale"] for s in all_sales]
     r.update(cfg=cfg(), parts=[{"k": k, "name": n} for k, n in PARTS], full=todo.full(user),
              teams=list(dict.fromkeys(s["team"] for s in sales)),
              snap_at=(db.one("SELECT MAX(at) at FROM kpi_debt_daily") or {}).get("at"))
@@ -228,7 +233,9 @@ async def settings(request: Request, user=Depends(current_user)):
         raise HTTPException(400, "Trọng số phải là số")
     if abs(sum(weights.values()) - 100) > 0.01:
         raise HTTPException(400, f"Tổng trọng số phải bằng 100% (hiện {sum(weights.values()):g}%)")
-    db.set_meta("kpi_score_cfg", json.dumps({"weights": weights, "rule": "or" if b.get("rule") == "or" else "and"}))
+    ex = b.get("exclude") if isinstance(b.get("exclude"), list) else cfg()["exclude"]
+    db.set_meta("kpi_score_cfg", json.dumps({"weights": weights, "rule": "or" if b.get("rule") == "or" else "and",
+                                             "exclude": [str(x).strip() for x in ex if str(x).strip()][:100]}, ensure_ascii=False))
     return {"ok": True, "cfg": cfg()}
 
 
