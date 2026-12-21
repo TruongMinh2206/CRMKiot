@@ -170,6 +170,22 @@ def _match(code=None, phone=None, name=None, by_name=True):
     return c
 
 
+def _loose(name, sale):
+    """Ghép tên rút gọn trong sheet (vd "Chi Chi Khương Đình") với khách KiotViet của đúng sale đó: tên khách chứa trọn cụm từ
+    và chỉ có đúng một khách khớp. Không chắc thì không ghép."""
+    n, sl = _nm(name), _nm(sale)
+    if len(n) < 6 or len(n.split()) < 2 or not sl:
+        return None
+    hit = []
+    for r in _cust_index()["id"].values():
+        rs = _nm(r["sale"])
+        if (rs == sl or rs.endswith(" " + sl)) and f" {n} " in f" {_nm(r['name'])} ":
+            hit.append(r)
+            if len(hit) > 1:
+                return None
+    return hit[0] if hit else None
+
+
 def _sales_seen(user, sale=None):
     """Tập tên sale người này được xem (None = tất cả), có tính ô lọc sale."""
     s = scope(user, sale)
@@ -453,29 +469,43 @@ async def member_bulk(cid: int, request: Request, user=Depends(current_user)):
     camp = _camp(cid)
     b = await request.json()
     items = list(b.get("items") or [])[:2000] + [{"code": c} for c in (b.get("codes") or [])[:2000]]
-    made = skipped = unmatched = 0
+    made = skipped = unmatched = loose = 0
     with db.cursor() as con:
         for it in items:
             if it.get("code") and not it.get("name") and not _match(code=it["code"]):     # mã chỉ có trong bảng Chân dung
                 p = con.execute("SELECT name, phone, sale, data FROM cust_profiles WHERE code=?", (str(it["code"]).strip().upper(),)).fetchone()
                 if p:
                     it = dict(it, name=p["name"], phone=p["phone"], sale=p["sale"], address=json.loads(p["data"] or "{}").get("address", ""))
+            if b.get("loose") and not it.get("code") and not _match(None, it.get("phone"), it.get("name")):
+                c = _loose(it.get("name"), it.get("sale"))
+                if c:
+                    it = dict(it, code=c["code"], name=it.get("name"))
+                    loose += 1
             v = _member_vals(it, user, camp)
             if not v["name"]:
                 skipped += 1
                 continue
-            if _dup(con, cid, v):
+            old = _dup(con, cid, v)
+            if old:
+                if b.get("merge") and camp["kind"] == "gift":        # nhập lại: bổ sung link bài đăng / đánh dấu banner cho dòng đã có
+                    o = con.execute("SELECT link, steps FROM care_members WHERE id=?", (old,)).fetchone()
+                    st = json.loads(o["steps"] or "{}")
+                    if it.get("banner") and not st.get("banner"):
+                        st["banner"] = _d(it.get("banner_d")) or _today().isoformat()
+                    con.execute("UPDATE care_members SET link=?, steps=? WHERE id=?", (o["link"] or v["link"], json.dumps(st), old))
                 skipped += 1
                 continue
             steps = {}
             if camp["kind"] == "gift":
+                if it.get("banner"):
+                    steps["banner"] = _d(it.get("banner_d")) or _today().isoformat()
                 if v["anchor_d"]:
                     steps["sent"] = v["anchor_d"]
                 steps = steps or None
             _insert(con, camp, v, user, steps=steps)
             made += 1
             unmatched += 0 if v["customer_id"] else 1
-    return {"ok": True, "created": made, "skipped": skipped, "unmatched": unmatched}
+    return {"ok": True, "created": made, "skipped": skipped, "unmatched": unmatched, "loose": loose}
 
 
 def _member(mid, user):
