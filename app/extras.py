@@ -71,19 +71,33 @@ def kpi_get(ym: str = None, user=Depends(current_user)):
     ym = ym or date.today().strftime("%Y-%m")
     r = kpi_report(ym)
     r["rows"] = [x for x in r["rows"] if allowed(user, x["sale"])]
+    ed = kpi_editable(user)
+    r["edit_sales"] = None if ed is None else sorted(ed)       # None = đặt được cho mọi sale; [] = chỉ xem
     return r
+
+
+def kpi_editable(user):
+    """Ai đặt chỉ tiêu cho ai: quản lý dữ liệu → mọi sale (None); trưởng nhóm sale → thành viên trong team mình
+    (không gồm chính mình — chỉ tiêu của trưởng nhóm do quản lý đặt); còn lại → không ai (tập rỗng)."""
+    if _is_mgr(user):
+        return None
+    if (user.get("scope") or "") != "team":
+        return set()
+    me = (user.get("sale_name") or "").strip()
+    return {n for n in (team_names(user) or []) if n and n != me}
 
 
 @router.post("/kpi")
 async def kpi_set(request: Request, user=Depends(current_user)):
-    if not _is_mgr(user):
-        raise HTTPException(403)
+    ed = kpi_editable(user)
+    if ed is not None and not ed:
+        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale (cho thành viên trong team) đặt chỉ tiêu")
     b = await request.json()
     rows = b.get("rows") or [b]
     only = set(kpi_sales())
     with db.cursor() as con:
         for r in rows:
-            if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only):
+            if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only) or (ed is not None and r["sale"] not in ed):
                 continue
             con.execute("""INSERT INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target) VALUES(?,?,?,?,?)
                 ON CONFLICT(sale,ym) DO UPDATE SET revenue_target=excluded.revenue_target,
@@ -95,14 +109,16 @@ async def kpi_set(request: Request, user=Depends(current_user)):
 
 @router.post("/kpi/copy")
 async def kpi_copy(request: Request, user=Depends(current_user)):
-    """Sao chép chỉ tiêu tháng trước sang tháng này."""
-    if not _is_mgr(user):
-        raise HTTPException(403)
+    """Sao chép chỉ tiêu tháng trước sang tháng này (trưởng nhóm: chỉ thành viên trong team)."""
+    ed = kpi_editable(user)
+    if ed is not None and not ed:
+        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale chép chỉ tiêu")
     b = await request.json()
     src, dst = b["from"], b["to"]
+    lim, lp = ("", ()) if ed is None else (f" AND sale IN ({','.join('?' * len(ed))})", tuple(ed))
     with db.cursor() as con:
-        con.execute("""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
-                       SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?""", (dst, src))
+        con.execute(f"""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
+                       SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?{lim}""", (dst, src) + lp)
     return {"ok": True}
 
 
