@@ -15,13 +15,14 @@ def _setup():
             con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,debt) VALUES(?,?,?,1,?,?)", (cid, f"KH{cid}", f"Khách {cid}", sale, debt))
             con.execute("INSERT INTO invoices(id,code,purchase_date,customer_id,total,status) VALUES(?,?,?,?,?,1)", (cid, f"HD{cid}", d + "T10:00:00", cid, debt))
         con.execute("INSERT INTO debt_terms(customer_id,days,limit_amount) VALUES(3,30,1000000)")    # quá ngày nhưng chưa vượt hạn mức
+        con.execute("INSERT INTO debt_terms(customer_id,days,limit_amount) VALUES(1,NULL,3000000)")  # quá ngày và vượt hạn mức (hạn chung 30 ngày)
 
 
 def test_kpi_cong_no_va_todo(client):
     _setup()
     assert kpi_score.snapshot(force=True) == 2
     r = {x["sale"]: x for x in db.rows("SELECT * FROM kpi_debt_daily")}
-    assert (r["Sale Một"]["owing"], r["Sale Một"]["overdue"]) == (3, 1)                # KH3 có hạn mức chưa vượt → không tính quá hạn
+    assert (r["Sale Một"]["owing"], r["Sale Một"]["overdue"]) == (3, 1)                # chỉ KH1 vừa quá 30 ngày vừa vượt hạn mức
     assert (r["Sale Hai"]["owing"], r["Sale Hai"]["overdue"]) == (1, 0)
     admin = login(client, "admin", "admin-test")
     assert admin.post("/api/kpiscore/settings", json={"weights": {"debt": 50, "reply": 20, "teamwork": 20, "list": 20}, "rule": "or"}).status_code == 400
@@ -50,10 +51,12 @@ def test_kpi_cong_no_va_todo(client):
 def test_nhap_han_muc_tu_sheet(client):
     _setup()
     admin = login(client, "admin", "admin-test")
-    r = admin.post("/api/debts/terms/import", json={"text": "KH1\t15\t3.000.000\nKH9\t30\t1000\nTiêu đề | x"}).json()
-    assert r["updated"] == 1 and r["missing"] == ["KH9"]
+    r = admin.post("/api/debts/terms/import", json={"text": "KH1\t15\t3.000.000\nKH9\t30\t1000\nTiêu đề | x\nKH2\t\t50000000"}).json()
+    assert r["updated"] == 2 and r["missing"] == ["KH9"]
     t = db.one("SELECT days, limit_amount FROM debt_terms WHERE customer_id=1")
     assert t["days"] == 15 and t["limit_amount"] == 3_000_000
+    t = db.one("SELECT days, limit_amount FROM debt_terms WHERE customer_id=2")
+    assert t["days"] is None and t["limit_amount"] == 50_000_000                  # cột ngày trống: không lấy nhầm số tiền làm số ngày
 
 
 def test_nhap_lich_su_kpi_va_todo(client):

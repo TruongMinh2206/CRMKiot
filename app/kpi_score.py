@@ -1,8 +1,9 @@
 """KPI chấm điểm của sale (thay sheet "KPI SALE"): Công nợ · Trả lời KH · Làm việc nhóm · List công việc, mỗi phần có trọng số.
 
-* % ngày Công nợ = 1 − khách quá hạn / tổng khách đang nợ (không nợ ai = 100%). Số liệu chốt mỗi ngày từ công nợ KiotViet
-  (bảng kpi_debt_daily, vòng nền cập nhật tối đa mỗi giờ; ngày đã qua giữ nguyên). Khách quá hạn: quá số ngày được nợ,
-  và — nếu khách có hạn mức tiền (debt_terms.limit_amount) — vượt hạn mức (quy tắc "and"; đổi sang "or" ở cài đặt).
+* % ngày Công nợ = 1 − khách quá hạn / tổng khách đang nợ của sale (không nợ ai = 100%). Số liệu chốt mỗi ngày từ công nợ
+  KiotViet (bảng kpi_debt_daily, vòng nền cập nhật tối đa mỗi giờ; ngày đã qua giữ nguyên). Khách quá hạn (quy tắc "and",
+  theo kế toán): vừa quá ngày nợ (nợ quá hạn như trang Công nợ — hạn chung 30 ngày) vừa vượt giới hạn tiền được nợ đã đăng ký
+  (debt_terms.limit_amount); khách chưa đăng ký giới hạn tiền thì không tính. Quy tắc "or": một trong hai.
 * % ngày Trả lời KH / Làm việc nhóm / List công việc = số việc ĐẠT / số việc của nhóm đó trong To-do list sale (todo.py,
   mỗi việc có trường group = reply | team | list).
 * % tháng = tổng % các ngày làm việc (thứ Hai – thứ Bảy) / số ngày làm việc — như NETWORKDAYS.INTL của sheet;
@@ -70,7 +71,7 @@ def snapshot(day=None, force=False):
         lim = limits.get(c["id"])
         late = c["overdue_days"] > 0
         over = lim is not None and c["debt"] > lim
-        bad = (late and (over or lim is None)) if rule == "and" else (late or over)
+        bad = (late and over) if rule == "and" else (late or over)      # "and": quá hạn (30 ngày) VÀ vượt giới hạn tiền đã đăng ký
         g = agg.setdefault(c["sale"], {"owing": 0, "overdue": 0, "list": []})
         g["owing"] += 1
         if bad:

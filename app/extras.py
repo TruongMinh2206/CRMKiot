@@ -595,16 +595,16 @@ async def debts_terms_import(request: Request, user=Depends(current_user)):
     codes = {r["code"].upper(): r["id"] for r in db.rows("SELECT id, code FROM customers WHERE code IS NOT NULL")}
     with db.cursor() as con:
         for line in str(b.get("text") or "").splitlines():
-            parts = [p.strip() for p in re.split(r"\t|\||;", line) if p.strip()]
-            if not parts:
+            parts = [p.strip() for p in re.split(r"\t|\||;", line)]       # giữ vị trí cột: cột trống = giữ nguyên giá trị cũ
+            if not parts or not parts[0]:
                 continue
             cid = codes.get(parts[0].upper())
             if not cid:
                 if re.match(r"^[A-Za-z]{2,4}\d+$", parts[0]):
                     missing.append(parts[0])
                 continue
-            days = _money(parts[1]) if len(parts) > 1 else None
-            lim = _money(parts[2]) if len(parts) > 2 else None
+            days = _money(parts[1]) if len(parts) > 1 and parts[1] else None
+            lim = _money(parts[2]) if len(parts) > 2 and parts[2] else None
             old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
             days = int(days) if days is not None and days <= 365 else (old["days"] if old else None)
             lim = lim if lim is not None else (old["limit_amount"] if old else None)
