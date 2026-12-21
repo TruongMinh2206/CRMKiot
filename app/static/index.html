@@ -967,7 +967,7 @@ const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `
 const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
-  return out+pages.filter(p=>!done.has(p[0])).map(p=>navLink(p[0])).join('')}
+  return out+pages.filter(p=>!done.has(p[0])&&p[0]!=='banner').map(p=>navLink(p[0])).join('')}   // banner: tab trong Công việc, không có mục riêng
 function render(){
   const root=$('#root');
   if(!state.user){aiUnmount();liveStop();root.innerHTML=`<div class="login"><div class="card"><div class="logo"><span class="mark"><img src="${LOGO}" alt=""></span>LB Global <small>CRM</small></div>
