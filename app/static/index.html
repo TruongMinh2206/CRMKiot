@@ -828,7 +828,7 @@ body:has(#okrDrw.open) .okhelpfab{display:none}
 .cbx{position:relative;display:inline-block;vertical-align:middle}.cbx.full{display:block;width:100%}.cbx .cbxi{width:100%;box-sizing:border-box;padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 14px) 52%,calc(100% - 9px) 52%;background-size:5px 5px;background-repeat:no-repeat}
 .cbxl{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:80;max-height:300px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:0 10px 28px rgba(16,17,19,.18);padding:4px;min-width:220px}
 .cbxo{padding:7px 10px;border-radius:6px;cursor:pointer;font-size:14px;line-height:1.35}.cbxo.on{background:var(--brand-2);color:var(--brand)}.cbxo.sel{font-weight:700}.cbxe{padding:8px 10px;color:var(--muted);font-size:13.5px}
-.bntabs{align-items:center}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
+.bntabs{align-items:center}.bnlbl{font-size:13px;font-weight:600;color:var(--muted)}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
 .bngrp{margin-bottom:12px}.bntbl td{vertical-align:middle}.bntbl .name{min-width:220px}.bntbl tr.bn-posted td:first-child{box-shadow:inset 3px 0 0 var(--good)}.bntbl tr.bn-sent td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
 .bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
 .bnth{position:relative;display:inline-block}.bnth img,.bnpdf{width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--border);display:grid;place-items:center;font-size:10px;font-weight:700;background:var(--surface-2)}
@@ -3036,15 +3036,17 @@ const bnState=r=>r.post_url?'posted':r.sent?'sent':'todo';
 function bnDraw(){const d=state.bnD,S=state.bn,c=d.campaign,B=$('#bnBody');if(!B)return;const open=c.status==='open',q=(S.q||'').toLowerCase();
   const all=d.rows,n=all.length,sent=all.filter(r=>r.sent).length,posted=all.filter(r=>r.post_url).length,proof=all.filter(r=>r.proof.length).length;
   const pct=(a,b)=>b?Math.round(100*a/b)+'%':'–';
-  const rows=all.filter(r=>(!S.team||r.team===S.team)&&(!q||(r.code+' '+r.name+' '+r.sale).toLowerCase().includes(q))
+  const rows=all.filter(r=>(!S.team||r.team===S.team)&&(!S.sale||r.sale===S.sale)&&(!q||(r.code+' '+r.name+' '+r.sale).toLowerCase().includes(q))
     &&(!S.st||(S.st==='noproof'?r.sent&&!r.proof.length:bnState(r)===S.st)));
-  const teams=[...new Set(all.map(r=>r.team))];
+  const teams=[...new Set([...(d.teams||[]).filter(t=>t!=='Khác'&&t!=='Kế toán'),...all.map(r=>r.team)])];
+  const sales=[...new Set(all.filter(r=>!S.team||r.team===S.team).map(r=>r.sale||''))].filter(Boolean).sort();
   const groups=teams.filter(t=>!S.team||t===S.team).map(t=>[t,rows.filter(r=>r.team===t)]).filter(g=>g[1].length);
   B.innerHTML=`<div class="grid g4"><div class="card tile"><h3>Khách trong chiến dịch</h3><div class="v">${fmt(n)}</div><div class="d">${teams.length} team</div></div>
      <div class="card tile"><h3>Đã gửi content</h3><div class="v">${fmt(sent)} <span class="small">${pct(sent,n)}</span></div><div class="d">${proof} khách có ảnh minh chứng</div></div>
      <div class="card tile"><h3>Khách đã đăng (có link)</h3><div class="v" style="color:var(--good)">${fmt(posted)} <span class="small">${pct(posted,n)}</span></div><div class="d">${pct(posted,sent)} số khách đã gửi content</div></div>
      <div class="card tile"><h3>Chưa gửi content</h3><div class="v" style="color:${n-sent?'var(--warn)':'var(--good)'}">${fmt(n-sent)}</div><div class="d">cần sale gửi và nhắc khách</div></div></div>
-   <div class="bntools"><div class="chips">${['',...teams].map(t=>{const L=t?all.filter(r=>r.team===t):all;return `<button class="chip ${S.team===t?'on':''}" onclick="state.bn.team='${esc(t)}';bnDraw()">${t?esc(t):'Tất cả'} <span class="small">${L.filter(r=>r.post_url).length}/${L.length}</span></button>`}).join('')}</div>
+   <div class="bntools"><span class="bnlbl">Team:</span><div class="chips">${['',...teams].map(t=>{const L=t?all.filter(r=>r.team===t):all;return `<button class="chip ${S.team===t?'on':''}" onclick="state.bn.team='${esc(t)}';state.bn.sale='';bnDraw()">${t?esc(t):'Tất cả'} <span class="small">${L.filter(r=>r.post_url).length}/${L.length}</span></button>`}).join('')}</div>
+    <select class="f" onchange="state.bn.sale=this.value;bnDraw()" aria-label="Lọc theo sale"><option value="">Mọi sale${S.team?' của '+esc(S.team):''}</option>${sales.map(x=>`<option value="${esc(x)}" ${S.sale===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
     <input class="f" type="search" placeholder="Tìm mã / tên khách / sale" value="${esc(S.q||'')}" oninput="state.bn.q=this.value;clearTimeout(state.bn.t);state.bn.t=setTimeout(bnDraw,250)" aria-label="Tìm khách" id="bnQ">
     <select class="f" onchange="state.bn.st=this.value;bnDraw()" aria-label="Trạng thái">${BN_ST.map(([k,l])=>`<option value="${k}" ${S.st===k?'selected':''}>${l}</option>`).join('')}</select>
     ${open?`<button class="btn primary" onclick="bnAdd()">＋ Thêm khách</button>`:''}</div>
