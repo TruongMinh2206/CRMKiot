@@ -3109,14 +3109,15 @@ async function bnLoad(){const S=state.bn||(state.bn={cid:null,team:'',q:'',st:''
    <div id="bnBody"></div>`;bnDraw()}
 const bnState=r=>r.post_url?'posted':r.sent?'sent':'todo';
 function bnDraw(){const d=state.bnD,S=state.bn,c=d.campaign,B=$('#bnBody');if(!B)return;const open=c.status==='open',q=(S.q||'').toLowerCase();
-  const all=d.rows,n=all.length,sent=all.filter(r=>r.sent).length,posted=all.filter(r=>r.post_url).length,proof=all.filter(r=>r.proof.length).length;
+  // thẻ số liệu và bảng theo sale: tính theo team / sale đang chọn (ô tìm và lọc trạng thái chỉ lọc danh sách bên dưới)
+  const all=d.rows,sc=all.filter(r=>(!S.team||r.team===S.team)&&(!S.sale||r.sale===S.sale)),n=sc.length,sent=sc.filter(r=>r.sent).length,posted=sc.filter(r=>r.post_url).length,proof=sc.filter(r=>r.proof.length).length;
   const pct=(a,b)=>b?Math.round(100*a/b)+'%':'–';
   const rows=all.filter(r=>(!S.team||r.team===S.team)&&(!S.sale||r.sale===S.sale)&&(!q||(r.code+' '+r.name+' '+r.sale).toLowerCase().includes(q))
     &&(!S.st||(S.st==='noproof'?r.sent&&!r.proof.length:bnState(r)===S.st)));
   const teams=[...new Set([...(d.teams||[]).filter(t=>t!=='Khác'&&t!=='Kế toán'),...all.map(r=>r.team)])];
   const sales=[...new Set(all.filter(r=>!S.team||r.team===S.team).map(r=>r.sale||''))].filter(Boolean).sort();
   const groups=teams.filter(t=>!S.team||t===S.team).map(t=>[t,rows.filter(r=>r.team===t)]).filter(g=>g[1].length);
-  B.innerHTML=`<div class="grid g4"><div class="card tile"><h3>Khách trong chiến dịch</h3><div class="v">${fmt(n)}</div><div class="d">${teams.length} team</div></div>
+  B.innerHTML=`<div class="grid g4"><div class="card tile"><h3>Khách ${S.sale?"của "+esc(S.sale):S.team?"team "+esc(S.team):"trong chiến dịch"}</h3><div class="v">${fmt(n)}</div><div class="d">${S.team||S.sale?"trên "+fmt(all.length)+" khách cả chiến dịch":teams.length+" team"}</div></div>
      <div class="card tile"><h3>Đã gửi content</h3><div class="v">${fmt(sent)} <span class="small">${pct(sent,n)}</span></div><div class="d">${proof} khách có ảnh minh chứng</div></div>
      <div class="card tile"><h3>Khách đã đăng (có link)</h3><div class="v" style="color:var(--good)">${fmt(posted)} <span class="small">${pct(posted,n)}</span></div><div class="d">${pct(posted,sent)} số khách đã gửi content</div></div>
      <div class="card tile"><h3>Chưa gửi content</h3><div class="v" style="color:${n-sent?'var(--warn)':'var(--good)'}">${fmt(n-sent)}</div><div class="d">cần sale gửi và nhắc khách</div></div></div>
@@ -3127,7 +3128,7 @@ function bnDraw(){const d=state.bnD,S=state.bn,c=d.campaign,B=$('#bnBody');if(!B
     ${open?`<button class="btn primary" onclick="bnAdd()">＋ Thêm khách</button>`:''}</div>
    ${groups.map(([t,L])=>`<div class="card bngrp"><h3>${esc(t)} <span class="x">${L.filter(r=>r.post_url).length}/${L.length} đã đăng · ${L.filter(r=>r.sent).length} đã gửi content</span></h3><div class="tablewrap"><table class="bntbl"><thead><tr><th class="r">STT</th><th>Khách hàng</th><th>Sale phụ trách</th><th>Đã gửi KH content</th><th>Link bài đăng của KH</th><th>Ghi chú</th><th></th></tr></thead><tbody>
      ${L.map((r,i)=>bnRow(r,i+1,open)).join('')}</tbody></table></div></div>`).join('')||`<div class="card empty">${n?'Không có khách khớp bộ lọc.':'Chưa có khách nào trong chiến dịch.'}${open&&!n?' Bấm <b>＋ Thêm khách</b> — tìm khách, dán danh sách mã KH, hoặc ghi khách ngoài KiotViet.':''}</div>`}
-   ${n?bnSales(all):''}`;
+   ${n?bnSales(sc):''}`;
   if(S.focus){const el=document.getElementById(S.focus);S.focus=null;if(el)el.focus()}}
 function bnRow(r,i,open){const ed=open&&r.can_edit,dis=ed?'':'disabled';
   return `<tr class="bn-${bnState(r)}"><td class="r">${i}</td><td class="name">${r.code?`<b>${esc(r.code)}</b> · `:''}${esc(r.name)}${r.customer_id?'':' <span class="tag">ngoài KiotViet</span>'}</td><td>${esc(r.sale||'')}</td>
