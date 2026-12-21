@@ -166,6 +166,86 @@ async def rows_add(request: Request, user=Depends(current_user)):
     return {"ok": True, "added": added, "skipped": skipped, "missing": missing, "denied": denied}
 
 
+def _nm(v):
+    import unicodedata
+    v = unicodedata.normalize("NFD", str(v or "").lower().replace("đ", "d"))
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in v if unicodedata.category(c) != "Mn")).strip()
+
+
+@router.post("/import")
+async def rows_import(request: Request, user=Depends(current_user)):
+    """Nhập cả sheet theo dõi cũ một lần (chỉ quản lý): items = [{code, name, sale, sent, post_url, note}].
+    Có mã KH thì ghép theo mã. Không có mã: ghép với khách KiotViet của đúng sale đó khi tên khách chứa trọn cụm tên trong sheet
+    và chỉ có đúng một khách khớp; không chắc thì giữ là khách ngoài KiotViet (tên + sale như sheet). dry=true: chỉ đếm, không ghi."""
+    if not full(user):
+        raise HTTPException(403, "Chỉ quản lý nhập cả sheet")
+    b = await request.json()
+    c = _camp(int(b.get("campaign_id") or 0))
+    if c["status"] != "open":
+        raise HTTPException(409, "Chiến dịch đã đóng")
+    items = list(b.get("items") or [])[:3000]
+    cust = db.rows(f"SELECT c.id, c.code, c.name, {sale_expr()} sale FROM customers c")
+    by_code = {(r["code"] or "").strip().upper(): r for r in cust if r["code"]}
+    by_sale = {}
+    for r in cust:
+        by_sale.setdefault(r["sale"] or "", []).append((f" {_nm(r['name'])} ", r))
+    res = {"added": 0, "updated": 0, "by_code": 0, "by_name": 0, "outside": 0, "dup": 0, "missing": [], "outside_names": []}
+    now = _iso()
+    with db.cursor() as con:
+        have = {}
+        for r in con.execute("SELECT id, customer_id, name, sale, sent, post_url FROM banner_rows WHERE campaign_id=?", (c["id"],)).fetchall():
+            have[("c", r["customer_id"]) if r["customer_id"] else ("n", _nm(r["name"]), r["sale"] or "")] = dict(r)
+        for it in items:
+            name, sale = str(it.get("name") or "").strip()[:200], str(it.get("sale") or "").strip()
+            code = str(it.get("code") or "").strip().upper()
+            f = by_code.get(code) if code else None
+            if code and not f:
+                res["missing"].append(code)
+            how = "by_code" if f else ""
+            n = _nm(name)
+            if not f and len(n) >= 5 and len(n.split()) >= 2:
+                hit = [r for nm, r in by_sale.get(sale, []) if f" {n} " in nm]
+                if len(hit) == 1:
+                    f, how = hit[0], "by_name"
+            if not f and not name:
+                continue
+            url = str(it.get("post_url") or "").strip()[:500]
+            url = url if re.match(r"https?://", url, re.I) else ""
+            sent = 1 if it.get("sent") else 0
+            key = ("c", f["id"]) if f else ("n", n, sale)
+            old = have.get(key)
+            if old:                                   # khách lặp lại trong sheet / nhập lại: chỉ bổ sung phần còn thiếu
+                res["dup"] += 1
+                up = {}
+                if sent and not old["sent"]:
+                    up.update(sent=1, sent_at=now)
+                if url and not old["post_url"]:
+                    up.update(post_url=url, posted_at=now)
+                if up and not b.get("dry"):
+                    con.execute(f"UPDATE banner_rows SET {','.join(k + '=?' for k in up)}, updated=?, updated_by=? WHERE id=?",
+                                (*up.values(), now, user["username"], old["id"]))
+                if up:
+                    old.update(up)
+                    res["updated"] += 1
+                continue
+            row_sale = (f["sale"] if f and f["sale"] != "(Chưa gán)" else "") or sale
+            res[how or "outside"] += 1
+            if not f:
+                res["outside_names"].append(f"{name} ({sale})")
+            res["added"] += 1
+            rid = None
+            if not b.get("dry"):
+                rid = con.execute("""INSERT INTO banner_rows(campaign_id,customer_id,code,name,sale,sent,sent_at,proof,post_url,posted_at,note,
+                                     created,created_by,updated,updated_by) VALUES(?,?,?,?,?,?,?,'[]',?,?,?,?,?,?,?)""",
+                                  (c["id"], f["id"] if f else None, f["code"] if f else "", f["name"] if f else name, row_sale, sent,
+                                   now if sent else None, url, now if url else None, str(it.get("note") or "")[:1000],
+                                   now, user["username"], now, user["username"])).lastrowid
+            have[key] = {"id": rid, "sent": sent, "post_url": url}
+    if res["added"] and not b.get("dry"):
+        _emit(by=user["username"])
+    return res
+
+
 def _row(rid, user):
     r = db.one("SELECT * FROM banner_rows WHERE id=?", (rid,))
     if not r:

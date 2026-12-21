@@ -66,6 +66,9 @@ _F = lambda key, label, typ="textarea", req=True: {"key": key, "label": label, "
 _HOAN_FIELDS = [_F("items", "Tên sản phẩm + số lượng"), _F("reason", "Lý do hoàn hàng")]
 # Cấu hình mặc định riêng từng quy trình (gộp dưới cấu hình quản lý đã lưu). public: mọi người xem được mọi phiếu.
 _SALE_KT = {"depts": ["SALE", "KT"], "users": []}       # Sale + Kế toán (bán hàng) tạo phiếu Huỷ đơn / Hoàn hàng
+_DOITRU_FIELDS = [_F("content", "Nội dung"), _F("debt_ncc", "Tổng công nợ NCC", "text"),
+                  _F("debt_kh", "Tổng công nợ khách hàng", "text"), _F("amount", "Tổng số tiền đối trừ", "text")]
+_DOITRU_CREATORS = {"depts": ["KHO", "KT", "SALE"], "users": []}   # thu mua, kế toán, sale (như Base)
 TPL_CFG = {
     "xld": {"creators": {"depts": [BOSS], "users": []}},  # phiếu tự tạo từ KiotViet; tạo tay chỉ BGĐ / quản trị
     "huydon": {"fields": [_F("items", "Số lượng + tên sản phẩm"), _F("reason", "Lý do huỷ đơn"),
@@ -75,7 +78,21 @@ TPL_CFG = {
     "xoasuakt": {"fields": [_F("content", "Nội dung (mã phiếu, lý do xoá / sửa)"), _F("code", "Mã khách hàng / nhà cung cấp / phiếu", "text", False)]},
     "muontra": {"fields": [_F("items", "Đồ dùng mượn"), _F("content", "Nội dung / mục đích", req=False),
                            _F("from", "Thời gian mượn", "text"), _F("to", "Thời gian trả", "text")]},
+    # 7 quy trình bổ sung (đối chiếu cài đặt trên Base 21/12/2026): ô nhập và nhóm được tạo phiếu như Base
+    "doitru": {"fields": _DOITRU_FIELDS, "creators": _DOITRU_CREATORS},
+    "doitru_kh": {"fields": _DOITRU_FIELDS, "creators": _DOITRU_CREATORS},
+    "giavon": {"fields": [_F("content", "Nội dung (giá trước – giá cần sửa, lý do)", req=False),
+                          _F("price", "Giá điều chỉnh", "text", False), _F("code", "Mã phiếu sửa", "text", False)],
+               "creators": {"depts": ["KHO", "KT"], "users": []}},
+    "gianhap": {"fields": [_F("content", "Nội dung", "text"), _F("price", "Giá điều chỉnh"), _F("code", "Mã phiếu nhập điều chỉnh")],
+                "creators": {"depts": ["KHO"], "users": []}},
+    "chuyenkho": {"fields": [_F("content", "Nội dung (kho xuất, kho nhận, hàng hoá, số lượng, lý do)")],
+                  "creators": {"depts": ["KHO"], "users": []}},
+    "noprut": {"fields": [_F("content", "Nội dung (nộp hay rút, tài khoản, người nộp / rút)"), _F("amount", "Tổng số tiền", "text")],
+               "creators": {"depts": ["KHO", "KT"], "users": []}},
+    "minigame": {"creators": {"depts": ["KT"], "users": []}},
 }
+OFF_BY_DEFAULT = {"xuatncc"}   # đang tắt (OFF) trên Base: tạo sẵn ở trạng thái tạm đóng, quản lý quy trình mở lại được
 
 def _s(name, base, who, hours, mode="do", **extra):
     """Bước mẫu. who: 'creator' | 'sale' | mã phòng (BGD, KT, KHO, TM, HCNS, MKT) | 'pick:<phòng>' | 'lead:<phòng>' (trưởng phòng).
@@ -212,6 +229,54 @@ DEFAULT_TEMPLATES = [   # (mã, tên, nhóm, tiền tố mã phiếu, các bư�
         _s("Bộ phận Hành chính nhân sự bàn giao đồ mượn", "Bước 3", "HCNS", 0, check="Đã bàn giao đồ cho người mượn"),
         _s("Nhân viên Hành chính nhân sự nhận lại đồ trả", "Bước 4", "HCNS", 0, check="Đã nhận lại đủ đồ, đúng tình trạng"),
         _s("Nhân sự trả lại đồ mượn", "Bước 5", "creator", 0, guide="Người mượn xác nhận đã trả đồ.")]),
+    # --- 7 quy trình bổ sung (đối chiếu cài đặt trên Base 21/12/2026) ---
+    ("doitru", "Đối trừ công nợ", "Kế toán & Thu mua", "DTCN", [   # Base: QUY TRÌNH ĐỐI TRỪ CÔNG NỢ - ON
+        _s("Nhập thông tin nhà cung cấp cần đối trừ", "Bước 1", "creator", 4),
+        _s("Kế toán đối trừ công nợ", "Bước 2", "KT", 4, check="Đã tạo / đối trừ công nợ trên KiotViet",
+           guide="Tạo công nợ tương ứng, đối trừ nếu phát sinh."),
+        _s("Thu mua kiểm tra lại", "Bước 3", "KHO", 4, guide="Kiểm tra sau khi kế toán đối trừ rồi hoàn thành.")]),
+    ("doitru_kh", "Đối trừ công nợ khách hàng", "Sales – Kế toán", "DTKH", [   # Base: QUY TRÌNH ĐỐI TRỪ CÔNG NỢ KHÁCH HÀNG
+        _s("Sale nhập thông tin đối trừ", "Bước 1", "creator", 4),
+        _s("BGĐ duyệt", "Bước 2", "BGD", 4, "approve"),
+        _s("Kế toán đối trừ công nợ", "Bước 3", "KT", 4, check="Đã tạo / đối trừ công nợ trên KiotViet",
+           guide="Tạo công nợ tương ứng, đối trừ nếu phát sinh."),
+        _s("Sale kiểm tra lại", "Bước 4", "creator", 0, guide="Kiểm tra sau khi kế toán đối trừ rồi hoàn thành.")]),
+    ("giavon", "Điều chỉnh giá vốn trên KiotViet", "Thu mua", "DCGV", [   # Base: Quy Trình Điều Chỉnh Giá Vốn Trên Kiot- ON
+        _s("Thu mua tạo yêu cầu điều chỉnh", "Bước 1", "creator", 8, files={"label": "Bảng tính giá vốn / chứng từ", "min": 0},
+           guide="Đính kèm bảng tính giá vốn; ghi giá trước và giá cần sửa, lý do (NCC đổi giá, nhập sai giá, phân bổ "
+                 "chi phí vận chuyển…); kèm báo giá, hoá đơn, tin nhắn nếu có."),
+        _s("Kế toán công nợ NCC kiểm tra, sửa trên KiotViet", "Bước 2", "KT", 8, files={"label": "Ảnh thay đổi trên KiotViet", "min": 0},
+           guide="Kiểm tra bảng tính và chứng từ; tạo phiếu nhập (nếu có), sửa giá vốn trên KiotViet, chụp ảnh tải lên."),
+        _s("Kế toán quỹ kiểm tra lại", "Bước 3", "KT", 8,
+           guide="Đối chiếu giá vốn đã sửa (chú ý dấu chấm, phẩy) và chi phí với đề xuất thanh toán.")]),
+    ("gianhap", "Điều chỉnh giá nhập hàng", "Thu mua", "DCGN", [   # Base: Quy Trình Điều Chỉnh Giá Nhập Hàng - ON
+        _s("Thu mua nhập thông tin cần sửa", "Bước 1", "creator", 8, files={"label": "Hoá đơn / báo giá / tin nhắn NCC", "min": 0},
+           guide="Ghi giá nhập cần sửa (đơn giá mới theo NCC), lý do; đính kèm chứng từ."),
+        _s("BGĐ sửa phiếu / duyệt phiếu", "Bước 2", "BGD", 8, "approve",
+           guide="Kiểm tra chứng từ, sửa giá nhập trên phiếu, xem ảnh hưởng tồn kho – công nợ."),
+        _s("Thu mua xác nhận lại", "Bước 3", "creator", 8,
+           guide="Kiểm tra giá, tỷ giá đã đúng và khớp hoá đơn, báo giá rồi hoàn thành.")]),
+    ("chuyenkho", "Chuyển hàng hoá giữa các kho", "Thu mua", "CHK", [   # Base: QT Chuyển Hàng Hoá Giữa Các Kho - ON
+        _s("Kho tạo phiếu chuyển kho", "Bước 1", "creator", 8, files={"label": "Ảnh chứng từ", "min": 0},
+           guide="Ghi kho xuất, kho nhận, hàng hoá, số lượng, lý do chuyển."),
+        _s("Thu mua kiểm tra lần 1", "Bước 2", "KHO", 8, guide="Kiểm tra mã hàng, số lượng, lý do; so với tồn kho nếu cần."),
+        _s("Thu mua kiểm tra lần 2", "Bước 3", "KHO", 8, guide="Kiểm tra lại số lượng, tồn kho, đơn hàng liên quan."),
+        _s("Trưởng kho nhận phiếu và xác nhận", "Bước 4", "lead:KHO", 8, check="Đã giao – nhận hàng thực tế",
+           guide="Sắp xếp kho, giao – nhận hàng rồi xác nhận.")]),
+    ("noprut", "Nộp tiền và rút tiền từ các tài khoản", "Kế toán", "NRT", [   # Base: QT Nộp Tiền và Rút Tiền Từ Các Tài Khoản
+        _s("Nhập thông tin nộp / rút tiền", "Bước 1", "creator", 8),
+        _s("BGĐ duyệt lần 1", "Bước 2", "BGD", 8, "approve"),
+        _s("BGĐ duyệt lần 2", "Bước 3", "BGD", 8, "approve"),
+        _s("Người tạo nộp / rút tiền, gửi biên lai", "Bước 4", "creator", 8, files={"label": "Biên lai / hoá đơn nộp tiền", "min": 1}),
+        _s("BGĐ xác nhận hoàn thành", "Bước 5", "BGD", 8, "approve")]),
+    ("minigame", "Minigame", "Kế toán", "MG", [   # Base: QT MINIGAME - ON (không đặt hạn như Base)
+        _s("Kế toán lên ý tưởng minigame", "Bước 1", "creator", 0),
+        _s("BGĐ duyệt minigame", "Bước 2", "BGD", 0, "approve"),
+        _s("Kế toán tiếp nhận, gửi HCNS", "Bước 3", "creator", 0),
+        _s("HCNS ra văn bản thông báo", "Bước 4", "HCNS", 0),
+        _s("Trưởng nhóm Sale phổ biến cho Sale", "Bước 5", "lead:SALE", 0),
+        _s("Kế toán theo dõi, thống kê kết quả", "Bước 6", "KT", 0),
+        _s("HCNS thông báo và trao thưởng", "Bước 7", "HCNS", 0)]),
 ]
 
 
@@ -279,8 +344,9 @@ def seed():
         for i, (code, name, grp, prefix, steps) in enumerate(DEFAULT_TEMPLATES):
             js = json.dumps(steps, ensure_ascii=False)
             con.execute("""INSERT OR IGNORE INTO wf_templates(code,name,grp,prefix,ver,steps,vers,cfg,active,position,updated)
-                           VALUES(?,?,?,?,1,?,?,?,1,?,?)""",
-                        (code, name, grp, prefix, js, json.dumps({"1": steps}, ensure_ascii=False), json.dumps(DEFAULT_CFG), i, _iso(_now())))
+                           VALUES(?,?,?,?,1,?,?,?,?,?,?)""",
+                        (code, name, grp, prefix, js, json.dumps({"1": steps}, ensure_ascii=False), json.dumps(DEFAULT_CFG),
+                         0 if code in OFF_BY_DEFAULT else 1, i, _iso(_now())))
             # Mẫu mặc định chưa ai sửa các bước (vẫn phiên bản 1) đi theo bản mặc định mới nhất trong code (VD thêm ảnh bắt buộc).
             # Chỉ khi số bước không đổi, để phiếu đang chạy không lệch bước.
             r = con.execute("SELECT ver, steps FROM wf_templates WHERE code=?", (code,)).fetchone()
@@ -885,6 +951,17 @@ def my(kind: str = "todo", days: int = 30, user=Depends(current_user)):
         out.append(c)
     out.sort(key=lambda c: (c["status"] != "open", not c["over"], c["due"] is None, c["due"] or "", -c["id"]))
     return {"kind": kind, "tickets": out}
+
+
+@router.get("/count")
+def count(user=Depends(current_user)):
+    """Số phiếu đang chờ chính mình xử lý (như "Việc của tôi"), hiện cạnh mục Quy trình ở menu trái."""
+    tps, ppl, n = {t["code"]: t for t in templates()}, people(), 0
+    for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):
+        tp = tps.get(t["tpl"])
+        if tp and is_todo(user, t, _cur(t, steps_of(_load(t), tp)), ppl):
+            n += 1
+    return {"todo": n}
 
 
 @router.get("/tickets/{tid}")

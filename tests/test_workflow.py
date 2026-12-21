@@ -221,12 +221,35 @@ def test_tao_phieu_tay_va_sua_mau_len_phien_ban(client, admin):
     assert client.post("/api/wf/templates/xld", json={"steps": bad}).status_code == 400   # "người được chọn" cần bước trước chọn
 
 
-def test_du_18_quy_trinh_va_mau_hop_le(admin):
-    tps = admin.get("/api/wf").json()["templates"]
-    assert len(tps) == 18 and len({t["prefix"] for t in tps}) == 18
-    assert {t["grp"] for t in tps} == {"Vận hành đơn", "Sales – Kế toán", "Thu mua", "Trả thưởng", "Kế toán", "Các nhóm khác"}
+def test_du_25_quy_trinh_va_mau_hop_le(admin):
+    ov = admin.get("/api/wf").json()
+    tps = ov["templates"]
+    assert len(tps) == 24 and len({t["prefix"] for t in tps}) == 24          # 25 mẫu, Xuất hàng từ NCC tạm đóng như Base
+    assert [h["code"] for h in ov["hidden"]] == ["xuatncc"]
+    assert {t["grp"] for t in tps} == {"Vận hành đơn", "Sales – Kế toán", "Thu mua", "Trả thưởng", "Kế toán", "Các nhóm khác",
+                                       "Kế toán & Thu mua"}
     for t in tps:
         assert workflow._clean_steps(t["steps"]) == t["steps"], t["code"]      # mẫu dựng sẵn qua được kiểm tra khi lưu
+    assert len({t["prefix"] for t in workflow.templates()} | {"XNCC"}) == 25
+
+
+def test_quy_trinh_bo_sung_theo_base(client, admin):
+    """7 quy trình thêm từ Base: số bước, ai được tạo phiếu, ô nhập bắt buộc."""
+    _people()
+    tps = {t["code"]: t for t in admin.get("/api/wf").json()["templates"]}
+    assert {c: len(tps[c]["steps"]) for c in ("doitru", "doitru_kh", "giavon", "gianhap", "chuyenkho", "noprut", "minigame")} == \
+        {"doitru": 3, "doitru_kh": 4, "giavon": 3, "gianhap": 3, "chuyenkho": 4, "noprut": 5, "minigame": 7}
+    assert [s["mode"] for s in tps["noprut"]["steps"]] == ["do", "approve", "approve", "do", "approve"]
+    assert tps["noprut"]["steps"][3]["files"]["min"] == 1                                     # bắt buộc biên lai
+    assert tps["chuyenkho"]["steps"][3]["who"] == {"type": "lead", "value": "KHO"}           # trưởng kho xác nhận
+    login(client, "kt")
+    assert client.post("/api/wf/tickets", json={"tpl": "gianhap", "title": "Sửa giá NK01"}).status_code == 403   # chỉ thu mua
+    r = client.post("/api/wf/tickets", json={"tpl": "doitru", "title": "NCC A sang KH B", "fields": {"content": "x"}})
+    assert r.status_code == 400                                                               # thiếu ô bắt buộc
+    r = client.post("/api/wf/tickets", json={"tpl": "doitru", "title": "NCC A sang KH B",
+                                             "fields": {"content": "x", "debt_ncc": "1.000", "debt_kh": "2.000", "amount": "1.000"}})
+    assert r.status_code == 200 and _t(r.json()["id"])["code"] == "DTCN-00001"
+    assert client.post("/api/wf/tickets", json={"tpl": "xuatncc", "title": "x"}).status_code == 404   # tạm đóng: không tạo phiếu
 
 
 def test_quy_trinh_tao_tay_nguoi_tao_va_buoc_khong_han(client, admin):
@@ -300,7 +323,7 @@ def test_them_an_xoa_quy_trinh(client, admin):
     assert client.post(f"/api/wf/tickets/{tid}/move", json={"to": "fail", "note": "Thử", "rev": _t(tid)["rev"]}).status_code == 200
     assert client.post(f"/api/wf/templates/{code}/state", json={"action": "hide"}).json()["ok"]
     ov = client.get("/api/wf").json()
-    assert code not in [t["code"] for t in ov["templates"]] and ov["hidden"][0]["tickets"] == 1
+    assert code not in [t["code"] for t in ov["templates"]] and next(h for h in ov["hidden"] if h["code"] == code)["tickets"] == 1
     assert client.post("/api/wf/tickets", json={"tpl": code, "title": "x"}).status_code == 404     # ẩn rồi không tạo phiếu mới
     assert client.get(f"/api/wf/tickets/{tid}").status_code == 200                                  # phiếu cũ vẫn xem được
     client.post(f"/api/wf/templates/{code}/state", json={"action": "show"})
@@ -311,7 +334,7 @@ def test_them_an_xoa_quy_trinh(client, admin):
     assert client.post("/api/wf/templates/hoanvp/state", json={"action": "delete"}).json()["ok"]
     workflow.seed()
     codes = [t["code"] for t in client.get("/api/wf").json()["templates"]]
-    assert "hoanvp" not in codes and cp not in codes and len(codes) == 18
+    assert "hoanvp" not in codes and cp not in codes and len(codes) == 24
     assert client.post("/api/wf/templates", json={"name": "Hoàn VP mới", "grp": "Vận hành đơn", "prefix": "HVP"}).json()["ok"]   # mã phiếu đã giải phóng
 
 
@@ -884,7 +907,11 @@ def test_chi_dinh_nguoi_thuc_thi_dich_danh(client, admin):
     t = _t(tid)
     assert t["step"] == 2 and t["assignee"] == "kt"                                     # chỉ định 1 người: tự giao
     login(client, "kt")
-    assert tid in [x["id"] for x in client.get("/api/wf/my?kind=todo").json()["tickets"]]
+    todo = client.get("/api/wf/my?kind=todo").json()["tickets"]
+    assert tid in [x["id"] for x in todo]
+    assert client.get("/api/wf/count").json()["todo"] == len(todo) >= 1      # số cạnh mục Quy trình ở menu = Việc của tôi
+    login(client, "kho2")
+    assert client.get("/api/wf/count").json()["todo"] == len(client.get("/api/wf/my?kind=todo").json()["tickets"])
 
 
 def test_cho_kho_sale_bgd_de_dung(client, admin):
