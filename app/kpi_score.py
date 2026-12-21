@@ -1,0 +1,219 @@
+"""KPI chấm điểm của sale (thay sheet "KPI SALE"): Công nợ · Trả lời KH · Làm việc nhóm · List công việc, mỗi phần có trọng số.
+
+* % ngày Công nợ = 1 − khách quá hạn / tổng khách đang nợ (không nợ ai = 100%). Số liệu chốt mỗi ngày từ công nợ KiotViet
+  (bảng kpi_debt_daily, vòng nền cập nhật tối đa mỗi giờ; ngày đã qua giữ nguyên). Khách quá hạn: quá số ngày được nợ,
+  và — nếu khách có hạn mức tiền (debt_terms.limit_amount) — vượt hạn mức (quy tắc "and"; đổi sang "or" ở cài đặt).
+* % ngày Trả lời KH / Làm việc nhóm / List công việc = số việc ĐẠT / số việc của nhóm đó trong To-do list sale (todo.py,
+  mỗi việc có trường group = reply | team | list).
+* % tháng = tổng % các ngày làm việc (thứ Hai – thứ Bảy) / số ngày làm việc — như NETWORKDAYS.INTL của sheet;
+  các ngày trước ngày bắt đầu dùng tính năng (ngày chốt công nợ đầu tiên) không tính.
+  Tháng đang chạy chia cho số ngày làm việc đã qua (tạm tính); tháng đã qua chia cho cả tháng.
+* Tổng KPI tháng = Σ trọng số × % tháng. Trọng số ở meta kpi_score_cfg.
+"""
+import json
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from . import db, reports, todo, work
+from .main_auth import current_user, team_names
+
+router = APIRouter(prefix="/api/kpiscore")
+PARTS = [("debt", "Công nợ"), ("reply", "Trả lời KH"), ("teamwork", "Làm việc nhóm"), ("list", "List công việc")]
+DEFAULT_CFG = {"weights": {"debt": 30, "reply": 20, "teamwork": 20, "list": 30}, "rule": "and"}
+
+
+def cfg():
+    try:
+        v = json.loads(db.get_meta("kpi_score_cfg") or "{}")
+    except ValueError:
+        v = {}
+    w = {**DEFAULT_CFG["weights"], **(v.get("weights") or {})}
+    return {"weights": {k: float(w.get(k) or 0) for k, _ in PARTS}, "rule": v.get("rule") if v.get("rule") in ("and", "or") else "and"}
+
+
+def _now():
+    return work.now()
+
+
+def started():
+    """Ngày bắt đầu dùng KPI chấm điểm (ngày chốt công nợ đầu tiên): các ngày trước đó không tính vào % tháng."""
+    r = db.one("SELECT MIN(d) d FROM kpi_debt_daily")
+    return date.fromisoformat(r["d"]) if r and r["d"] else None
+
+
+def workdays(y, m, upto=None, since=None):
+    d, out = max(date(y, m, 1), since) if since else date(y, m, 1), []
+    while d.month == m and (upto is None or d <= upto):
+        if d.weekday() != 6:                   # Chủ nhật nghỉ (như "0000001" trong sheet)
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Chốt công nợ theo ngày
+# ---------------------------------------------------------------------------
+def snapshot(day=None, force=False):
+    """Ghi số khách đang nợ / quá hạn của từng sale cho ngày hôm nay (cập nhật lại tối đa mỗi giờ trong ngày)."""
+    day = day or _now().date()
+    d = day.isoformat()
+    last = db.one("SELECT MAX(at) at FROM kpi_debt_daily WHERE d=?", (d,))
+    if not force and last and last["at"] and last["at"] > work._iso(_now() - timedelta(hours=1)):
+        return 0
+    rule = cfg()["rule"]
+    limits = {r["customer_id"]: r["limit_amount"] for r in db.rows("SELECT customer_id, limit_amount FROM debt_terms WHERE limit_amount > 0")}
+    agg = {}
+    for c in reports.debt_aging()["rows"]:
+        if c["debt"] <= 0.5:
+            continue
+        lim = limits.get(c["id"])
+        late = c["overdue_days"] > 0
+        over = lim is not None and c["debt"] > lim
+        bad = (late and (over or lim is None)) if rule == "and" else (late or over)
+        g = agg.setdefault(c["sale"], {"owing": 0, "overdue": 0, "list": []})
+        g["owing"] += 1
+        if bad:
+            g["overdue"] += 1
+            g["list"].append({"code": c["code"], "name": c["name"], "debt": round(c["debt"]), "days": c["overdue_days"], "limit": lim})
+    now = work._iso(_now())
+    with db.cursor() as con:
+        con.execute("DELETE FROM kpi_debt_daily WHERE d=?", (d,))
+        for s, g in agg.items():
+            con.execute("INSERT INTO kpi_debt_daily(d,sale,owing,overdue,detail,at) VALUES(?,?,?,?,?,?)",
+                        (d, s, g["owing"], g["overdue"], json.dumps(g["list"][:200], ensure_ascii=False), now))
+    return len(agg)
+
+
+def tick():
+    """Gọi từ vòng nền: chốt công nợ hôm nay (mỗi giờ một lần, bỏ Chủ nhật)."""
+    try:
+        if _now().weekday() != 6:
+            snapshot()
+    except Exception:
+        import logging
+        logging.getLogger("kpi_score").exception("chốt công nợ KPI")
+
+
+# ---------------------------------------------------------------------------
+# Tính KPI
+# ---------------------------------------------------------------------------
+def _groups():
+    g = {"reply": [], "teamwork": [], "list": []}          # nhóm "team" của to-do list = phần "Làm việc nhóm" (teamwork)
+    for it in todo.items():
+        g.get({"team": "teamwork"}.get(it.get("group"), it.get("group") or "list"), g["list"]).append(it["k"])
+    return g
+
+
+def daily(sales, y, m):
+    """{sale: {ngày: {debt, reply, teamwork, list, owing, overdue}}} cho các ngày làm việc đã qua của tháng."""
+    today = _now().date()
+    days = workdays(y, m, upto=today, since=started())
+    if not days or not sales:
+        return {}, days
+    ds = [d.isoformat() for d in days]
+    q, qs = ",".join("?" * len(ds)), ",".join("?" * len(sales))
+    debt = {(r["sale"], r["d"]): r for r in db.rows(f"SELECT d, sale, owing, overdue FROM kpi_debt_daily WHERE d IN ({q}) AND sale IN ({qs})",
+                                                    (*ds, *sales))}
+    snap_days = {r["d"] for r in db.rows(f"SELECT DISTINCT d FROM kpi_debt_daily WHERE d IN ({q})", tuple(ds))}
+    passed = {}
+    for r in db.rows(f"SELECT d, sale, item FROM todo_checks WHERE status='pass' AND d IN ({q}) AND sale IN ({qs})", (*ds, *sales)):
+        passed.setdefault((r["sale"], r["d"]), set()).add(r["item"])
+    G = _groups()
+    out = {}
+    for s in sales:
+        for d in ds:
+            row = {}
+            dd = debt.get((s, d))
+            if dd:
+                row["owing"], row["overdue"] = dd["owing"], dd["overdue"]
+                row["debt"] = (1 - dd["overdue"] / dd["owing"]) if dd["owing"] else (0 if dd["overdue"] else 1)
+            elif d in snap_days:
+                row["owing"], row["overdue"], row["debt"] = 0, 0, 1.0      # ngày đã chốt mà sale không có khách nợ
+            else:
+                row["debt"] = None                                          # chưa có số chốt ngày đó
+            p = passed.get((s, d), set())
+            for k, items in G.items():
+                row[k] = (len(p & set(items)) / len(items)) if items else None
+            out.setdefault(s, {})[d] = row
+    return out, days
+
+
+def month_report(sales, ym):
+    y, m = int(ym[:4]), int(ym[5:7])
+    today = _now().date()
+    all_days = workdays(y, m, since=started())
+    current = (y, m) == (today.year, today.month)
+    D, days = daily([s["sale"] for s in sales], y, m)
+    base = len(days) if current else len(all_days)
+    c = cfg()
+    rows = []
+    for s in sales:
+        per = D.get(s["sale"], {})
+        r = {"sale": s["sale"], "team": s["team"]}
+        for k, _ in PARTS:
+            vals = [v[k] for v in per.values() if v.get(k) is not None]
+            r[k] = round(sum(vals) / base * 100, 1) if base and vals else None
+        r["total"] = round(sum(c["weights"][k] * (r[k] or 0) / 100 for k, _ in PARTS), 1) if any(r[k] is not None for k, _ in PARTS) else None
+        rows.append(r)
+    st = started()
+    return {"ym": ym, "rows": rows, "workdays": len(all_days), "elapsed": len(days), "current": current, "base": base,
+            "since": st.isoformat() if st and st > date(y, m, 1) else None}
+
+
+def _see(user):
+    return None if todo.full(user) else team_names(user, team=True)
+
+
+@router.get("")
+def overview(ym: str = None, user=Depends(current_user)):
+    ym = (ym or _now().strftime("%Y-%m"))[:7]
+    sales = todo._sales(_see(user))
+    r = month_report(sales, ym)
+    r.update(cfg=cfg(), parts=[{"k": k, "name": n} for k, n in PARTS], full=todo.full(user),
+             teams=list(dict.fromkeys(s["team"] for s in sales)),
+             snap_at=(db.one("SELECT MAX(at) at FROM kpi_debt_daily") or {}).get("at"))
+    return r
+
+
+@router.get("/sale")
+def sale_detail(sale: str, ym: str = None, user=Depends(current_user)):
+    ym = (ym or _now().strftime("%Y-%m"))[:7]
+    sales = [s for s in todo._sales(_see(user)) if s["sale"] == sale]
+    if not sales:
+        raise HTTPException(404, "Không thấy sale")
+    D, days = daily([sale], int(ym[:4]), int(ym[5:7]))
+    c = cfg()
+    rows = []
+    for d in days:
+        v = D.get(sale, {}).get(d.isoformat(), {})
+        kd = sum(c["weights"][k] * (v.get(k) or 0) / 100 for k, _ in PARTS)
+        rows.append({"d": d.isoformat(), **{k: (None if v.get(k) is None else round(v[k] * 100, 1)) for k, _ in PARTS},
+                     "owing": v.get("owing"), "overdue": v.get("overdue"), "kpi": round(kd * 100, 1)})
+    last = db.one("SELECT d, detail FROM kpi_debt_daily WHERE sale=? ORDER BY d DESC LIMIT 1", (sale,))
+    return {"sale": sale, "ym": ym, "rows": rows, "cfg": c, "parts": [{"k": k, "name": n} for k, n in PARTS],
+            "overdue_list": json.loads(last["detail"] or "[]") if last else [], "overdue_d": last["d"] if last else None,
+            "report": month_report(sales, ym)["rows"][0]}
+
+
+@router.post("/settings")
+async def settings(request: Request, user=Depends(current_user)):
+    if not todo.full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ đổi cách tính KPI")
+    b = await request.json()
+    w = b.get("weights") or {}
+    try:
+        weights = {k: max(0.0, float(w.get(k, 0))) for k, _ in PARTS}
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Trọng số phải là số")
+    if abs(sum(weights.values()) - 100) > 0.01:
+        raise HTTPException(400, f"Tổng trọng số phải bằng 100% (hiện {sum(weights.values()):g}%)")
+    db.set_meta("kpi_score_cfg", json.dumps({"weights": weights, "rule": "or" if b.get("rule") == "or" else "and"}))
+    return {"ok": True, "cfg": cfg()}
+
+
+@router.post("/snapshot")
+def snapshot_now(user=Depends(current_user)):
+    if not todo.full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ chốt lại công nợ")
+    return {"ok": True, "sales": snapshot(force=True)}

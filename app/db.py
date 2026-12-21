@@ -250,6 +250,9 @@ CREATE TABLE IF NOT EXISTS todo_checks (
   UNIQUE(d, sale, item)
 );
 
+-- KPI chấm điểm: số khách đang nợ / quá hạn của từng sale chốt mỗi ngày (app/kpi_score.py)
+CREATE TABLE IF NOT EXISTS kpi_debt_daily (d TEXT, sale TEXT, owing INTEGER, overdue INTEGER, detail TEXT, at TEXT, PRIMARY KEY(d, sale));
+
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
   code TEXT PRIMARY KEY, customer_id INTEGER, name TEXT, phone TEXT, sale TEXT, data TEXT, updated TEXT, updated_by TEXT
@@ -479,6 +482,8 @@ def init():
         for c in ("code", "level", "form"):        # mã NV, cấp bậc, hình thức làm việc (bảng Đăng ký lịch làm)
             if c not in tcols:
                 con.execute(f"ALTER TABLE ts_people ADD COLUMN {c} TEXT")
+        if "limit_amount" not in [r[1] for r in con.execute("PRAGMA table_info(debt_terms)")]:
+            con.execute("ALTER TABLE debt_terms ADD COLUMN limit_amount REAL")      # hạn mức tiền được nợ của khách (KPI công nợ)
         cols = [r[1] for r in con.execute("PRAGMA table_info(notes)")]
         if "lead_id" not in cols:
             con.execute("ALTER TABLE notes ADD COLUMN lead_id INTEGER")

@@ -1043,7 +1043,7 @@ def debt_aging(sale=None, ym=None):
     v = lambda d, cid: (d.get(cid) or {}).get("v") or 0
     active = set(inv_m) | set(ret_m) | set(pay_m) | set(inv_a) | set(ret_a) | set(pay_a)
 
-    terms = {r["customer_id"]: r for r in db.rows("SELECT customer_id, days, note FROM debt_terms")}
+    terms = {r["customer_id"]: r for r in db.rows("SELECT customer_id, days, note, limit_amount FROM debt_terms")}
     custs = []
     for c in db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, {sale_expr()} sale, COALESCE(c.debt,0) debt,
         COALESCE(c.is_boss,0) is_boss FROM customers c WHERE 1=1 {sf} ORDER BY c.debt DESC""", sp):
@@ -1071,7 +1071,8 @@ def debt_aging(sale=None, ym=None):
     keys = ("b0", "b1", "b2", "b3")
     for c in custs:
         t = terms.get(c["id"])
-        c["term"], c["term_custom"], c["term_note"] = (t["days"], True, t["note"] or "") if t else (term, False, "")
+        c["term"], c["term_custom"], c["term_note"] = (t["days"], True, t["note"] or "") if t and t["days"] is not None else (term, False, "")
+        c["limit"] = (t["limit_amount"] or None) if t else None              # hạn mức tiền được nợ (nếu đặt)
         c.update(b0=0, b1=0, b2=0, b3=0, oldest_days=None, oldest_date=None, due_date=None, overdue=0, overdue_days=0,
                  older=False, open_invoices=[], last_pay=((last_pay.get(c["id"]) or {}).get("v") or "")[:10] or None)
         left = c["debt"]
@@ -1151,7 +1152,8 @@ def debt_detail(cid, ym=None):
     return {"customer": c, "ym": ym, "opening": opening if abs(opening) >= 0.5 else 0, "closing": closing if abs(closing) >= 0.5 else 0,
             "rows": rows, "open_invoices": info.get("open_invoices", []), "term": info.get("term", debt_term()),
             "term_custom": info.get("term_custom", False), "term_note": info.get("term_note", ""),
-            "overdue": info.get("overdue", 0), "overdue_days": info.get("overdue_days", 0), "due_date": info.get("due_date")}
+            "overdue": info.get("overdue", 0), "overdue_days": info.get("overdue_days", 0), "due_date": info.get("due_date"),
+            "limit": info.get("limit")}
 
 
 # ---------------------------------------------------------------------------

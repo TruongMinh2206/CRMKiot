@@ -13,7 +13,7 @@ def test_bao_cao_va_cham_todo(client):
     add_user("sale.2", role="sale", dept="SALE", sale_name="Sale Hai")
     d = login(client, "sale.1").get(f"/api/todo?d={D}").json()
     assert {s["sale"] for s in d["sales"]} == {"Sale Trưởng", "Sale Một"}          # cả team, không có team khác / kế toán
-    assert d["me"]["review"] == [] and len(d["items"]) == 13
+    assert d["me"]["review"] == [] and len(d["items"]) == 15
     r = client.post("/api/todo/report", json={"d": D, "sale": "Sale Một", "item": "zl_greet", "value": 120, "note": "Chào 2 lượt"})
     assert r.json()["check"]["status"] == "sent"
     assert client.post("/api/todo/report", json={"d": D, "sale": "Sale Một", "item": "zl_greet", "proof_add": "https://x.example/a.jpg"}).status_code == 400

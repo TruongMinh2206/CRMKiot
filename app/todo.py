@@ -34,6 +34,11 @@ DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SAL
     {"k": "grp_content", "cat": "Kết bạn", "name": "Nhóm content", "req": "Add tối thiểu 50 người/ngày", "kpi": 50, "unit": "người"},
     {"k": "grp_photo", "cat": "Đăng bài", "name": "Nhóm tư liệu ảnh SP đẹp",
      "req": "Linh Bé: 3 sp tồn lâu/ngày · Vân Anh: 3 sp cận date/ngày · TL Linh: 3 bài sp độc quyền", "kpi": 3, "unit": "bài"},
+    # tính vào phần "Trả lời KH" và "Làm việc trên nhóm" của KPI chấm điểm (kpi_score.py); các việc trên tính vào "List công việc"
+    {"k": "reply_cust", "cat": "Trả lời KH", "name": "Trả lời khách hàng", "req": "Trả lời tin nhắn / cuộc gọi của khách đầy đủ, kịp thời trong ngày",
+     "kpi": None, "unit": "", "group": "reply"},
+    {"k": "team_work", "cat": "Làm việc nhóm", "name": "Làm việc trên nhóm", "req": "Tương tác, báo cáo, hỗ trợ trong nhóm sale theo yêu cầu",
+     "kpi": None, "unit": "", "group": "team"},
 ]
 
 
@@ -228,7 +233,8 @@ async def items_save(request: Request, user=Depends(current_user)):
         except ValueError:
             kpi = None
         out.append({"k": k, "cat": str(it.get("cat") or "Khác").strip()[:40], "name": name, "req": str(it.get("req") or "")[:400],
-                    "kpi": kpi, "unit": str(it.get("unit") or "")[:20], **({"auto": "zalo"} if it.get("auto") == "zalo" else {})})
+                    "kpi": kpi, "unit": str(it.get("unit") or "")[:20], "group": it.get("group") if it.get("group") in ("reply", "team") else "list",
+                    **({"auto": "zalo"} if it.get("auto") == "zalo" else {})})
     if not out:
         raise HTTPException(400, "Cần ít nhất một việc")
     db.set_meta("todo_items", json.dumps(out, ensure_ascii=False))

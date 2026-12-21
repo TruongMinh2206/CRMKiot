@@ -559,20 +559,60 @@ async def debts_term(request: Request, user=Depends(current_user)):
         v = None
     cid = b.get("customer_id")
     if cid:
+        if v is not None and not 0 <= v <= 365:
+            raise HTTPException(400, "Hạn nợ riêng từ 0 đến 365 ngày")
         with db.cursor() as con:
-            if v is None:
+            old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
+            lim = _money(b.get("limit")) if "limit" in b else (old["limit_amount"] if old else None)
+            if v is None and not lim:
                 con.execute("DELETE FROM debt_terms WHERE customer_id=?", (cid,))
-            elif not 0 <= v <= 365:
-                raise HTTPException(400, "Hạn nợ riêng từ 0 đến 365 ngày")
             else:
-                con.execute("""INSERT INTO debt_terms(customer_id,days,note,updated,updated_by) VALUES(?,?,?,?,?)
-                    ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, note=excluded.note, updated=excluded.updated,
-                    updated_by=excluded.updated_by""", (cid, v, (b.get("note") or "").strip(), _now(), user["display_name"]))
+                con.execute("""INSERT INTO debt_terms(customer_id,days,note,limit_amount,updated,updated_by) VALUES(?,?,?,?,?,?)
+                    ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, note=excluded.note, limit_amount=excluded.limit_amount,
+                    updated=excluded.updated, updated_by=excluded.updated_by""",
+                            (cid, v, (b.get("note") or "").strip(), lim or None, _now(), user["display_name"]))
         return {"ok": True}
     if v not in (30, 60, 90):
         raise HTTPException(400, "Hạn nợ chung chỉ nhận 30, 60 hoặc 90 ngày")
     db.set_meta("debt_term_days", str(v))
     return {"ok": True, "term": v}
+
+
+def _money(v):
+    """'3.000.000' / '3000000' / 3e6 → số; trống → None."""
+    s = "".join(ch for ch in str(v if v is not None else "") if ch.isdigit())
+    return float(s) if s else None
+
+
+@router.post("/debts/terms/import")
+async def debts_terms_import(request: Request, user=Depends(current_user)):
+    """Dán nhiều dòng từ sheet công nợ: Mã KH · số ngày được nợ · hạn mức tiền (cách nhau Tab, | hoặc ;). Thiếu cột nào thì giữ nguyên."""
+    if not is_mgr(user):
+        raise HTTPException(403)
+    b = await request.json()
+    import re
+    done, missing = 0, []
+    codes = {r["code"].upper(): r["id"] for r in db.rows("SELECT id, code FROM customers WHERE code IS NOT NULL")}
+    with db.cursor() as con:
+        for line in str(b.get("text") or "").splitlines():
+            parts = [p.strip() for p in re.split(r"\t|\||;", line) if p.strip()]
+            if not parts:
+                continue
+            cid = codes.get(parts[0].upper())
+            if not cid:
+                if re.match(r"^[A-Za-z]{2,4}\d+$", parts[0]):
+                    missing.append(parts[0])
+                continue
+            days = _money(parts[1]) if len(parts) > 1 else None
+            lim = _money(parts[2]) if len(parts) > 2 else None
+            old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
+            days = int(days) if days is not None and days <= 365 else (old["days"] if old else None)
+            lim = lim if lim is not None else (old["limit_amount"] if old else None)
+            con.execute("""INSERT INTO debt_terms(customer_id,days,note,limit_amount,updated,updated_by) VALUES(?,?,?,?,?,?)
+                ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, limit_amount=excluded.limit_amount, updated=excluded.updated,
+                updated_by=excluded.updated_by""", (cid, days, old["note"] if old else "", lim, _now(), user["display_name"]))
+            done += 1
+    return {"ok": True, "updated": done, "missing": missing[:50]}
 
 
 @router.get("/debts/sheet")

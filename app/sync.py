@@ -797,6 +797,8 @@ def start_scheduler():
                 okr.remind()
             except Exception:
                 log.exception("okr remind failed")
+            from . import kpi_score
+            kpi_score.tick()                        # chốt số khách đang nợ / quá hạn cho KPI công nợ (mỗi giờ một lần)
             try:
                 from . import workflow
                 if config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET and workflow.auto_on():
