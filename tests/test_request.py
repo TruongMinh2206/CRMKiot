@@ -45,7 +45,7 @@ def _roles(**m):
 
 def _leave(client):
     body = {"grp": "nghi_phep", "title": "Nghỉ phép 2 ngày", "submit": True,
-            "data": {"tu_ngay": "2026-12-20", "den_ngay": "2026-12-21", "ly_do": "Việc gia đình"}}
+            "data": {"loai": "Nghỉ phép năm", "tu_ngay": "2026-12-20", "den_ngay": "2026-12-21", "ly_do": "Việc gia đình"}}
     return client.post("/api/rq", json=body)
 
 
@@ -453,3 +453,35 @@ def test_loi_ra_soat(client):
     login(client, "sale1")
     r = client.post(f"/api/rq/{draft}/edit", json={"title": "Chi thử", "submit": True})
     assert r.status_code == 400 and "tạm đóng" in r.json()["detail"]
+
+def test_dung_thu_theo_vai(client):
+    """Các điểm tìm được khi dùng thử theo vai: ngày ngược, nghỉ nửa ngày / số ngày, nhóm nội bộ HCNS–Kế toán,
+    nhóm cá nhân sếp, chuỗi duyệt dự kiến có tên người."""
+    _people()
+    add_user("hc1", role="hcns", dept="HCNS", display_name="HCNS 1")
+    add_user("tl1", role="hcns", dept="HCNS", display_name="Trợ lý GĐ")
+    add_user("kho1", role="sale", dept="KHO", display_name="Kho 1")
+    workflow._pcache.clear()
+    _roles(tl_gd=["tl1"], gd_kd=["gd1"])
+    login(client, "kho1")
+    body = {"grp": "nghi_phep", "title": "Nghỉ", "submit": True}
+    leave = lambda **d: client.post("/api/rq", json={**body, "data": {"loai": "Nghỉ ốm", "ly_do": "x", **d}})
+    r = leave(tu_ngay="2026-12-26", den_ngay="2026-12-24")
+    assert r.status_code == 400 and "Đến ngày" in r.json()["detail"]
+    r = leave(tu_ngay="2026-12-24", den_ngay="2026-12-25", buoi="Buổi sáng")
+    assert r.status_code == 400 and "nửa ngày" in r.json()["detail"]
+    rid = leave(tu_ngay="2026-12-24", den_ngay="2026-12-24", buoi="Buổi chiều").json()["id"]
+    assert request._get(rid)["_data"]["so_ngay"] == 0.5
+    rid = leave(tu_ngay="2026-12-26", den_ngay="2026-12-28", so_ngay="9").json()["id"]   # 26 → 28/12/2026: bỏ Chủ nhật 27
+    assert request._get(rid)["_data"]["so_ngay"] == 2
+    g = {x["code"]: x for x in client.get("/api/rq?box=all").json()["groups"]}
+    assert not g["luong_ns"]["can_create"] and not g["bhxh"]["can_create"] and not g["tt_sep"]["can_create"]
+    assert g["nghi_phep"]["can_create"] and g["tt_noi_bo"]["can_create"]
+    for u, luong, sep in (("hc1", True, False), ("kt1", True, False), ("gd1", False, True), ("tl1", True, True), ("sale1", False, False)):
+        login(client, u)
+        g = {x["code"]: x for x in client.get("/api/rq?box=all").json()["groups"]}
+        assert (g["luong_ns"]["can_create"], g["tt_sep"]["can_create"]) == (luong, sep), u
+    login(client, "sale1")
+    ch = {x["code"]: x for x in client.get("/api/rq?box=all").json()["groups"]}["tt_noi_bo"]["chain"]
+    assert {"name": "Giám đốc kinh doanh", "users": ["gd1"], "pick": False} in ch
+    assert any(s["pick"] and s["users"] == [] for s in ch)                 # bước "Người chi": người tạo chọn

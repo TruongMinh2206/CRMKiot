@@ -47,6 +47,11 @@ def _f(key, label, typ="text", req=True, opts=None):
     return {"key": key, "label": label, "type": typ, "req": req, **({"opts": opts} if opts else {})}
 
 
+_HR_ONLY = {"creators": {"depts": ["HCNS", "KT"], "users": []}}     # lương, BHXH, các khoản thu: chỉ HCNS và Kế toán tạo (quản trị đổi được)
+LEAVE_KINDS = ["Nghỉ phép năm", "Nghỉ không lương", "Nghỉ ốm", "Nghỉ chế độ (cưới, tang, thai sản…)", "Khác"]
+HALF = ["Cả ngày", "Buổi sáng", "Buổi chiều"]
+
+
 def _s(name, who, rule="any", hours=0, dept="", field="", roles=None):
     w = {"type": who, "dept": dept, "users": []}
     if roles:
@@ -129,7 +134,8 @@ DEFAULT_GROUPS = [   # (mã, tên, khối, ô nhập, chuỗi duyệt, cài đ�
     ("mua_hang", "Cần được duyệt trước khi mua hàng", "Đề xuất mua hàng", _BUY, _BOTH_GD, {}),
     ("qua_km", "Quà tặng khuyến mãi", "Đề xuất tặng quà khuyến mãi", _GIFT,
      [_r("Duyệt quà tặng", "gd_dh", "gd_kd", "kt_bh", "kt_quy", rule="all")], _fol("tl_gd", "kt_quy")),
-    ("tt_sep", "Đề xuất thanh toán – cá nhân sếp", "Đề xuất thanh toán", _PAY, _PAY_SEP, _fol("tl_gd")),
+    ("tt_sep", "Đề xuất thanh toán – cá nhân sếp", "Đề xuất thanh toán", _PAY, _PAY_SEP,
+     {**_fol("tl_gd"), "creators": {"depts": ["BGD"], "users": [], "roles": ["tl_gd"]}}),
     ("tt_khach", "Đề xuất thanh toán – liên quan khách hàng", "Đề xuất thanh toán", _PAY,
      [_r("Kế toán bán hàng", "kt_bh", hours=1)] + _PAY_TAIL, _fol("tl_gd")),
     ("tt_ncc", "Đề xuất thanh toán – liên quan nhà cung cấp", "Đề xuất thanh toán", _PAY,
@@ -143,19 +149,21 @@ DEFAULT_GROUPS = [   # (mã, tên, khối, ô nhập, chuỗi duyệt, cài đ�
       _r("Kế toán trưởng", "ktt"), _r("Giám đốc điều hành", "gd_dh")], _fol("tl_gd")),
     ("chi_khac_ns", "Đề xuất chi khác về nhân sự", "Nhân sự", _PAY, _PAY6, _fol("tl_gd")),
     ("luong_ns", "Lương nhân sự", "Nhân sự", _FUND_SAL,
-     [_r("Duyệt lương", "gd_kd", "kiem_soat", "kt_quy", "gd_dh", rule="all")], _fol("tl_kd", "kt_quy")),
+     [_r("Duyệt lương", "gd_kd", "kiem_soat", "kt_quy", "gd_dh", rule="all")], {**_fol("tl_kd", "kt_quy"), **_HR_ONLY}),
     ("bhxh", "BHXH", "Nhân sự", [_f("noi_dung", "Nội dung đề xuất", "textarea")],
-     [_r("Duyệt BHXH", "gd_kd", "tl_kd", "gd_dh", "kt_quy", rule="all")], _fol("kt_quy")),
+     [_r("Duyệt BHXH", "gd_kd", "tl_kd", "gd_dh", "kt_quy", rule="all")], {**_fol("kt_quy"), **_HR_ONLY}),
     ("nghi_phep", "Đề xuất nghỉ phép", "Nhân sự",
-     [_f("tu_ngay", "Từ ngày", "date"), _f("den_ngay", "Đến ngày", "date"), _f("ly_do", "Lý do", "textarea")],
+     [_f("loai", "Loại nghỉ", "select", True, LEAVE_KINDS), _f("tu_ngay", "Từ ngày", "date"), _f("den_ngay", "Đến ngày", "date"),
+      _f("buoi", "Nghỉ cả ngày / nửa ngày", "select", False, HALF), {**_f("so_ngay", "Số ngày nghỉ", "number", False), "auto": True},
+      _f("ly_do", "Lý do", "textarea")],
      [_s("Trưởng phòng duyệt", "lead", hours=12), _r("Trưởng phòng HCNS", "tp_hcns", hours=12)], _fol("tl_gd")),
-    ("thu_khac", "Đề xuất thu khác về nhân sự", "Nhân sự", _PAY, _PAY6, _fol("tl_gd")),
+    ("thu_khac", "Đề xuất thu khác về nhân sự", "Nhân sự", _PAY, _PAY6, {**_fol("tl_gd"), **_HR_ONLY}),
     ("thu_sang_kien", "Đề xuất thu quỹ sáng kiến – từ bảng lương", "Nhân sự", _FUND_SAL,
      [_r("Trưởng phòng HCNS", "tp_hcns"), _r("Thủ quỹ", "thu_quy")] + [_CHI[0]] +
-     [_r("Kế toán quỹ", "kt_quy"), _r("Kế toán trưởng", "ktt"), _r("Giám đốc điều hành", "gd_dh")], _fol("tl_gd")),
+     [_r("Kế toán quỹ", "kt_quy"), _r("Kế toán trưởng", "ktt"), _r("Giám đốc điều hành", "gd_dh")], {**_fol("tl_gd"), **_HR_ONLY}),
     ("thu_tap_the", "Đề xuất thu quỹ tập thể – từ bảng lương", "Nhân sự", _FUND_SAL,
      [_r("Trưởng phòng HCNS", "tp_hcns"), _r("Người kiểm soát", "kiem_soat"), _r("Thủ quỹ", "thu_quy"),
-      _r("Kế toán quỹ", "kt_quy"), _r("Giám đốc điều hành", "gd_dh")], _fol("kt_quy")),
+      _r("Kế toán quỹ", "kt_quy"), _r("Giám đốc điều hành", "gd_dh")], {**_fol("kt_quy"), **_HR_ONLY}),
     ("phat_sinh", "Đề xuất phát sinh", "Chung", [_f("noi_dung", "Nội dung đề xuất", "textarea")], [_s("Ban giám đốc duyệt", "mgr")], {}),
     ("xoa_sua_phieu", "Xoá – sửa phiếu", "Kế toán quỹ",
      [_f("phieu", "Mã phiếu quỹ"), _f("noi_dung", "Nội dung xoá / sửa", "textarea")], _BOTH_GD, _fol("kt_quy")),
@@ -226,7 +234,12 @@ def is_manager(user):
 
 
 def can_create(user, g):
-    return g["active"] == 1 and (not _any(g["cfg"].get("creators")) or _in(user, g["cfg"]["creators"]) or is_manager(user))
+    c = g["cfg"].get("creators") or {}
+    if g["active"] != 1:
+        return False
+    if not (_any(c) or c.get("roles")) or _in(user, c) or is_manager(user):
+        return True
+    return bool(c.get("roles")) and user["username"] in _role_users(c["roles"], _people(), fallback=False)
 
 
 def _load(r):
@@ -395,7 +408,30 @@ def _values(g, given, submit, ppl):
             raise HTTPException(400, f"Chưa nhập \"{f['label']}\"")
         if v not in ("", None):
             out[f["key"]] = v
+    for k in [k for k in out if k.startswith("tu_") and "den_" + k[3:] in out]:
+        if out["den_" + k[3:]] < out[k]:
+            names = {f["key"]: f["label"] for f in g["fields"]}
+            raise HTTPException(400, f"\"{names['den_' + k[3:]]}\" phải sau hoặc bằng \"{names[k]}\"")
+    if any(f["key"] == "so_ngay" and f.get("auto") for f in g["fields"]):
+        out.pop("so_ngay", None)
+        n = _leave_days(out.get("tu_ngay"), out.get("den_ngay"), out.get("buoi"))
+        if n:
+            out["so_ngay"] = n
     return out, amount
+
+
+def _leave_days(a, b, half):
+    """Số ngày nghỉ: đếm từ ngày đến ngày, bỏ Chủ nhật; nghỉ nửa ngày = 0,5 (chỉ khi nghỉ đúng một ngày)."""
+    if not (a and b):
+        return None
+    from datetime import date, timedelta
+    d0, d1 = date.fromisoformat(a), date.fromisoformat(b)
+    if half and half != HALF[0]:
+        if d0 != d1:
+            raise HTTPException(400, "Nghỉ nửa ngày chỉ chọn khi Từ ngày và Đến ngày là cùng một ngày")
+        return 0.5
+    n = sum((d0 + timedelta(i)).weekday() != 6 for i in range((d1 - d0).days + 1))
+    return n or None
 
 
 def _pick_pool(w, ppl):
@@ -461,6 +497,8 @@ def _resolve(g, creator, picks, ppl, dry=False, data=None):
             raise HTTPException(400, f"Bước \"{st['name']}\" chưa có người duyệt — báo quản trị cài lại nhóm đề xuất")
         step = {"name": st["name"] + (" (duyệt thay)" if sub else ""), "rule": st.get("rule") if st.get("rule") in RULES else "any",
                 "hours": st.get("hours") or 0, "users": users}
+        if dry and typ in ("pick", "field") and not sub:
+            step["pick"] = typ          # "pick": người tạo chọn ở form; "field": theo ô đã chọn
         if out and set(out[-1]["users"]) == set(users):
             if out[-1]["name"].endswith(" (duyệt thay)") and not sub:
                 out[-1] = step                     # gộp: giữ tên bước thật thay cho bước duyệt thay
@@ -472,12 +510,12 @@ def _resolve(g, creator, picks, ppl, dry=False, data=None):
 
 
 def _gap(g, user, ppl):
-    """Lý do nhóm chưa gửi được với người này (bước chưa có người duyệt) — báo ngay lúc chọn nhóm, khỏi đợi bấm Gửi."""
+    """(lý do nhóm chưa gửi được với người này, chuỗi duyệt dự kiến) — báo ngay lúc chọn nhóm, khỏi đợi bấm Gửi.
+    Chuỗi duyệt cho người tạo thấy trước tên người duyệt từng bước (bước "người tạo chọn" / "theo ô chọn" ghi pick)."""
     try:
-        _resolve(g, user, {}, ppl, dry=True)
+        return "", _resolve(g, user, {}, ppl, dry=True)
     except HTTPException as e:
-        return e.detail
-    return ""
+        return e.detail, []
 
 
 def _enter(r, i, now=None, hol=None):
@@ -569,7 +607,8 @@ def overview(box: str = "todo", grp: str = "", q: str = "", user=Depends(current
         x = {"code": g["code"], "name": g["name"], "cat": g["cat"] or "Khác", "active": g["active"], "mine": todo.get(g["code"], 0),
              "open": cnt.get(g["code"], 0), "can_create": can_create(user, g)}
         if x["can_create"] and g["active"] == 1:
-            x["gap"] = _gap(g, user, ppl)
+            x["gap"], chain = _gap(g, user, ppl)
+            x["chain"] = [{"name": st["name"], "users": [] if st.get("pick") else st["users"], "pick": st.get("pick") or False} for st in chain]
         if x["can_create"] or mgr:
             flow = [dict(st, who=dict(st["who"], pool=_pick_pool(st["who"], ppl))) if st["who"].get("type") == "pick" and not mgr else st for st in g["flow"]]
             x.update(descr=g["descr"] or "", fields=g["fields"], flow=flow,
@@ -619,6 +658,8 @@ def _clean_fields(fields):
             key += "_"
         keys.add(key)
         x = {"key": key, "label": label, "type": typ, "req": bool(f.get("req"))}
+        if key == "so_ngay" and f.get("auto"):
+            x["auto"] = True          # Số ngày nghỉ: máy tự tính từ Từ ngày / Đến ngày / nửa ngày
         if typ == "select":
             opts = list(dict.fromkeys(str(o).strip()[:80] for o in f.get("opts") or [] if str(o).strip()))[:50]
             if not opts:

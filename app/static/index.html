@@ -158,7 +158,7 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .evcard:hover{border-color:var(--brand)}.evcard.dragging{opacity:.45}
 .evgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:520px){.evgrid{grid-template-columns:1fr}}
 /* Đề xuất (Request): danh sách bên trái, chi tiết bên phải */
-.rqwrap{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:900px){.rqwrap{grid-template-columns:1fr}}
+.rqwrap{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:14px;align-items:start}.rqwrap.det{grid-template-columns:minmax(240px,min(30%,340px)) minmax(0,1fr)}@media (max-width:900px){.rqwrap,.rqwrap.det{grid-template-columns:1fr}}
 .rqlist{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);display:flex;flex-direction:column;max-height:calc(100vh - 170px);min-height:320px;position:sticky;top:12px}@media (max-width:900px){.rqlist{position:static;max-height:60vh}}
 .rqtools{padding:10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px}.wfsegs.rqsegs{display:flex;flex-wrap:wrap;gap:4px;border:0;padding:0;background:none}.rqsegs .wfseg{padding:0 10px;gap:6px;border:1px solid var(--border)}
 .rqitems{overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
@@ -1726,12 +1726,16 @@ function rqForm(code,d,pre){const R=state.rq,g0=R.d.groups.find(x=>x.code===code
   if(!d&&myDept)g.fields.forEach(f=>{if(f.type==='text'&&/bộ phận|phòng ban/i.test(f.label)&&!v[f.key])v[f.key]=myDept});
   const inp=f=>{const id='rqF_'+f.key,val=v[f.key]??'';
     if(f.type==='textarea')return `<textarea class="f" id="${id}" rows="3">${esc(val)}</textarea>`;
-    if(f.type==='select')return `<select class="f" id="${id}"><option value="">— Chọn —</option>${(f.opts||[]).map(o=>`<option${o===val?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+    if(f.type==='select')return `<select class="f" id="${id}" onchange="rqDays()"><option value="">— Chọn —</option>${(f.opts||[]).map(o=>`<option${o===val?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
     if(f.type==='user')return `<select class="f" id="${id}"><option value="">— Chọn người —</option>${R.d.people.map(p=>`<option value="${esc(p.username)}"${p.username===val?' selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
     if(f.type==='money')return `<input class="f" id="${id}" inputmode="numeric" value="${val===''?'':esc(fmt(val))}" oninput="rqMoneyIn(this)" placeholder="0" autocomplete="off">`;
+    if(f.auto)return `<input class="f" id="${id}" value="${esc(val)}" readonly tabindex="-1" placeholder="Tự tính">`;
+    if(f.type==='date')return `<input class="f" id="${id}" type="date" value="${esc(val)}" onchange="rqDays()">`;
     return `<input class="f" id="${id}"${f.type==='date'?' type="date"':f.type==='number'?' inputmode="decimal"':''} value="${esc(val)}" autocomplete="off">`};
   const picks=g.flow.map((s,i)=>{const pool=s.who.type==='pick'&&rqPickPool(s.who).filter(p=>p.username!==R.d.me);return pool&&pool.length?`<div class="rqfld"><span class="flabel">Người duyệt · ${esc(s.name)} *</span>${rqPpl('rqPick'+i,(src&&src.picks&&src.picks[i])||[],{pool})}</div>`:''}).join('');
-  const chain=g.flow.map(s=>`<b>${esc(s.name)}</b>${s.who.type==='pick'?'':` (${esc(rqWhoTxt(s.who,g))})`}`).join(' → ');
+  const nm=u=>R.d.names[u]||u;
+  const chain=g0&&g0.chain?g0.chain.map(s=>`<b>${esc(s.name)}</b> (${s.pick==='pick'?'bạn chọn ở trên':s.pick==='field'?'theo ô đã chọn':esc(s.users.map(nm).join(', '))})`).join(' → ')
+    :g.flow.map(s=>`<b>${esc(s.name)}</b>${s.who.type==='pick'?'':` (${esc(rqWhoTxt(s.who,g))})`}`).join(' → ');
   evModal(`<h2>${d?'Sửa đề xuất '+esc(d.code):'Tạo đề xuất'}</h2>
     <div class="rqfhd">${ic('stamp')}<b>${esc(g.name)}</b>${d?'':` <button class="wfclr" onclick="rqNew('')">Đổi nhóm</button>`}</div>
     ${g0&&g0.gap?`<div class="rqwhy bad">${esc(g0.gap)}. Chỉ lưu nháp được.</div>`:''}
@@ -1742,7 +1746,10 @@ function rqForm(code,d,pre){const R=state.rq,g0=R.d.groups.find(x=>x.code===code
     <details class="rqfld"${src&&src.followers&&src.followers.length?' open':''}><summary>Người theo dõi (không bắt buộc)</summary>${rqPpl('rqFol',src&&src.followers||[],{skip:R.d.me})}</details>
     <div class="small muted rqchain">Người duyệt: ${chain}</div>
     <div class="row rqbtns"><button class="btn" onclick="closeModal()">Thôi</button><button class="btn" onclick="rqSave(false)">${d?'Lưu':'Lưu nháp'}</button><button class="btn primary" onclick="rqSave(true)"${g0&&g0.gap?' disabled':''}>${d&&d.status==='returned'?'Gửi lại':'Gửi duyệt'}</button></div>`);
-  if(!d)rqNewFiles()}
+  if(!d)rqNewFiles();rqDays()}
+function rqDays(){const o=$('#rqF_so_ngay');if(!o)return;const a=($('#rqF_tu_ngay')||{}).value,b=($('#rqF_den_ngay')||{}).value,h=($('#rqF_buoi')||{}).value;   // như máy chủ: bỏ Chủ nhật, nửa ngày = 0,5
+  if(!a||!b||b<a){o.value='';return}if(h&&h!=='Cả ngày'){o.value=a===b?'0,5':'';return}
+  let n=0;for(const d=new Date(a+'T00:00'),e=new Date(b+'T00:00');d<=e;d.setDate(d.getDate()+1))if(d.getDay())n++;o.value=n||''}
 function rqNewFiles(){const F=state.rq.form,el=$('#rqNewFiles');if(!el)return;(F.urls||[]).forEach(u=>URL.revokeObjectURL(u));F.urls=[];
   el.innerHTML=F.files.map((f,i)=>{let th='<span class="pdf">PDF</span>';if(/^image\//.test(f.type)){const u=URL.createObjectURL(f);F.urls.push(u);th=`<img src="${u}" alt="">`}
     return `<div class="rqnf">${th}<span class="small" title="${esc(f.name)}">${esc(f.name||'ảnh dán')}</span><button type="button" class="frm" onclick="state.rq.form.files.splice(${i},1);rqNewFiles()" aria-label="Bỏ ${esc(f.name||'ảnh')}">✕</button></div>`}).join('')}
@@ -1791,6 +1798,7 @@ function rqGForm(){const R=state.rq,E=R.ge,D=R.d,cats=[...new Set(D.groups.map(g
     ${pane('chung',`<div class="evgrid"><label class="rqfld"><span class="flabel">Tên nhóm *</span><input class="f" id="geName" value="${esc(E.name)}"></label><label class="rqfld"><span class="flabel">Khối</span><input class="f" id="geCat" value="${esc(E.cat)}" list="geCats"><datalist id="geCats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label></div>
       <label class="rqfld"><span class="flabel">Hướng dẫn cho người tạo</span><textarea class="f" id="geDescr" rows="2">${esc(E.descr)}</textarea></label>
       <span class="flabel">Phòng được tạo đề xuất <span class="rqhint">không chọn = mọi người</span></span><div class="rqdepts">${depts.map(d=>`<label class="rqchk"><input type="checkbox" class="ge-c" value="${d}"${(E.cfg.creators.depts||[]).includes(d)?' checked':''}> ${esc(WF_DEPT[d])}</label>`).join('')}</div>
+      <span class="flabel">Chức danh được tạo thêm</span><div class="rqdepts">${Object.entries(D.roles).map(([k,l])=>`<label class="rqchk"><input type="checkbox" class="ge-cr" value="${k}"${(E.cfg.creators.roles||[]).includes(k)?' checked':''}> ${esc(l)}</label>`).join('')}</div>
       <span class="flabel">Người theo dõi mặc định</span><div class="rqdepts">${Object.entries(D.roles).map(([k,l])=>`<label class="rqchk"><input type="checkbox" class="ge-fr" value="${k}"${(E.cfg.followers.roles||[]).includes(k)?' checked':''}> ${esc(l)}</label>`).join('')}</div>${rqPpl('geFol',E.cfg.followers.users||[])}
       <div class="evgrid"><label class="rqfld"><span class="flabel">Số file tối thiểu khi gửi</span><input class="f" id="geFmin" type="number" min="0" max="20" value="${E.cfg.files_min||0}"></label><label class="rqfld"><span class="flabel">Tên chứng từ</span><input class="f" id="geFlab" value="${esc(E.cfg.files_label||'Chứng từ')}"></label></div>`)}
     ${pane('fields',`<div id="geFields">${fields}</div><button type="button" class="btn small" onclick="rqGOp('fields',-1,'add')">${ic('plus')} Thêm ô</button>`)}
@@ -1808,7 +1816,7 @@ function rqGRead(){const E=state.rq.ge;E.name=$('#geName').value.trim();E.cat=$(
       if(f&&was.field===who.field)(f.opts||[]).forEach((o,j)=>{const v=$('#gsM'+i+'_'+j)?rqPplVal('gsM'+i+'_'+j):[];if(v.length)who.map[o]=v})}
     const ro=[...r.querySelectorAll('.gs-ro:checked')].map(x=>x.value);if(ro.length)who.roles=ro;
     return {name:r.querySelector('.gs-n').value.trim(),who,rule:r.querySelector('.gs-r').value,hours:+r.querySelector('.gs-h').value||0}});
-  E.cfg.creators.depts=[...document.querySelectorAll('.ge-c:checked')].map(x=>x.value);E.cfg.followers.users=rqPplVal('geFol');E.cfg.followers.roles=[...document.querySelectorAll('.ge-fr:checked')].map(x=>x.value);E.cfg.files_min=+$('#geFmin').value||0;E.cfg.files_label=$('#geFlab').value.trim()}
+  E.cfg.creators.depts=[...document.querySelectorAll('.ge-c:checked')].map(x=>x.value);E.cfg.creators.roles=[...document.querySelectorAll('.ge-cr:checked')].map(x=>x.value);E.cfg.followers.users=rqPplVal('geFol');E.cfg.followers.roles=[...document.querySelectorAll('.ge-fr:checked')].map(x=>x.value);E.cfg.files_min=+$('#geFmin').value||0;E.cfg.files_label=$('#geFlab').value.trim()}
 function rqGDraw(){const mb=$('#modalBody'),m=$('#modal'),sc=[mb.scrollTop,m.scrollTop];mb.innerHTML=rqGForm();[mb.scrollTop,m.scrollTop]=sc}
 function rqGRe(){rqGRead();rqGDraw()}
 function rqGOp(k,i,op){rqGRead();const L=state.rq.ge[k];
