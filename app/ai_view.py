@@ -41,6 +41,8 @@ VIEWS = {
     "thuong_chien_dich": ("/api/campaign", "Thưởng chiến dịch nhãn hàng: tiến độ từng khách (số set / tiền đã lấy, mốc thưởng, quà đăng ký, còn thiếu bao nhiêu)",
                           ["until"]),
     "okr": ("/api/okr", "Mục tiêu OKR của chu kỳ hiện tại (hoặc cycle = mã chu kỳ): mục tiêu công ty / phòng ban, KR, tiến độ %, độ tự tin check-in", ["cycle"]),
+    "chien_dich_banner": ("/api/banner", "Chiến dịch banner: khách đã được gửi content đăng banner (kèm ảnh minh chứng), link bài khách đã đăng, "
+                          "theo team / sale; campaign = mã chiến dịch (mặc định chiến dịch đang mở mới nhất)", ["campaign"]),
     "okr_review_tuan": ("/api/okr/weekly/team", "Trưởng phòng / BGĐ: ai đã gửi check-in OKR tuần, ai chờ review 1-1, ai chưa làm, % tự tin "
                         "trung bình (week = ngày bất kỳ trong tuần, mặc định tuần cần review)", ["week", "cycle"]),
     "okr_checkin_tuan_cua_toi": ("/api/okr/weekly/me", "Bản check-in OKR tuần của người hỏi: việc đã làm, khó khăn, tiến độ và % tự tin từng KR, "

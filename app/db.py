@@ -230,6 +230,18 @@ CREATE TABLE IF NOT EXISTS event_posts (
 );
 CREATE INDEX IF NOT EXISTS ix_event_posts ON event_posts(event_id);
 
+-- Chiến dịch banner: sale ghi khách đã đăng banner, ảnh minh chứng đã gửi content, link bài khách đăng (app/banner.py)
+CREATE TABLE IF NOT EXISTS banner_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, note TEXT, start_d TEXT, end_d TEXT, status TEXT DEFAULT 'open',
+  position INTEGER DEFAULT 0, created TEXT, created_by TEXT, updated TEXT
+);
+CREATE TABLE IF NOT EXISTS banner_rows (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id INTEGER, customer_id INTEGER, code TEXT, name TEXT, sale TEXT,
+  sent INTEGER DEFAULT 0, sent_at TEXT, proof TEXT,           -- proof: JSON danh sách /api/files/… (ảnh đã gửi content cho khách)
+  post_url TEXT, posted_at TEXT, note TEXT, created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_banner_rows ON banner_rows(campaign_id);
+
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
   code TEXT PRIMARY KEY, customer_id INTEGER, name TEXT, phone TEXT, sale TEXT, data TEXT, updated TEXT, updated_by TEXT
