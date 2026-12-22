@@ -1,0 +1,209 @@
+# Tổng quan dự án CRM LB Global (CRM bổ trợ KiotViet)
+
+Tài liệu này giúp người mới (hoặc Claude chat) nắm toàn cảnh dự án trước khi đọc code. Quy tắc làm việc bắt buộc nằm ở
+`CLAUDE.md`; tài liệu này mô tả **hệ thống đang chạy như thế nào**. Mọi tên người / khách / số liệu trong ví dụ đều là giả.
+
+---
+
+## 1. CRM này làm gì, cho ai
+
+- Công ty bán buôn mỹ phẩm (hàng độc quyền nhập khẩu) quản lý bán hàng trên **KiotViet**. CRM là công cụ **bổ trợ**: đọc dữ
+  liệu KiotViet (khách, hàng, hoá đơn, trả hàng, đặt hàng, sổ quỹ, tồn kho) rồi làm các báo cáo, quy trình và công việc nội bộ
+  mà KiotViet không có, thay cho rất nhiều file Google Sheet nhập tay trước đây.
+- **Chỉ đọc** KiotViet và Base Workflow (base.vn) — không bao giờ ghi ngược.
+- Người dùng là **nhân viên văn phòng** (sale, trưởng nhóm sale, kế toán, kho, thu mua, marketing, HCNS, ban giám đốc):
+  mọi chữ trên giao diện bằng **tiếng Việt**, thao tác ít bước.
+- Repo **công khai** → không bao giờ đưa dữ liệu khách, tên nhân viên, khoá API, token, mật khẩu, ID sheet nội bộ vào code.
+
+## 2. Công nghệ & hạ tầng
+
+| Thành phần | Chi tiết |
+|---|---|
+| Máy chủ | Python 3.12 (chạy được cả 3.11), **FastAPI** + uvicorn, không ORM |
+| CSDL làm việc | **SQLite** (`data/crm.db`, chế độ WAL). Schema ở hằng `SCHEMA` trong `app/db.py`; thêm cột bằng `ALTER TABLE` ngay dưới `executescript(SCHEMA)` |
+| Sao lưu | **Postgres** (biến `DATABASE_URL`) giữ bản sao các bảng nhập tay + khoá cài đặt, và một bản chụp toàn bộ DB ≤ 1 lần/ngày (`app/backup.py`) |
+| Giao diện | **Một file** `app/static/index.html` (CSS + HTML + JS thuần, không build), định tuyến bằng `location.hash` |
+| Triển khai | Hiện chạy trên **Railway** (build bằng `Dockerfile`, healthcheck `/health`); Render đang tạm dừng; có sẵn script cho máy chủ riêng ở `deploy/` |
+| Dịch vụ ngoài | KiotViet Public API, Base Workflow API, Google Sheets API (service account), bot Zalo, Claude API (trợ lý ảo) |
+
+Ngày giờ lưu dạng chuỗi ISO **giờ Việt Nam** (`work.now()`), không lưu UTC.
+
+## 3. Cấu trúc thư mục
+
+```
+app/
+  main.py          khởi động app, đăng nhập, báo cáo chính (/api/report/*), xuất Excel, bộ nhớ đệm báo cáo _RC
+  main_auth.py     phân quyền: trang, quyền thao tác, vai trò mặc định, phạm vi sale, map API → trang
+  db.py            SCHEMA SQLite + nâng cấp cột
+  config.py        biến môi trường (.env)
+  kiot.py          client KiotViet Public API
+  sync.py          đồng bộ KiotViet → SQLite + các vòng chạy nền
+  backup.py        sao lưu / khôi phục Postgres
+  reports.py       hàm tính báo cáo (doanh số, khách, hàng, công nợ, hàng độc quyền…)
+  <module>.py      mỗi tính năng một file, mỗi file một APIRouter (xem mục 7)
+  static/index.html  toàn bộ giao diện
+tests/             pytest — mỗi bài chạy trên SQLite tạm, không gọi KiotViet / Postgres / Google / Claude thật
+docs/              tài liệu (docs/okr/PLAN.md: đặc tả OKR)
+deploy/            setup.sh / update.sh / Caddyfile / crm.service cho máy chủ riêng
+Dockerfile, requirements*.txt
+```
+
+## 4. Luồng dữ liệu
+
+```
+KiotViet API ──(sync.py, mỗi 30 phút + đồng bộ nhanh)──► SQLite (customers, products, invoices, invoice_details,
+                                                          returns, orders, cashbook, cashflow, product_stock, product_batches…)
+Base Workflow ──(base.py / wf_base.py, chỉ đọc)──────────► base_jobs → phiếu ở trang Quy trình
+Người dùng ──(giao diện)──► API FastAPI ──► SQLite (bảng nhập tay) ──(backup.py)──► Postgres
+Google Sheet ◄──(gsheet.py: xuất bảng doanh số, thưởng chiến dịch, công nợ)   ──► (đọc: giao việc phòng, mục cài đặt)
+Bot Zalo ──(webhook camnghi.py)──► cảm nghĩ video;  CRM ──► Zalo (bản tin sáng ai_brief.py)
+Claude API ◄── ai.py (trợ lý hỏi đáp số liệu, chỉ đọc; thao tác phải người dùng xác nhận)
+```
+
+**Đồng bộ KiotViet** (`sync.py`): gom dữ liệu vào bộ nhớ rồi mới mở giao dịch ghi — **không giữ khoá ghi SQLite khi đang gọi
+mạng**. Đồng bộ tăng dần theo `lastModifiedFrom`; lịch sử mặc định 730 ngày (`SYNC_HISTORY_DAYS`). Sale phụ trách khách được
+suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manual`, ưu tiên hơn).
+
+## 5. Lưu trữ, sao lưu, khởi động
+
+- Ổ đĩa máy chủ có thể bị xoá mỗi lần khởi động lại → dữ liệu nhập tay sống nhờ Postgres:
+  - `backup.TABLES`: danh sách **bảng nhập tay** được sao lưu (tài khoản, vai trò, việc, lead, sự kiện, bảng công, OKR,
+    to-do, banner, KPI…). **Thêm bảng nhập tay mới → phải khai báo ở đây.**
+  - `backup.SETTING_KEYS`: các khoá trong bảng `meta` được sao lưu. **Thêm khoá meta mới → phải khai báo ở đây**
+    (`tests/test_settings.py` bắt lỗi quên khai báo).
+  - Chỉ gửi bảng thay đổi; bản chụp toàn bộ DB ≤ 1 lần/ngày (băng thông ra ngoài nhà cung cấp tính phí).
+- Thứ tự khởi động (`main.startup`): khôi phục DB từ bản chụp nếu ổ trống → `db.init()` → khôi phục bảng nhập tay →
+  `seed_roles()` (vai trò + các bước nâng cấp "một lần" đánh dấu bằng khoá meta `*_v1`) → seed các module → bật vòng nền.
+- Vòng nền (`sync.start_scheduler`):
+  - vòng chính: đồng bộ KiotViet mỗi `SYNC_INTERVAL_MIN` (30) phút, sinh việc định kỳ, lấy việc từ sheet giao việc;
+  - vòng nhanh: nhắc check-in OKR, chốt số công nợ cho KPI chấm điểm (mỗi giờ), lấy hoá đơn mới cho trang Quy trình.
+- `/health` trả `last_sync`, `syncing`. Máy chủ khởi động lại mất ~1 phút.
+- Khoá bí mật (Claude API, bot Zalo, service account Google) nằm trong bảng `meta`, do quản trị dán trên giao diện.
+
+## 6. Phân quyền (`app/main_auth.py`)
+
+- **Trang** (`PAGES`): mỗi vai trò có danh sách trang được xem. Một số trang ai cũng có (Giao việc, Bảng công, Quy trình,
+  Công cụ ngoại vi); trang Nhân sự theo phòng HCNS; trang OKR hiện chỉ quản trị.
+- **Quyền thao tác** (`PERMS`): `manage` (quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, bảng giá…), `event_edit`,
+  `task_all` (xem việc mọi người — BGĐ), `work_assign`, `work_manage` (quản lý giao việc của phòng), `cashbook_all`,
+  `wf_manage`, `export`, `sync`.
+- **Phạm vi dữ liệu** (`scope`): `all` | `team` (trưởng nhóm sale: cả team theo bảng Xếp team) | `own` (sale: chỉ khách
+  của mình). Hàm `scope(user, sale)` trả bộ lọc sale cho mọi báo cáo.
+- **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,
+  HCNS, Trưởng phòng, Leader Kho… (quản trị thêm / sửa vai trò trong Cài đặt → Phân quyền).
+- `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
+- Thêm trang mới: thêm vào `PAGES` (máy chủ) + `PAGES`/`NAV_GROUPS` (giao diện) + `API_PAGES` + một bước nâng cấp
+  "một lần" cấp trang cho các vai trò phù hợp.
+
+## 7. Các trang và module
+
+Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của mỗi trang trùng tên khoá trang; hàm con có tiền tố riêng.
+
+| Nhóm | Trang (khoá) | Máy chủ | Nội dung chính |
+|---|---|---|---|
+| — | Tổng quan (`overview`) | main.py, reports.py | Doanh số, hoá đơn, khách, việc hôm nay, sổ quỹ, tình hình công việc |
+| — | Khách mục tiêu (`top10`) | reports.exclusive_top | Top 10 khách theo từng thương hiệu độc quyền và tổng; khách × thương hiệu; thiết lập thương hiệu ẩn/hiện, nhóm ĐQ mới/cũ |
+| — | Mục tiêu OKR (`okr`) | okr.py, okr_weekly.py, okr_score.py | OKR công ty → phòng → cá nhân, check-in tuần, review 1-1 (đang chạy thử, chỉ quản trị) |
+| — | Bảng doanh số (`board`) | extras.py, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet |
+| — | KPI sale (`kpi`) | extras.py, kpi_score.py | Chỉ tiêu theo sale/team (trưởng nhóm đặt cho thành viên); KPI chấm điểm: Công nợ · Trả lời KH · Làm việc nhóm · List công việc |
+| Khách hàng | Khách theo sale (`sales`) | reports.py | Doanh số, khách có mua theo từng sale |
+| | Doanh số KH (`customers`) | reports.py | Doanh số từng khách, phân nhóm VIP / giảm mua / ngừng mua |
+| | Giá riêng (`prices`) | prices.py | Bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP), khách giá riêng, popup giá từng sản phẩm, sửa giá / thêm khách trên CRM |
+| | Biến động KH (`trend`) | reports.py | Khách mới, mua lần đầu, quay lại, ngừng mua theo tháng |
+| | Khách tiềm năng (`leads`) | extras.py, care.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác |
+| | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
+| | Công nợ (`debts`) | reports.debt_aging, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet |
+| | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn |
+| | Hỗ trợ khách (`pos`) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó |
+| Công việc | Công việc (`tasks`) | extras.py, todo.py, banner.py, camnghi.py | Việc với khách, gợi ý hệ thống, cảm nghĩ video, **To-do list sale** (báo số + ảnh, chấm ĐẠT), **Chiến dịch banner** |
+| | Giao việc & KPI (`work`) | work.py, wkgoal.py, wkpub.py | Giao việc nội bộ, độ khó × giờ chuẩn, duyệt, việc định kỳ, giao đồng cấp, KPI năng suất, chỉ tiêu tuần |
+| | Bảng công (`timesheet`) | timesheet.py | Lịch ca, chấm công, đơn từ, công tháng |
+| | Nhân sự (`hrm`) | hrm.py | Hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ |
+| | Sự kiện (`events`) | events.py | Quy trình sự kiện liên phòng ban, khách sau sự kiện |
+| | Quy trình (`workflow`) | workflow.py, wf_base.py, base.py | Pipeline kéo thả song song Base Workflow (QT Xử lý đơn hàng) |
+| Kho & hàng hoá | Kho (`pack`) | kho.py | Tồn theo kho, quét mã đóng hàng / giao vận chuyển |
+| | Hàng nhanh / chậm (`products`) | reports.py | Bán nhanh/chậm, hàng độc quyền mới/cũ, cận date, tồn lâu |
+| | Hành trình đơn (`journey`) | reports.py | Đặt hàng → hoá đơn → giao hàng, ghép Base |
+| Hệ thống | Công cụ ngoại vi (`tools`) | tools.py, rooms.py | Công cụ nhỏ nhúng vào CRM, đặt phòng họp |
+| | Cài đặt (`settings`) | main.py, main_auth.py | Người dùng, vai trò, gộp tên sale, ánh xạ nhãn hàng, Google Sheet, trợ lý ảo… |
+
+Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `files.py` (ảnh / PDF tải lên, lưu Postgres),
+`excel.py` (xuất Excel), `ai*.py` (trợ lý ảo, mục 10).
+
+## 8. Quy tắc tính số quan trọng
+
+- **Doanh thu** = hoá đơn **hoàn thành** (`invoices.status = 1`), tiền hàng `COALESCE(net_total, total)`; các báo cáo doanh số
+  trừ hàng trả để khớp KiotViet. Đơn sửa trên KiotViet = huỷ đơn cũ + đơn mới đuôi `.01`.
+- **Sale hiệu lực của khách** = `COALESCE(sale_manual, sale_name, '(Chưa gán)')` (`reports.sale_expr`). Meta `sale_map` gộp /
+  ẩn tên sale (sale nghỉ chuyển khách sang người khác; tên ẩn về "(Chưa gán)").
+- **Doanh số tính cho ai** (`report_basis`): theo **người bán trên hoá đơn** (đang dùng) hoặc theo sale phụ trách khách.
+- **Hàng độc quyền**: nhóm "độc quyền mới / cũ" theo **nhãn hiệu mã hàng trên KiotViet** (ánh xạ meta `cat_map`); thương hiệu
+  (KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C…) nhận từ tên hàng (`reports.EXCL_BRANDS`); hàng tặng không tính.
+- **Công nợ**: tuổi nợ tính tiền trả cho hoá đơn cũ trước; quá hạn khi quá số ngày được nợ (hạn chung hoặc hạn riêng của
+  khách); hạn mức tiền từng khách ở bảng `debt_terms`.
+- **KPI chấm điểm** (`kpi_score.py`): % Công nợ ngày = 1 − khách quá hạn / tổng khách đang nợ; ba phần còn lại lấy từ to-do
+  ĐẠT; mẫu số chỉ gồm ngày có số liệu; trưởng nhóm sale tự ĐẠT to-do (lo đào tạo team).
+- **Giá riêng** (`prices.py`): giá áp dụng = giá riêng của khách nếu có, không thì theo bảng giá nền (đặt riêng cho khách,
+  hoặc theo nhóm khách KiotViet — thuộc nhiều nhóm thì lấy bảng rẻ nhất).
+- **Bộ nhớ đệm báo cáo** `_RC`: 120 giây theo từng tài khoản; mọi thao tác ghi xoá bộ đệm. Kiểm tra số sau khi ghi thì thêm
+  `?_=timestamp`.
+
+## 9. Giao diện (`app/static/index.html`)
+
+- Một file ~1 MB: CSS ở đầu, khung HTML, rồi toàn bộ JS. Định tuyến `#trang` (`hashPage()`), `loadPage()` gọi hàm trùng tên
+  khoá trang.
+- **Mọi hàm đều toàn cục** → kiểm tra trùng tên trước khi thêm (`tests/test_frontend.py` bắt trùng và chạy `node --check`).
+  Tiền tố ví dụ: `ts…` bảng công, `wk…` giao việc, `hm…` nhân sự, `hr…` báo cáo nhân sự ngày, `tdo…` to-do, `bn…` banner,
+  `kps…` KPI chấm điểm, `xtop…` khách mục tiêu, `prc…` giá riêng, `okr…` OKR.
+- Tiện ích dùng chung: `api(path, {method, body, quiet, done})` (có bộ nhớ tạm cho GET, POST xoá bộ nhớ), `topbar()` +
+  `bindTopbar()` (lọc ngày / sale / xuất Excel), `qs()` (tham số from/to/sale), `evModal()` / `closeModal()`, `toast()`,
+  `chart()` / `pieChart()` (Chart.js), `sortable()`, `fUpload()` (nén ảnh trước khi tải), `hasPg()`, `can()`, `isMgr()`.
+- Cập nhật tức thì: `LIVE_PAGES` ánh xạ khu vực sự kiện (`live.emit(area)`) → trang cần tải lại.
+
+## 10. Trợ lý ảo LB (Claude)
+
+- `ai.py`: vòng hỏi – đáp, gọi Claude qua SDK `anthropic`, model do quản trị chọn; công cụ chỉ đọc.
+- `ai_view.py`: công cụ `crm_view` gọi đúng GET API của từng trang **bằng phiên của người hỏi** (số khớp màn hình, đúng
+  quyền). Danh sách `VIEWS` (+ `INTERNAL`) và sổ tay `SO_TAY`. **Thêm trang / báo cáo mới → khai báo vào `VIEWS`.**
+- `ai_act.py`: thao tác (giao việc, đặt phòng, ghi chú khách…) chỉ tạo đề xuất, người hỏi bấm Xác nhận mới ghi.
+- `ai_brief.py`: cảnh báo chỉ số, bản tin sáng, gửi Zalo.
+- Kiểm thử bằng Claude giả lập (`tests/test_ai.py`), không gọi API thật.
+
+## 11. Nhóm bảng dữ liệu chính (`app/db.py`)
+
+| Nhóm | Bảng |
+|---|---|
+| Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
+| Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
+| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*` |
+| Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
+| Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools` |
+| Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |
+| OKR | `okr_*` |
+| Khác | `meta` (cài đặt dạng khoá – giá trị JSON), `sync_log`, `ai_log`, `ai_brief`, `ai_actions` |
+
+## 12. Chạy, kiểm thử, triển khai
+
+```bash
+pip install -r requirements.txt
+ADMIN_USER=admin ADMIN_PASSWORD=admin DB_PATH=/tmp/crm.db DATABASE_URL= python -m uvicorn app.main:app --port 8077
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+- Không có thông tin KiotViet thì đồng bộ báo lỗi, các phần nội bộ vẫn chạy.
+- Sửa logic quyền / công / lịch / gộp tên sale → thêm bài kiểm tra; sửa giao diện → chạy máy, mở trình duyệt xem luồng vừa sửa.
+- Triển khai: `git push origin main` → Railway: Settings → Check for updates → Update (Railway không tự deploy). Trang tĩnh có
+  tên hàm mới nghĩa là bản mới đã lên. Không chạy CRM ở hai nơi cùng lúc (cùng ghi một bản sao lưu Postgres).
+- Đổi địa chỉ CRM → mọi người kéo lại nút dấu trang (chấm công, Facebook), sửa Apps Script HCNS, bật lại webhook bot Zalo.
+
+## 13. Thuật ngữ
+
+| Từ | Nghĩa |
+|---|---|
+| Khách sếp / khách sale | Khách do ban giám đốc trực tiếp chăm (`customers.is_boss`) / khách của sale |
+| Hàng ĐQ mới / cũ | Hàng độc quyền mới / cũ theo nhãn hiệu mã hàng trên KiotViet |
+| Team | Nhóm sale theo trưởng nhóm (bảng `teams`, Bảng doanh số → Xếp team) |
+| To-do list sale | Danh sách việc hằng ngày của sale (chào hàng, đăng bài, gọi điện, kết bạn…), chấm ĐẠT / CHƯA ĐẠT |
+| Bảng giá nền | Bảng giá nhóm mà khách đang theo (Chung, A2, Megalive, A1, A, VVIP/VIP) |
+| Base | Base Workflow (base.vn) — hệ thống quy trình đơn hàng đang dùng song song |

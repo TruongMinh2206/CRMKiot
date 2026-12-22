@@ -1,6 +1,7 @@
 # CLAUDE.md – CRM LB Global (CRM bổ trợ KiotViet)
 
 Bối cảnh đầy đủ, lịch sử quyết định và việc tồn: xem `HANDOFF.md` (file cục bộ, **không commit** – đã loại trong `.git/info/exclude`).
+Toàn cảnh hệ thống (module, trang, quyền, luồng dữ liệu, cách tính số): `docs/TONG_QUAN.md` — thêm / đổi module thì cập nhật file này.
 
 ## Đọc trước
 1. Repo **công khai**. Bản thật **hiện chạy tạm trên Railway**: https://crmkiot-production.up.railway.app (gói dùng thử, hết ~12/01/2027).

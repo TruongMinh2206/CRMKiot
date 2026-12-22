@@ -62,7 +62,49 @@ def _users():
 
 
 def allowed(user):
-    return bool(user) and (is_admin(user) or user.get("username") in _users())
+    """Được dùng trợ lý: quản trị, hoặc có tên trong danh sách; danh sách có "*" = mọi tài khoản đang hoạt động."""
+    us = _users()
+    return bool(user) and (is_admin(user) or "*" in us or user.get("username") in us)
+
+
+# ---------------------------------------------------------------------------
+# Chặn câu hỏi ngoài phạm vi công việc theo từ khoá — chặn ngay ở máy chủ, không gửi sang Claude.
+# Lớp thứ hai bên cạnh phân quyền công cụ (_tool_ok): người không có quyền thì hỏi chủ đề đó bị trả lời "không có quyền".
+# ---------------------------------------------------------------------------
+REVENUE_PAGES = {"overview", "board", "kpi", "sales", "customers", "trend", "debts", "campaign"}
+GUARD = [   # (chủ đề, cụm từ (không dấu), điều kiện được hỏi)
+    ("doanh số, khách hàng, công nợ", ["doanh so", "doanh thu", "loi nhuan", "gia von", "bien loi nhuan", "cong no", "no qua han",
+                                        "top khach", "khach mua nhieu", "kpi sale", "chi tieu doanh"],
+     lambda u: bool(set(u.get("pages") or []) & REVENUE_PAGES)),     # trang doanh số / khách hàng (kho xem hàng hoá, hành trình đơn thì không)
+    ("sổ quỹ, thu chi", ["so quy", "thu chi", "phieu chi", "phieu thu", "dong tien", "ton quy"], lambda u: bool(cash_scope(u))),
+    ("lương, thu nhập, hồ sơ nhân sự", ["bang luong", "tien luong", "muc luong", "luong cua", "luong thang", "luong co ban", "tang luong",
+                                        "thu nhap cua", "hop dong lao dong", "ho so nhan su", "bao hiem xa hoi"], lambda u: _hr(u)),
+]
+
+
+def _hr(u):
+    from .timesheet import mgr
+    return mgr(u)
+
+
+def _words(s):
+    return " " + " ".join(_fold(s).replace("đ", "d").split()) + " "
+
+
+def guard(user, q):
+    """Câu hỏi đụng chủ đề người hỏi không được xem → câu trả lời từ chối (str); được hỏi → None."""
+    if is_admin(user) or (user or {}).get("role") == "bgd":
+        return None
+    t = _words(re.sub(r"[^\w\s]", " ", q or ""))
+    for topic, keys, ok in GUARD:
+        if any(f" {k} " in t for k in keys) and not ok(user):
+            return (f"Câu hỏi này thuộc phần **{topic}** — tài khoản của bạn không được xem phần này nên trợ lý không trả lời. "
+                    "Trợ lý chỉ hỗ trợ đúng phạm vi công việc của bạn; cần xem thì nhờ trưởng phòng hoặc quản trị.")
+    extra = [k.strip() for k in (db.get_meta("ai_block") or "").splitlines() if k.strip()]
+    for k in extra:
+        if _words(k) in t:
+            return f"Câu hỏi có nội dung “{k}” — quản trị đã giới hạn chủ đề này, trợ lý không trả lời."
+    return None
 
 
 def _need(user):
@@ -520,7 +562,9 @@ def _system(user=None):
                  f"{'; phạm vi ' + scope_vn if scope_vn and not is_admin(u) else ''}"
                  f"{'; trang được xem: ' + ', '.join(u.get('pages') or []) if not is_admin(u) else ''}). "
                  "Chỉ trả lời trong phạm vi quyền này; hỏi số liệu ngoài quyền (trang không được xem, sale / team khác) thì nói rõ tài khoản "
-                 "không có quyền xem, không suy đoán hay ước lượng con số"
+                 "không có quyền xem, không suy đoán hay ước lượng con số. Chỉ hỗ trợ công việc của chính người hỏi tại công ty "
+                 "(việc của phòng / vị trí của họ); câu hỏi về phòng ban khác ngoài quyền, chuyện riêng của đồng nghiệp hay việc không liên quan "
+                 "công ty thì lịch sự từ chối"
                  + ("" if cash_scope(u) == "all" else "; sổ quỹ: chỉ được xem phiếu thu / chi của khách (bảng cashflow), "
                     "hỏi tổng sổ quỹ đầy đủ / phiếu chi nhà cung cấp, nhân viên… thì nói không có quyền"))
     today = work.now().date()
@@ -727,6 +771,7 @@ def status(user=Depends(current_user)):
         out["setup"] = {"rules": db.get_meta("ai_rules") or "",
                         "bad": db.rows("SELECT id, at, username, question, answer, feedback, fixed FROM ai_log WHERE rating=-1 ORDER BY fixed, id DESC LIMIT 50"),
                         "model": db.get_meta("ai_model") or "claude-haiku-4-5", "users": _users(), "limit": lim,
+                        "block": db.get_meta("ai_block") or "",
                         "key": ("…" + db.get_meta("ai_key")[-4:]) if db.get_meta("ai_key") else "",
                         "people": [{"username": u["username"], "name": u["display_name"], "role": u["role"]}
                                    for u in db.rows("SELECT username, display_name, role FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY display_name")],
@@ -748,6 +793,13 @@ async def ask_ep(request: Request, user=Depends(current_user)):
     lim = int(db.get_meta("ai_limit") or DEFAULT_LIMIT)
     if not is_admin(user) and _today_used(user["username"]) >= lim:
         raise HTTPException(429, f"Hôm nay đã hỏi đủ {lim} câu, mai hỏi tiếp nhé")
+    no = guard(user, q)
+    if no:                                       # chặn theo từ khoá: không gọi Claude, vẫn ghi nhật ký để quản trị xem
+        with db.cursor() as con:
+            cur = con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok,cache_tok) VALUES(?,?,?,?,?,?,0,0,0,1,0)",
+                              (datetime.now().isoformat(timespec="seconds"), user["username"], q, no, json.dumps([{"tool": "chặn"}]), ""))
+            lid = cur.lastrowid
+        return {"id": lid, "actions": [], "answer": no, "tools": [], "used": _today_used(user["username"]), "limit": lim, "blocked": True}
     import asyncio
     try:
         text, used, model, tin, tout, ms, actions, tc = await asyncio.to_thread(ask, user, b.get("history"), q, request.cookies.get(COOKIE, ""))
@@ -789,6 +841,8 @@ async def setup(request: Request, user=Depends(current_user)):
         db.set_meta("ai_limit", str(max(1, min(int(b["limit"]), 500))))
     if "rules" in b:
         db.set_meta("ai_rules", str(b["rules"] or "")[:8000])
+    if "block" in b:
+        db.set_meta("ai_block", "\n".join(x.strip() for x in str(b["block"] or "").splitlines() if x.strip())[:4000])
     if b.get("fixed"):
         with db.cursor() as con:
             con.execute("UPDATE ai_log SET fixed=1 WHERE id=?", (int(b["fixed"]),))

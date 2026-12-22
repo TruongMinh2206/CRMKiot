@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for, cash_scope)
-from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, prices
 
 
 # ---------------------------------------------------------------------------
@@ -72,6 +72,13 @@ from . import base as base_wf  # noqa: E402
 app.include_router(base_wf.router)
 from . import workflow  # noqa: E402
 app.include_router(workflow.router)
+app.include_router(kho.router)
+app.include_router(okr.router)
+app.include_router(okr_weekly.router)
+app.include_router(banner.router)
+app.include_router(todo.router)
+app.include_router(kpi_score.router)
+app.include_router(prices.router)
 from . import lessons, lessons_ai, lessons_report, lessons_review  # noqa: E402
 app.include_router(lessons.router)
 app.include_router(lessons_ai.router)
@@ -322,7 +329,30 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
 @app.get("/api/report/sales")
 def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
-    return [r for r in reports.customers_by_sale(f, t) if allowed(user, r["sale"])]
+    rows = [r for r in reports.customers_by_sale(f, t) if allowed(user, r["sale"])]
+    # Chia theo team (bảng Xếp team) và số khách có mua 60 ngày gần nhất (để ẩn người không còn khách mua)
+    team = {r["sale"]: (r["team"] or "").strip() for r in db.rows("SELECT sale, team FROM teams")}
+    since = (date.today() - timedelta(days=60)).isoformat()
+    act = {r["sale"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} sale, COUNT(DISTINCT i.customer_id) n FROM invoices i
+                                                 JOIN customers c ON c.id=i.customer_id WHERE {reports.INV_OK} AND i.purchase_date >= ? GROUP BY 1""", (since,))}
+    basis = db.get_meta("report_basis") or "customer"
+    for r in rows:
+        r["team"] = team.get(r["sale"], "")
+        r["buyers_60d"] = act.get(r["sale"], 0)
+        r["basis"] = basis
+    return rows
+
+
+@app.get("/api/report/sales/hot")
+def r_sales_hot(sale: str, user=Depends(current_user)):
+    """Data nóng của một sale: khách có mua trong 60 ngày gần nhất (lần mua gần nhất, số HĐ, doanh số 60 ngày)."""
+    if not allowed(user, sale):
+        raise HTTPException(403, "Không xem được khách của sale này")
+    since = (date.today() - timedelta(days=60)).isoformat()
+    return db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, MAX(i.purchase_date) last, COUNT(*) n,
+                       SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i JOIN customers c ON c.id=i.customer_id
+                       WHERE {reports.INV_OK} AND i.purchase_date >= ? AND {reports.sale_expr()} = ?
+                       GROUP BY c.id ORDER BY rev DESC""", (since, sale))
 
 
 @app.get("/api/report/trend")
@@ -439,6 +469,25 @@ async def r_birthday_gift(request: Request, user=Depends(current_user)):
 @app.get("/api/report/products/expiry")
 def r_expiry(user=Depends(current_user)):
     return reports.stock_watch()
+
+
+@app.get("/api/report/products/exclusive/top")
+def r_exclusive_top(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, boss: str = "all",
+                    grp: str = "all", user=Depends(current_user)):
+    """Top 10 khách theo từng thương hiệu độc quyền + tỷ trọng doanh thu từng khách, tỷ trọng từng thương hiệu trong tổng."""
+    f, t = _dates(from_d, to_d)
+    return reports.exclusive_top(f, t, sale_scope(user, sale), boss, grp=grp)
+
+
+@app.post("/api/report/products/exclusive/top/brands")
+async def r_exclusive_brands(request: Request, user=Depends(current_user)):
+    """Thiết lập thương hiệu ở trang Khách mục tiêu (top 10 khách): nhóm ĐQ mới / cũ, ẩn / hiện — người có quyền quản lý dữ liệu."""
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ người có quyền quản lý dữ liệu được thiết lập thương hiệu")
+    b = await request.json()
+    cfg = reports.save_excl_brands(b.get("brands"))
+    live.emit("settings")                            # xoá bộ nhớ đệm báo cáo, trang đang mở tải lại
+    return {"ok": True, "cfg": cfg}
 
 
 @app.get("/api/report/products/exclusive")
@@ -722,8 +771,10 @@ def _cust_rows_xl(f, t, s):
 
 @app.get("/api/export/{report}")
 def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None,
-           months: int = 12, days: int = 30, ym: str = None, kind: str = None, user=Depends(current_user)):
-    if not can(user, "export"):
+           months: int = 12, days: int = 30, ym: str = None, kind: str = None, grp: str = None, program: str = None,
+           until: str = None, user=Depends(current_user)):
+    # Thưởng chiến dịch: ai xem được trang thì xuất được (quyền trang kiểm ở EXPORT_PAGES), không cần quyền "Xuất Excel"
+    if not can(user, "export") and report not in ("campaign", "campaign_detail"):
         raise HTTPException(403, "Tài khoản chưa được cấp quyền xuất Excel")
     f, t = _dates(from_d, to_d)
     s = sale_scope(user, sale)
@@ -773,9 +824,28 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
         sheets.append(("Thuong chien dich", [("stt", "STT"), ("grp", "Khách / Team"), ("codes", "Mã KH"), ("owner", "Phụ trách"),
                         ("program", "Chương trình"), ("reward", "Thưởng"), ("registered", "Số khách ĐK"), ("start", "Bắt đầu"),
                         ("carry", "Dư mang sang", M), ("qty", "Số lượng tính", M), ("amount", "Doanh số", M),
+                        ("transfer", "Chia (−) / nhận (+)", M), ("transfer_note", "Chia / nhận với"),
                         ("value", "Số thực đạt", M), ("result", "Kết quả"), ("gift", "Quy đổi quà"),
                         ("gap", "Còn thiếu", M), ("next", "Tới mốc"), ("last", "Đơn gần nhất"),
-                        ("paid", "Đã trả thưởng"), ("note", "Ghi chú")], campaign.export_sheets(user)))
+                        ("paid", "Đã trả thưởng"), ("note", "Ghi chú")], campaign.export_sheets(user, until)))
+        T = campaign.sheet_tables(user, until)["detail"]                 # mọi dòng hàng được tính (kể cả dư, chia / nhận)
+        sheets.append(("Chi tiet dong hang", [(str(i), h, M if h in ("SỐ LƯỢNG", "SỐ LƯỢNG TÍNH", "DOANH SỐ") else None)
+                                              for i, h in enumerate(T[0])],
+                       [{str(i): v for i, v in enumerate(r)} for r in T[1:]]))
+    elif report == "campaign_detail":
+        d = campaign.campaign_detail(grp or "", program or "", until, user)
+        kind = {"carry": "Dư kỳ trước", "transfer": "Chia doanh số", "return": "Trả hàng"}
+        cols = [("d", "Ngày"), ("code", "Mã HĐ"), ("kind", "Loại"), ("customer", "Khách"), ("cc", "Mã KH"), ("pn", "Sản phẩm / nội dung"),
+                ("q", "Số lượng", M), ("k", "Hệ số"), ("qk", "Số lượng tính", M), ("amt", "Doanh số", M), ("moved", "Ghi chú")]
+        conv = lambda L: [{"d": (x.get("d") or "")[:16], "code": x.get("code") or "", "kind": kind.get(x["kind"]) or ("Hoá đơn sửa" if x.get("edited") else "Bán"),
+                           "customer": x.get("member") or x.get("customer") or "", "cc": x.get("cc") or "", "pn": x.get("pn") or "",
+                           "q": x.get("q"), "k": x.get("k"), "qk": (x.get("q") or 0) * (x.get("k") or 1), "amt": x.get("amt"),
+                           "moved": ("Đã chia sang " + x["moved"]) if x.get("moved") else (d["prog_names"].get(x.get("prog"), "") if x.get("prog") else "")}
+                          for x in L]
+        safe = re.sub(r"[\\/*?:\[\]]", " ", f"{d['name']} - {grp}")[:31]
+        sheets.append((safe, cols, conv(d["rows"])))
+        if d["others"]:
+            sheets.append(("Ma hang khac (chi xem)", cols, conv(d["others"])))
     elif report == "debts":
         d = reports.debt_aging(s, ym)
         mm = f"{d['ym'][5:]}/{d['ym'][:4]}"

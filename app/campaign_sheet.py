@@ -238,13 +238,14 @@ def build_plan(c, sid, until=None):
         return None
 
     todo, skipped, edits = {}, [], []
+    dups = campaign.dup_entries()
     for e in entries:
         tab = tab_of.get(e["stt"]) or by_no.get(e["stt"])
         who = f"{e['grp']}{' / ' + e['member'] if e['member'] else ''} · {campaign.PROGRAMS[e['program']]['name']}"
         if not tab or tab not in blocks_of:
             skipped.append({"who": who, "why": "không tìm thấy tab của khách này trên file"})
             continue
-        got = campaign._entry_lines(e, cust, lines, until)
+        got = campaign._entry_lines(e, cust, lines, until, dups)
         if not got:
             continue
         b, why = pick_block(blocks_of[tab], e["program"], e["member"], e["grp"])

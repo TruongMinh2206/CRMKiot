@@ -15,8 +15,8 @@ COOKIE = "crm_session"
 # Quản trị chỉnh trong Cài đặt → Phân quyền. Quyền đọc lại từ DB mỗi lần gọi API, nên đổi quyền /
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
-PAGES = ["overview", "board", "tasks", "kpi", "campaign", "pos", "events", "leads", "sales", "trend", "customers",
-         "debts", "products", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
+         "debts", "products", "pack", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -29,28 +29,31 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
-_ALL = [p for p in PAGES if p != "settings"]
+_ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL, "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all"]),
+    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all"]),
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events"], "all", ["export"]),
-    ("kho", "Kho / Thu mua", ["events", "products", "journey"], "all", ["export"]),
+    ("mkt", "Marketing", ["events", "banner"], "all", ["export"]),
+    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
+    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
-ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "hcns": "HCNS"}
+ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
 API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"),
-             ("/api/report/trend", "trend"), ("/api/report/customers", "customers"), ("/api/report/products", "products"),
+             ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
+             ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/prices", "prices"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
-                "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
+                "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
+                "campaign_detail": "campaign"}
 CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "pos", "trend", "journey", "kpi")
 PBKDF2_ROUNDS = 120_000
 
@@ -134,6 +137,47 @@ def seed_roles():
                 if "cashbook_all" not in cur:
                     con.execute("UPDATE roles SET perms=? WHERE code='bgd'", (json.dumps(cur + ["cashbook_all"]),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('cashbook_perm_v1','1')")
+        # Một lần: trang Kho (tồn theo kho, quét mã hoá đơn đóng hàng) cho kho, leader kho, Ban giám đốc
+        if not con.execute("SELECT 1 FROM meta WHERE key='pack_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('kho','leader_kho','bgd')").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "pack" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["pack"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('pack_page_v1','1')")
+        # Một lần: trang Chiến dịch banner cho mọi vai trò đang xem khách (sale, trưởng nhóm, BGĐ, kế toán…) và Marketing
+        if not con.execute("SELECT 1 FROM meta WHERE key='banner_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "banner" not in pg and (r["code"] == "mkt" or {"campaign", "customers"} & set(pg)):
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["banner"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('banner_page_v1','1')")
+        # Một lần: trang Top 10 khách (tách khỏi Tổng quan) cho các vai trò đang xem Tổng quan hoặc Hàng nhanh / chậm
+        if not con.execute("SELECT 1 FROM meta WHERE key='top10_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "top10" not in pg and {"overview", "products"} & set(pg):
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["top10"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('top10_page_v1','1')")
+        # Một lần: trang Giá riêng (bảng giá nhóm khách + giá riêng từng khách) cho các vai trò đang xem Doanh số KH
+        if not con.execute("SELECT 1 FROM meta WHERE key='prices_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "prices" not in pg and "customers" in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["prices"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('prices_page_v1','1')")
+        # Một lần: To-do list sale — KPI "Zalo cá nhân" (chào hàng) là 50 khách, không phải 99
+        if not con.execute("SELECT 1 FROM meta WHERE key='todo_zl50_v1'").fetchone():
+            r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
+            try:
+                its = json.loads(r["value"]) if r and r["value"] else None
+            except ValueError:
+                its = None
+            if isinstance(its, list) and any(i.get("k") == "zl_greet" and i.get("kpi") == 99 for i in its if isinstance(i, dict)):
+                for i in its:
+                    if isinstance(i, dict) and i.get("k") == "zl_greet" and i.get("kpi") == 99:
+                        i["kpi"] = 50
+                con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_zl50_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
@@ -168,7 +212,7 @@ def resolve(username, env=False):
     admin = u["role"] == "admin"
     return {"username": u["username"], "display_name": u["display_name"] or u["username"], "role": u["role"],
             "role_name": r.get("name") or u["role"], "sale_name": u["sale_name"], "dept": u.get("dept") or "",
-            "pages": PAGES if admin else [p for p in json.loads(r.get("pages") or "[]") if p in _ALL],
+            "pages": PAGES if admin else [p for p in json.loads(r.get("pages") or "[]") if p in PAGES and p != "settings"],
             "scope": "all" if admin else (r.get("scope") if r.get("scope") in SCOPES else "own"),
             "perms": list(PERMS) if admin else [p for p in json.loads(r.get("perms") or "[]") if p in PERMS],
             "env": False, "ver": u.get("ver") or 0}
@@ -239,8 +283,9 @@ def cash_scope(user):
     return "C" if can(user, "manage") else None
 
 
-def team_names(user):
-    """Tên các sale mà tài khoản này được xem. None = tất cả."""
+def team_names(user, team=False):
+    """Tên các sale mà tài khoản này được xem. None = tất cả.
+    team=True: người chỉ xem "của mình" được xem cả team (dùng cho Thưởng chiến dịch: cả team xem được của nhau)."""
     from . import db
     s = user.get("scope")
     if s is None:   # người dùng chưa nạp quyền (không xảy ra qua current_user) — giữ cách tính cũ
@@ -248,7 +293,7 @@ def team_names(user):
     if s == "all":
         return None
     me = user.get("sale_name") or "__none__"
-    if s != "team":
+    if s != "team" and not (team and s == "own"):
         return [me]
     t = db.one("SELECT team FROM teams WHERE sale=?", (me,))
     if not t or not (t["team"] or "").strip():

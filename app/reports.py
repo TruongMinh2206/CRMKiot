@@ -43,15 +43,28 @@ def hidden_sales():
     return sorted({k.strip() for k, v in m.items() if k.strip() and not (v or "").strip()})
 
 
+def merged_sales():
+    """Tên sale đã gộp sang tên khác (Cài đặt gộp tên sale): {tên cũ: tên mới}."""
+    import json
+    try:
+        m = json.loads(db.get_meta("sale_map") or "{}")
+    except ValueError:
+        return {}
+    return {k.strip(): v.strip() for k, v in m.items() if k.strip() and (v or "").strip() and v.strip() != k.strip()}
+
+
 def inv_seller(alias="i", unknown="(Không rõ)"):
-    """Người bán trên hoá đơn; tên đã bỏ thì quy về "(Chưa gán)"."""
+    """Người bán trên hoá đơn; tên đã bỏ thì quy về "(Chưa gán)", tên đã gộp thì tính cho tên mới
+    (VD sale nghỉ, chuyển hết sang trưởng nhóm: hoá đơn cũ đứng tên người nghỉ cũng tính cho trưởng nhóm)."""
     col = f"{alias}.sold_by_name"
-    hid = hidden_sales()
+    hid, mg = hidden_sales(), merged_sales()
     base = f"COALESCE(NULLIF({col},''),'{unknown}')"
-    if not hid:
+    if not hid and not mg:
         return base
-    q = ",".join("'" + h.replace("'", "''") + "'" for h in hid)
-    return f"(CASE WHEN TRIM({col}) IN ({q}) THEN '(Chưa gán)' ELSE {base} END)"
+    sq = lambda x: "'" + x.replace("'", "''") + "'"         # noqa: E731
+    whens = [f"WHEN TRIM({col}) IN ({','.join(sq(h) for h in hid)}) THEN '(Chưa gán)'"] if hid else []
+    whens += [f"WHEN TRIM({col}) = {sq(o)} THEN {sq(n)}" for o, n in mg.items()]
+    return f"(CASE {' '.join(whens)} ELSE {base} END)"
 
 
 def sales_list():
@@ -93,7 +106,27 @@ def customers_by_sale(from_d, to_d):
     GROUP BY c2.sale ORDER BY revenue DESC"""
     rows = db.rows(sql, (f, t, pf, pt, f, t, pf, pt, f, t, pf, pt, f, t, churn))
     j = "JOIN customers c ON c.id=i.customer_id"
-    cw, pw = cat_weights(sale_expr(), f, t, j, "AND c.is_active=1"), cat_weights(sale_expr(), pf, pt, j, "AND c.is_active=1")
+    gx = sale_expr()
+    basis = db.get_meta("report_basis") or "customer"
+    if basis == "invoice" or seller_rules():
+        # Cài đặt "theo người bán trên hoá đơn": doanh số mỗi đơn tính cho người bán; còn lại: theo sale phụ trách khách,
+        # trừ đơn do người bán trong quy tắc (seller_rules) lên. Số khách / khách có mua vẫn đếm theo sale phụ trách khách.
+        gx = inv_seller("i") if basis == "invoice" else cust_expr("i")
+        by = {r["sale"]: r for r in rows}
+        for a, b, kr, kn in ((f, t, "revenue", "invoices"), (pf, pt, "revenue_prev", "invoices_prev")):
+            for m in db.rows(f"""SELECT {gx} eff, {sale_expr()} orig, SUM(COALESCE(i.net_total, i.total)) v, COUNT(*) n
+                                 FROM invoices i {j} WHERE {INV_OK} AND c.is_active=1 AND i.purchase_date BETWEEN ? AND ?
+                                 GROUP BY 1, 2 HAVING eff <> orig""", (a, b)):
+                for name, sign in ((m["orig"], -1), (m["eff"], 1)):
+                    r = by.get(name)
+                    if r is None:
+                        r = by[name] = {k: 0 for k in rows[0]} if rows else {}
+                        r["sale"] = name
+                        rows.append(r)
+                    r[kr] = (r.get(kr) or 0) + sign * (m["v"] or 0)
+                    r[kn] = (r.get(kn) or 0) + sign * m["n"]
+        rows.sort(key=lambda r: -(r.get("revenue") or 0))
+    cw, pw = cat_weights(gx, f, t, j, "AND c.is_active=1"), cat_weights(gx, pf, pt, j, "AND c.is_active=1")
     for r in rows:
         r["cats"], r["cats_prev"] = cw.get(r["sale"]), pw.get(r["sale"])
         r["revenue_growth"] = _growth(r["revenue"], r["revenue_prev"])
@@ -684,14 +717,37 @@ def split_sales():
     return [str(x) for x in v] if isinstance(v, list) else list(SPLIT_SALES_DEFAULT)
 
 
+def seller_rules():
+    """Đơn do những người bán này lên thì tính doanh số cho chính họ, không cho sale phụ trách khách.
+    meta seller_rules (JSON): [{"seller": tên người bán trên hoá đơn, "sales": [chỉ khách của các sale này; rỗng = mọi khách]}]."""
+    import json
+    try:
+        v = json.loads(db.get_meta("seller_rules") or "[]")
+    except ValueError:
+        return []
+    return [{"seller": str(x.get("seller") or "").strip(), "sales": [str(s) for s in (x.get("sales") or []) if str(s).strip()]}
+            for x in v if isinstance(x, dict) and str(x.get("seller") or "").strip()]
+
+
+def _q(names):
+    return ",".join("'" + str(x).replace("'", "''") + "'" for x in names)
+
+
 def cust_expr(alias="i"):
-    """Sale phụ trách khách; riêng khách của tên sale dùng chung thì lấy người bán trên hoá đơn (alias) nếu có."""
+    """Sale phụ trách khách; riêng khách của tên sale dùng chung thì lấy người bán trên hoá đơn (alias) nếu có;
+    đơn do người bán trong seller_rules lên thì tính cho người bán đó."""
+    conds = []
     sp = split_sales()
-    if not sp:
+    if sp:
+        conds.append(f"({CUST_EXPR} IN ({_q(sp)}) AND COALESCE(TRIM({alias}.sold_by_name),'') <> '')")
+    for r in seller_rules():
+        c = f"TRIM(COALESCE({alias}.sold_by_name,'')) = {_q([r['seller']])}"
+        if r["sales"]:
+            c += f" AND {CUST_EXPR} IN ({_q(r['sales'])})"
+        conds.append(f"({c})")
+    if not conds:
         return CUST_EXPR
-    q = ",".join("'" + x.replace("'", "''") + "'" for x in sp)
-    return (f"(CASE WHEN {CUST_EXPR} IN ({q}) AND COALESCE(TRIM({alias}.sold_by_name),'') <> '' "
-            f"THEN {inv_seller(alias)} ELSE {CUST_EXPR} END)")
+    return f"(CASE WHEN {' OR '.join(conds)} THEN {inv_seller(alias)} ELSE {CUST_EXPR} END)"
 
 
 def _seller_expr(basis, boss=False):
@@ -1000,7 +1056,7 @@ def debt_aging(sale=None, ym=None):
     v = lambda d, cid: (d.get(cid) or {}).get("v") or 0
     active = set(inv_m) | set(ret_m) | set(pay_m) | set(inv_a) | set(ret_a) | set(pay_a)
 
-    terms = {r["customer_id"]: r for r in db.rows("SELECT customer_id, days, note FROM debt_terms")}
+    terms = {r["customer_id"]: r for r in db.rows("SELECT customer_id, days, note, limit_amount FROM debt_terms")}
     custs = []
     for c in db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, {sale_expr()} sale, COALESCE(c.debt,0) debt,
         COALESCE(c.is_boss,0) is_boss FROM customers c WHERE 1=1 {sf} ORDER BY c.debt DESC""", sp):
@@ -1028,7 +1084,8 @@ def debt_aging(sale=None, ym=None):
     keys = ("b0", "b1", "b2", "b3")
     for c in custs:
         t = terms.get(c["id"])
-        c["term"], c["term_custom"], c["term_note"] = (t["days"], True, t["note"] or "") if t else (term, False, "")
+        c["term"], c["term_custom"], c["term_note"] = (t["days"], True, t["note"] or "") if t and t["days"] is not None else (term, False, "")
+        c["limit"] = (t["limit_amount"] or None) if t else None              # hạn mức tiền được nợ (nếu đặt)
         c.update(b0=0, b1=0, b2=0, b3=0, oldest_days=None, oldest_date=None, due_date=None, overdue=0, overdue_days=0,
                  older=False, open_invoices=[], last_pay=((last_pay.get(c["id"]) or {}).get("v") or "")[:10] or None)
         left = c["debt"]
@@ -1108,7 +1165,8 @@ def debt_detail(cid, ym=None):
     return {"customer": c, "ym": ym, "opening": opening if abs(opening) >= 0.5 else 0, "closing": closing if abs(closing) >= 0.5 else 0,
             "rows": rows, "open_invoices": info.get("open_invoices", []), "term": info.get("term", debt_term()),
             "term_custom": info.get("term_custom", False), "term_note": info.get("term_note", ""),
-            "overdue": info.get("overdue", 0), "overdue_days": info.get("overdue_days", 0), "due_date": info.get("due_date")}
+            "overdue": info.get("overdue", 0), "overdue_days": info.get("overdue_days", 0), "due_date": info.get("due_date"),
+            "limit": info.get("limit")}
 
 
 # ---------------------------------------------------------------------------
@@ -1155,11 +1213,16 @@ def boss_daily(from_d, to_d):
 #   Nhóm hàng lấy theo nhãn hiệu KiotViet (ánh xạ trong Cài đặt), sale = sale phụ trách khách.
 #   Doanh thu là tiền hàng trên hoá đơn hoàn thành (chưa trừ hàng trả; hàng trả hiện riêng).
 # ---------------------------------------------------------------------------
-EXCL_BRANDS = (("Dermaxilic", ("dermaxilic",)), ("Krlab", ("krlab", "kr lab")), ("Nghệ", ("turmeric", "nghệ")),
+EXCL_BRANDS = (("Dermaxilic", ("dermaxilic",)), ("Krlab", ("krlab", "kr lab")), ("Nghệ", ("turmeric", "nghệ", "curcumin")),
                ("Eundan", ("eundan",)), ("Medianswer", ("medianswer",)), ("Tiptoe", ("tiptoe", "son tint", "son thỏi")),
                ("Wonder Bath", ("wonder bath",)), ("Enzym", ("enzym",)), ("Inner", ("inner",)), ("Ronas", ("ronas",)),
                ("Arbutin", ("arbutin",)))
 EXCL_LABEL = {"excl_new": "Độc quyền mới", "excl_old": "Độc quyền cũ"}
+
+
+def is_gift(name):
+    """Hàng tặng kèm (túi, bông tắm "hàng tặng Dermaxilic"…): mang tên thương hiệu nhưng không phải sản phẩm của dòng hàng."""
+    return "hàng tặng" in (name or "").lower()
 
 
 def excl_brand(name):
@@ -1168,6 +1231,137 @@ def excl_brand(name):
         if any(k in n for k in keys):
             return brand
     return "Khác"
+
+
+# tên dòng hàng như sheet "TOP 10 KH CÓ DOANH SỐ CAO NHẤT" của kế toán
+EXCL_BRAND_LABEL = {"Krlab": "KRLAB", "Nghệ": "NGHỆ 365", "Dermaxilic": "DERMAXILIC", "Eundan": "EUNDAN VTM C", "Enzym": "ENZYM",
+                    "Wonder Bath": "WONDER BATH", "Tiptoe": "TIPTOE"}
+
+
+def excl_brand_groups():
+    """Thương hiệu độc quyền kèm nhóm ĐQ mới / cũ và cờ ẩn (trang Khách mục tiêu). Nhóm theo thiết lập (meta excl_brand_cfg,
+    quản lý dữ liệu sửa trên trang); chưa thiết lập thì theo nhãn KiotViet của đa số mã hàng thuộc thương hiệu."""
+    import json
+    cm = cat_map()
+    cnt = {}
+    for r in db.rows("SELECT name, trade_mark FROM products"):
+        g = cm.get(r["trade_mark"] or "")
+        if g in EXCL_LABEL and not is_gift(r["name"]):
+            c = cnt.setdefault(excl_brand(r["name"]), {})
+            c[g] = c.get(g, 0) + 1
+    try:
+        cfg = json.loads(db.get_meta("excl_brand_cfg") or "{}")
+    except Exception:
+        cfg = {}
+    out = []
+    for i, b in enumerate([x for x, _ in EXCL_BRANDS] + ["Khác"]):
+        c, s = cnt.get(b) or {}, cfg.get(b) or {}
+        auto = max(sorted(c), key=c.get) if c else "excl_old"
+        g = s.get("group") if s.get("group") in EXCL_LABEL else auto
+        out.append({"code": b, "name": EXCL_BRAND_LABEL.get(b, b.upper()), "group": g, "group_label": EXCL_LABEL[g], "auto": auto,
+                    "fixed": g != auto or s.get("group") in EXCL_LABEL, "hide": bool(s.get("hide")), "ci": i})
+    return out
+
+
+def save_excl_brands(brands):
+    """Lưu thiết lập thương hiệu: {mã: {"group": "excl_new" | "excl_old" | "" (theo KiotViet), "hide": bool}}."""
+    import json
+    known = {x for x, _ in EXCL_BRANDS} | {"Khác"}
+    cfg = {}
+    for b, s in (brands or {}).items():
+        if b not in known or not isinstance(s, dict):
+            continue
+        v = {}
+        if s.get("group") in EXCL_LABEL:
+            v["group"] = s["group"]
+        if s.get("hide"):
+            v["hide"] = True
+        if v:
+            cfg[b] = v
+    db.set_meta("excl_brand_cfg", json.dumps(cfg, ensure_ascii=False))
+    return cfg
+
+
+def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10, grp="all"):
+    """Top khách theo từng dòng hàng độc quyền (KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C…; dòng hàng = thương hiệu nhận
+    từ tên hàng, như bảng "Theo thương hiệu"; cùng điều kiện với exclusive): mỗi dòng có tổng doanh thu, top `limit` khách
+    kèm tỷ trọng doanh thu của khách trong tổng của dòng, và phần "khách khác". Dòng xếp theo doanh thu giảm dần.
+    Mã có tên thuộc một dòng hàng (VD "Tinh Nghệ Today Curcumin 365", hàng MÓP) vẫn tính vào dòng đó dù trên KiotViet không gắn
+    nhãn độc quyền; hàng tặng kèm ("hàng tặng Dermaxilic") không tính.
+    Thương hiệu bị ẩn (thiết lập) không tính; grp = excl_new | excl_old chỉ lấy thương hiệu thuộc nhóm đó."""
+    f, t = from_d + " 00:00:00", to_d + " 23:59:59"
+    cm = cat_map()
+    marks = [k for k, v in cm.items() if v in EXCL_LABEL] or ["-"]
+    ph = ",".join("?" * len(marks))
+    tm = "COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '')"
+    sf, sp = _sale_filter(sale)
+    bf = {"sale": " AND COALESCE(c.is_boss,0)=0", "boss": " AND COALESCE(c.is_boss,0)=1"}.get(boss, "")
+    # mã thuộc dòng hàng theo tên (không phụ thuộc nhãn KiotViet), lọc bằng Python vì LIKE của SQLite không phân biệt hoa / thường tiếng Việt
+    by_name = [r["id"] for r in db.rows("SELECT id, name FROM products")
+               if excl_brand(r["name"]) != "Khác" and not is_gift(r["name"])] or [-1]
+    rows = db.rows(f"""SELECT d.product_id pid, MAX(COALESCE(p.code, d.product_code)) pcode, MAX(COALESCE(p.name, d.product_name)) pname,
+            MAX({tm}) tm, i.customer_id cid, MAX(COALESCE(c.code, i.customer_code)) ccode, MAX(COALESCE(c.name, i.customer_name)) cname,
+            MAX({CUST_EXPR}) sale, SUM(d.quantity) qty, SUM(d.sub_total) rev
+        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+        LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
+        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ?
+          AND ({tm} IN ({ph}) OR d.product_id IN ({",".join("?" * len(by_name))})) {sf} {bf}
+        GROUP BY d.product_id, i.customer_id""", (f, t) + tuple(marks) + tuple(by_name) + sp)
+    rows = [r for r in rows if not is_gift(r["pname"])]
+    prods = {}
+    for r in rows:
+        b = excl_brand(r["pname"])
+        P = prods.setdefault(b, {"code": b, "name": EXCL_BRAND_LABEL.get(b, b.upper()), "rev": 0, "qty": 0, "custs": {}, "items": set()})
+        P["rev"] += r["rev"] or 0
+        P["qty"] += r["qty"] or 0
+        P["items"].add(r["pcode"])
+        c = P["custs"].setdefault(r["cid"], {"id": r["cid"], "code": r["ccode"] or "", "name": r["cname"] or "(khách lẻ)", "sale": r["sale"],
+                                            "qty": 0, "rev": 0})
+        c["qty"] += r["qty"] or 0
+        c["rev"] += r["rev"] or 0
+    G = {g["code"]: g for g in excl_brand_groups()}
+    for g in G.values():
+        g["rev"] = prods[g["code"]]["rev"] if g["code"] in prods else 0
+    prods = {b: P for b, P in prods.items() if not G[b]["hide"] and (grp not in EXCL_LABEL or G[b]["group"] == grp)}
+    for b, P in prods.items():
+        P.update(group=G[b]["group"], group_label=G[b]["group_label"], ci=G[b]["ci"])
+    # khách × thương hiệu: tổng doanh thu của khách và phần ở từng dòng hàng
+    allc, all_items = {}, set()
+    for P in prods.values():
+        all_items |= P["items"]
+        for c in P["custs"].values():
+            a = allc.setdefault(c["id"], {"id": c["id"], "code": c["code"], "name": c["name"], "sale": c["sale"], "qty": 0, "rev": 0, "by": {}})
+            a["qty"] += c["qty"]
+            a["rev"] += c["rev"]
+            a["by"][P["code"]] = a["by"].get(P["code"], 0) + c["rev"]
+    if prods:
+        prods["__all__"] = {"code": "__all__", "name": {"excl_new": "TỔNG ĐỘC QUYỀN MỚI", "excl_old": "TỔNG ĐỘC QUYỀN CŨ"}.get(grp, "TỔNG TẤT CẢ THƯƠNG HIỆU"),
+                            "group": "", "group_label": "", "ci": -1, "rev": sum(p["rev"] for p in prods.values()),
+                            "qty": sum(p["qty"] for p in prods.values()), "items": all_items,
+                            "custs": {k: {x: v[x] for x in ("id", "code", "name", "sale", "qty", "rev")} for k, v in allc.items()}}
+    out = []
+    for P in sorted(prods.values(), key=lambda x: (x["code"] != "__all__", x["group"] != "excl_new", x["code"] == "Khác", -x["rev"])):
+        cs = sorted(P.pop("custs").values(), key=lambda x: -x["rev"])
+        P["items"] = len(P["items"])                 # số mã hàng của dòng có bán trong kỳ
+        for c in cs[:limit]:
+            c["by"] = allc[c["id"]]["by"]            # cơ cấu thương hiệu của khách (mọi dòng hàng)
+        tot = P["rev"] or 0
+        for c in cs:
+            c["share"] = round(c["rev"] / tot * 100, 1) if tot else 0
+        rest = cs[limit:]
+        P.update(customers=len(cs), top=cs[:limit], others={"n": len(rest), "qty": sum(c["qty"] for c in rest),
+                                                               "rev": sum(c["rev"] for c in rest),
+                                                               "share": round(sum(c["rev"] for c in rest) / tot * 100, 1) if tot else 0})
+        out.append(P)
+    total = out[0]["rev"] if out else 0                  # dòng "__all__" luôn đứng đầu
+    for p in out:
+        p["share"] = round(p["rev"] / total * 100, 1) if total else 0
+    custs = sorted(allc.values(), key=lambda x: -x["rev"])
+    for c in custs:
+        c["share"] = round(c["rev"] / total * 100, 2) if total else 0
+    return {"from": from_d, "to": to_d, "total": total, "products": out, "brands": [p["code"] for p in out if p["code"] != "__all__"],
+            "customers": custs[:2000], "customers_n": len(custs), "grp": grp if grp in EXCL_LABEL else "all",
+            "brand_cfg": sorted(G.values(), key=lambda g: (g["group"] != "excl_new", -g["rev"], g["ci"]))}
 
 
 def exclusive(from_d, to_d, sale=None, boss="all"):

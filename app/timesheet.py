@@ -714,7 +714,7 @@ async def import_file(request: Request, user=Depends(current_user)):
 # CRM chỉ lưu bản chụp giờ vào / ra của ngày + phần HCNS điền thêm (loại nghỉ, buổi, lý do…), không đụng ts_days.
 # ---------------------------------------------------------------------------
 HR_DEPTS = ["HCNS", "KT", "KD", "MKT", "Thu mua", "Kho", "BGĐ", "-"]       # "-" = không đưa vào báo cáo
-_CRM2HR = {"HCNS": "HCNS", "KT": "KT", "SALE": "KD", "MKT": "MKT", "KHO": "Thu mua", "BGD": "BGĐ"}
+_CRM2HR = {"HCNS": "HCNS", "KT": "KT", "SALE": "KD", "MKT": "MKT", "KHO": "Kho", "TM": "Thu mua", "BGD": "BGĐ"}
 
 
 def _hr_doc(key, default=None):
