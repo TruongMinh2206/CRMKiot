@@ -28,7 +28,7 @@ VIEWS = {
     "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
     "hang_can_date": ("/api/report/products/expiry", "Lô hàng cận date / hết hạn, hàng tồn lâu, giá trị tồn", []),
     "hang_doc_quyen": ("/api/report/products/exclusive", "Hàng độc quyền mới / cũ theo tháng, team, sale, nhãn hàng; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
-    "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale", ["from", "to", "sale", "boss"]),
+    "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
     "hanh_trinh_don": ("/api/report/journey", "Hành trình đơn: đặt hàng → hoá đơn → giao hàng, đơn kẹt, ghép Base Workflow", ["from", "to", "sale"]),
     "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),

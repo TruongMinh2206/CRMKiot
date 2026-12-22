@@ -3,7 +3,7 @@ from conftest import login
 from app import db
 
 
-def test_top_khach_theo_ma(client):
+def _seed():
     with db.cursor() as con:
         con.execute("INSERT INTO products(id,code,name,trade_mark) VALUES(1,'SP1','Serum Retinal Krlab','ĐỘC QUYỀN MỚI'),(2,'SP2','Kem Dưỡng Dermaxilic','ĐỘC QUYỀN CŨ'),(3,'SP3','Hàng thường',''),(4,'SP4','Set Mặt Nạ Krlab','ĐỘC QUYỀN MỚI'),(5,'SP5','TPCN Tinh Nghệ Today Curcumin 365',''),(6,'SP6','Túi Cross (Hàng Tặng Thạch Nghệ)','ĐỘC QUYỀN MỚI')")
         for cid in range(1, 13):
@@ -16,6 +16,10 @@ def test_top_khach_theo_ma(client):
         con.execute("INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,quantity,sub_total) VALUES(1,3,3,'SP3','Hàng thường',1,9999)")
         con.execute("INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,quantity,sub_total) VALUES(3,5,5,'SP5','TPCN Tinh Nghệ Today Curcumin 365',2,4000)")  # không gắn nhãn ĐQ nhưng là nghệ
         con.execute("INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,quantity,sub_total) VALUES(3,6,6,'SP6','Túi Cross (Hàng Tặng Thạch Nghệ)',1,777)")  # hàng tặng: không tính
+
+
+def test_top_khach_theo_ma(client):
+    _seed()
     d = login(client, "admin", "admin-test").get("/api/report/products/exclusive/top?from=2026-12-01&to=2026-12-31").json()
     assert [(p["code"], p["name"]) for p in d["products"]][1:] == [("Krlab", "KRLAB"), ("Nghệ", "NGHỆ 365"), ("Dermaxilic", "DERMAXILIC")]   # gom theo dòng hàng
     al = d["products"][0]
@@ -54,3 +58,31 @@ def test_trang_top10_quyen(client):
 def test_top10_khong_co_hang(client):
     d = login(client, "admin", "admin-test").get("/api/report/products/exclusive/top?from=2026-12-01&to=2026-12-31").json()
     assert d["products"] == [] and d["customers"] == [] and d["total"] == 0
+
+
+def test_thiet_lap_thuong_hieu(client):
+    """Nhóm ĐQ mới / cũ mặc định theo nhãn KiotViet của đa số mã; quản lý dữ liệu đổi nhóm, ẩn thương hiệu; lọc theo nhóm."""
+    from conftest import add_user
+    _seed()
+    c = login(client, "admin", "admin-test")
+    url = "/api/report/products/exclusive/top?from=2026-12-01&to=2026-12-31"
+    d = c.get(url).json()
+    g = {x["code"]: x for x in d["brand_cfg"]}
+    assert g["Krlab"]["group"] == "excl_new" and g["Dermaxilic"]["group"] == "excl_old"
+    assert g["Nghệ"]["group"] == "excl_old" and not g["Nghệ"]["fixed"]          # không mã nào gắn nhãn (hàng tặng không tính) → mặc định cũ
+    assert len({x["ci"] for x in d["brand_cfg"]}) == len(d["brand_cfg"])          # mỗi thương hiệu một màu riêng
+    n = c.get(url + "&grp=excl_new").json()
+    assert [p["code"] for p in n["products"]] == ["__all__", "Krlab"] and n["products"][0]["name"] == "TỔNG ĐỘC QUYỀN MỚI"
+    assert n["total"] == 8300 and n["grp"] == "excl_new"
+    add_user("sale.top", role="sale", sale_name="Sale A")
+    assert login(client, "sale.top").post("/api/report/products/exclusive/top/brands", json={"brands": {}}).status_code == 403
+    c = login(client, "admin", "admin-test")
+    r = c.post("/api/report/products/exclusive/top/brands", json={"brands": {"Nghệ": {"group": "excl_new"}, "Dermaxilic": {"hide": True},
+                                                                              "Lạ": {"group": "excl_new"}}})
+    assert r.json()["cfg"] == {"Nghệ": {"group": "excl_new"}, "Dermaxilic": {"hide": True}}
+    d = c.get(url).json()
+    assert [p["code"] for p in d["products"]] == ["__all__", "Krlab", "Nghệ"] and d["total"] == 8300 + 4000   # Dermaxilic bị ẩn
+    assert all("Dermaxilic" not in k["by"] for k in d["customers"])
+    g = {x["code"]: x for x in d["brand_cfg"]}
+    assert g["Dermaxilic"]["hide"] and g["Nghệ"]["group"] == "excl_new" and g["Nghệ"]["fixed"]
+    assert [p["code"] for p in c.get(url + "&grp=excl_old").json()["products"]] == []        # nhóm cũ chỉ còn Dermaxilic (đang ẩn)

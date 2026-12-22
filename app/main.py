@@ -467,10 +467,21 @@ def r_expiry(user=Depends(current_user)):
 
 @app.get("/api/report/products/exclusive/top")
 def r_exclusive_top(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, boss: str = "all",
-                    user=Depends(current_user)):
-    """Top 10 khách theo từng mã hàng độc quyền + tỷ trọng doanh thu từng khách trong mã, tỷ trọng từng mã trong tổng."""
+                    grp: str = "all", user=Depends(current_user)):
+    """Top 10 khách theo từng thương hiệu độc quyền + tỷ trọng doanh thu từng khách, tỷ trọng từng thương hiệu trong tổng."""
     f, t = _dates(from_d, to_d)
-    return reports.exclusive_top(f, t, sale_scope(user, sale), boss)
+    return reports.exclusive_top(f, t, sale_scope(user, sale), boss, grp=grp)
+
+
+@app.post("/api/report/products/exclusive/top/brands")
+async def r_exclusive_brands(request: Request, user=Depends(current_user)):
+    """Thiết lập thương hiệu ở trang Top 10 khách: nhóm ĐQ mới / cũ, ẩn / hiện — người có quyền quản lý dữ liệu."""
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ người có quyền quản lý dữ liệu được thiết lập thương hiệu")
+    b = await request.json()
+    cfg = reports.save_excl_brands(b.get("brands"))
+    live.emit("settings")                            # xoá bộ nhớ đệm báo cáo, trang đang mở tải lại
+    return {"ok": True, "cfg": cfg}
 
 
 @app.get("/api/report/products/exclusive")

@@ -1238,12 +1238,57 @@ EXCL_BRAND_LABEL = {"Krlab": "KRLAB", "Nghệ": "NGHỆ 365", "Dermaxilic": "DER
                     "Wonder Bath": "WONDER BATH", "Tiptoe": "TIPTOE"}
 
 
-def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
+def excl_brand_groups():
+    """Thương hiệu độc quyền kèm nhóm ĐQ mới / cũ và cờ ẩn (trang Top 10 khách). Nhóm theo thiết lập (meta excl_brand_cfg,
+    quản lý dữ liệu sửa trên trang); chưa thiết lập thì theo nhãn KiotViet của đa số mã hàng thuộc thương hiệu."""
+    import json
+    cm = cat_map()
+    cnt = {}
+    for r in db.rows("SELECT name, trade_mark FROM products"):
+        g = cm.get(r["trade_mark"] or "")
+        if g in EXCL_LABEL and not is_gift(r["name"]):
+            c = cnt.setdefault(excl_brand(r["name"]), {})
+            c[g] = c.get(g, 0) + 1
+    try:
+        cfg = json.loads(db.get_meta("excl_brand_cfg") or "{}")
+    except Exception:
+        cfg = {}
+    out = []
+    for i, b in enumerate([x for x, _ in EXCL_BRANDS] + ["Khác"]):
+        c, s = cnt.get(b) or {}, cfg.get(b) or {}
+        auto = max(sorted(c), key=c.get) if c else "excl_old"
+        g = s.get("group") if s.get("group") in EXCL_LABEL else auto
+        out.append({"code": b, "name": EXCL_BRAND_LABEL.get(b, b.upper()), "group": g, "group_label": EXCL_LABEL[g], "auto": auto,
+                    "fixed": g != auto or s.get("group") in EXCL_LABEL, "hide": bool(s.get("hide")), "ci": i})
+    return out
+
+
+def save_excl_brands(brands):
+    """Lưu thiết lập thương hiệu: {mã: {"group": "excl_new" | "excl_old" | "" (theo KiotViet), "hide": bool}}."""
+    import json
+    known = {x for x, _ in EXCL_BRANDS} | {"Khác"}
+    cfg = {}
+    for b, s in (brands or {}).items():
+        if b not in known or not isinstance(s, dict):
+            continue
+        v = {}
+        if s.get("group") in EXCL_LABEL:
+            v["group"] = s["group"]
+        if s.get("hide"):
+            v["hide"] = True
+        if v:
+            cfg[b] = v
+    db.set_meta("excl_brand_cfg", json.dumps(cfg, ensure_ascii=False))
+    return cfg
+
+
+def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10, grp="all"):
     """Top khách theo từng dòng hàng độc quyền (KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C…; dòng hàng = thương hiệu nhận
     từ tên hàng, như bảng "Theo thương hiệu"; cùng điều kiện với exclusive): mỗi dòng có tổng doanh thu, top `limit` khách
     kèm tỷ trọng doanh thu của khách trong tổng của dòng, và phần "khách khác". Dòng xếp theo doanh thu giảm dần.
     Mã có tên thuộc một dòng hàng (VD "Tinh Nghệ Today Curcumin 365", hàng MÓP) vẫn tính vào dòng đó dù trên KiotViet không gắn
-    nhãn độc quyền; hàng tặng kèm ("hàng tặng Dermaxilic") không tính."""
+    nhãn độc quyền; hàng tặng kèm ("hàng tặng Dermaxilic") không tính.
+    Thương hiệu bị ẩn (thiết lập) không tính; grp = excl_new | excl_old chỉ lấy thương hiệu thuộc nhóm đó."""
     f, t = from_d + " 00:00:00", to_d + " 23:59:59"
     cm = cat_map()
     marks = [k for k, v in cm.items() if v in EXCL_LABEL] or ["-"]
@@ -1274,6 +1319,12 @@ def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
                                             "qty": 0, "rev": 0})
         c["qty"] += r["qty"] or 0
         c["rev"] += r["rev"] or 0
+    G = {g["code"]: g for g in excl_brand_groups()}
+    for g in G.values():
+        g["rev"] = prods[g["code"]]["rev"] if g["code"] in prods else 0
+    prods = {b: P for b, P in prods.items() if not G[b]["hide"] and (grp not in EXCL_LABEL or G[b]["group"] == grp)}
+    for b, P in prods.items():
+        P.update(group=G[b]["group"], group_label=G[b]["group_label"], ci=G[b]["ci"])
     # khách × thương hiệu: tổng doanh thu của khách và phần ở từng dòng hàng
     allc, all_items = {}, set()
     for P in prods.values():
@@ -1284,11 +1335,12 @@ def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
             a["rev"] += c["rev"]
             a["by"][P["code"]] = a["by"].get(P["code"], 0) + c["rev"]
     if prods:
-        prods["__all__"] = {"code": "__all__", "name": "TỔNG TẤT CẢ THƯƠNG HIỆU", "rev": sum(p["rev"] for p in prods.values()),
+        prods["__all__"] = {"code": "__all__", "name": {"excl_new": "TỔNG ĐỘC QUYỀN MỚI", "excl_old": "TỔNG ĐỘC QUYỀN CŨ"}.get(grp, "TỔNG TẤT CẢ THƯƠNG HIỆU"),
+                            "group": "", "group_label": "", "ci": -1, "rev": sum(p["rev"] for p in prods.values()),
                             "qty": sum(p["qty"] for p in prods.values()), "items": all_items,
                             "custs": {k: {x: v[x] for x in ("id", "code", "name", "sale", "qty", "rev")} for k, v in allc.items()}}
     out = []
-    for P in sorted(prods.values(), key=lambda x: (x["code"] != "__all__", x["code"] == "Khác", -x["rev"])):
+    for P in sorted(prods.values(), key=lambda x: (x["code"] != "__all__", x["group"] != "excl_new", x["code"] == "Khác", -x["rev"])):
         cs = sorted(P.pop("custs").values(), key=lambda x: -x["rev"])
         P["items"] = len(P["items"])                 # số mã hàng của dòng có bán trong kỳ
         for c in cs[:limit]:
@@ -1308,7 +1360,8 @@ def exclusive_top(from_d, to_d, sale=None, boss="all", limit=10):
     for c in custs:
         c["share"] = round(c["rev"] / total * 100, 2) if total else 0
     return {"from": from_d, "to": to_d, "total": total, "products": out, "brands": [p["code"] for p in out if p["code"] != "__all__"],
-            "customers": custs[:2000], "customers_n": len(custs)}
+            "customers": custs[:2000], "customers_n": len(custs), "grp": grp if grp in EXCL_LABEL else "all",
+            "brand_cfg": sorted(G.values(), key=lambda g: (g["group"] != "excl_new", -g["rev"], g["ci"]))}
 
 
 def exclusive(from_d, to_d, sale=None, boss="all"):
