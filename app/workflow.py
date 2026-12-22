@@ -815,12 +815,31 @@ def _card(t, st, user, names, ppl, now, hol, fc=None, tp=None):
             "files_need": _files_need(t, st, fc), "skip_files": _can_skip_files(user, t, tp)}
 
 
+def nav(user, tps=None):
+    """Mục con của Quy trình ở menu trái: ai thấy Báo cáo, trang mở khi bấm chữ Quy trình, số ý đúc rút chờ chính người này xét.
+    Chỉ để hiển thị — quyền xem dữ liệu vẫn do từng API kiểm."""
+    from . import lessons, lessons_review          # hai mô-đun này dùng lại workflow nên nạp ở đây
+    tps = templates() if tps is None else tps
+    rounds = lessons._scope(user) != set()          # xem được báo cáo đợt đúc rút (mọi phòng hoặc phòng mình)
+    ops = any(sees_all(user, tp, public=False) for tp in tps)
+    if user.get("role") == "admin":
+        home = "list"
+    elif (user.get("dept") or "").upper() == BOSS and (ops or rounds):
+        home = "dash"
+    elif can(user, "work_manage"):      # trưởng phòng, kể cả khi kiêm quản trị một quy trình
+        home = "todo"
+    else:
+        home = "list" if any(is_admin(user, tp) for tp in tps) or is_manager(user) else "todo"
+    return {"home": home, "report": ops or rounds, "ops": ops, "rounds": rounds, "ideas": lessons_review.badge(user)}
+
+
 @router.get("")
 def overview(user=Depends(current_user)):
-    from . import lessons, lessons_review          # hai mô-đun này dùng lại workflow nên nạp ở đây
+    from . import lessons
     ppl = people()
     mgr = is_manager(user)
     tps = templates()
+    menu = nav(user, tps)
     cnt, now, me = {}, _now(), user["username"]
     created = approve = 0
     load, jam = {}, {}
@@ -859,7 +878,7 @@ def overview(user=Depends(current_user)):
               for t in db.rows("SELECT code,name,grp,prefix FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
     return {"templates": tps, "hidden": hidden, "manage": mgr, "me": user["username"], "created": created, "approve": approve,
             "lessons": lessons.pending(me),                             # đợt đúc rút mình chưa gửi bài (số trên thẻ Đúc rút)
-            "ideas": lessons_review.badge(user),                          # số ý đúc rút chờ mình xét; None = không có quyền duyệt
+            "ideas": menu["ideas"], "nav": menu,                          # số ý đúc rút chờ mình xét; None = không có quyền duyệt
             "modes": MODES, "who": WHO,
             "approvers": APPROVERS, "sources": SOURCES,
             "field_types": FIELD_TYPES,
@@ -1026,13 +1045,14 @@ def my(kind: str = "todo", days: int = 30, user=Depends(current_user)):
 
 @router.get("/count")
 def count(user=Depends(current_user)):
-    """Số phiếu đang chờ chính mình xử lý (như "Việc của tôi"), hiện cạnh mục Quy trình ở menu trái."""
-    tps, ppl, n = {t["code"]: t for t in templates()}, people(), 0
+    """Số trên menu trái: phiếu đang chờ chính mình xử lý (như "Việc của tôi"), ý đúc rút chờ mình xét; và mục con nào được hiện."""
+    L = templates()
+    tps, ppl, n = {t["code"]: t for t in L}, people(), 0
     for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):
         tp = tps.get(t["tpl"])
         if tp and is_todo(user, t, _cur(t, steps_of(_load(t), tp)), ppl):
             n += 1
-    return {"todo": n}
+    return {"todo": n, **nav(user, L)}
 
 
 @router.get("/tickets/{tid}")

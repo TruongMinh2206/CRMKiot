@@ -160,28 +160,13 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .evgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:520px){.evgrid{grid-template-columns:1fr}}
 /* Quy trình: pipeline kéo thả */
 .wfmain{min-width:0}
-.wfnav{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;margin:0 0 12px}.wfnav>*{flex:none}.wfchip.wfoff{display:none}
-.wfchip b.me.lt{background:var(--brand-2);color:var(--brand)}.wfchip.on b.me.lt{background:var(--surface)}
-.wfchip.wfmg{margin-left:auto}.wfchip.wfmg .ic{transform:none}.wfchip.wfmg.on{border-color:var(--brand)}
 .wftb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}.wftbr{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.wftb #wfQ{flex:0 1 240px;min-width:150px}.wftt{font-size:16px;margin:0}
 .wftb .btn.gh{background:transparent;border-color:transparent;box-shadow:none;color:var(--text-2)}.wftb .btn.gh:hover{background:var(--surface-2);color:var(--text)}.wftb .btn.gh.on{background:var(--brand-2);color:var(--brand)}
-@media (max-width:760px){.wfnav{flex-wrap:wrap}.wfchip.wfmg{margin-left:0}.wftb #wfQ{flex:1 1 90px;min-width:0;order:5}.wftbr{order:6;flex-wrap:nowrap}.wftb .btn.gh{padding-left:10px;padding-right:10px}.wftb .btn.gh .wfbl,.wfchip.wfmg .wfbl{display:none}.wfchip.wfmg{width:32px;padding:0;justify-content:center}}.wfnsep{width:1px;height:20px;background:var(--border)}.wfpopw{position:relative}
-.wfchip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);font-size:14px;color:var(--text);cursor:pointer;white-space:nowrap}
-.wfchip:hover{background:var(--surface-2)}.wfchip.gh{border-color:transparent;background:none;color:var(--muted);padding:0 8px}.wfchip.gh:hover{background:var(--surface-2);color:var(--text)}
-.wfchip[data-code]{cursor:grab;-webkit-user-drag:none;user-select:none}.wfchip.drag{border-style:dashed;border-color:var(--brand);background:var(--brand-2)}.wfchip.drag>*{visibility:hidden}
-.wfghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}body.wfdragging,body.wfdragging *{cursor:grabbing!important;user-select:none}.wfchip .wfcpin{display:inline-flex;margin-left:-2px}.wfchip .wfcpin .ic{width:12px;height:12px;transform:none;color:var(--muted)}
-.wfpin{all:unset;flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:var(--r-sm);color:var(--muted);opacity:.55;cursor:pointer}.wfpin .ic{width:15px;height:15px}
-.wfpin:hover,.wfpin:focus-visible{background:var(--surface-2);opacity:1}.wfpin.on{color:var(--brand);opacity:1}.wfpin:focus-visible{outline:2px solid var(--brand)}.wfsiw .wfsimore{right:32px}
-.wfchip.sq{width:32px;padding:0;justify-content:center;border-radius:8px;margin-left:auto;color:var(--muted)}.wfchip.sq .ic{width:16px;height:16px;transform:none}.wfchip.on{background:var(--brand-2);border-color:var(--brand);color:var(--brand);font-weight:600}.wfchip:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
-.wfchip b{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}.wfchip b.me{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--brand);color:#fff;font-size:11.5px;font-weight:600}.wfchip .ic{width:14px;height:14px;transform:rotate(90deg)}
-.wfpop{position:absolute;top:calc(100% + 6px);left:0;z-index:120;width:300px;max-width:calc(100vw - 24px);max-height:min(70vh,560px);overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:0 8px 24px rgba(0,0,0,.08);padding:10px 8px;display:flex;flex-direction:column;gap:4px}
-.wfsq{width:100%;margin-bottom:4px}.wfsl{display:flex;flex-direction:column;gap:1px;margin-bottom:4px}
-.wfsh{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;border-radius:var(--r-sm)}
+@media (max-width:760px){.wftb #wfQ{flex:1 1 90px;min-width:0;order:5}.wftbr{order:6;flex-wrap:nowrap}.wftb .btn.gh{padding-left:10px;padding-right:10px}.wftb .btn.gh .wfbl{display:none}}
+.wfghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}body.wfdragging,body.wfdragging *{cursor:grabbing!important;user-select:none}
+.wfsh{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 2px;font-size:15px;font-weight:600;color:var(--text);cursor:pointer;border-radius:var(--r-sm)}.wfsh[disabled]{cursor:default}.wfsh .small{font-weight:400}
 .wfsh .ic{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}.wfsh[aria-expanded=false] .ic{transform:none}.wfsh:hover{color:var(--text-2)}
-.wfsi{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;padding:8px;border-radius:var(--r-md);font-size:14px;color:var(--text);cursor:pointer;line-height:1.3}
-.wfsi:hover{background:var(--surface-2)}.wfsi.on{background:var(--brand-2);color:var(--brand);font-weight:600}.wfsi .ic{width:16px;height:16px;flex:none;color:var(--muted)}.wfsi.on .ic{color:var(--brand)}.wfsi span{flex:1;min-width:0}
-.wfsi b{flex:none;font-size:12px;min-width:20px;text-align:right;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}.wfsi b.me{color:var(--brand);font-weight:600}
-.wfsi:focus-visible,.wfsh:focus-visible{outline:2px solid var(--brand);outline-offset:1px}.wflt{overflow-x:auto!important;max-width:100%}.wfmore{all:unset;flex:none;display:inline-grid;place-items:center;width:26px;height:24px;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.wfmore:hover,.wfmore:focus-visible{background:var(--surface-2);color:var(--text)}.wfmore:focus-visible{outline:2px solid var(--brand)}.wfmore .ic{width:18px;height:18px}
+.wfsh:focus-visible{outline:2px solid var(--brand);outline-offset:1px}.wflt{overflow-x:auto!important;max-width:100%}.wfmore{all:unset;flex:none;display:inline-grid;place-items:center;width:26px;height:24px;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.wfmore:hover,.wfmore:focus-visible{background:var(--surface-2);color:var(--text)}.wfmore:focus-visible{outline:2px solid var(--brand)}.wfmore .ic{width:18px;height:18px}
 .wfmenu{position:fixed;z-index:150;min-width:250px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:0 8px 24px rgba(0,0,0,.08);padding:4px}
 .wfmenu button{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-md);font-size:14px;cursor:pointer;color:var(--text)}.wfmenu button:hover,.wfmenu button:focus-visible{background:var(--surface-2)}
 .wfmenu button .ic{width:16px;height:16px;color:var(--muted);flex:none}.wfmenu button.bad,.wfmenu button.bad .ic{color:var(--bad)}.wfmenu hr{border:0;border-top:1px solid var(--border);margin:4px}.wfshw{display:flex;align-items:center;gap:2px}.wfshw .wfsh{flex:1;min-width:0}.wfgadd{all:unset;flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--brand);cursor:pointer;opacity:0;transition:opacity .12s}.wfgadd .ic{width:15px;height:15px}.wfshw:hover .wfgadd,.wfgadd:focus-visible{opacity:1}.wfgadd:hover{background:var(--brand-2)}.wfgadd:focus-visible{outline:2px solid var(--brand)}.wfsiw{position:relative;display:flex;align-items:center}.wfsiw .wfsi{flex:1;min-width:0}.wfsimore{position:absolute;right:4px;opacity:0;background:var(--surface)}.wfsiw:hover .wfsimore,.wfsimore:focus-visible,.wfsimore[aria-expanded=true]{opacity:1}.wfprog{flex:1 0 100%;width:100%;height:3px;border-radius:2px;background:var(--border);overflow:hidden;margin-top:4px}.wfprog i{display:block;height:100%;background:var(--bad)}@media (hover:none){.wfgadd,.wfsimore{opacity:1}}.wfrow{cursor:pointer}.wfrow:hover td{background:var(--surface-2)}
@@ -462,7 +447,6 @@ main a:not(.btn):not(.item){text-underline-offset:2px}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #main>*{animation:rise .2s ease-out both}#main>.topbar{position:relative;z-index:40}
 /* hiệu ứng rise tách mỗi khối con của #main thành một lớp riêng → khối có ô bật ra (dropdown) phải nổi trên khối sau, nếu không bị bảng đè */
-#main>.wfnav{position:relative;z-index:35}
 .tile{position:relative;overflow:hidden;--tc:var(--s1);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 7%,var(--surface)),var(--surface) 62%);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 .tile::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--tc)}
 .grid>.tile:nth-child(8n+2){--tc:var(--s3)}.grid>.tile:nth-child(8n+3){--tc:var(--s4)}.grid>.tile:nth-child(8n+4){--tc:var(--s2)}.grid>.tile:nth-child(8n+5){--tc:var(--s5)}.grid>.tile:nth-child(8n+6){--tc:var(--s7)}.grid>.tile:nth-child(8n+7){--tc:var(--s8)}.grid>.tile:nth-child(8n+8){--tc:var(--s6)}
@@ -783,6 +767,23 @@ nav a.item.active{background:var(--brand-2);color:var(--brand);font-weight:700;b
 .poshero{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.posstat{border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}.posstat span{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.posstat b{font-size:24px;line-height:1.2}.posstat small{color:var(--muted)}.posstat.ok b{color:var(--good)}.posstat.bad b{color:var(--bad)}.posbar{grid-column:1/-1}.posbar .row{gap:8px;align-items:baseline;margin-bottom:6px}.posbar b{font-size:20px}.pbar{height:10px;border-radius:6px;background:var(--border);overflow:hidden}.pbar i{display:block;height:100%;border-radius:6px}.poscl>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:15px}.poscl>div b{font-size:16px;white-space:nowrap}@media(max-width:640px){.poshero{grid-template-columns:1fr}}
 .ovclick{cursor:pointer}tr.ovclick:hover td{background:var(--hover,rgba(127,127,127,.08))}.card.tile.ovclick:hover{border-color:var(--s1)}
 .ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
+/* Quy trình: mục con ở menu trái, danh sách quy trình, việc của tôi */
+.navgrp{display:flex;align-items:center;gap:2px}.navgrp>a.item{flex:1;min-width:0}.navgrp>a.item.active.open{background:none;color:var(--text)}
+.navtg{all:unset;box-sizing:border-box;flex:none;width:28px;height:30px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.navtg:hover{background:var(--surface-2);color:var(--text)}.navtg:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.navtg .ic{width:14px;height:14px;transition:transform .15s}.navtg[aria-expanded=true] .ic{transform:rotate(90deg)}
+.navsub{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 18px;padding-left:8px;border-left:1px solid var(--border)}.navsub[hidden],.navsub a.item[hidden]{display:none}.navsub a.item{font-size:14.5px;padding:5px 8px}.navsub a.item>.ic{display:none}
+.app.navmin .navgrp{flex-direction:column}.app.navmin .navgrp>a.item{flex:none}.app.navmin .navtg{width:36px;height:18px}.app.navmin .navsub{margin:0 0 4px;padding:2px 0;border:0;border-block:1px solid var(--border)}.app.navmin .navsub a.item{padding:0}.app.navmin .navsub a.item>.ic{display:block;width:17px;height:17px}
+.wfcrumb{all:unset;cursor:pointer;font-size:14px;color:var(--brand);margin:0 0 4px;border-radius:var(--r-sm)}.wfcrumb:hover{text-decoration:underline}.wfcrumb:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.wfsq{width:320px;max-width:100%}.wfgh{font-size:15px;font-weight:600;margin:16px 0 8px}.wfmain>.wfgh:first-child,#wfGal>:first-child .wfgh,#wfGal>.wfgh{margin-top:0}
+.wfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:0 0 16px}
+.wfgc{position:relative;display:flex;flex-direction:column;min-height:84px;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);transition:border-color .15s}.wfgc:hover{border-color:var(--brand)}
+.wfgo{all:unset;box-sizing:border-box;flex:1;display:flex;flex-direction:column;gap:4px;padding:12px 42px 10px 14px;cursor:pointer;border-radius:inherit}.wfgo:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}.wfgo b{font-weight:600;line-height:1.35;overflow-wrap:anywhere}.wfgo .small{display:flex;gap:10px;flex-wrap:wrap}.wfgl{color:var(--bad-ink);font-weight:600}
+.wfstar{all:unset;position:absolute;top:6px;right:6px;width:32px;height:32px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.wfstar .ic{width:18px;height:18px}.wfstar:hover{background:var(--surface-2)}.wfstar.on{color:#c98a00}.wfstar.on .ic{fill:currentColor}.wfstar:focus-visible,.wfgm:focus-visible{outline:2px solid var(--brand)}
+.wfgf{display:flex;align-items:center;gap:6px;padding:0 8px 8px 14px;min-height:24px}.wfgf .wfmore{margin-left:auto}.wfgm{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--brand-2);color:var(--brand)}
+#wfPinRow .wfgo{-webkit-user-drag:none;user-select:none}.wfgc.drag{border-style:dashed;border-color:var(--brand);background:var(--brand-2)}.wfgc.drag>*{visibility:hidden}
+.wftodo table{table-layout:fixed;width:100%}.wftodo td{overflow-wrap:anywhere;white-space:normal}.wftodo .wfstn{display:inline;white-space:normal;max-width:none}.wftodo th.h{width:186px}.wftodo th.m{width:44px}.wftodo th.p{width:42%}
+.wftodo{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px;align-items:start}.wftodo.one{grid-template-columns:minmax(0,1fr)}.wftodo>.card{margin:0}.wftodo aside{display:grid;gap:12px;min-width:0}.wftodo aside .card{margin:0}@media (max-width:1100px){.wftodo{grid-template-columns:minmax(0,1fr)}}
+.wfpinl h3{margin:0 0 6px}.wfpinl button{all:unset;box-sizing:border-box;width:100%;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:7px 8px;border-radius:var(--r-sm);cursor:pointer;font-size:14px}.wfpinl button:hover{background:var(--surface-2)}.wfpinl button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}.wfpinl b{flex:none;font-size:12.5px;color:var(--brand)}
 </style>
 </head>
 <body>
@@ -854,6 +855,7 @@ const ICONS={
  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
  menu:'<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+ star:'<path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z"/>',
  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
  flow:'<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
@@ -913,7 +915,7 @@ const PAGES=[['overview','Tổng quan','overview'],['board','Bảng doanh số',
 const NAV_GROUPS=[['','overview board kpi'],['Khách hàng','sales customers trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Hàng hoá & đơn','products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
-const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='workflow'?'<b class="navn" id="navWf" hidden></b>':''}</a>`};
+const navLink=k=>{if(k==='workflow')return wfNavHTML();const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
   return out+pages.filter(p=>!done.has(p[0])).map(p=>navLink(p[0])).join('')}
@@ -946,7 +948,7 @@ function render(){
   const cp=$('#chpw');if(cp)cp.onclick=e=>{e.preventDefault();navSet(false,false);pwForm()};
   $('#navBtn').onclick=()=>navSet(true);$('#navClose').onclick=()=>navSet(false);$('#navScrim').onclick=()=>navSet(false);
   document.querySelectorAll('#nav a.item').forEach(a=>a.addEventListener('click',()=>navSet(false,false)));navSet(false,false);
-  loadPage();refreshSync();aiMount();liveStart();wfCount();
+  if(state.page==='workflow')wfRoute();loadPage();refreshSync();aiMount();liveStart();wfBadge();if(state.page==='workflow')wfNavSee();wfCount();
 }
 // Menu hamburger chỉ dùng trên điện thoại. Khi đóng, menu "trơ" (không tab tới được); khi mở, focus vào mục đang xem
 const navMob=matchMedia('(max-width:760px)');
@@ -984,9 +986,10 @@ async function refreshSync(){try{const s=await api('/status');const el=$('#syncb
   state._busy=busy;
   el.innerHTML=`<span class="dot ${busy?'busy':''}"></span>${busy?esc(s.sync.progress||'Đang xử lý'):'Đồng bộ: '+(s.last_sync?dmy(s.last_sync)+' '+s.last_sync.slice(11,16):'chưa')}`;
   if(busy)setTimeout(refreshSync,3000)}catch{}}
-const hashPage=()=>(location.hash.slice(1)||'overview').split('?')[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu)
-window.addEventListener('hashchange',()=>{state.page=hashPage();render()});
-async function boot(){state.page=hashPage();try{state.sales=await api('/sales')}catch{}render()}
+const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu) · #workflow/trang-con (wfRoute)
+window.addEventListener('hashchange',()=>{const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
+// Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) để không lẫn sang người sau
+async function boot(){state.page=hashPage();state.wf=null;state.wfN=null;state.lsTd=[];API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{})]);render()}
 
 // ============================================================================
 // Pages
@@ -1534,21 +1537,54 @@ const WF_DEPT={BGD:'Ban giám đốc',SALE:'Kinh doanh',KT:'Kế toán',KHO:'Kho
 const WF_ACT={create:'Tạo phiếu',next:'Chuyển bước',approve:'Duyệt',done:'Hoàn thành',back:'Trả lại',fail:'Thất bại / huỷ',assign:'Giao việc',claim:'Nhận việc',comment:'Ghi chú',invoice:'KiotViet',reopen:'Mở lại',edit:'Sửa thông tin',due:'Sửa hạn',forward:'Chuyển tiếp',file:'Tải chứng từ',file_del:'Gỡ chứng từ',alt:'Kết quả khác',alert:'Cảnh báo từ KiotViet',alert_ok:'Đã kiểm tra cảnh báo',submit:'Gửi duyệt',reject:'Chưa duyệt, trả lại người làm'};
 const wfUrl=()=>{const W=state.wf;return `/wf/board?tpl=${encodeURIComponent(W.tpl)}&days=${W.days}&q=${encodeURIComponent(W.q)}`};
 // Đầu trang: hàng thẻ (Việc của tôi · Tôi tạo · các quy trình đang có việc) + nút "Tất cả quy trình" mở danh sách đầy đủ theo nhóm
-// (giống Base: tìm, gập / mở nhóm, + thêm quy trình). Không chiếm cột riêng nên menu chính của CRM vẫn mở.
-// state.wf.view: board (bảng một quy trình) | todo (việc của tôi, mọi quy trình) | created (phiếu tôi tạo) | manage (quản lý quy trình)
-function wfInit(){if(state.wf)return;let tpl='xld',fold={},mode='board';try{tpl=localStorage.getItem('crm-wf-tpl')||tpl;mode=localStorage.getItem('crm-wf-mode')||mode;fold=JSON.parse(localStorage.getItem('crm-wf-fold')||'{}')||{}}catch(e){}
-    state.wf={tpl,fold,view:'board',mode,sel:new Set(),selOn:false,repDays:30,mine:0,q:'',sq:'',days:7}}
+// Các trang con nằm ở menu trái (wfNavHTML), mỗi trang một địa chỉ #workflow/… nên tải lại và nút Quay lại của trình duyệt giữ đúng chỗ.
+// state.wf.view: todo (việc của tôi) | created (phiếu tôi tạo) | list (danh sách quy trình) | board (bảng một quy trình) | manage (quản lý quy trình)
+//   | dash (báo cáo) | lessons (đúc rút) | '' = trang mặc định theo vai trò (máy chủ trả ở nav.home)
+function wfInit(){if(state.wf)return;let tpl='xld',mode='board';try{tpl=localStorage.getItem('crm-wf-tpl')||tpl;mode=localStorage.getItem('crm-wf-mode')||mode}catch(e){}
+    state.wf={tpl,fold:wfStored('fold',{}),view:'',mode:mode==='report'?'board':mode,sel:new Set(),selOn:false,repDays:30,mine:0,q:'',sq:'',days:7,sy:{}}}
+const WF_AT={todo:'todo',created:'created',list:'list',manage:'manage',report:'dash'};
+function wfHash(){const W=state.wf,L=W.ls;return '#workflow/'+(W.view==='board'?'board/'+encodeURIComponent(W.tpl)+(W.mode==='report'?'/report':''):W.view==='dash'?'report':W.view!=='lessons'?W.view:'lessons'+(!L?'':L.post?'/post/'+L.post:L.tab==='sum'&&L.rep?'/rep/'+L.rep:'/'+L.tab))}
+// Đọc địa chỉ vào state.wf. #workflow = trang mặc định; #workflow?t=12 = mở phiếu trên trang đang xem
+function wfRoute(){wfInit();const W=state.wf,[p,q='']=location.hash.slice(1).split('?');let A=[];try{A=p.split('/').map(decodeURIComponent)}catch(e){}const[,v,a,b]=A;
+  if(!v){if(!/(^|&)t=\d/.test(q))W.view='';return}
+  if(v==='board'&&a){if(a!==W.tpl){W.tpl=a;W.q=''}W.view='board';W.mode=b==='report'?'report':W.mode==='report'?'board':W.mode;return}
+  if(v==='lessons'){const L=lsSt(),was=L.post;W.view='lessons';L.post=0;
+    if(a==='post'&&+b)L.post=+b;else if(a==='rep'&&+b){L.tab='sum';L.rep=+b}else{L.rep=0;L.tab=['mine','lib','sum','rev'].includes(a)?a:(state.wfN||{}).ideas?'rev':'mine'}
+    if(was&&!L.post)W.toY=L.y||0;return}
+  W.view=WF_AT[v]||''}
+function wfHashGo(){if(!/[?&]t=\d/.test(location.hash))closeModal();const W=state.wf,v0=W.view;wfRoute();if(W.toY==null&&W.view!==v0)W.toY=W.sy[W.view]||0;return wfRun()}
+const wfRun=()=>{state._nav=(state._nav||0)+1;return workflow().catch(e=>{if(e.message==='stale'||e.message==='401')return;console.error(e);const m=$('#main');if(m)m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`})};
+const wfPush=()=>{const h=wfHash();if(state.page==='workflow'&&location.hash!==h)history.pushState(null,'',h)};
 async function workflow(){wfInit();
-  const W=state.wf;W.meta=await api('/wf');if(!W.meta.templates.some(t=>t.code===W.tpl))W.tpl=(W.meta.templates[0]||{}).code;
-  if(W.view==='manage'&&!W.meta.manage||W.view==='dash'&&!W.meta.templates.some(t=>t.all))W.view='board';
-  if(W.view==='board'){W.d=await api(wfUrl());if(W.mode==='report')W.rep=await api(`/wf/report?tpl=${encodeURIComponent(W.tpl)}&days=${W.repDays}`)}else if(W.view==='todo'||W.view==='created')W.list=await api('/wf/my?kind='+W.view);else if(W.view==='lessons')await lsLoad();
-  wfDraw();wfCount();const lk=location.hash.match(/[?&]t=(\d+)/);if(lk){history.replaceState(null,'','#workflow');wfOpen(+lk[1]).catch(()=>{})}}
+  const W=state.wf;W.meta=await api('/wf');const M=W.meta,has=M.templates.some(t=>t.code===W.tpl);
+  if(!has){if(W.view==='board'){W.view='list';toast('Quy trình này không có hoặc bạn không được xem','err')}W.tpl=(M.templates[0]||{}).code}
+  if(!W.view||W.view==='manage'&&!M.manage||W.view==='dash'&&!M.nav.report)W.view=M.nav.home;
+  if(W.view==='board'){W.d=await api(wfUrl());if(W.mode==='report')W.rep=await api(`/wf/report?tpl=${encodeURIComponent(W.tpl)}&days=${W.repDays}`)}
+  else if(W.view==='todo'||W.view==='created')[W.list,W.made,state.lsTd]=await Promise.all([api('/wf/my?kind=todo'),W.view==='created'?api('/wf/my?kind=created'):null,api('/wf/lessons/todo?_='+Date.now(),{mute:true}).then(r=>r.items).catch(()=>[])]);
+  else if(W.view==='dash')W.rd=M.nav.rounds?(await api('/wf/lessons/summary?_='+Date.now()).catch(()=>({rounds:null}))).rounds:null;
+  else if(W.view==='lessons')await lsLoad();
+  if(state.page!=='workflow')return;const lk=location.hash.match(/[?&]t=(\d+)/),h=wfHash();if(location.hash!==h)history.replaceState(null,'',h);
+  wfDraw();wfCount();if(W.toY!=null){scrollTo(0,W.toY);W.toY=null}if(lk)wfOpen(+lk[1]).catch(()=>{})}
 async function wfReload(){if(state.page!=='workflow')return;try{await workflow()}catch(e){}}
-// Số phiếu chờ mình xử lý (như "Việc của tôi") cạnh mục Quy trình ở menu trái
-function wfBadge(n){const b=$('#navWf');if(!b)return;b.hidden=!n;b.textContent=n>99?'99+':n||'';b.title=n?n+' phiếu quy trình đang chờ bạn xử lý':''}
+// ---- Quy trình ở menu trái: chữ mở trang mặc định, mũi tên chỉ thu / mở 4 mục con ----
+const WF_SUB=[['todo','Việc của tôi','tasks'],['list','Danh sách quy trình','flow'],['lessons','Đúc rút','pencil'],['report','Báo cáo','trend']];
+const wfSubAt=()=>state.page!=='workflow'||!state.wf?'':{created:'todo',board:'list',manage:'list',dash:'report'}[state.wf.view]||state.wf.view;
+const wfNavOpen=()=>{const v=wfStored('nav',null);return v===null?state.page==='workflow':!!v};
+function wfNavHTML(){const op=wfNavOpen(),on=state.page==='workflow',N=state.wfN||{};
+  return `<div class="navgrp${on?' in':''}"><a class="item${on?' active':''}" id="navWfA" href="#workflow" title="Quy trình" onclick="wfNavTgl(true)">${pgIco('workflow')}<span class="lbl">Quy trình</span><b class="navn" id="navWf" hidden></b></a><button class="navtg" id="navWfT" onclick="wfNavTgl()" aria-expanded="${op}" aria-controls="navWfS" aria-label="Các mục của Quy trình" title="Thu / mở các mục">${ic('chevron')}</button></div>
+    <div class="navsub" id="navWfS" role="group" aria-label="Quy trình"${op?'':' hidden'}>${WF_SUB.map(([k,l,i])=>`<a class="item sub" data-k="${k}" href="#workflow/${k}" title="${l}"${k==='report'&&!N.report?' hidden':''}>${ic(i)}<span class="lbl">${l}</span>${k==='todo'||k==='lessons'?'<b class="navn" hidden></b>':''}</a>`).join('')}</div>`}
+function wfNavTgl(open){const b=$('#navWfT'),op=open===undefined?b.getAttribute('aria-expanded')!=='true':open;wfStore('nav',op);b.setAttribute('aria-expanded',op);$('#navWfS').hidden=!op;wfBadge();wfNavSee()}
+// Menu dài hơn màn hình: cuộn riêng menu để thấy đủ các mục con của Quy trình
+function wfNavSee(){const n=$('#navWfS'),nav=n&&n.closest('nav');if(!n||n.hidden)return;const d=n.getBoundingClientRect().bottom+12-nav.getBoundingClientRect().bottom;if(d>0)nav.scrollTop+=d}
+// Số và mục đang xem trên menu. Đang mở các mục con thì số nằm ở mục con; thu lại thì số phiếu đến lượt hiện cạnh chữ Quy trình
+function wfBadge(){const S=$('#navWfS'),N=state.wfN||{};if(!S)return;const at=wfSubAt(),op=!S.hidden;
+  const put=(b,n,t)=>{b.hidden=!n;b.textContent=n>99?'99+':n||'';b.title=n?n+t:''},T=' phiếu quy trình đang chờ bạn xử lý';put($('#navWf'),op?0:N.todo,T);
+  S.querySelectorAll('a').forEach(a=>{const k=a.dataset.k,on=k===at,b=a.querySelector('.navn');a.classList.toggle('active',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');if(k==='report')a.hidden=!N.report;
+    if(b)k==='todo'?put(b,N.todo,T):put(b,N.ideas,' ý đúc rút đang chờ bạn xét')});
+  const A=$('#navWfA');A.classList.toggle('open',op);!op&&at?A.setAttribute('aria-current','page'):A.removeAttribute('aria-current')}
 // gom nhiều lần gọi liền nhau thành 1, giãn ngẫu nhiên vài giây: mọi máy nhận cùng một sự kiện không hỏi máy chủ cùng lúc
 let wfCntT=0;function wfCount(){if(!state.user||!$('#navWf'))return;clearTimeout(wfCntT);wfCntT=setTimeout(wfCountNow,500+Math.random()*2500)}
-async function wfCountNow(){if(!state.user||!$('#navWf'))return;try{const r=await api('/wf/count?_='+Date.now(),{quiet:true});wfBadge(r.todo)}catch(e){}}
+async function wfCountNow(){if(!state.user||!$('#navWf'))return;try{state.wfN=await api('/wf/count?_='+Date.now(),{quiet:true,mute:true});wfBadge()}catch(e){}}
 // Lọc bảng ngay trên trình duyệt: hạn (due) + Đến lượt bạn (fme) / Chưa ai nhận (fu) / Cần kiểm tra (fa). Giữ nguyên khi đổi quy trình.
 const wfDueK=t=>t.status!=='open'?'':t.over?'over':t.due&&t.left!=null&&t.left<=60?'soon':'ok';
 function wfPass(t,anyDue){const W=state.wf,k=W.due||'all';if(W.fme&&!(t.status==='open'&&t.todo))return false;if(W.fu&&(t.status!=='open'||t.assignee||t.hold)||W.fa&&!t.alert)return false;
@@ -1567,85 +1603,58 @@ function wfFilterBar(T){const W=state.wf,k0=W.due||'all',open=T.filter(t=>t.stat
     ${W.fw!=null?`<span class="tag info wffw">Người xử lý: ${esc(W.fw?wfName(W.fw):'Chưa ai nhận')}<button onclick="wfF('fw',null)" aria-label="Bỏ lọc người xử lý">×</button></span>`:''}
     ${any?`<span class="small muted">Đang hiện ${shown} / ${T.length} phiếu</span><button class="wfclr" onclick="wfF()">Bỏ lọc</button>`:''}
     <span class="wfhelp" tabindex="0" title="Kéo thẻ sang cột kế tiếp để chuyển bước · kéo về cột trước để trả lại · bấm thẻ để xem chi tiết">Cách dùng</span></div>`}
-function wfGo(view,tpl,me){const W=state.wf;W.view=view;W.pop=false;if(me){wfResetF();W.fme=true}if(tpl&&tpl!==W.tpl){W.tpl=tpl;W.q='';try{localStorage.setItem('crm-wf-tpl',tpl)}catch(e){}}
-  if(view==='board')wfStore('recent',[W.tpl,...wfStored('recent',[]).filter(c=>c!==W.tpl)].slice(0,3));return workflow()}
-// Hàng thẻ của từng người (lưu trên trình duyệt, theo tài khoản): quy trình đã ghim (mặc định 3 quy trình chính) + 3 quy trình mở gần đây
+function wfGo(view,tpl,me,back){const W=state.wf,v0=W.view;W.sy[v0]=scrollY;if(view==='board'&&v0!=='board')W.src=v0;W.view=view;W.toY=back?W.sy[view]||0:0;if(me){wfResetF();W.fme=true}
+  if(tpl&&tpl!==W.tpl){W.tpl=tpl;W.q='';try{localStorage.setItem('crm-wf-tpl',tpl)}catch(e){}}wfPush();return wfRun()}
+// Lưu trên trình duyệt, tách theo tài khoản (và theo địa chỉ CRM, nên bản thử không lẫn bản thật): quy trình đã ghim, nhóm đang gập, menu đang mở
 function wfStored(k,def){try{const v=localStorage.getItem(`crm-wf-${k}:${state.user.username}`);if(v)return JSON.parse(v)}catch(e){}return def}
 function wfStore(k,v){try{localStorage.setItem(`crm-wf-${k}:${state.user.username}`,JSON.stringify(v))}catch(e){}}
 const wfPins=()=>wfStored('pins',['xld','huydon','hoankho']);
-function wfPin(code){const p=wfPins(),i=p.indexOf(code);if(i<0)p.push(code);else p.splice(i,1);wfStore('pins',p);wfAllToggle(true)}
+const wfPinned=()=>wfPins().map(c=>state.wf.meta.templates.find(t=>t.code===c)).filter(Boolean);
+function wfPin(code,btn){const p=wfPins(),i=p.indexOf(code),row=!!btn.closest('#wfPinRow');if(i<0)p.push(code);else p.splice(i,1);wfStore('pins',p);wfGalRe();
+  const f=(row?null:$('#wfGrps'))||$('#wfGal'),b=f&&f.querySelector(`[data-star="${CSS.escape(code)}"]`);(b||$('#wfSq')).focus({preventScroll:true})}
 // Kéo thẻ quy trình để đổi chỗ (như kéo biểu tượng trên màn hình Windows): giữ chuột kéo quá vài px thì có bóng thẻ chạy
 // theo chuột, chỗ cũ thành ô trống nét đứt; các thẻ khác trượt ra chừa chỗ. Thả ra thì lưu thứ tự (thẻ được kéo tự thành đã ghim)
 let wfDrag=null,wfDragAt=0;
-document.addEventListener('pointerdown',e=>{const el=e.button===0&&e.pointerType!=='touch'&&e.target.closest('#wfNav .wfchip[data-code]');
+document.addEventListener('pointerdown',e=>{const el=e.button===0&&e.pointerType!=='touch'&&!e.target.closest('.wfstar,.wfmore,.wfgm')&&e.target.closest('#wfPinRow .wfgc[data-code]');
   if(el)wfDrag={el,x:e.clientX,y:e.clientY,on:false}});
 document.addEventListener('pointermove',e=>{const D=wfDrag;if(!D)return;
   if(!D.on){if(Math.hypot(e.clientX-D.x,e.clientY-D.y)<6)return;const r=D.el.getBoundingClientRect();
     D.on=true;D.dx=D.x-r.left;D.dy=D.y-r.top;D.ghost=D.el.cloneNode(true);D.ghost.classList.add('wfghost');D.ghost.style.width=r.width+'px';
     document.body.appendChild(D.ghost);D.el.classList.add('drag');document.body.classList.add('wfdragging')}
   e.preventDefault();D.ghost.style.transform=`translate(${e.clientX-D.dx}px,${e.clientY-D.dy}px) rotate(-2deg)`;
-  const t=document.elementFromPoint(e.clientX,e.clientY),c=t&&t.closest('#wfNav .wfchip[data-code]');if(!c||c===D.el)return;
+  const t=document.elementFromPoint(e.clientX,e.clientY),c=t&&t.closest('#wfPinRow .wfgc[data-code]');if(!c||c===D.el)return;
   const r=c.getBoundingClientRect(),ref=e.clientX>r.left+r.width/2?c.nextSibling:c;if(ref===D.el||ref===D.el.nextSibling)return;
-  const L=[...document.querySelectorAll('#wfNav .wfchip[data-code]')],at=new Map(L.map(x=>[x,x.getBoundingClientRect()]));
+  const L=[...document.querySelectorAll('#wfPinRow .wfgc[data-code]')],at=new Map(L.map(x=>[x,x.getBoundingClientRect()]));
   c.parentNode.insertBefore(D.el,ref);
   L.forEach(x=>{const a=at.get(x),b=x.getBoundingClientRect(),dx=a.left-b.left,dy=a.top-b.top;if(dx||dy)x.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:180,easing:'ease-out'})})});
 function wfDragEnd(save){const D=wfDrag;wfDrag=null;if(!D||!D.on)return;wfDragAt=Date.now();D.ghost.remove();D.el.classList.remove('drag');document.body.classList.remove('wfdragging');
-  if(save){const old=wfPins(),dom=[...document.querySelectorAll('#wfNav .wfchip[data-code]')].map(b=>b.dataset.code);
+  if(save){const old=wfPins(),dom=[...document.querySelectorAll('#wfPinRow .wfgc[data-code]')].map(b=>b.dataset.code);
     const keep=dom.filter(c=>old.includes(c)||c===D.el.dataset.code);wfStore('pins',[...keep,...old.filter(c=>!keep.includes(c))])}
-  wfNavRe()}
+  wfGalRe()}
 document.addEventListener('pointerup',()=>wfDragEnd(true));
 document.addEventListener('pointercancel',()=>wfDragEnd(false));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wfDrag&&wfDrag.on)wfDragEnd(false)});
-document.addEventListener('click',e=>{if(Date.now()-wfDragAt<300&&e.target.closest('#wfNav')){e.stopImmediatePropagation();e.preventDefault()}},true);
-function wfMgr(){const W=state.wf;if(W.view==='manage')return wfGo(W.back&&W.back!=='manage'?W.back:'board');W.back=W.view;return wfGo('manage')}
-function wfFold(k){const W=state.wf;W.fold[k]=!W.fold[k];try{localStorage.setItem('crm-wf-fold',JSON.stringify(W.fold))}catch(e){}const s=$('#wfSide');if(s)s.innerHTML=wfSide()}
-function wfSq(v){state.wf.sq=v;const s=$('#wfSide');if(!s)return;s.innerHTML=wfSide();const q=$('#wfSq');q.focus();q.setSelectionRange(v.length,v.length)}
+document.addEventListener('click',e=>{if(Date.now()-wfDragAt<300&&e.target.closest('#wfPinRow')){e.stopImmediatePropagation();e.preventDefault()}},true);
+function wfFold(k){const W=state.wf;W.fold[k]=!W.fold[k];wfStore('fold',W.fold);wfGalRe();const b=[...document.querySelectorAll('#wfGal .wfsh')].find(x=>x.dataset.g===k);if(b)b.focus({preventScroll:true})}
+function wfSq(v){state.wf.sq=v;wfGalRe()}                 // chỉ vẽ lại danh sách, không đụng ô đang gõ (bộ gõ tiếng Việt)
+function wfGalRe(){const g=$('#wfGal');if(g)g.innerHTML=wfGalList()}
 const wfTip=t=>`${t.mine?t.mine+' phiếu đang chờ bạn · ':''}${t.name}${t.open?' · '+t.open+' phiếu đang chạy':''}${t.over?' · '+t.over+' quá hạn':''}`;
-function wfSide(){const W=state.wf,M=W.meta,T=M.templates,q=(W.sq||'').trim().toLowerCase();
-  const it=(on,go,icon,label,n,me,tip)=>`<button class="wfsi${on?' on':''}" onclick="${go}" ${on?'aria-current="page"':''} title="${esc(tip||label)}">${ic(icon)}<span>${esc(label)}</span>${n?`<b class="${me?'me':''}">${n}</b>`:''}</button>`;
-  const sec=(k,title,body,add)=>{const open=q||!W.fold[k];return `<div class="wfsg"><div class="wfshw"><button class="wfsh" onclick="wfFold('${esc(k)}')" aria-expanded="${!!open}">${esc(title)}${ic('chevron')}</button>${add&&M.manage?`<button class="wfgadd" onclick="wfAdd(${esc(JSON.stringify(k))})" title="Thêm quy trình vào nhóm ${esc(title)}" aria-label="Thêm quy trình vào nhóm ${esc(title)}">${ic('plus')}</button>`:''}</div>${open?`<div class="wfsl">${body}</div>`:''}</div>`};
-  const pins=wfPins();
-  const itT=t=>{const b=it(W.view==='board'&&W.tpl===t.code,`wfGo('board','${esc(t.code)}')`,'flow',t.name,t.mine,true,wfTip(t)),on=pins.includes(t.code);
-    const pin=`<button class="wfpin${on?' on':''}" onclick="wfPin('${esc(t.code)}')" aria-pressed="${on}" aria-label="${on?'Bỏ ghim':'Ghim'} ${esc(t.name)}" title="${on?'Bỏ ghim khỏi hàng thẻ':'Ghim lên hàng thẻ'}">${ic('pin')}</button>`;
-    return `<div class="wfsiw">${b}${pin}${M.manage?`<button class="wfmore wfsimore" onclick="wfTplMenu(this,'${esc(t.code)}')" aria-label="Thao tác với quy trình ${esc(t.name)}" aria-haspopup="menu">${ic('more')}</button>`:''}</div>`};
-  const G=wfByGroup(T);
-  let out=`<input class="f wfsq" id="wfSq" placeholder="Tìm quy trình" value="${esc(W.sq||'')}" aria-label="Tìm quy trình" oninput="wfSq(this.value)">`;
-  const groups=Object.entries(G).map(([g,L])=>{L=L.filter(t=>!q||t.name.toLowerCase().includes(q));if(!L.length)return '';
-    return sec(g,g,L.map(itT).join(''),1)}).join('');
-  return out+(groups||'<div class="wfempty">Không có quy trình phù hợp</div>')+(M.manage&&!q?sec('_mgr','Quản lý',it(false,'wfAdd()','plus','Tạo mới quy trình',0,false,'Tạo quy trình mới với 1 bước, tự thêm bước sau')
-    +it(false,"wfAdd('',1)",'flow','Tạo quy trình từ mẫu',0,false,'Sao chép các bước của một quy trình có sẵn')
-    +((M.hidden||[]).length?it(W.view==='manage',"wfGo('manage')",'settings','Quy trình đã ẩn',M.hidden.length,false,'Xem / hiện lại quy trình đã ẩn'):'')):'')}
-function wfNav(){const W=state.wf,M=W.meta,T=M.templates,mine=T.reduce((a,t)=>a+(t.mine||0),0);
-  // số: "Việc của tôi" chấm xanh đậm (chỗ nhìn đầu tiên); số trên từng quy trình xanh nhạt (me='lt'). Thẻ đã ghim không hiện biểu tượng ghim nữa
-  const chip=(on,go,label,n,me,tip,code)=>`<button class="wfchip${on?' on':''}" onclick="${go}" ${on?'aria-current="page"':''} title="${esc(tip||label)}"${code?` data-code="${esc(code)}"`:''}><span>${esc(label)}</span>${n?`<b class="${me?'me':''}${me==='lt'?' lt':''}">${n}</b>`:''}</button>`;
-  // hiện: quy trình có việc chờ bạn (luôn hiện) + đã ghim + đang xem + mở gần đây.
-  // Thứ tự: quy trình đã ghim theo thứ tự người dùng kéo, rồi các quy trình còn lại theo danh sách quy trình
-  const pins=wfPins(),rec=wfStored('recent',[]),pi=c=>{const i=pins.indexOf(c);return i<0?1e3:i};
-  const act=T.map((t,i)=>[t,i]).filter(([t])=>t.mine||pins.includes(t.code)||rec.includes(t.code)||W.view==='board'&&t.code===W.tpl)
-    .sort((a,b)=>pi(a[0].code)-pi(b[0].code)||a[1]-b[1]).map(x=>x[0]);
-  const dash=T.some(t=>t.all)?chip(W.view==='dash',"wfGo('dash')",'Tổng quan',0,false,'Mọi quy trình: đang chạy, quá hạn, bước đang ùn'):'';
-  return `<div class="wfnav" id="wfNav" role="navigation" aria-label="Chọn quy trình">${dash}${chip(W.view==='todo',"wfGo('todo')",'Việc của tôi',mine,true,'Phiếu ở mọi quy trình đang chờ bạn xử lý'+(M.approve?` · ${M.approve} phiếu chờ bạn duyệt`:''))}${chip(W.view==='created',"wfGo('created')",'Tôi tạo',0,false,'Phiếu bạn tạo'+(M.created?` (${M.created})`:''))}${chip(W.view==='lessons',"lsHome()",'Đúc rút',(M.lessons||0)+(M.ideas||0),'lt','Đúc rút kinh nghiệm'+(M.lessons?` · ${M.lessons} đợt bạn chưa gửi bài`:'')+(M.ideas?` · ${M.ideas} ý chờ bạn xét`:''))}<span class="wfnsep" aria-hidden="true"></span>
-    ${act.map(t=>chip(W.view==='board'&&W.tpl===t.code,`wfGo('board','${esc(t.code)}',!!event.target.closest('b.me'))`,t.name,t.mine,'lt',wfTip(t)+(pins.includes(t.code)?' · đã ghim':'')+' · kéo để đổi chỗ',t.code)).join('')}
-    <div class="wfpopw"><button class="wfchip gh" onclick="wfAllToggle()" aria-haspopup="true" aria-expanded="${!!W.pop}" title="Tất cả ${T.length} quy trình, theo nhóm"><span class="wfmn" data-n="${T.length-act.length}">${wfMoreTxt(T.length-act.length)}</span> ${ic('chevron')}</button>${W.pop?`<div class="wfpop" id="wfSide" role="dialog" aria-label="Tất cả quy trình">${wfSide()}</div>`:''}</div>
-    ${M.manage?`<button class="wfchip gh wfmg${W.view==='manage'?' on':''}" onclick="wfMgr()" title="${W.view==='manage'?'Đóng Quản lý quy trình':'Quản lý quy trình: thêm, ẩn, sửa các bước'}"${W.view==='manage'?' aria-current="page"':''} aria-label="Quản lý quy trình">${ic('tools')}<span class="wfbl"> Quản lý</span></button>`:''}</div>`}
-const wfMoreTxt=n=>n>0?(matchMedia('(max-width:760px)').matches?`+${n} khác`:`+${n} quy trình khác`):'Tất cả quy trình';
-const wfTb=(l,r)=>`<div class="wftb">${l}<div class="wftbr">${r}</div></div>`;   // hàng công cụ dưới thanh thẻ quy trình; cụm nút phải luôn đi cùng nhau, canh phải (kể cả khi xuống dòng)
-// Giữ thanh thẻ trên một dòng (máy tính): thẻ quy trình không vừa thì ẩn bớt từ cuối (trừ thẻ đang xem), gộp vào "+N quy trình khác"
-function wfNavFit(){const n=$('#wfNav');if(!n)return;const cs=[...n.querySelectorAll('.wfchip[data-code]')];cs.forEach(c=>c.classList.remove('wfoff'));
-  const m=n.querySelector('.wfmn');if(m)m.textContent=wfMoreTxt(+m.dataset.n);const mob=matchMedia('(max-width:760px)').matches;
-  // điện thoại: cho xuống dòng nhưng tối đa 2 dòng thẻ; máy tính: một dòng
-  const over=()=>{if(mob)return n.offsetHeight>2*32+8+2;const L=n.lastElementChild;return L&&L.getBoundingClientRect().right>n.getBoundingClientRect().right+1};
-  const hide=cs.filter(c=>!c.classList.contains('on')).reverse();let k=0;
-  while(over()&&k<hide.length){hide[k++].classList.add('wfoff');if(m)m.textContent=wfMoreTxt(+m.dataset.n+k)}}
-function wfNavRe(){const n=$('#wfNav');if(n){n.outerHTML=wfNav();wfNavFit()}}
-let wfFitT=0;addEventListener('resize',()=>{clearTimeout(wfFitT);wfFitT=setTimeout(()=>{if(state.page==='workflow')wfNavFit()},120)});
-function wfAllToggle(open){const W=state.wf;W.pop=open===undefined?!W.pop:open;if(!W.pop)W.sq='';if(!$('#wfNav'))return;wfNavRe();
-  const p=$('#wfSide');if(!p)return;const r=p.getBoundingClientRect();if(r.right>innerWidth-8)p.style.left=(innerWidth-8-r.right)+'px';$('#wfSq').focus()}
-// bấm ra ngoài: chỉ gỡ ô bật ra, không vẽ lại hàng thẻ — vẽ lại ngay lúc nhấn chuột làm mất lượt bấm vào thẻ quy trình khác
-function wfAllClose(){const W=state.wf;W.pop=false;W.sq='';const p=$('#wfSide');if(p)p.remove();const b=$('#wfNav .wfpopw>button');if(b)b.setAttribute('aria-expanded','false')}
-document.addEventListener('mousedown',e=>{const W=state.wf;if(W&&W.pop&&state.page==='workflow'&&!e.target.closest('.wfpopw,.wfmenu'))wfAllClose()});
-document.addEventListener('keydown',e=>{const W=state.wf;if(e.key==='Escape'&&W&&W.pop&&state.page==='workflow'&&!document.querySelector('.wfmenu'))wfAllToggle(false)});
-function wfLive(){if(state.page!=='workflow')return;if(liveBusy()||state.wf&&state.wf.pop){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,2500);return}wfReload()}   // đang mở danh sách quy trình: chờ, không vẽ lại giữa lúc gõ tìm
+const wfTb=(l,r)=>`<div class="wftb">${l}<div class="wftbr">${r}</div></div>`;   // hàng công cụ đầu trang; cụm nút phải luôn đi cùng nhau, canh phải (kể cả khi xuống dòng)
+// ---- Danh sách quy trình: ghim thường dùng ở trên (kéo để đổi chỗ), bên dưới theo nhóm ----
+function wfOpenTpl(code,me){const W=state.wf;wfResetF();if(W.mode==='report')W.mode='board';return wfGo('board',code,me)}
+function wfGalCard(t){const c=esc(JSON.stringify(t.code)),on=wfPins().includes(t.code),n=esc(t.name);
+  return `<div class="wfgc" data-code="${esc(t.code)}"><button class="wfgo" onclick="wfOpenTpl(${c})" title="${esc(wfTip(t))}"><b>${n}</b><span class="small muted"><span>${t.open} đang xử lý</span>${t.over?`<span class="wfgl">${t.over} quá hạn</span>`:''}</span></button>
+    <button class="wfstar${on?' on':''}" data-star="${esc(t.code)}" onclick="wfPin(${c},this)" aria-pressed="${on}" aria-label="${on?'Bỏ ghim':'Ghim'} ${n}" title="${on?'Bỏ ghim':'Ghim lên đầu trang'}">${ic('star')}</button>
+    ${t.mine||state.wf.meta.manage?`<div class="wfgf">${t.mine?`<button class="wfgm" onclick="wfOpenTpl(${c},true)" title="Chỉ xem phiếu đang chờ bạn">${t.mine} chờ bạn</button>`:''}${state.wf.meta.manage?`<button class="wfmore" onclick="wfTplMenu(this,${c})" aria-label="Thao tác với quy trình ${n}" aria-haspopup="menu">${ic('more')}</button>`:''}</div>`:''}</div>`}
+function wfGalList(){const W=state.wf,M=W.meta,q=evNoAcc(W.sq||'').split(/\s+/).filter(Boolean),ok=t=>q.every(w=>evNoAcc(t.name+' '+t.prefix).includes(w)),P=wfPinned().filter(ok),G=wfByGroup(M.templates.filter(ok)),K=Object.keys(G);
+  if(!K.length)return `<div class="card muted">${M.templates.length?'Không có quy trình nào khớp. Thử bớt chữ.':'Chưa có quy trình nào bạn được xem.'}</div>`;
+  return (P.length?`<section aria-label="Ghim thường dùng"><h2 class="wfgh">Ghim thường dùng</h2><div class="wfgrid" id="wfPinRow">${P.map(wfGalCard).join('')}</div></section>`:q.length?'':'<p class="small muted wfgh">Bấm ngôi sao trên thẻ để ghim quy trình hay dùng lên đây.</p>')
+    +`<div id="wfGrps">${K.map(g=>{const L=G[g],op=q.length||!W.fold[g],o=L.reduce((a,t)=>a+t.over,0);
+      return `<section class="wfsg"><div class="wfshw"><button class="wfsh" data-g="${esc(g)}" onclick="wfFold(this.dataset.g)" aria-expanded="${!!op}"${q.length?' disabled':''}>${ic('chevron')}<span>${esc(g)}</span><span class="small muted">${L.length} quy trình${!op&&o?` · ${o} phiếu quá hạn`:''}</span></button>${M.manage?`<button class="wfgadd" onclick="wfAdd(${esc(JSON.stringify(g))})" title="Thêm quy trình vào nhóm ${esc(g)}" aria-label="Thêm quy trình vào nhóm ${esc(g)}">${ic('plus')}</button>`:''}</div>${op?`<div class="wfgrid">${L.map(wfGalCard).join('')}</div>`:''}</section>`}).join('')}</div>`}
+function wfGalHTML(){const W=state.wf,M=W.meta,h=(M.hidden||[]).length;
+  return wfTb(`<input class="f wfsq" id="wfSq" type="search" placeholder="Tìm quy trình" value="${esc(W.sq||'')}" aria-label="Tìm quy trình theo tên" oninput="wfSq(this.value)">`,
+    M.manage?`<button class="btn gh" onclick="wfGo('manage')" title="Cài đặt, ẩn, xoá, hiện lại quy trình">${ic('settings')} Quản lý${h?` (${h} đang ẩn)`:''}</button><button class="btn primary" onclick="wfAdd()">${ic('plus')} Tạo quy trình</button>`:'')+`<div id="wfGal">${wfGalList()}</div>`}
+function wfLive(){if(state.page!=='workflow')return;if(liveBusy()||wfDrag){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,2500);return}wfReload()}
 const wfMoreBtn=t=>`<button class="wfmore" onclick="event.stopPropagation();wfMenu(this,${t.id})" onkeydown="event.stopPropagation()" aria-label="Thao tác với phiếu ${esc(t.code)}" aria-haspopup="menu">${ic('more')}</button>`;
 const wfStTag=t=>t.status==='done'?'<span class="tag good">Hoàn thành</span>':'<span class="tag bad">Thất bại / huỷ</span>';
 const wfHours=h=>String(h).replace('.',',')+' giờ';
@@ -1680,11 +1689,13 @@ function wfCard(t,S){const st=S[t.step]||{},W=state.wf,on=W.selOn&&W.sel.has(t.i
     <div class="small muted">${t.amount!=null?fmt(t.amount)+' đ · ':''}${esc(t.doc_code||'Phiếu tạo tay')}${t.invoice_code&&t.invoice_code!==t.doc_code?' · '+esc(t.invoice_code):''}</div>
     <div class="row wftags">${wfDue(t)}${wfHoldTag(t)}${noInv?'<span class="tag warn">Chưa có hoá đơn</span>':''}${t.waiting?'<span class="tag info">Chờ duyệt</span>':''}${t.alert?`<span class="tag bad" title="${esc(t.alert)}">Cần kiểm tra</span>`:''}${t.files_need?`<span class="tag warn">Thiếu ${t.files_need} ${esc(((st.files||{}).label||'ảnh').replace(/^./,c=>c.toLowerCase()))}</span>`:''}</div>${t.status==='failed'&&t.fail_reason?`<div class="small" style="color:var(--bad)">${esc(t.fail_reason)}</div>`:''}
     <div class="row wfwho">${t.status!=='open'?'':(t.todo?'<span class="wfme">Đến lượt bạn</span>':t.assignee?`<span class="wkwho">${esc(t.assignee_name)}</span>`:'')+wfClaimTag(t)}${t.sale?`<span class="small muted" style="margin-left:auto">${esc(t.sale)}</span>`:''}</div></article>`}
-function wfDraw(){const W=state.wf,m=$('#main');if(!m)return;
-  const sy=$('#wfSide')?$('#wfSide').scrollTop:0,bx=$('#wfBoard')&&W._bx===W.tpl?$('#wfBoard').scrollLeft:0;
-  const body=W.view==='board'?wfBoardHTML():W.view==='manage'?wfManageHTML():W.view==='dash'?wfDashHTML():W.view==='lessons'?lsHTML():wfListHTML();
-  m.innerHTML=`${topbar(W.view==='lessons'?'Quy trình › Đúc rút':'Quy trình',{dates:false,sale:false})}${wfNav()}<section class="wfmain">${body}</section>`;wfNavFit();
-  if($('#wfSide'))$('#wfSide').scrollTop=sy;if(W.view!=='board')return;W._bx=W.tpl;
+const wfCrumb=(v,l)=>`<button class="wfcrumb" onclick="wfGo('${v}',null,0,1)">‹ ${l}</button>`;
+function wfDraw(){const W=state.wf,m=$('#main'),v=W.view;if(!m||state.page!=='workflow')return;state.wfN={...state.wfN,...W.meta.nav,todo:W.meta.templates.reduce((a,t)=>a+(t.mine||0),0)};wfBadge();
+  const bx=$('#wfBoard')&&W._bx===W.tpl?$('#wfBoard').scrollLeft:0,sq=document.activeElement&&document.activeElement.id==='wfSq'?document.activeElement.selectionStart:-1,tp=W.meta.templates.find(t=>t.code===W.tpl)||{};
+  const[h,body]=v==='board'?[esc(tp.name||'Quy trình'),wfBoardHTML()]:v==='manage'?['Quản lý quy trình',wfManageHTML()]:v==='dash'?['Báo cáo',wfDashHTML()]:v==='lessons'?['Đúc rút',lsHTML()]:v==='list'?['Danh sách quy trình',wfGalHTML()]:['Việc của tôi',wfListHTML()];
+  const sr={dash:'Báo cáo',todo:'Việc của tôi',created:'Việc của tôi'}[W.src];
+  m.innerHTML=`${v==='board'?wfCrumb(sr?W.src:'list',sr||'Danh sách quy trình'):v==='manage'?wfCrumb('list','Danh sách quy trình'):''}${topbar(h,{dates:false,sale:false,extra:v==='todo'||v==='created'?wfCanNew().length?`<button class="btn primary" onclick="wfNew()">${ic('plus')} Tạo phiếu</button>`:'':''})}<section class="wfmain">${body}</section>`;
+  if(sq>=0&&$('#wfSq')){$('#wfSq').focus();$('#wfSq').setSelectionRange(sq,sq)}if(v!=='board')return;W._bx=W.tpl;
   if($('#wfQ'))$('#wfQ').oninput=e=>{clearTimeout(W._qt);W._qt=setTimeout(async()=>{W.q=e.target.value.trim();try{W.d=await api(wfUrl());wfDraw()}catch(e){}const q=$('#wfQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},350)};
   if($('#wfBoard')){$('#wfBoard').scrollLeft=bx;wfDnD()}}
 const wfHoldTag=t=>t.hold?`<span class="tag bad" title="${esc(t.hold)} đang xin huỷ đơn này">Tạm dừng · đang xin huỷ</span>`:'';
@@ -1697,21 +1708,23 @@ function wfAt(s){                        // giờ hạn dễ đọc: 16:30 (hôm
   const k=Math.round((d-n)/864e5);
   return k===0?h:k===1?'mai '+h:k>1&&k<7?(d.getDay()?'T'+(d.getDay()+1):'CN')+' '+h:`${s.slice(8,10)}/${s.slice(5,7)} ${h}`}
 const wfLate=(m,full)=>{m=Math.max(1,m||0);if(m<60)return m+' phút';const h=Math.floor(m/60);return h<8?h+' giờ':Math.floor(h/8)+' ngày'+(full&&h%8?' '+h%8+' giờ':'')};
-function wfTF(k){state.wf.tf=k;wfDraw()}
+function wfTF(k){const W=state.wf;if(k==='made')return W.view==='created'?0:wfGo('created');W.tf=k;if(W.view==='created')return wfGo('todo');wfDraw()}
 const wfDocL=t=>t.invoice_code||t.doc_code?`<div class="small muted">${esc(t.invoice_code||t.doc_code)}</div>`:'';
-function wfListHTML(){const W=state.wf,L0=(W.list||{}).tickets||[],todo=W.view==='todo',nA=todo?L0.filter(t=>t.approve).length:0,f=todo&&nA?W.tf||'all':'all';
-  const L=f==='all'?L0:L0.filter(t=>f==='appr'?t.approve:!t.approve);
-  const seg=(k,l,n)=>`<button class="wfseg${f===k?' on':''}" onclick="wfTF('${k}')" aria-pressed="${f===k}">${l}<b>${n}</b></button>`;
-  const rows=L.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfOpen(${t.id})" onkeydown="if(event.key==='Enter')wfOpen(${t.id})"><td><b>${esc(t.code)}</b></td><td>${esc(t.tpl_name)}</td><td>${esc(t.title||t.customer_name)}${wfDocL(t)}</td>
+// Hạn trong Việc của tôi: hai dòng, nói rõ thời gian còn lại tính theo giờ làm việc
+const wfDueL=t=>t.status==='open'&&!t.hold&&t.due&&!t.over?`<span class="nw">${wfAt(t.due)}</span>${t.left?`<div class="small ${t.left<=60?'wfsoon':'muted'}">Còn ${wfLeft(t.left)} làm việc</div>`:''}`:wfDue(t);
+function wfListHTML(){const W=state.wf,made=W.view==='created',T=(W.list||{}).tickets||[],M=W.meta;
+  const by={all:T,over:T.filter(t=>t.over),appr:T.filter(t=>t.approve),do:T.filter(t=>!t.approve)},f=made?'made':by[W.tf]?W.tf:'all',L=made?(W.made||{}).tickets||[]:by[f];
+  const seg=(k,l,n,c='')=>`<button class="wfseg ${c}${f===k?' on':''}" onclick="wfTF('${k}')" aria-pressed="${f===k}">${l}<b>${n}</b></button>`;
+  const rows=L.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfOpen(${t.id})" onkeydown="if(event.key==='Enter')wfOpen(${t.id})"><td><b>${esc(t.title||t.customer_name||t.code)}</b><div class="small muted">${esc(t.tpl_name)} · ${esc(t.code)}${t.invoice_code||t.doc_code?' · '+esc(t.invoice_code||t.doc_code):''}</div></td>
     <td>${t.status==='open'?`<span class="wfstn" title="${esc(t.step_name)}">${t.step+1}/${t.steps_n} · ${esc(t.step_name)}</span>${t.approve?' <span class="tag info">Duyệt</span>':''}`:wfStTag(t)}</td>
-    <td>${t.status==='open'?(t.assignee?esc(t.assignee_name):wfClaimTag(t)):''}</td><td>${wfDue(t)}</td><td>${wfMoreBtn(t)}</td></tr>`).join('');
-  return wfTb(nA?`<div class="wfsegs" role="group" aria-label="Lọc việc">${seg('all','Tất cả',L0.length)}${seg('appr','Chờ tôi duyệt',nA)}${seg('do','Cần làm',L0.length-nA)}</div>`:'',
-    `<button class="btn primary" onclick="wfNew()">${ic('plus')} Tạo phiếu</button>`)
-    +`
-    <div class="card tblwrap wflt"><table><thead><tr><th>Mã</th><th>Quy trình</th><th>Nội dung</th><th>Bước hiện tại</th><th>Người xử lý</th><th>Hạn</th><th></th></tr></thead>
-    <tbody>${rows||`<tr><td colspan="7" class="muted">${todo?'Không có việc nào đang chờ bạn.':'Chưa có phiếu nào.'}</td></tr>`}</tbody></table></div>`}
+    ${made?`<td>${t.status==='open'?(t.assignee?esc(t.assignee_name):wfClaimTag(t)):''}</td>`:''}<td>${wfDueL(t)}</td><td>${wfMoreBtn(t)}</td></tr>`).join('');
+  const none={made:'Bạn chưa tạo phiếu nào.',over:'Không có việc nào quá hạn.',appr:'Không có phiếu nào chờ bạn duyệt.',do:'Không có việc nào cần làm.'}[f]||'Không có việc nào đang chờ bạn.';
+  const P=wfPinned().slice(0,6),td=lsTodoHTML(),side=(td?`<div id="ovLs">${td}</div>`:'')+(P.length?`<section class="card wfpinl" aria-label="Quy trình ghim"><h3>Quy trình ghim</h3>${P.map(t=>`<button onclick="wfOpenTpl(${esc(JSON.stringify(t.code))})" title="${esc(wfTip(t))}"><span>${esc(t.name)}</span>${t.mine?`<b>${t.mine} chờ bạn</b>`:''}</button>`).join('')}</section>`:'');
+  return `<div class="wfbar"><div class="wfsegs" role="group" aria-label="Lọc việc">${seg('all','Đến lượt tôi',T.length)}${seg('over','Quá hạn',by.over.length,'bad')}${seg('appr','Chờ tôi duyệt',by.appr.length)}${by.appr.length&&by.do.length||f==='do'?seg('do','Cần làm',by.do.length):''}${seg('made','Tôi tạo',M.created)}</div></div>
+    <div class="wftodo${side?'':' one'}"><div class="card tblwrap wflt"><table><thead><tr><th class="p">Phiếu và quy trình</th><th>Bước hiện tại</th>${made?'<th>Người xử lý</th>':''}<th class="h">Hạn</th><th class="m"></th></tr></thead>
+    <tbody>${rows||`<tr><td colspan="5" class="muted">${none}</td></tr>`}</tbody></table></div>${side?`<aside aria-label="Nhắc việc và lối tắt">${side}</aside>`:''}</div>`}
 function wfManageHTML(){const T=state.wf.meta.templates,H=state.wf.meta.hidden||[];
-  return wfTb('<h2 class="wftt">Quản lý quy trình</h2>',`<button class="btn primary" onclick="wfAdd()">${ic('plus')} Thêm quy trình</button>`)+`<p class="small muted" style="margin:0 0 10px">Sửa các bước chỉ áp dụng cho phiếu tạo mới. Quy trình đã có phiếu thì chỉ <b>Ẩn</b> được.</p>
+  return wfTb('<span class="small muted">Sửa các bước chỉ áp dụng cho phiếu tạo mới. Quy trình đã có phiếu thì chỉ <b>Ẩn</b> được.</span>',`<button class="btn" onclick="wfAdd('',1)" title="Sao chép các bước của một quy trình có sẵn">Tạo từ mẫu</button><button class="btn primary" onclick="wfAdd()">${ic('plus')} Tạo quy trình</button>`)+`
     <div class="card tblwrap wflt"><table><thead><tr><th>Nhóm</th><th>Quy trình</th><th class="r">Số bước</th><th class="r">Đang chạy</th><th class="r">Quá hạn</th><th></th></tr></thead><tbody>
     ${T.map(t=>`<tr><td>${esc(t.grp)}</td><td><a href="#workflow" onclick="event.preventDefault();wfGo('board','${esc(t.code)}')">${esc(t.name)}</a> <span class="small muted">${esc(t.prefix)}</span></td><td class="r">${t.steps.length}</td><td class="r">${t.open}</td>
       <td class="r">${t.over?`<span class="tag bad">${t.over}</span>`:'0'}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn small" onclick="state.wf.tpl='${esc(t.code)}';wfSettings()">${ic('settings')} Cài đặt</button><button class="btn small" onclick="wfState('${esc(t.code)}','hide')" title="Ẩn khỏi danh sách, giữ phiếu cũ">Ẩn</button><button class="btn small" onclick="wfState('${esc(t.code)}','delete')" title="Chỉ xoá được quy trình chưa có phiếu">${ic('x')} Xoá</button></div></td></tr>`).join('')}</tbody></table></div>
@@ -1721,12 +1734,15 @@ const wfKpi=(l,v,cls='')=>`<div class="wfrk ${cls}"><span class="small muted">${
 function wfDashHTML(){const M=state.wf.meta,T=M.templates.filter(t=>t.all),A=T.filter(t=>t.open).sort((a,b)=>b.over-a.over||b.open-a.open),Z=T.filter(t=>!t.open);
   const sum=k=>A.reduce((a,t)=>a+(t[k]||0),0),k=wfKpi;
   const rows=A.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfDashGo('${esc(t.code)}',${t.over?1:0})" onkeydown="if(event.key==='Enter')wfDashGo('${esc(t.code)}',${t.over?1:0})"><td><b>${esc(t.name)}</b></td><td class="r">${t.open}</td><td class="r">${t.over?`<span class="tag bad">${t.over}</span>`:'0'}</td>
-    <td>${t.jam?`<span class="wfstn" title="${esc(t.jam.name)}">${t.jam.step+1}. ${esc(t.jam.name)}</span> <span class="small muted">· ${t.jam.open} phiếu${t.jam.over?`, ${t.jam.over} trễ`:''}</span>`:''}</td><td class="r">${t.mine||''}</td></tr>`).join('');
-  return `<div class="wfrks">${k('Đang chạy',sum('open'))}${k('Quá hạn',sum('over'),sum('over')?'bad':'')}${k('Chờ bạn duyệt',M.approve||0)}${k('Việc của bạn',sum('mine'))}</div>
+    <td>${t.jam?`<span class="wfstn" title="${esc(t.jam.name)}">${t.jam.step+1}. ${esc(t.jam.name)}</span> <span class="small muted">· ${t.jam.open} phiếu${t.jam.over?`, ${t.jam.over} trễ`:''}</span>`:''}</td><td class="r">${t.mine||''}</td><td class="r"><button class="btn small" onclick="event.stopPropagation();wfRepGo('${esc(t.code)}')" onkeydown="event.stopPropagation()" aria-label="Báo cáo ${esc(t.name)}">Báo cáo</button></td></tr>`).join('');
+  const R=state.wf.rd,rounds=M.nav.rounds?`<h2 class="wfgh">Đợt đúc rút</h2>${!R?'<div class="card muted">Chưa tải được danh sách đợt. Tải lại trang để thử lại.</div>':R.map(x=>`<button class="card lsrow lsgo" onclick="lsRepGo(${x.id})"><span class="lsmain"><b>${esc(x.title)}</b><span class="small muted">Hạn ${dmy(x.deadline)}${x.closed?' · đã đóng':''}</span></span><span class="small">Đã gửi <b>${x.sent}/${x.total}</b></span><span class="tag info">Xem báo cáo ›</span></button>`).join('')||'<div class="card muted">Chưa có đợt đúc rút nào trong phạm vi bạn được xem.</div>'}`:'';
+  if(!M.nav.ops)return rounds;
+  return `<h2 class="wfgh">Vận hành quy trình</h2><div class="wfrks">${k('Đang chạy',sum('open'))}${k('Quá hạn',sum('over'),sum('over')?'bad':'')}${k('Chờ bạn duyệt',M.approve||0)}${k('Việc của bạn',sum('mine'))}</div>
 
-    <div class="card tblwrap wflt"><table><thead><tr><th>Quy trình</th><th class="r">Đang chạy</th><th class="r">Quá hạn</th><th>Bước đang ùn nhất</th><th class="r">Việc của bạn</th></tr></thead>
-    <tbody>${rows||'<tr><td colspan="5" class="muted">Không có phiếu nào đang chạy.</td></tr>'}</tbody></table></div>
-    ${Z.length?`<p class="small muted" style="margin-top:10px" title="${esc(Z.map(t=>t.name).join(', '))}">${Z.length} quy trình khác chưa có phiếu đang chạy</p>`:''}`}
+    <div class="card tblwrap wflt"><table><thead><tr><th>Quy trình</th><th class="r">Đang chạy</th><th class="r">Quá hạn</th><th>Bước đang ùn nhất</th><th class="r">Việc của bạn</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="6" class="muted">Không có phiếu nào đang chạy.</td></tr>'}</tbody></table></div>
+    ${Z.length?`<p class="small muted" style="margin-top:10px" title="${esc(Z.map(t=>t.name).join(', '))}">${Z.length} quy trình khác chưa có phiếu đang chạy</p>`:''}${rounds}`}
+function wfRepGo(code){state.wf.mode='report';return wfGo('board',code)}
 function wfDashGo(code,over){const W=state.wf;wfResetF(over?'over':'all');if(W.mode==='report')W.mode='board';return wfGo('board',code)}
 // ---- Thêm / ẩn / xoá quy trình (quản lý quy trình) ----
 const wfGroups=()=>[...new Set(state.wf.meta.templates.map(t=>t.grp).filter(Boolean))];
@@ -1745,7 +1761,7 @@ async function wfState(code,action){const W=state.wf,t=[...W.meta.templates,...(
   const msg={hide:`Ẩn quy trình "${t.name}"? Quy trình biến khỏi danh sách, phiếu cũ vẫn giữ. Có thể hiện lại trong Quản lý quy trình.`,
     delete:`Xoá hẳn quy trình "${t.name}"? Không khôi phục được.`}[action];
   if(msg&&!confirm(msg))return;const r=await api('/wf/templates/'+code+'/state',{method:'POST',body:{action}}).catch(()=>null);if(!r)return;
-  toast({hide:'Đã ẩn quy trình',show:'Đã hiện lại quy trình',delete:'Đã xoá quy trình'}[action]);W.view='manage';workflow()}
+  toast({hide:'Đã ẩn quy trình',show:'Đã hiện lại quy trình',delete:'Đã xoá quy trình'}[action]);if(W.view!=='list')W.view='manage';wfRun()}
 function wfBoardHTML(){const W=state.wf,d=W.d,S=d.steps,tp=W.meta.templates.find(t=>t.code===W.tpl)||{};
   const rep=d.manage||d.all,many=d.manage||d.tickets.some(t=>t.act);if(W.mode==='report'&&!rep)W.mode='board';
   const md=W.mode||'board',mb=(k,l)=>`<button class="wfseg${md===k?' on':''}" onclick="wfMode('${k}')" aria-pressed="${md===k}">${l}</button>`;
@@ -1764,7 +1780,7 @@ function wfBoardHTML(){const W=state.wf,d=W.d,S=d.steps,tp=W.meta.templates.find
   return head+wfFilterBar(d.tickets)+(W.selOn?wfBulkBar():'')+(md==='list'?wfRowsHTML(d.tickets,S):`
     <div class="evboard wfboard" id="wfBoard" style="grid-template-columns:${[...S.map((s,i)=>String(i)),'done','failed'].map(k=>(by[k]||[]).length?'minmax(244px,1fr)':'minmax(150px,.5fr)').join(' ')}">${cols}</div>`)}
 // ---- Kiểu xem Danh sách / Báo cáo, chọn nhiều phiếu (như Base: Danh sách · Báo cáo · Tác vụ hàng loạt) ----
-function wfMode(k){const W=state.wf;W.mode=k;try{localStorage.setItem('crm-wf-mode',k)}catch(e){}return workflow()}
+function wfMode(k){const W=state.wf;W.mode=k;if(k!=='report')try{localStorage.setItem('crm-wf-mode',k)}catch(e){}wfPush();return wfRun()}
 const wfSelOk=t=>t.status==='open'&&t.act;
 const wfSelBox=t=>state.wf.selOn&&wfSelOk(t)?`<input type="checkbox" class="wfsel" ${state.wf.sel.has(t.id)?'checked':''} aria-label="Chọn phiếu ${esc(t.code)}" onclick="event.stopPropagation();wfSelT(${t.id})" onkeydown="event.stopPropagation()">`:'';
 function wfCardClick(id){if(state.wf.selOn)return wfSelT(id);wfOpen(id)}
@@ -2055,7 +2071,7 @@ async function lsLoad(){const W=state.wf,L=lsSt();L.d=await api('/wf/lessons');i
   if(L.tab==='rev'){L.r=await api(`/wf/lessons/ideas?state=${L.rst||'pending'}&tpl=${encodeURIComponent(L.rtp||'')}&view=${L.d.can.review==null?1:0}&_=${Date.now()}`);return}
   if(L.tab==='sum'&&L.rep)try{L.rp=await api(`/wf/lessons/rounds/${L.rep}/report?dept=${encodeURIComponent(L.dept)}&_=${Date.now()}`);return}catch(e){L.rep=0}
   if(L.tab==='sum')try{L.s=await api(lsUrl())}catch(e){if(!L.show&&!L.dept)throw e;L.show=L.dept='';L.s=await api(lsUrl())}}
-async function lsSet(k,v){const L=state.wf.ls,old=L[k];L[k]=v;if(k!=='post')L.post=0;if(k==='tab')L.rep=0;if(k==='show')L.grp='';try{await lsLoad();wfDraw()}catch(e){L[k]=old}}
+async function lsSet(k,v){const L=state.wf.ls,old=L[k];L[k]=v;if(k!=='post')L.post=0;if(k==='tab')L.rep=0;if(k==='show')L.grp='';try{await lsLoad();wfPush();wfDraw()}catch(e){L[k]=old}}
 const lsDept=d=>d?`<span class="tag d-${esc(d)}">${esc(WF_DEPT[d]||d)}</span>`:'';
 const lsEmpty=t=>`<div class="card muted">${t}</div>`;
 function lsPost(p,who,full){const mv=p.step_now==null?' · bước này nay đã bỏ':p.step_now+1!==p.step_no?` · nay là bước ${p.step_now+1}`:'';
@@ -2135,14 +2151,14 @@ function lsSumHTML(){const L=state.wf.ls,S=L.s,r=S.round,opt=(v,l)=>`<option val
   return bar+head+`<h3 class="wfh">Bài gửi (${S.total})${S.total>S.posts.length?` <span class="small muted">đang hiện ${S.posts.length} bài mới nhất — chọn đợt hoặc phòng để xem bớt</span>`:''}</h3>${S.posts.map(p=>lsPost(p,1)).join('')||lsEmpty('Chưa có bài nào.')}`}
 // Chi tiết bài + kết quả LB AI (app/lessons_ai.py): chỉ là bản đề xuất chờ xét, không ghi vào quy trình
 const lsPUrl=()=>`/wf/lessons/posts/${state.wf.ls.post}?_=${Date.now()}`;
-// Vào Đúc rút: người chỉ còn ý chờ xét (không nợ bài nào) thì mở luôn Chờ xét
-function lsHome(){const W=state.wf;if(W.ls)W.ls.post=0;else if(!W.meta.lessons&&W.meta.ideas)lsSt().tab='rev';return wfGo('lessons')}
+// Mở thẳng báo cáo một đợt từ trang Báo cáo
+function lsRepGo(id){const L=lsSt();Object.assign(L,{tab:'sum',post:0,dept:'',show:'',rtab:'again',rep:id});return wfGo('lessons')}
 // Tổng quan: đợt còn mở mà mình chưa gửi, gần hạn nhất trước. Tải riêng, lỗi thì bỏ qua để không ảnh hưởng trang
 async function lsTodo(){const el=$('#ovLs');if(!el||!canPage('workflow'))return;let A=[];try{A=(await api('/wf/lessons/todo?_='+Date.now(),{mute:true})).items}catch(e){}
-  if(!el.isConnected)return;state.lsTd=A;const r=A[0];el.innerHTML=r?`<section class="card lsrow lstodo" aria-label="Cần gửi đúc rút"><div class="lsmain"><b>Cần gửi đúc rút · ${A.length}</b><div class="small lscl">${esc(r.title)}</div><div class="small muted">Hạn ${dmy(r.deadline)}${r.over?' <span class="tag bad">Quá hạn, vẫn gửi được</span>':''}</div></div>
-    <div class="lsfoot">${A.length>1?'<button class="btn small" onclick="lsAll()">Xem tất cả</button>':''}<button class="btn small primary" onclick="lsTodoWrite(${r.id})">Viết ngay</button></div></section>`:''}
+  if(!el.isConnected)return;state.lsTd=A;el.innerHTML=lsTodoHTML()}
+function lsTodoHTML(){const A=state.lsTd||[],r=A[0];return r?`<section class="card lsrow lstodo" aria-label="Cần gửi đúc rút"><div class="lsmain"><b>Cần gửi đúc rút · ${A.length}</b><div class="small lscl">${esc(r.title)}</div><div class="small muted">Hạn ${dmy(r.deadline)}${r.over?' <span class="tag bad">Quá hạn, vẫn gửi được</span>':''}</div></div>
+    <div class="lsfoot">${A.length>1?'<a class="btn small" href="#workflow/lessons/mine">Xem tất cả</a>':''}<button class="btn small primary" onclick="lsTodoWrite(${r.id})">Viết ngay</button></div></section>`:''}
 function lsTodoWrite(id){wfInit();lsWrite(id,state.lsTd.find(r=>r.id===id))}
-function lsAll(){wfInit();const L=lsSt();L.tab='mine';L.post=0;state.wf.view='lessons';location.hash='#workflow'}
 async function lsOpen(id){const L=state.wf.ls;closeModal();if(!L.post)L.y=scrollY;await lsSet('post',id);window.scrollTo(0,0)}
 async function lsBack(){const y=state.wf.ls.y||0;await lsSet('post',0);window.scrollTo(0,y)}
 function lsPoll(){const W=state.wf,L=W.ls,id=L.post;clearTimeout(L.tm);if(L.p?.ai?.status!=='running')return;
