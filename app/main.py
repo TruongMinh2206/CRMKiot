@@ -72,6 +72,11 @@ from . import base as base_wf  # noqa: E402
 app.include_router(base_wf.router)
 from . import workflow  # noqa: E402
 app.include_router(workflow.router)
+from . import lessons, lessons_ai, lessons_report, lessons_review  # noqa: E402
+app.include_router(lessons.router)
+app.include_router(lessons_ai.router)
+app.include_router(lessons_review.router)
+app.include_router(lessons_report.router)
 
 
 def sale_scope(user, sale):

@@ -24,20 +24,22 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
+         "lesson_manage": "Đúc rút kinh nghiệm: tạo đợt, xem bài gửi và ai đã gửi / chưa gửi của phòng mình",
+         "lesson_all": "Đúc rút kinh nghiệm: tạo đợt và xem bài gửi của mọi phòng",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
 _ALL = [p for p in PAGES if p != "settings"]
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL, "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all"]),
+    ("bgd", "Ban giám đốc", _ALL, "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all"]),
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
     ("mkt", "Marketing", ["events"], "all", ["export"]),
     ("kho", "Kho / Thu mua", ["events", "products", "journey"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
-    ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export"]),
+    ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.

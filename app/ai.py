@@ -30,7 +30,8 @@ OUT_CHARS = 24000
 _lock = threading.Lock()
 
 # Bảng / cột trợ lý không được đọc (mật khẩu, khoá, token, dữ liệu thô)
-DENY_TABLES = {"meta", "ai_log", "sync_log", "ai_brief", "ai_actions"}
+DENY_TABLES = {"meta", "ai_log", "sync_log", "ai_brief", "ai_actions",
+               "ls_rounds", "ls_members", "ls_posts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges"}      # bài đúc rút: quyền xem theo người / phòng, chỉ đọc qua app/lessons.py
 DENY_COLS = {("crm_users", "password"), ("crm_users", "ver")}
 HIDE_COLS = {"raw", "password", "ver"}
 
@@ -539,7 +540,7 @@ def _system(user=None):
 
 # ---------------------------------------------------------------------------
 _cl = {}
-_NOFB, _NOWEB, _NOEFF = set(), set(), set()      # model không nhận fallbacks / web_search / effort (tự học khi API báo lỗi)
+_NOFB, _NOWEB, _NOEFF, _NOFMT = set(), set(), set(), set()      # model không nhận fallbacks / web_search / effort / khuôn JSON (tự học khi API báo lỗi)
 
 
 def _client(key):
@@ -554,12 +555,18 @@ def _dump(b):
     return b if isinstance(b, dict) else b.model_dump(mode="json", exclude_none=True)
 
 
+def _less_output(body, k):
+    """Bỏ một mục trong output_config (bỏ hẳn output_config khi không còn gì)."""
+    oc = {a: b for a, b in (body.get("output_config") or {}).items() if a != k}
+    return {**{a: b for a, b in body.items() if a != "output_config"}, **({"output_config": oc} if oc else {})}
+
+
 def _create(key, body):
     """Một lượt gọi Claude. Model mới: effort cao + dự phòng phía máy chủ khi bị từ chối (fallbacks).
     Model không hỗ trợ tính năng nào thì bỏ tính năng đó và gọi lại."""
     model = body["model"]
     if model not in _NOEFF and re.search(r"(fable|mythos|opus-(4-[5-9]|5)|sonnet-(4-6|5)|haiku-5)", model):
-        body = dict(body, output_config={"effort": "high"})
+        body = dict(body, output_config={**(body.get("output_config") or {}), "effort": "high"})
     fb = model not in _NOFB and bool(re.search(r"(fable|mythos|opus-5|sonnet-5-5)", model))
     cl = _client(key)
     try:
@@ -573,9 +580,12 @@ def _create(key, body):
         elif "web_search" in m and any(str(t.get("type", "")).startswith("web_search") for t in body.get("tools") or []):
             _NOWEB.add(model)
             body = dict(body, tools=[t for t in body["tools"] if not str(t.get("type", "")).startswith("web_search")])
-        elif "effort" in m and "output_config" in body:
+        elif "effort" in m and "effort" in (body.get("output_config") or {}):
             _NOEFF.add(model)
-            body = {k: v for k, v in body.items() if k != "output_config"}
+            body = _less_output(body, "effort")
+        elif "format" in (body.get("output_config") or {}) and ("output_config" in m or "output format" in m or "structured output" in m):
+            _NOFMT.add(model)
+            body = _less_output(body, "format")
         else:
             raise HTTPException(502, f"Claude API báo lỗi yêu cầu: {str(e)[:300]}")
         return _create(key, body)
@@ -604,6 +614,23 @@ def complete(system, text, max_tokens=3000):
     if r.stop_reason == "refusal":
         raise HTTPException(502, "Claude từ chối yêu cầu")
     return "\n".join(c.get("text", "") for c in map(_dump, r.content) if c.get("type") == "text").strip()
+
+
+def structured(system, text, schema, max_tokens=16000):
+    """Một câu hỏi không công cụ, trả JSON theo khuôn. Trả về (dữ liệu, model, token vào, token ra); nơi gọi vẫn phải tự kiểm nội dung."""
+    key, model = db.get_meta("ai_key"), _model()
+    if not key:
+        raise HTTPException(400, "Chưa nhập khoá API")
+    fmt = {} if model in _NOFMT else {"output_config": {"format": {"type": "json_schema", "schema": schema}}}
+    r = _create(key, {"model": model, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": text}], **fmt})
+    if r.stop_reason != "end_turn":                  # từ chối, quá dài, không khớp khuôn: không dùng phần dở dang
+        raise HTTPException(502, "Claude từ chối yêu cầu" if r.stop_reason == "refusal" else "Claude trả kết quả chưa hoàn chỉnh, thử lại sau")
+    out = next((c.get("text") or "" for c in reversed([_dump(c) for c in r.content]) if c.get("type") == "text"), "").strip()
+    try:
+        data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", out))
+    except ValueError:
+        raise HTTPException(502, "Claude trả kết quả không đọc được, thử lại sau")
+    return (data, model, *_usage(r)[:2])
 
 
 def _usage(r):
