@@ -845,7 +845,7 @@ tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:v
 .bntabs{align-items:center}.bnlbl{font-size:13px;font-weight:600;color:var(--muted)}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
 .bngrp{margin-bottom:12px}.bntbl td{vertical-align:middle}.bntbl .name{min-width:220px}.bntbl tr.bn-posted td:first-child{box-shadow:inset 3px 0 0 var(--good)}.bntbl tr.bn-sent td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
 .bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
-.bnth{position:relative;display:inline-block}.bnth img,.bnpdf{width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--border);display:grid;place-items:center;font-size:10px;font-weight:700;background:var(--surface-2)}
+.bnth{position:relative;display:inline-block}.tdoproof{gap:10px}.tdoproof .bnth img,.tdoproof .bnpdf{width:102px;height:102px;object-position:top;font-size:16px}.tdoproof .bnth button{width:22px;height:22px;font-size:14px;top:-8px;right:-8px}.bnth img,.bnpdf{width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--border);display:grid;place-items:center;font-size:10px;font-weight:700;background:var(--surface-2)}
 .bnth button{position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:11px;line-height:1;cursor:pointer;padding:0}
 .bnlink{display:flex;gap:4px;align-items:center;min-width:240px}.bnlink .f{flex:1;min-width:0}.bnnote{min-width:140px;width:100%}
 .bnfind{max-height:50vh;overflow:auto;margin:8px 0;display:flex;flex-direction:column}.bnfi{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-bottom:1px solid var(--border);cursor:pointer}
@@ -3150,8 +3150,8 @@ function tdoOpen(sale,k){const d=state.tdoD,me=d.me,it=d.items.find(i=>i.k===k),
    <h3>Sale báo cáo</h3>${ed?`<div class="evgrid"><label class="lb">Số đã làm${it.unit?` (${esc(it.unit)})`:''}<input class="f" id="tdV" inputmode="decimal" value="${c.value??''}" placeholder="${it.kpi!=null?'KPI '+okrNum(it.kpi):''}"></label><span></span></div>
      <label class="lb">Ghi chú (đã làm gì, chi tiết cuộc gọi…)<textarea class="f" id="tdN" rows="3">${esc(c.note||'')}</textarea></label>`
      :`<div class="small">${c.value!=null?`Số đã làm: <b>${okrNum(c.value)}</b> ${esc(it.unit||'')}`:'Chưa báo số.'}</div>${c.note?`<div class="small">${esc(c.note).replace(/\n/g,'<br>')}</div>`:''}`}
-   <div class="bnproof" style="margin:8px 0">${(c.proof||[]).map(u=>`<span class="bnth"><a href="${esc(u)}" target="_blank" rel="noopener">${/\.pdf$/.test(u)?'<span class="bnpdf">PDF</span>':`<img src="${esc(u)}" alt="Ảnh minh chứng">`}</a>${ed?`<button onclick="tdoSave({proof_remove:'${esc(u)}'})" aria-label="Bỏ ảnh">×</button>`:''}</span>`).join('')}
-     ${ed?`<label class="btn small bnup">📎 Tải ảnh minh chứng<input type="file" accept="image/*,application/pdf" multiple hidden onchange="tdoProof(this)"></label>`:''}${!(c.proof||[]).length&&!ed?'<span class="small muted">Chưa có ảnh.</span>':''}</div>
+   <div class="bnproof tdoproof" style="margin:8px 0">${(c.proof||[]).map(u=>`<span class="bnth"><a href="${esc(u)}" target="_blank" rel="noopener">${/\.pdf$/.test(u)?'<span class="bnpdf">PDF</span>':`<img src="${esc(u)}" alt="Ảnh minh chứng">`}</a>${ed?`<button onclick="tdoSave({proof_remove:'${esc(u)}'})" aria-label="Bỏ ảnh">×</button>`:''}</span>`).join('')}
+     ${ed?`<label class="btn small bnup" id="tdoUp">📎 Tải ảnh minh chứng<input type="file" accept="image/*,application/pdf" multiple hidden onchange="tdoProof(this)"></label><span class="small muted tdopaste">hoặc bấm <b>Ctrl + V</b> để dán ảnh chụp màn hình</span>`:''}${!(c.proof||[]).length&&!ed?'<span class="small muted">Chưa có ảnh.</span>':''}</div>
    ${ed?`<div class="row"><button class="btn primary" onclick="evRun(this,()=>tdoSave({value:$('#tdV').value,note:$('#tdN').value},true))">Lưu báo cáo</button></div>`:''}
    ${rv&&!c.auto?`<h3>Soát & chấm</h3><label class="lb">Đánh giá (không bắt buộc)<input class="f" id="tdR" value="${esc(c.review_note||'')}"></label>
      <div class="row" style="gap:6px"><button class="btn primary" onclick="evRun(this,()=>tdoRev('pass'))">✓ ĐẠT</button><button class="btn danger" onclick="evRun(this,()=>tdoRev('fail'))">✗ CHƯA ĐẠT</button>${c.status==='pass'||c.status==='fail'?`<button class="btn" onclick="evRun(this,()=>tdoRev(''))">Bỏ chấm</button>`:''}</div>`
@@ -3163,10 +3163,15 @@ async function tdoSave(body,close){const d=state.tdoD,{sale,k}=state.tdoCur;cons
 function tdoKeep(fn){const g=id=>{const e=$(id);return e?e.value:null},v=g('#tdV'),n=g('#tdN'),r=g('#tdR');fn();
   [['#tdV',v],['#tdN',n],['#tdR',r]].forEach(([id,x])=>{const e=$(id);if(e&&x!=null)e.value=x})}
 // ảnh minh chứng: nén nhỏ (ảnh chụp màn hình vẫn đọc rõ), tải song song, lưu một lần
-async function tdoProof(inp){const F=[...inp.files];if(!F.length)return;const {sale,k}=state.tdoCur,lb=inp.closest('label');
-  if(lb){lb.firstChild.textContent='⏳ Đang tải '+F.length+' ảnh…';lb.style.pointerEvents='none'}inp.disabled=true;
+function tdoProof(inp){return tdoProofFiles([...inp.files])}
+async function tdoProofFiles(F){if(!F.length||!state.tdoCur)return;const {sale,k}=state.tdoCur,lb=$('#tdoUp');
+  if(lb){if(lb.dataset.busy)return toast('Đang tải ảnh trước, đợi xong rồi dán tiếp');lb.dataset.busy=1;lb.firstChild.textContent='⏳ Đang tải '+F.length+' ảnh…';lb.style.pointerEvents='none';const i=lb.querySelector('input');if(i)i.disabled=true}
   try{const urls=await Promise.all(F.map(f=>fUpload(f,1400,.78)));await tdoSave({proof_add:urls});toast('Đã lưu '+urls.length+' ảnh minh chứng');tdoLoad()}
   catch(e){toast(e.message||'Không tải được ảnh','err');tdoKeep(()=>tdoOpen(sale,k))}}
+// Ctrl+V khi đang mở hộp báo cáo to-do: dán thẳng ảnh chụp màn hình (Zalo…) làm ảnh minh chứng, không phải lưu ra tệp
+document.addEventListener('paste',e=>{if(!$('#tdoUp')||!$('#modal').classList.contains('open'))return;
+  const F=[...((e.clipboardData||{}).files||[])].filter(f=>/^image\//.test(f.type));if(!F.length)return;e.preventDefault();
+  tdoProofFiles(F.map((f,i)=>new File([f],'anh-dan-'+Date.now()+'-'+i+'.png',{type:f.type})))});
 async function tdoRev(status){const d=state.tdoD,{sale,k}=state.tdoCur;await api('/todo/review',{method:'POST',body:{d:d.d,sale,item:k,status,review_note:$('#tdR').value},done:status==='pass'?'Đã chấm ĐẠT':status==='fail'?'Đã chấm CHƯA ĐẠT':'Đã bỏ chấm'});closeModal();tdoLoad()}
 async function tdoMonth(){const S=state.tdo,W=$('#tdoWrap');const d=await api('/todo/month?ym='+S.ym),I=d.items,teams=[...new Set(d.sales.map(s=>s.team))],L=d.sales.filter(s=>!S.team||s.team===S.team);
   const cell=a=>{if(!a||!(a.pass+a.fail))return `<td class="r muted">${a&&a.sent?a.sent+' chờ':'–'}</td>`;const p=Math.round(100*a.pass/(a.pass+a.fail));return `<td class="r" title="${a.pass} ngày đạt / ${a.fail} ngày chưa đạt${a.sent?' · '+a.sent+' chờ soát':''}"><b style="color:${p>=80?'var(--good)':p>=50?'var(--warn)':'var(--bad)'}">${a.pass}</b><span class="muted">/${a.pass+a.fail}</span></td>`};
