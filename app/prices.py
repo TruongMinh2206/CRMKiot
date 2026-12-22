@@ -1,11 +1,12 @@
-"""Giá riêng: bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP…) và giá riêng từng khách (khách live / sỉ chạy
-hàng độc quyền) — lấy từ Google Sheet kế toán theo dõi (đọc bằng service account, hoặc dán tay). Bảng giá lưu ở meta price_book,
-link sheet ở meta price_sheet, cách gán nhóm khách KiotViet → bảng giá ở meta price_group_map (quản lý chỉnh trên trang).
-Khách không có giá riêng theo bảng giá của nhóm khách KiotViet (khách thuộc nhiều nhóm → bảng rẻ nhất). CRM chỉ đọc KiotViet."""
+"""Giá riêng: bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP) và giá riêng từng khách (khách live / sỉ chạy
+hàng độc quyền). Nạp MỘT LẦN từ sheet kế toán (dán bảng), sau đó quản lý sửa thẳng trên CRM: giá riêng từng khách, thêm / bỏ
+khách, bảng giá nền riêng của khách, giá các bảng nhóm. Không đọc lại sheet nữa.
+Meta: price_book (bảng giá + giá riêng), price_group_map (nhóm khách KiotViet → bảng giá), price_cust_tier (bảng giá nền đặt
+riêng cho từng khách). Khách thuộc nhiều nhóm → bảng rẻ nhất. CRM chỉ đọc KiotViet."""
 import json
 import logging
 import re
-import time
+import threading
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 
@@ -16,8 +17,13 @@ log = logging.getLogger("prices")
 router = APIRouter(prefix="/api/prices")
 CODE_RE = re.compile(r"SP\d{3,}")
 CUST_RE = re.compile(r"KH\w{3,}")
-SYNC_EVERY = 3 * 3600                 # tự đọc lại sheet mỗi 3 giờ (nếu đã nối sheet)
-_last = [0.0]
+_lock = threading.Lock()
+
+
+def _proposal(name):
+    """Hàng đề xuất chưa duyệt (VD "GIÁ KHÁCH LIVE TIỀM NĂNG (XIN SẾP DUYỆT)") không phải bảng giá nhóm."""
+    up = (name or "").upper()
+    return "TIỀM NĂNG" in up or "DUYỆT" in up
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +79,7 @@ def parse(rows):
     for r in range(hr + 1, kr if kr is not None else len(rows)):
         lab = _cell(rows, r, hc)
         up = lab.upper()
-        if "GIÁ" not in up or "CHÊNH" in up:
+        if "GIÁ" not in up or "CHÊNH" in up or _proposal(up):
             continue
         p = {x["key"]: v for x in prods if (v := _num(_cell(rows, r, x["col"])))}
         if p:
@@ -135,53 +141,18 @@ def parse(rows):
 
 def book():
     try:
-        return json.loads(db.get_meta("price_book") or "null") or {}
+        B = json.loads(db.get_meta("price_book") or "null") or {}
     except ValueError:
         return {}
+    if B.get("tiers"):
+        B["tiers"] = [t for t in B["tiers"] if not _proposal(t["name"])]   # bảng nạp trước khi bỏ hàng đề xuất
+    return B
 
 
 def _save(b, source, who):
     b.update(at=work._iso(work.now()), source=source, by=who)
     db.set_meta("price_book", json.dumps(b, ensure_ascii=False))
     return b
-
-
-def _read_public(sid):
-    """Sheet để "Ai có link đều xem được": tải bản CSV của tab đầu tiên qua link, không cần service account."""
-    import csv
-    import io
-    import httpx
-    r = httpx.get(f"https://docs.google.com/spreadsheets/d/{sid}/export", params={"format": "csv"}, follow_redirects=True, timeout=30)
-    if r.status_code != 200 or "text/csv" not in (r.headers.get("content-type") or ""):
-        raise ValueError("link chưa mở quyền xem")
-    return list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
-
-
-def sync_sheet(who="tự động"):
-    """Đọc sheet bảng giá: ưu tiên service account (sheet được chia sẻ riêng), không được thì đọc qua link công khai (chỉ xem)."""
-    from . import gsheet
-    sid = db.get_meta("price_sheet") or ""
-    if not sid:
-        raise ValueError("Chưa nối Google Sheet bảng giá")
-    try:
-        rows = gsheet.read_values(sid, "A1:AZ400")
-    except gsheet.ConfigError as e:
-        try:
-            rows = _read_public(sid)
-        except Exception:
-            raise ValueError(f"{e} Hoặc nhờ chủ sheet bật “Ai có đường liên kết đều xem được”.")
-    return _save(parse(rows), "sheet", who)
-
-
-def tick():
-    """Gọi trong vòng đồng bộ nhanh: đọc lại sheet bảng giá mỗi 3 giờ (nếu đã nối)."""
-    if time.time() - _last[0] < SYNC_EVERY or not db.get_meta("price_sheet"):
-        return
-    _last[0] = time.time()
-    try:
-        sync_sheet()
-    except Exception as e:                    # sheet chưa chia sẻ / sai định dạng: giữ bảng giá cũ
-        log.warning("price sheet sync: %s", e)
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +200,16 @@ def tier_of(groups, gm, B):
     return max(got, key=rank.get) if got else _base(B)
 
 
+def cust_tiers(B=None):
+    """{mã KH: tên bảng giá} — bảng giá nền đặt riêng cho từng khách trên CRM (ưu tiên hơn nhóm khách KiotViet)."""
+    names = {t["name"] for t in (B if B is not None else book()).get("tiers", [])}
+    try:
+        v = json.loads(db.get_meta("price_cust_tier") or "{}")
+    except ValueError:
+        v = {}
+    return {k: t for k, t in v.items() if t in names}
+
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
@@ -242,6 +223,7 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
     gm = group_map(B)
     f, t = (from_d or work.now().strftime("%Y-%m-01")) + " 00:00:00", (to_d or work.now().strftime("%Y-%m-%d")) + " 23:59:59"
     sf, sp = _scope_sql(user, sale)
+    ov = cust_tiers(B)
     cust_codes = {c["code"]: c for c in B.get("custom", [])}
     rev = {r["cid"]: r for r in db.rows(f"""SELECT i.customer_id cid, SUM({reports.REV}) rev, COUNT(*) n FROM invoices i
                                             WHERE {reports.INV_OK} AND i.purchase_date BETWEEN ? AND ? GROUP BY 1""", (f, t))}
@@ -251,7 +233,8 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
                          ({','.join('?' * len(cust_codes)) or "''"})) {sf} ORDER BY c.name""", tuple(cust_codes) + sp):
         r = rev.get(c["id"]) or {}
         rows.append({"id": c["id"], "code": c["code"], "name": c["name"], "sale": c["sale"], "boss": bool(c["boss"]), "groups": c["groups"] or "",
-                     "tier": tier_of(c["groups"], gm, B), "custom": c["code"] in cust_codes, "rev": r.get("rev") or 0, "n": r.get("n") or 0})
+                     "tier": ov.get(c["code"]) or tier_of(c["groups"], gm, B), "tier_set": c["code"] in ov,
+                     "custom": c["code"] in cust_codes, "rev": r.get("rev") or 0, "n": r.get("n") or 0})
     byc = {r["code"]: r for r in rows}
     # 15 khách giá riêng: doanh thu, hàng bán chạy (chỉ những khách người xem được)
     keys = {p["code"] for p in B.get("products", []) if p["code"]}
@@ -260,7 +243,8 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
         r = byc.get(x["code"])
         if not r:
             continue
-        cust.append(dict(r, sheet_name=x["name"], sheet_group=x["group"], owner=x["owner"], n_prices=len(x["prices"])))
+        cust.append(dict(r, sheet_name=x["name"], sheet_group=x.get("group") or "", owner=x.get("owner") or "", n_prices=len(x["prices"]),
+                         crm=bool(x.get("crm")), edited_by=x.get("by"), edited_at=x.get("at")))
     ids = [c["id"] for c in cust] or [-1]
     top = db.rows(f"""SELECT COALESCE(p.code, d.product_code) code, MAX(COALESCE(p.name, d.product_name)) name, SUM(d.quantity) qty, SUM(d.sub_total) rev,
                              SUM(CASE WHEN COALESCE(c.is_boss,0)=1 THEN d.sub_total ELSE 0 END) boss_rev, COUNT(DISTINCT i.customer_id) custs
@@ -289,8 +273,7 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
             "products": B.get("products", []), "tiers": [{"name": x["name"], "n": len(x["prices"])} for x in B.get("tiers", [])],
             "base": _base(B), "custom": cust, "custom_total": len(B.get("custom", [])), "top": top, "customers": rows,
             "groups": sorted(({"group": g, "n": n, "tier": gm.get(g), "set": g in saved} for g, n in gcount.items()), key=lambda x: -x["n"]),
-            "can_edit": is_mgr(user), "sheet": bool(db.get_meta("price_sheet")),
-            "sheet_link": (db.get_meta("price_sheet") or "") if is_mgr(user) else ""}
+            "can_edit": is_mgr(user), "edited": bool(B.get("edited")), "edited_at": B.get("edited_at"), "edited_by": B.get("edited_by")}
 
 
 @router.get("/customer/{key}")
@@ -303,7 +286,8 @@ def customer(key: str, from_d: str = Query(None, alias="from"), to_d: str = Quer
     if not c:
         raise HTTPException(404, "Không có khách này hoặc bạn không xem được khách này")
     tiers = {x["name"]: x["prices"] for x in B.get("tiers", [])}
-    tier = tier_of(c["groups"], group_map(B), B)
+    auto = tier_of(c["groups"], group_map(B), B)
+    tier = cust_tiers(B).get(c["code"]) or auto
     vip = next((n for n in tiers if "VIP" in n.upper()), None)
     base = _base(B)
     cx = next((x for x in B.get("custom", []) if x["code"] == c["code"]), None)
@@ -319,12 +303,12 @@ def customer(key: str, from_d: str = Query(None, alias="from"), to_d: str = Quer
         tp = tiers.get(tier, {}).get(k)
         s = sold.get(p["code"]) if p["code"] else None
         out.append({"key": k, "code": p["code"], "name": names.get(p["code"]) or p.get("alt") or p["name"], "short": p["name"], "brand": p["brand"],
-                    "vat": p.get("vat"), "price": own or tp, "src": "riêng" if own else tier, "tier_price": tp,
+                    "vat": p.get("vat"), "price": own or tp, "own": own, "src": "riêng" if own else tier, "tier_price": tp,
                     "vip": tiers.get(vip, {}).get(k) if vip else None, "base": tiers.get(base, {}).get(k) if base else None,
                     "qty": (s or {}).get("qty") or 0, "rev": (s or {}).get("rev") or 0,
                     "avg": round(s["rev"] / s["qty"]) if s and s["qty"] else None})
-    return {"customer": dict(c, boss=bool(c["boss"])), "tier": tier, "vip": vip, "base": base, "custom": cx, "rows": out,
-            "from": f[:10], "to": t[:10]}
+    return {"customer": dict(c, boss=bool(c["boss"])), "tier": tier, "tier_auto": auto, "tier_set": c["code"] in cust_tiers(B),
+            "tiers": list(tiers), "vip": vip, "base": base, "custom": cx, "rows": out, "can_edit": is_mgr(user), "from": f[:10], "to": t[:10]}
 
 
 def _need_mgr(user):
@@ -332,27 +316,13 @@ def _need_mgr(user):
         raise HTTPException(403, "Chỉ người có quyền quản lý dữ liệu được nạp / sửa bảng giá")
 
 
-@router.post("/sync")
-async def sync(request: Request, user=Depends(current_user)):
-    """Nối Google Sheet bảng giá (link, chia sẻ quyền Xem cho service account) rồi đọc ngay."""
-    _need_mgr(user)
-    b = await request.json()
-    if b.get("sheet") is not None:
-        db.set_meta("price_sheet", work._sheet_id(str(b["sheet"])))
-    from starlette.concurrency import run_in_threadpool
-    try:
-        B = await run_in_threadpool(sync_sheet, user["username"])        # gọi mạng: không chặn máy chủ
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    _last[0] = time.time()
-    return {"ok": True, "tiers": len(B["tiers"]), "custom": len(B["custom"]), "products": len(B["products"])}
-
-
 @router.post("/import")
 async def import_paste(request: Request, user=Depends(current_user)):
-    """Dán cả bảng giá copy từ sheet (Ctrl+A, Ctrl+C) — dùng khi chưa chia sẻ sheet cho service account."""
+    """Nạp bảng giá MỘT LẦN: dán cả sheet (Ctrl+A, Ctrl+C). Đã có bảng giá thì không nạp đè — sửa trên CRM."""
     _need_mgr(user)
     b = await request.json()
+    if book().get("tiers") or book().get("custom"):
+        raise HTTPException(409, "Đã có bảng giá trên CRM — sửa giá, thêm khách ngay trên CRM, không nạp lại từ sheet")
     rows = [line.split("\t") for line in str(b.get("text") or "").replace("\r", "").split("\n")]
     try:
         B = _save(parse(rows), "paste", user["username"])
@@ -370,3 +340,121 @@ async def save_map(request: Request, user=Depends(current_user)):
     m = {str(g): (v if v in names else None) for g, v in (b.get("map") or {}).items() if str(g).strip() and v != "auto"}   # auto = đoán theo tên
     db.set_meta("price_group_map", json.dumps(m, ensure_ascii=False))
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Sửa trên CRM (quản lý dữ liệu)
+# ---------------------------------------------------------------------------
+def _money(v):
+    d = re.sub(r"[^\d]", "", str(v if v is not None else ""))
+    return int(d) if d and int(d) > 0 else None
+
+
+def _edit(fn, who):
+    """Đọc – sửa – ghi bảng giá dưới khoá; đánh dấu đã sửa trên CRM (từ đây không tự đọc lại sheet)."""
+    with _lock:
+        B = book()
+        if not B.get("tiers") and not B.get("custom"):
+            raise HTTPException(400, "Chưa có bảng giá — nạp từ Google Sheet trước")
+        fn(B)
+        B.update(edited=True, edited_at=work._iso(work.now()), edited_by=who)
+        db.set_meta("price_book", json.dumps(B, ensure_ascii=False))
+    return B
+
+
+def _cust_row(code):
+    c = db.one("SELECT id, code, name FROM customers WHERE code=?", (code,))
+    if not c:
+        raise HTTPException(404, "Không có khách này trên KiotViet")
+    return c
+
+
+@router.post("/customer/{code}/prices")
+async def set_prices(code: str, request: Request, user=Depends(current_user)):
+    """Đặt giá riêng của một khách: {prices: {mã hàng: giá | "" (bỏ)}, owner?}. Khách chưa có trong danh sách thì thêm vào."""
+    _need_mgr(user)
+    b = await request.json()
+    c = _cust_row(code)
+
+    def fn(B):
+        keys = {p["key"] for p in B.get("products", [])}
+        L = B.setdefault("custom", [])
+        x = next((x for x in L if x["code"] == c["code"]), None)
+        if not x:
+            x = {"code": c["code"], "name": c["name"], "group": "", "owner": "", "prices": {}, "crm": True}
+            L.append(x)
+        for k, v in (b.get("prices") or {}).items():
+            if k not in keys:
+                continue
+            m = _money(v)
+            if m:
+                x["prices"][k] = m
+            else:
+                x["prices"].pop(k, None)
+        if "owner" in b:
+            x["owner"] = str(b.get("owner") or "").strip()[:80]
+        x.update(by=user["username"], at=work._iso(work.now()))
+    B = _edit(fn, user["username"])
+    x = next(x for x in B["custom"] if x["code"] == c["code"])
+    return {"ok": True, "n": len(x["prices"])}
+
+
+@router.post("/customer/{code}/remove")
+async def remove_customer(code: str, user=Depends(current_user)):
+    """Bỏ khách khỏi danh sách giá riêng (khách quay về bảng giá nền)."""
+    _need_mgr(user)
+    _edit(lambda B: B.update(custom=[x for x in B.get("custom", []) if x["code"] != code]), user["username"])
+    return {"ok": True}
+
+
+@router.post("/customer/{code}/tier")
+async def set_tier(code: str, request: Request, user=Depends(current_user)):
+    """Bảng giá nền riêng của khách: {tier: tên bảng giá | "" (theo nhóm khách KiotViet)}."""
+    _need_mgr(user)
+    b = await request.json()
+    _cust_row(code)
+    names = {t["name"] for t in book().get("tiers", [])}
+    t = str(b.get("tier") or "")
+    if t and t not in names:
+        raise HTTPException(400, "Không có bảng giá này")
+    with _lock:
+        try:
+            v = json.loads(db.get_meta("price_cust_tier") or "{}")
+        except ValueError:
+            v = {}
+        if t:
+            v[code] = t
+        else:
+            v.pop(code, None)
+        db.set_meta("price_cust_tier", json.dumps(v, ensure_ascii=False))
+    return {"ok": True}
+
+
+@router.post("/tiers")
+async def set_tiers(request: Request, user=Depends(current_user)):
+    """Sửa giá các bảng giá nhóm: {tiers: {tên bảng: {mã hàng: giá | "" (bỏ)}}}."""
+    _need_mgr(user)
+    b = await request.json()
+
+    def fn(B):
+        keys = {p["key"] for p in B.get("products", [])}
+        B["tiers"] = [t for t in B.get("tiers", []) if not _proposal(t["name"])]
+        for t in B.get("tiers", []):
+            for k, v in ((b.get("tiers") or {}).get(t["name"]) or {}).items():
+                if k not in keys:
+                    continue
+                m = _money(v)
+                if m:
+                    t["prices"][k] = m
+                else:
+                    t["prices"].pop(k, None)
+    _edit(fn, user["username"])
+    return {"ok": True}
+
+
+@router.get("/book")
+def get_book(user=Depends(current_user)):
+    """Bảng giá nhóm đầy đủ (để sửa trên CRM)."""
+    _need_mgr(user)
+    B = book()
+    return {"products": B.get("products", []), "tiers": B.get("tiers", [])}

@@ -799,8 +799,6 @@ def start_scheduler():
                 log.exception("okr remind failed")
             from . import kpi_score
             kpi_score.tick()                        # chốt số khách đang nợ / quá hạn cho KPI công nợ (mỗi giờ một lần)
-            from . import prices
-            prices.tick()                           # đọc lại Google Sheet bảng giá riêng (mỗi 3 giờ, nếu đã nối)
             try:
                 from . import workflow
                 if config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET and workflow.auto_on():

@@ -11,6 +11,7 @@ ROWS = [
     ["", "", "BẢNG GIÁ CHUNG", "1.680", "1.550", "350", "400", "350"],
     ["", "", "GIÁ A1", "800", "720", "195", "205", "230"],
     ["", "", "GIÁ VVIP, VIP", "780", "700", "175", "188", "210"],
+    ["", "", "GIÁ KHÁCH LIVE TIỀM NĂNG (XIN SẾP DUYỆT)", "", "", "100", "238", "207"],
     ["", "CHÊNH LỆCH GIỮA GIÁ", "", "1", "2"],
     [],
     ["STT", "MÃ KH", "TÊN KH", "NHÓM KH", "THƯƠNG HIỆU", "ĐỘC QUYỀN MỚI"],
@@ -25,7 +26,7 @@ URL = "?from=2026-12-01&to=2026-12-31"
 
 def test_doc_sheet_bang_gia():
     b = prices.parse(ROWS)
-    assert [t["name"] for t in b["tiers"]] == ["BẢNG GIÁ CHUNG", "GIÁ A1", "GIÁ VVIP, VIP"]       # bỏ hàng "chênh lệch"
+    assert [t["name"] for t in b["tiers"]] == ["BẢNG GIÁ CHUNG", "GIÁ A1", "GIÁ VVIP, VIP"]       # bỏ hàng "chênh lệch", hàng đề xuất xin duyệt
     chung = b["tiers"][0]["prices"]
     assert chung["SP100001"] == 1680000 and chung["Blurlet Sorbet"] == 350000                      # nghìn đồng → đồng
     p = {x["key"]: x for x in b["products"]}
@@ -77,20 +78,35 @@ def test_trang_gia_rieng(client):
     assert client.get("/api/prices/customer/KH000001" + URL).status_code == 404
 
 
-def test_doc_sheet_qua_link_cong_khai(client, monkeypatch):
-    """Sheet không chia sẻ cho service account nhưng để "ai có link đều xem được": đọc qua link CSV."""
-    from app import gsheet
-
-    def no_sa(sid, rng):
-        raise gsheet.ConfigError("Chưa chia sẻ file Google Sheet cho sa@example.")
-    monkeypatch.setattr(gsheet, "read_values", no_sa)
-    monkeypatch.setattr(prices, "_read_public", lambda sid: ROWS)
+def test_sua_gia_tren_crm(client):
+    """Nạp một lần; sau đó sửa trên CRM: thêm khách, sửa / bỏ giá riêng, bảng giá nền riêng, sửa bảng giá nhóm, bỏ khách."""
+    _seed()
+    add_user("sale.giarieng2", role="sale", sale_name="Sale B")
+    text = "\n".join("\t".join(r) for r in ROWS)
     c = login(client, "admin", "admin-test")
-    r = c.post("/api/prices/sync", json={"sheet": "https://docs.google.com/spreadsheets/d/" + "x" * 30 + "/edit"}).json()
-    assert (r["tiers"], r["custom"]) == (3, 2) and prices.book()["source"] == "sheet"
-
-    def private(sid):
-        raise ValueError("link chưa mở quyền xem")
-    monkeypatch.setattr(prices, "_read_public", private)
-    r = c.post("/api/prices/sync", json={})
-    assert r.status_code == 400 and "Ai có đường liên kết" in r.json()["detail"]
+    assert c.post("/api/prices/import", json={"text": text}).status_code == 200
+    assert c.post("/api/prices/import", json={"text": text}).status_code == 409                 # chỉ nạp một lần
+    assert login(client, "sale.giarieng2").post("/api/prices/customer/KH000004/prices", json={"prices": {}}).status_code == 403
+    c = login(client, "admin", "admin-test")
+    r = c.post("/api/prices/customer/KH000004/prices", json={"prices": {"SP100001": "600.000", "XX": 1}, "owner": "KT A"}).json()
+    assert r["n"] == 1                                                                             # thêm khách mới vào danh sách
+    d = c.get("/api/prices" + URL).json()
+    k4 = next(x for x in d["custom"] if x["code"] == "KH000004")
+    assert k4["crm"] and k4["owner"] == "KT A" and d["edited"]
+    c.post("/api/prices/customer/KH000001/prices", json={"prices": {"SP100001": "", "SP100002": 1500000}})
+    p = {x["key"]: x for x in c.get("/api/prices/customer/KH000001" + URL).json()["rows"]}
+    assert p["SP100001"]["own"] is None and p["SP100001"]["price"] == 1680000 and p["SP100002"]["own"] == 1500000
+    assert c.post("/api/prices/customer/KH000002/tier", json={"tier": "GIÁ A1"}).status_code == 200
+    assert c.post("/api/prices/customer/KH000002/tier", json={"tier": "GIÁ KHÁCH LIVE TIỀM NĂNG (XIN SẾP DUYỆT)"}).status_code == 400
+    d = c.get("/api/prices" + URL).json()
+    k2 = next(x for x in d["customers"] if x["code"] == "KH000002")
+    assert k2["tier"] == "GIÁ A1" and k2["tier_set"]
+    assert [t["name"] for t in d["tiers"]] == ["BẢNG GIÁ CHUNG", "GIÁ A1", "GIÁ VVIP, VIP"]
+    c.post("/api/prices/tiers", json={"tiers": {"GIÁ A1": {"SP100002": "750.000"}}})
+    p = {x["key"]: x for x in c.get("/api/prices/customer/KH000002" + URL).json()["rows"]}
+    assert p["SP100002"]["tier_price"] == 750000 and p["SP100001"]["own"] == 770000              # giá riêng vẫn ưu tiên
+    c.post("/api/prices/customer/KH000002/tier", json={"tier": ""})
+    c.post("/api/prices/customer/KH000004/remove", json={})
+    d = c.get("/api/prices" + URL).json()
+    assert {x["code"] for x in d["custom"]} == {"KH000001", "KH000002"}
+    assert not next(x for x in d["customers"] if x["code"] == "KH000002")["tier_set"]
