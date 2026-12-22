@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 
 from . import backup, config
 from .main_auth import current_user
@@ -41,7 +42,8 @@ def _path(fid):
 
 @router.post("/files")
 async def upload(request: Request, user=Depends(current_user)):
-    return save_b64(await request.json(), user["username"])
+    b = await request.json()
+    return await run_in_threadpool(save_b64, b, user["username"])     # ghi Postgres ở luồng riêng: không chặn máy chủ, tải nhiều ảnh song song
 
 
 def save_b64(b, owner):

@@ -3158,9 +3158,15 @@ function tdoOpen(sale,k){const d=state.tdoD,me=d.me,it=d.items.find(i=>i.k===k),
      :c.review_note?`<h3>Đánh giá</h3><div class="small">${esc(c.review_note)}</div>`:''}
    ${c.reviewed_by?`<div class="small muted" style="margin-top:6px">Chấm bởi ${esc(c.reviewed_by)} lúc ${dmy(c.reviewed_at)} ${(c.reviewed_at||'').slice(11,16)}</div>`:''}`)}
 async function tdoSave(body,close){const d=state.tdoD,{sale,k}=state.tdoCur;const r=await api('/todo/report',{method:'POST',body:Object.assign({d:d.d,sale,item:k},body),quiet:!close});
-  (d.checks[sale]||(d.checks[sale]={}))[k]=r.check;if(close){closeModal();toast('Đã lưu báo cáo');tdoLoad()}else tdoOpen(sale,k)}
-async function tdoProof(inp){const F=[...inp.files];if(!F.length)return;toast('Đang tải ảnh…','busy');
-  try{for(const f of F){const url=await fUpload(f);await tdoSave({proof_add:url})}toast('Đã lưu ảnh minh chứng');tdoLoad()}catch(e){toast(e.message||'Không tải được ảnh','err')}}
+  (d.checks[sale]||(d.checks[sale]={}))[k]=r.check;if(close){closeModal();toast('Đã lưu báo cáo');tdoLoad()}else tdoKeep(()=>tdoOpen(sale,k))}
+// vẽ lại hộp báo cáo (thêm / bỏ ảnh) nhưng giữ nguyên số, ghi chú, đánh giá đang gõ dở
+function tdoKeep(fn){const g=id=>{const e=$(id);return e?e.value:null},v=g('#tdV'),n=g('#tdN'),r=g('#tdR');fn();
+  [['#tdV',v],['#tdN',n],['#tdR',r]].forEach(([id,x])=>{const e=$(id);if(e&&x!=null)e.value=x})}
+// ảnh minh chứng: nén nhỏ (ảnh chụp màn hình vẫn đọc rõ), tải song song, lưu một lần
+async function tdoProof(inp){const F=[...inp.files];if(!F.length)return;const {sale,k}=state.tdoCur,lb=inp.closest('label');
+  if(lb){lb.firstChild.textContent='⏳ Đang tải '+F.length+' ảnh…';lb.style.pointerEvents='none'}inp.disabled=true;
+  try{const urls=await Promise.all(F.map(f=>fUpload(f,1400,.78)));await tdoSave({proof_add:urls});toast('Đã lưu '+urls.length+' ảnh minh chứng');tdoLoad()}
+  catch(e){toast(e.message||'Không tải được ảnh','err');tdoKeep(()=>tdoOpen(sale,k))}}
 async function tdoRev(status){const d=state.tdoD,{sale,k}=state.tdoCur;await api('/todo/review',{method:'POST',body:{d:d.d,sale,item:k,status,review_note:$('#tdR').value},done:status==='pass'?'Đã chấm ĐẠT':status==='fail'?'Đã chấm CHƯA ĐẠT':'Đã bỏ chấm'});closeModal();tdoLoad()}
 async function tdoMonth(){const S=state.tdo,W=$('#tdoWrap');const d=await api('/todo/month?ym='+S.ym),I=d.items,teams=[...new Set(d.sales.map(s=>s.team))],L=d.sales.filter(s=>!S.team||s.team===S.team);
   const cell=a=>{if(!a||!(a.pass+a.fail))return `<td class="r muted">${a&&a.sent?a.sent+' chờ':'–'}</td>`;const p=Math.round(100*a.pass/(a.pass+a.fail));return `<td class="r" title="${a.pass} ngày đạt / ${a.fail} ngày chưa đạt${a.sent?' · '+a.sent+' chờ soát':''}"><b style="color:${p>=80?'var(--good)':p>=50?'var(--warn)':'var(--bad)'}">${a.pass}</b><span class="muted">/${a.pass+a.fail}</span></td>`};
@@ -3291,15 +3297,15 @@ async function stockWatch(){
 // ----- Tải ảnh / hoá đơn lên CRM (ảnh tự thu nhỏ trước khi gửi) -----
 const fList=v=>String(v||'').split('\n').map(x=>x.trim()).filter(Boolean);
 const fIsImg=u=>/\.(jpg|jpeg|png|webp)$/i.test(u.split('?')[0]);
-async function fPrep(file){
+async function fPrep(file,max=1600,q=.82){
   let blob=file,mime=file.type;
-  if(/^image\//.test(mime)){let bmp;try{bmp=await createImageBitmap(file)}catch(e){throw new Error('Không đọc được ảnh “'+file.name+'”, hãy chọn ảnh khác')}const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
-    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));mime='image/jpeg'}
+  if(/^image\//.test(mime)){let bmp;try{bmp=await createImageBitmap(file)}catch(e){throw new Error('Không đọc được ảnh “'+file.name+'”, hãy chọn ảnh khác')}const k=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));mime='image/jpeg'}
   else if(mime!=='application/pdf')throw new Error('Chỉ nhận ảnh hoặc file PDF');
   if(blob.size>4*1024*1024)throw new Error('File lớn hơn 4 MB');
   const data=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
   return {name:file.name,mime,data}}
-async function fUpload(file){return (await api('/files',{method:'POST',body:await fPrep(file)})).url}
+async function fUpload(file,max,q){return (await api('/files',{method:'POST',body:await fPrep(file,max,q)})).url}
 const fThumb=(u,rm)=>`<span class="fthumb">${fIsImg(u)?`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="ảnh đã tải lên" loading="lazy"></a>`:`<a class="ffile" href="${esc(u)}" target="_blank" rel="noopener">${/\.pdf$/i.test(u)?'PDF':'Link'}</a>`}${rm?`<button type="button" class="frm" data-u="${esc(u)}" title="Bỏ file này" aria-label="Bỏ file này">✕</button>`:''}</span>`;
 function fBox(id,label,val,accept,btn){return `<div style="margin-bottom:12px"><span class="flabel">${label}</span><div class="fbox" id="${id}" data-v="${esc(val||'')}"><div class="fthumbs"></div><button type="button" class="btn small fadd">${btn}</button><input type="file" accept="${accept}" multiple hidden><span class="small muted fmsg"></span></div></div>`}
 function fBoxBind(id){const box=$('#'+id),inp=box.querySelector('input[type=file]'),msg=box.querySelector('.fmsg');

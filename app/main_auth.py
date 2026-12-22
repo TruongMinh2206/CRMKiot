@@ -155,6 +155,19 @@ def seed_roles():
                 if "top10" not in pg and {"overview", "products"} & set(pg):
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["top10"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('top10_page_v1','1')")
+        # Một lần: To-do list sale — KPI "Zalo cá nhân" (chào hàng) là 50 khách, không phải 99
+        if not con.execute("SELECT 1 FROM meta WHERE key='todo_zl50_v1'").fetchone():
+            r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
+            try:
+                its = json.loads(r["value"]) if r and r["value"] else None
+            except ValueError:
+                its = None
+            if isinstance(its, list) and any(i.get("k") == "zl_greet" and i.get("kpi") == 99 for i in its if isinstance(i, dict)):
+                for i in its:
+                    if isinstance(i, dict) and i.get("k") == "zl_greet" and i.get("kpi") == 99:
+                        i["kpi"] = 50
+                con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_zl50_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")

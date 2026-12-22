@@ -34,3 +34,25 @@ def test_bao_cao_va_cham_todo(client):
     assert m["agg"]["Sale Một"]["fb_friend"]["pass"] == 1 and m["agg"]["Sale Một"]["call_cust"]["fail"] == 1
     assert client.post("/api/todo/items", json={"items": [{"cat": "Chào hàng", "name": "Zalo", "kpi": "50", "auto": "zalo"}]}).json()["items"][0]["kpi"] == 50
     assert login(client, "sale.2").post("/api/todo/items", json={"items": [{"name": "x"}]}).status_code == 403
+
+
+def test_anh_nhieu_va_kpi_zalo(client):
+    """Tải nhiều ảnh minh chứng lưu một lần; KPI "Zalo cá nhân" là 50 khách (sửa cả danh sách việc đã lưu ghi 99)."""
+    import json
+    from app import main_auth
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale Một','Team Một')")
+    add_user("sale.1", role="sale", dept="SALE", sale_name="Sale Một")
+    c = login(client, "sale.1")
+    urls = ["/api/files/" + ch * 24 + ".jpg" for ch in "cde"]
+    r = c.post("/api/todo/report", json={"d": D, "sale": "Sale Một", "item": "zl_greet", "proof_add": urls})
+    assert r.json()["check"]["proof"] == urls
+    assert c.post("/api/todo/report", json={"d": D, "sale": "Sale Một", "item": "zl_greet", "proof_add": urls[:1] + ["/x.jpg"]}).status_code == 400
+    assert next(i for i in c.get(f"/api/todo?d={D}").json()["items"] if i["k"] == "zl_greet")["kpi"] == 50
+    with db.cursor() as con:
+        con.execute("DELETE FROM meta WHERE key='todo_zl50_v1'")
+        con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_items',?)",
+                    (json.dumps([{"k": "zl_greet", "name": "Zalo cá nhân", "kpi": 99}, {"k": "fb_friend", "name": "FB", "kpi": 99}]),))
+    main_auth.seed_roles()
+    its = json.loads(db.get_meta("todo_items"))
+    assert [i["kpi"] for i in its] == [50, 99]                    # chỉ sửa việc Zalo cá nhân

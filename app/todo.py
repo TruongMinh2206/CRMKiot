@@ -19,7 +19,7 @@ FILE_RE = re.compile(r"/api/files/[A-Za-z0-9_-]{20,40}\.(jpg|png|webp|pdf)")
 EDIT_DAYS = 3                        # sale sửa báo cáo của mình trong 3 ngày gần nhất
 SKIP_TEAMS = {"Kế toán", "Khác"}
 DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SALE"
-    {"k": "zl_greet", "cat": "Chào hàng", "name": "Zalo cá nhân", "req": "Chào 50 người/lần – 1 lần/ngày", "kpi": 99, "unit": "KH", "auto": "zalo"},
+    {"k": "zl_greet", "cat": "Chào hàng", "name": "Zalo cá nhân", "req": "Chào 50 người/lần – 1 lần/ngày", "kpi": 50, "unit": "KH", "auto": "zalo"},
     {"k": "zl_group", "cat": "Chào hàng", "name": "Nhóm cộng đồng Zalo", "req": "Full nhóm – 5 lần/ngày", "kpi": 5, "unit": "lần", "auto": "zalo"},
     {"k": "fb_friend", "cat": "Chào hàng", "name": "Bạn bè Facebook", "req": "Chào 5 người/ngày", "kpi": 5, "unit": "KH"},
     {"k": "fb_group", "cat": "Chào hàng", "name": "Nhóm cộng đồng Facebook", "req": "Chào & tìm hàng 5 lần/ngày (data NCC chuyển thu mua)", "kpi": 5, "unit": "lần"},
@@ -160,12 +160,14 @@ async def report(request: Request, user=Depends(current_user)):
         r = _check(con, day, sale, item)
         vals = {}
         proof = json.loads(r["proof"] or "[]")
-        if b.get("proof_add"):
-            u = str(b["proof_add"])
-            if not FILE_RE.fullmatch(u):
-                raise HTTPException(400, "Ảnh minh chứng không hợp lệ")
-            if u not in proof:
-                proof.append(u)
+        add = b.get("proof_add")
+        if add:                                  # một ảnh hoặc danh sách ảnh (tải nhiều ảnh một lần)
+            for u in ([add] if isinstance(add, str) else list(add))[:12]:
+                u = str(u)
+                if not FILE_RE.fullmatch(u):
+                    raise HTTPException(400, "Ảnh minh chứng không hợp lệ")
+                if u not in proof:
+                    proof.append(u)
             vals["proof"] = json.dumps(proof[-12:])
         if b.get("proof_remove"):
             vals["proof"] = json.dumps([x for x in proof if x != b["proof_remove"]])
