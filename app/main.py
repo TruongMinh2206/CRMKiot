@@ -475,7 +475,7 @@ def r_exclusive_top(from_d: str = Query(None, alias="from"), to_d: str = Query(N
 
 @app.post("/api/report/products/exclusive/top/brands")
 async def r_exclusive_brands(request: Request, user=Depends(current_user)):
-    """Thiết lập thương hiệu ở trang Top 10 khách: nhóm ĐQ mới / cũ, ẩn / hiện — người có quyền quản lý dữ liệu."""
+    """Thiết lập thương hiệu ở trang Khách mục tiêu (top 10 khách): nhóm ĐQ mới / cũ, ẩn / hiện — người có quyền quản lý dữ liệu."""
     if not is_mgr(user):
         raise HTTPException(403, "Chỉ người có quyền quản lý dữ liệu được thiết lập thương hiệu")
     b = await request.json()

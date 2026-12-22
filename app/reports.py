@@ -1239,7 +1239,7 @@ EXCL_BRAND_LABEL = {"Krlab": "KRLAB", "Nghệ": "NGHỆ 365", "Dermaxilic": "DER
 
 
 def excl_brand_groups():
-    """Thương hiệu độc quyền kèm nhóm ĐQ mới / cũ và cờ ẩn (trang Top 10 khách). Nhóm theo thiết lập (meta excl_brand_cfg,
+    """Thương hiệu độc quyền kèm nhóm ĐQ mới / cũ và cờ ẩn (trang Khách mục tiêu). Nhóm theo thiết lập (meta excl_brand_cfg,
     quản lý dữ liệu sửa trên trang); chưa thiết lập thì theo nhãn KiotViet của đa số mã hàng thuộc thương hiệu."""
     import json
     cm = cat_map()
