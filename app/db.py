@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS wf_files (
   bytes INTEGER, by TEXT, at TEXT, removed TEXT, removed_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_wf_files ON wf_files(ticket_id, step);
--- Đúc rút kinh nghiệm (app/lessons.py): đợt, người tham gia (chốt lúc tạo đợt), bài gửi nguyên văn (kind: lesson | improve)
+-- Kinh nghiệm (app/lessons.py): đợt, người tham gia (chốt lúc tạo đợt), bài gửi nguyên văn (kind: lesson | improve)
 CREATE TABLE IF NOT EXISTS ls_rounds (
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, event_id INTEGER, event_name TEXT, deadline TEXT,
   created TEXT, created_by TEXT, closed TEXT
@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS ls_posts (
   scope_key TEXT, hash TEXT, UNIQUE(username, scope_key, hash)
 );
 CREATE INDEX IF NOT EXISTS ix_ls_posts ON ls_posts(round_id, username);
--- LB AI phân tích bài đúc rút (app/lessons_ai.py): lượt chạy của mỗi bài, và từng ý đề xuất chờ xét (state: pending; không tự ghi vào quy trình)
+-- LB AI phân tích bài chia sẻ (app/lessons_ai.py): lượt chạy của mỗi bài, và từng ý đề xuất chờ xét (state: pending; không tự ghi vào quy trình)
 CREATE TABLE IF NOT EXISTS ls_ai (
   post_id INTEGER PRIMARY KEY, status TEXT, run TEXT, at TEXT, by TEXT, done TEXT, error TEXT, model TEXT, mock INTEGER DEFAULT 0,
   dropped INTEGER DEFAULT 0, in_tok INTEGER, out_tok INTEGER

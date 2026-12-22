@@ -1539,7 +1539,7 @@ const wfUrl=()=>{const W=state.wf;return `/wf/board?tpl=${encodeURIComponent(W.t
 // Đầu trang: hàng thẻ (Việc của tôi · Tôi tạo · các quy trình đang có việc) + nút "Tất cả quy trình" mở danh sách đầy đủ theo nhóm
 // Các trang con nằm ở menu trái (wfNavHTML), mỗi trang một địa chỉ #workflow/… nên tải lại và nút Quay lại của trình duyệt giữ đúng chỗ.
 // state.wf.view: todo (việc của tôi) | created (phiếu tôi tạo) | list (danh sách quy trình) | board (bảng một quy trình) | manage (quản lý quy trình)
-//   | dash (báo cáo) | lessons (đúc rút) | '' = trang mặc định theo vai trò (máy chủ trả ở nav.home)
+//   | dash (báo cáo) | lessons (kinh nghiệm) | '' = trang mặc định theo vai trò (máy chủ trả ở nav.home)
 function wfInit(){if(state.wf)return;let tpl='xld',mode='board';try{tpl=localStorage.getItem('crm-wf-tpl')||tpl;mode=localStorage.getItem('crm-wf-mode')||mode}catch(e){}
     state.wf={tpl,fold:wfStored('fold',{}),view:'',mode:mode==='report'?'board':mode,sel:new Set(),selOn:false,repDays:30,mine:0,q:'',sq:'',days:7,sy:{}}}
 const WF_AT={todo:'todo',created:'created',list:'list',manage:'manage',report:'dash'};
@@ -1567,7 +1567,7 @@ async function workflow(){wfInit();
   wfDraw();wfCount();if(W.toY!=null){scrollTo(0,W.toY);W.toY=null}if(lk)wfOpen(+lk[1]).catch(()=>{})}
 async function wfReload(){if(state.page!=='workflow')return;try{await workflow()}catch(e){}}
 // ---- Quy trình ở menu trái: chữ mở trang mặc định, mũi tên chỉ thu / mở 4 mục con ----
-const WF_SUB=[['todo','Việc của tôi','tasks'],['list','Danh sách quy trình','flow'],['lessons','Đúc rút','pencil'],['report','Báo cáo','trend']];
+const WF_SUB=[['todo','Việc của tôi','tasks'],['list','Danh sách quy trình','flow'],['lessons','Kinh nghiệm','pencil'],['report','Báo cáo','trend']];
 const wfSubAt=()=>state.page!=='workflow'||!state.wf?'':{created:'todo',board:'list',manage:'list',dash:'report'}[state.wf.view]||state.wf.view;
 const wfNavOpen=()=>{const v=wfStored('nav',null);return v===null?state.page==='workflow':!!v};
 function wfNavHTML(){const op=wfNavOpen(),on=state.page==='workflow',N=state.wfN||{};
@@ -1580,7 +1580,7 @@ function wfNavSee(){const n=$('#navWfS'),nav=n&&n.closest('nav');if(!n||n.hidden
 function wfBadge(){const S=$('#navWfS'),N=state.wfN||{};if(!S)return;const at=wfSubAt(),op=!S.hidden;
   const put=(b,n,t)=>{b.hidden=!n;b.textContent=n>99?'99+':n||'';b.title=n?n+t:''},T=' phiếu quy trình đang chờ bạn xử lý';put($('#navWf'),op?0:N.todo,T);
   S.querySelectorAll('a').forEach(a=>{const k=a.dataset.k,on=k===at,b=a.querySelector('.navn');a.classList.toggle('active',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');if(k==='report')a.hidden=!N.report;
-    if(b)k==='todo'?put(b,N.todo,T):put(b,N.ideas,' ý đúc rút đang chờ bạn xét')});
+    if(b)k==='todo'?put(b,N.todo,T):put(b,N.ideas,' ý kinh nghiệm đang chờ bạn xét')});
   const A=$('#navWfA');A.classList.toggle('open',op);!op&&at?A.setAttribute('aria-current','page'):A.removeAttribute('aria-current')}
 // gom nhiều lần gọi liền nhau thành 1, giãn ngẫu nhiên vài giây: mọi máy nhận cùng một sự kiện không hỏi máy chủ cùng lúc
 let wfCntT=0;function wfCount(){if(!state.user||!$('#navWf'))return;clearTimeout(wfCntT);wfCntT=setTimeout(wfCountNow,500+Math.random()*2500)}
@@ -1692,7 +1692,7 @@ function wfCard(t,S){const st=S[t.step]||{},W=state.wf,on=W.selOn&&W.sel.has(t.i
 const wfCrumb=(v,l)=>`<button class="wfcrumb" onclick="wfGo('${v}',null,0,1)">‹ ${l}</button>`;
 function wfDraw(){const W=state.wf,m=$('#main'),v=W.view;if(!m||state.page!=='workflow')return;state.wfN={...state.wfN,...W.meta.nav,todo:W.meta.templates.reduce((a,t)=>a+(t.mine||0),0)};wfBadge();
   const bx=$('#wfBoard')&&W._bx===W.tpl?$('#wfBoard').scrollLeft:0,sq=document.activeElement&&document.activeElement.id==='wfSq'?document.activeElement.selectionStart:-1,tp=W.meta.templates.find(t=>t.code===W.tpl)||{};
-  const[h,body]=v==='board'?[esc(tp.name||'Quy trình'),wfBoardHTML()]:v==='manage'?['Quản lý quy trình',wfManageHTML()]:v==='dash'?['Báo cáo',wfDashHTML()]:v==='lessons'?['Đúc rút',lsHTML()]:v==='list'?['Danh sách quy trình',wfGalHTML()]:['Việc của tôi',wfListHTML()];
+  const[h,body]=v==='board'?[esc(tp.name||'Quy trình'),wfBoardHTML()]:v==='manage'?['Quản lý quy trình',wfManageHTML()]:v==='dash'?['Báo cáo',wfDashHTML()]:v==='lessons'?['Kinh nghiệm',lsHTML()]:v==='list'?['Danh sách quy trình',wfGalHTML()]:['Việc của tôi',wfListHTML()];
   const sr={dash:'Báo cáo',todo:'Việc của tôi',created:'Việc của tôi'}[W.src];
   m.innerHTML=`${v==='board'?wfCrumb(sr?W.src:'list',sr||'Danh sách quy trình'):v==='manage'?wfCrumb('list','Danh sách quy trình'):''}${topbar(h,{dates:false,sale:false,extra:v==='todo'||v==='created'?wfCanNew().length?`<button class="btn primary" onclick="wfNew()">${ic('plus')} Tạo phiếu</button>`:'':''})}<section class="wfmain">${body}</section>`;
   if(sq>=0&&$('#wfSq')){$('#wfSq').focus();$('#wfSq').setSelectionRange(sq,sq)}if(v!=='board')return;W._bx=W.tpl;
@@ -1735,7 +1735,7 @@ function wfDashHTML(){const M=state.wf.meta,T=M.templates.filter(t=>t.all),A=T.f
   const sum=k=>A.reduce((a,t)=>a+(t[k]||0),0),k=wfKpi;
   const rows=A.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfDashGo('${esc(t.code)}',${t.over?1:0})" onkeydown="if(event.key==='Enter')wfDashGo('${esc(t.code)}',${t.over?1:0})"><td><b>${esc(t.name)}</b></td><td class="r">${t.open}</td><td class="r">${t.over?`<span class="tag bad">${t.over}</span>`:'0'}</td>
     <td>${t.jam?`<span class="wfstn" title="${esc(t.jam.name)}">${t.jam.step+1}. ${esc(t.jam.name)}</span> <span class="small muted">· ${t.jam.open} phiếu${t.jam.over?`, ${t.jam.over} trễ`:''}</span>`:''}</td><td class="r">${t.mine||''}</td><td class="r"><button class="btn small" onclick="event.stopPropagation();wfRepGo('${esc(t.code)}')" onkeydown="event.stopPropagation()" aria-label="Báo cáo ${esc(t.name)}">Báo cáo</button></td></tr>`).join('');
-  const R=state.wf.rd,rounds=M.nav.rounds?`<h2 class="wfgh">Đợt đúc rút</h2>${!R?'<div class="card muted">Chưa tải được danh sách đợt. Tải lại trang để thử lại.</div>':R.map(x=>`<button class="card lsrow lsgo" onclick="lsRepGo(${x.id})"><span class="lsmain"><b>${esc(x.title)}</b><span class="small muted">Hạn ${dmy(x.deadline)}${x.closed?' · đã đóng':''}</span></span><span class="small">Đã gửi <b>${x.sent}/${x.total}</b></span><span class="tag info">Xem báo cáo ›</span></button>`).join('')||'<div class="card muted">Chưa có đợt đúc rút nào trong phạm vi bạn được xem.</div>'}`:'';
+  const R=state.wf.rd,rounds=M.nav.rounds?`<h2 class="wfgh">Đợt góp kinh nghiệm</h2>${!R?'<div class="card muted">Chưa tải được danh sách đợt. Tải lại trang để thử lại.</div>':R.map(x=>`<button class="card lsrow lsgo" onclick="lsRepGo(${x.id})"><span class="lsmain"><b>${esc(x.title)}</b><span class="small muted">Hạn ${dmy(x.deadline)}${x.closed?' · đã đóng':''}</span></span><span class="small">Đã gửi <b>${x.sent}/${x.total}</b></span><span class="tag info">Xem báo cáo ›</span></button>`).join('')||'<div class="card muted">Chưa có đợt góp kinh nghiệm nào trong phạm vi bạn được xem.</div>'}`:'';
   if(!M.nav.ops)return rounds;
   return `<h2 class="wfgh">Vận hành quy trình</h2><div class="wfrks">${k('Đang chạy',sum('open'))}${k('Quá hạn',sum('over'),sum('over')?'bad':'')}${k('Chờ bạn duyệt',M.approve||0)}${k('Việc của bạn',sum('mine'))}</div>
 
@@ -2062,7 +2062,7 @@ function wfNew(){const L=wfCanNew();if(!L.length)return toast('Bạn chưa đư�
     <label class="lb">Ghi chú<textarea class="f" id="wfNote" rows="2"></textarea></label>
     <div class="row"><button class="btn primary" onclick="evRun(this,wfNewSave)">Tạo phiếu</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);wfNF($('#wfNTpl').value)}
 async function wfNewSave(){return wfCreated(await api('/wf/tickets',{method:'POST',body:{tpl:$('#wfNTpl').value,doc_code:$('#wfDoc').value.trim(),title:$('#wfTitle').value.trim(),note:$('#wfNote').value.trim(),fields:wfFieldVals()}}).catch(()=>null))}
-// ---- Đúc rút kinh nghiệm (app/lessons.py), hàm tiền tố ls…: Của tôi (đợt cần gửi, bài đã gửi) và Tổng hợp (người được phép) ----
+// ---- Kinh nghiệm (app/lessons.py), hàm tiền tố ls…: Của tôi (đợt cần gửi, bài đã gửi) và Tổng hợp (người được phép) ----
 const lsUrl=()=>{const L=state.wf.ls;return `/wf/lessons/summary?show=${encodeURIComponent(L.show)}&dept=${encodeURIComponent(L.dept)}`};
 const lsSt=()=>state.wf.ls=state.wf.ls||{tab:'mine',show:'',dept:''};
 async function lsLoad(){const W=state.wf,L=lsSt();L.d=await api('/wf/lessons');if(!L.d.can.summary){if(L.tab!=='lib')L.tab='mine';L.post=0}
@@ -2075,7 +2075,7 @@ async function lsSet(k,v){const L=state.wf.ls,old=L[k];L[k]=v;if(k!=='post')L.po
 const lsDept=d=>d?`<span class="tag d-${esc(d)}">${esc(WF_DEPT[d]||d)}</span>`:'';
 const lsEmpty=t=>`<div class="card muted">${t}</div>`;
 function lsPost(p,who,full){const mv=p.step_now==null?' · bước này nay đã bỏ':p.step_now+1!==p.step_no?` · nay là bước ${p.step_now+1}`:'';
-  return `<article class="card lspost"><div class="lsph">${who?`<b>${esc(p.name)}</b>${lsDept(p.dept)}`:''}<span class="tag${p.kind==='improve'?' info':''}">${p.kind==='improve'?'Góp ý cải tiến':p.round_id?esc(p.round_title||'Đợt đúc rút'):'Tự do'}</span>${p.late?'<span class="tag warn">Gửi sau hạn</span>':''}<span class="small muted lspt">${dmy(p.at)} ${esc(p.at.slice(11,16))}</span></div>
+  return `<article class="card lspost"><div class="lsph">${who?`<b>${esc(p.name)}</b>${lsDept(p.dept)}`:''}<span class="tag${p.kind==='improve'?' info':''}">${p.kind==='improve'?'Góp ý cải tiến':p.round_id?esc(p.round_title||'Đợt góp kinh nghiệm'):'Tự do'}</span>${p.late?'<span class="tag warn">Gửi sau hạn</span>':''}<span class="small muted lspt">${dmy(p.at)} ${esc(p.at.slice(11,16))}</span></div>
     ${p.kind==='improve'?`<div class="small muted">Phiếu <a href="#workflow" onclick="event.preventDefault();wfOpen(${p.ticket_id}).catch(()=>{})">${esc(p.ticket_code)}</a> · ${esc(p.tpl_name)} (phiên bản ${p.tver}) · Bước ${p.step_no}. ${esc(p.step_name)}${mv}</div>`:''}
     <div class="lsbody">${esc(p.body)}</div>${who&&!full?`<div class="lsfoot"><button class="btn small" onclick="lsOpen(${p.id})">Chi tiết và phân tích</button>${p.ideas!=null?`<span class="small muted">LB AI: ${p.ideas?p.ideas+' ý':'không có ý cụ thể'}</span>`:''}</div>`:!who&&!full&&state.wf.ls.d.track?`<div class="lsfoot"><button class="btn small" onclick="lsMyPost(${p.id})">Xem bài</button></div>`:''}</article>`}
 // Bài của chính mình: từng ý đang ở đâu (chỉ câu trích, trạng thái và lưu ý công khai)
@@ -2085,7 +2085,7 @@ async function lsMyPost(pid){const p=state.wf.ls.d.posts.find(x=>x.id===pid),r=a
   evModal(`<h2>Bài đã gửi</h2><div class="lsview">${lsPost(p,0,1)}<h3 class="wfh">Từng ý trong bài</h3>${r.status==='sent'?`<div class="card lspost"><div class="lsph"><span class="tag">${esc(r.label)}</span></div><div class="small muted">Bài đã tới người quản lý, chưa được tách thành từng ý.</div></div>`
     :r.ideas.map(x=>{const[c,t]=LS_MY[x.status]||['',''];return `<article class="card lspost"><div class="lsph"><b>Ý ${x.no}</b><span class="tag ${c}">${esc(x.label)}</span></div><div class="lsbody">“${esc(x.quote)}”</div><div class="small muted">${t}</div>${x.note?`<div class="small">${lsTo(x)}</div>${wfTips([x.note])}`:''}</article>`}).join('')||lsEmpty('Bài này không có ý cụ thể nào để đưa vào quy trình.')}</div><div class="row" style="margin-top:12px">${p.round_id&&state.wf.ls.d.posts.filter(q=>q.round_id===p.round_id).length>1?`<button class="btn" onclick="lsMine(${p.round_id})">‹ Bài khác</button>`:''}${lsMore(p.round_id)}<button class="btn" onclick="closeModal()">Đóng</button></div>`)}
 function lsHTML(){const L=state.wf.ls,c=L.d.can;if(L.post)return lsDetHTML();const seg=(k,l)=>`<button class="wfseg${L.tab===k?' on':''}" onclick="lsSet('tab','${k}')" aria-pressed="${L.tab===k}">${l}</button>`;
-  return wfTb(`<div class="wfsegs" role="group" aria-label="Đúc rút">${seg('mine','Của tôi')}${seg('lib','Kho kinh nghiệm')}${c.summary?seg('sum','Tổng hợp')+seg('rev',c.review!=null?`Chờ xét (${c.review})`:'Chờ xét'):''}</div>`,
+  return wfTb(`<div class="wfsegs" role="group" aria-label="Kinh nghiệm">${seg('mine','Của tôi')}${seg('lib','Kho kinh nghiệm')}${c.summary?seg('sum','Tổng hợp')+seg('rev',c.review!=null?`Chờ xét (${c.review})`:'Chờ xét'):''}</div>`,
     `${c.create&&L.tab==='sum'?`<button class="btn" onclick="lsNew()">${ic('plus')} Tạo đợt</button>`:''}<button class="btn primary" onclick="lsWrite()">${ic('plus')} Gửi tự do</button>`)+(L.tab==='sum'?L.rep?lsRepHTML():lsSumHTML():L.tab==='rev'?lsRevHTML():L.tab==='lib'?lsLibHTML():lsMineHTML())}
 function lsMineHTML(){const D=state.wf.ls.d,open=D.rounds.filter(r=>!r.closed).sort((a,b)=>!!a.sent-!!b.sent),n=open.filter(r=>!r.sent).length;
   const rd=r=>`<div class="card lsrow"><div class="lsmain"><b>${esc(r.title)}</b><div class="small muted">${r.event_name?'Sự kiện: '+esc(r.event_name)+' · ':''}Hạn ${dmy(r.deadline)}</div></div>
@@ -2139,7 +2139,7 @@ function lsLibHTML(){const L=state.wf.ls,opt=(v,l,c)=>`<option value="${esc(v)}"
   return `<div class="lsbar"><input class="f" type="search" placeholder="Tìm nội dung" aria-label="Tìm nội dung lưu ý" value="${esc(L.lq||'')}" oninput="lsLibF('lq',this.value)"><select class="f" onchange="lsLibF('ltp',this.value)" aria-label="Lọc theo quy trình">${opt('','Mọi quy trình',L.ltp)}${T.map(x=>opt(x.tpl,x.tpl_name,L.ltp)).join('')}</select>
     <select class="f" onchange="lsLibF('lst',this.value)" aria-label="Lọc theo bước"${L.ltp?'':' disabled'}>${opt('','Mọi bước',L.lst)}${L.ltp?S.map(x=>opt(x.step_id,`${x.step_no}. ${x.step_name}`,L.lst)).join(''):''}</select></div><div class="lscol" id="lsLib" aria-live="polite">${lsLibList()}</div>`}
 function lsSumHTML(){const L=state.wf.ls,S=L.s,r=S.round,opt=(v,l)=>`<option value="${esc(v)}"${String(v)===String(L.show)?' selected':''}>${esc(l)}</option>`;
-  const bar=`<div class="lsbar"><select class="f" onchange="lsSet('show',this.value)" aria-label="Lọc theo đợt">${opt('',S.improve_only?'Góp ý quy trình bạn quản trị':'Tất cả bài gửi')}${S.improve_only?'':opt('free','Bài tự do')+opt('improve','Góp ý cải tiến')}${S.rounds.length?`<optgroup label="Đợt đúc rút">${S.rounds.map(x=>opt(x.id,x.title+(x.closed?' (đã đóng)':''))).join('')}</optgroup>`:''}</select>
+  const bar=`<div class="lsbar"><select class="f" onchange="lsSet('show',this.value)" aria-label="Lọc theo đợt">${opt('',S.improve_only?'Góp ý quy trình bạn quản trị':'Tất cả bài gửi')}${S.improve_only?'':opt('free','Bài tự do')+opt('improve','Góp ý cải tiến')}${S.rounds.length?`<optgroup label="Đợt góp kinh nghiệm">${S.rounds.map(x=>opt(x.id,x.title+(x.closed?' (đã đóng)':''))).join('')}</optgroup>`:''}</select>
     ${lsDpSel(S.depts)}${S.rounds.length?`<button class="btn" style="flex:0 0 auto" onclick="lsRep(${r?r.id:S.rounds[0].id})" title="${r?'':'Mở đợt mới nhất, đổi đợt ở trang báo cáo'}">${ic('trend')} Báo cáo đợt</button>`:''}</div>`;
   const st=x=>x.closed?'<span class="tag">Đã đóng</span>':x.over?'<span class="tag bad">Quá hạn</span>':'<span class="tag info">Đang mở</span>';
   // tiến độ: đếm người (mỗi người một lần), bấm "Đã gửi" / "Còn" để xem đúng những người đó
@@ -2156,7 +2156,7 @@ function lsRepGo(id){const L=lsSt();Object.assign(L,{tab:'sum',post:0,dept:'',sh
 // Tổng quan: đợt còn mở mà mình chưa gửi, gần hạn nhất trước. Tải riêng, lỗi thì bỏ qua để không ảnh hưởng trang
 async function lsTodo(){const el=$('#ovLs');if(!el||!canPage('workflow'))return;let A=[];try{A=(await api('/wf/lessons/todo?_='+Date.now(),{mute:true})).items}catch(e){}
   if(!el.isConnected)return;state.lsTd=A;el.innerHTML=lsTodoHTML()}
-function lsTodoHTML(){const A=state.lsTd||[],r=A[0];return r?`<section class="card lsrow lstodo" aria-label="Cần gửi đúc rút"><div class="lsmain"><b>Cần gửi đúc rút · ${A.length}</b><div class="small lscl">${esc(r.title)}</div><div class="small muted">Hạn ${dmy(r.deadline)}${r.over?' <span class="tag bad">Quá hạn, vẫn gửi được</span>':''}</div></div>
+function lsTodoHTML(){const A=state.lsTd||[],r=A[0];return r?`<section class="card lsrow lstodo" aria-label="Cần gửi kinh nghiệm"><div class="lsmain"><b>Cần gửi kinh nghiệm · ${A.length}</b><div class="small lscl">${esc(r.title)}</div><div class="small muted">Hạn ${dmy(r.deadline)}${r.over?' <span class="tag bad">Quá hạn, vẫn gửi được</span>':''}</div></div>
     <div class="lsfoot">${A.length>1?'<a class="btn small" href="#workflow/lessons/mine">Xem tất cả</a>':''}<button class="btn small primary" onclick="lsTodoWrite(${r.id})">Viết ngay</button></div></section>`:''}
 function lsTodoWrite(id){wfInit();lsWrite(id,state.lsTd.find(r=>r.id===id))}
 async function lsOpen(id){const L=state.wf.ls;closeModal();if(!L.post)L.y=scrollY;await lsSet('post',id);window.scrollTo(0,0)}
@@ -2285,7 +2285,7 @@ async function lsSend(){const w=state.wf.lsW,v=$('#lsBody').value,er=m=>{const e
 // Tạo đợt: trưởng phòng chỉ thấy phòng mình (máy chủ kiểm lại)
 function lsNew(){const D=state.wf.ls.d,c=D.can,P=wfPeople().filter(p=>c.all||p.dept===c.dept),dl=new Date(Date.now()+7*864e5+7*36e5).toISOString().slice(0,10);
   const ds=[...new Set(P.map(p=>p.dept).filter(Boolean))].sort((a,b)=>(WF_DEPT[a]||a).localeCompare(WF_DEPT[b]||b,'vi'));
-  evModal(`<h2>Tạo đợt đúc rút</h2><label class="lb">Tên đợt<input class="f" id="lsT" maxlength="160" placeholder="VD: Đúc rút tháng 12"></label>
+  evModal(`<h2>Tạo đợt góp kinh nghiệm</h2><label class="lb">Tên đợt<input class="f" id="lsT" maxlength="160" placeholder="VD: Kinh nghiệm tháng 12"></label>
     <div class="lsbar"><label class="lb">Hạn gửi<input class="f" type="date" id="lsDl" value="${dl}"></label>${D.events.length?`<label class="lb">Sự kiện (không bắt buộc)<select class="f" id="lsEv"><option value="">Không gắn sự kiện</option>${D.events.map(e=>`<option value="${e.id}">${esc(e.name)}${e.date?' · '+dmy(e.date):''}</option>`).join('')}</select></label>`:''}</div>
     <div class="lb">Phòng ban tham gia</div><div class="lsck" id="lsDs">${ds.map(d=>`<label><input type="checkbox" value="${esc(d)}" onchange="lsCnt()"> ${esc(WF_DEPT[d]||d)}</label>`).join('')}</div>
     <div class="lb">Thêm từng người</div><input class="f" placeholder="Gõ tên để tìm" aria-label="Tìm người" oninput="lsFind(this.value)" style="width:100%"><div class="lsck lsppl" id="lsUs">${P.map(p=>`<label data-n="${esc(evNoAcc(p.name))}"><input type="checkbox" value="${esc(p.username)}" data-d="${esc(p.dept||'')}" onchange="lsCnt()"> ${esc(p.name)}</label>`).join('')}</div>
@@ -2297,7 +2297,7 @@ function lsFind(v){const q=evNoAcc(v);document.querySelectorAll('#lsUs label').f
 async function lsCreate(){const title=wfNeed('lsT','Nhập tên đợt');if(!title)return;const depts=lsPicked('lsDs'),users=lsPicked('lsUs');if(!depts.length&&!users.length)return toast('Chọn phòng ban hoặc người tham gia','err');
   const r=await api('/wf/lessons/rounds',{method:'POST',body:{title,deadline:$('#lsDl').value,event_id:$('#lsEv')&&+$('#lsEv').value||null,depts,users,note:$('#lsN').value}});
   closeModal();toast(`Đã tạo đợt cho ${r.members} người`,'ok');const L=state.wf.ls;L.tab='sum';L.dept='';await lsSet('show',String(r.id))}
-function lsEdit(){const r=state.wf.ls.s.round;evModal(`<h2>Sửa đợt đúc rút</h2><label class="lb">Tên đợt<input class="f" id="lsT" maxlength="160" value="${esc(r.title)}"></label><label class="lb">Hạn gửi<input class="f" type="date" id="lsDl" value="${esc(r.deadline)}"></label>
+function lsEdit(){const r=state.wf.ls.s.round;evModal(`<h2>Sửa đợt góp kinh nghiệm</h2><label class="lb">Tên đợt<input class="f" id="lsT" maxlength="160" value="${esc(r.title)}"></label><label class="lb">Hạn gửi<input class="f" type="date" id="lsDl" value="${esc(r.deadline)}"></label>
     <label class="lb">Gợi ý nội dung<textarea class="f" id="lsN" rows="2">${esc(r.note||'')}</textarea></label>
     <div class="row"><button class="btn primary" onclick="evRun(this,()=>lsEditSave(${r.id}))">Lưu</button><button class="btn" onclick="evRun(this,()=>lsEditSave(${r.id},${!r.closed}))">${r.closed?'Mở lại đợt':'Đóng đợt'}</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`)}
 async function lsEditSave(id,closed){const title=wfNeed('lsT','Nhập tên đợt');if(!title)return;

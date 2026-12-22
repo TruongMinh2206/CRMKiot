@@ -24,8 +24,8 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
-         "lesson_manage": "Đúc rút kinh nghiệm: tạo đợt, xem bài gửi và ai đã gửi / chưa gửi của phòng mình",
-         "lesson_all": "Đúc rút kinh nghiệm: tạo đợt và xem bài gửi của mọi phòng",
+         "lesson_manage": "Kinh nghiệm: tạo đợt, xem bài gửi và ai đã gửi / chưa gửi của phòng mình",
+         "lesson_all": "Kinh nghiệm: tạo đợt và xem bài gửi của mọi phòng",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}

@@ -816,11 +816,11 @@ def _card(t, st, user, names, ppl, now, hol, fc=None, tp=None):
 
 
 def nav(user, tps=None):
-    """Mục con của Quy trình ở menu trái: ai thấy Báo cáo, trang mở khi bấm chữ Quy trình, số ý đúc rút chờ chính người này xét.
+    """Mục con của Quy trình ở menu trái: ai thấy Báo cáo, trang mở khi bấm chữ Quy trình, số ý kinh nghiệm chờ chính người này xét.
     Chỉ để hiển thị — quyền xem dữ liệu vẫn do từng API kiểm."""
     from . import lessons, lessons_review          # hai mô-đun này dùng lại workflow nên nạp ở đây
     tps = templates() if tps is None else tps
-    rounds = lessons._scope(user) != set()          # xem được báo cáo đợt đúc rút (mọi phòng hoặc phòng mình)
+    rounds = lessons._scope(user) != set()          # xem được báo cáo đợt góp kinh nghiệm (mọi phòng hoặc phòng mình)
     ops = any(sees_all(user, tp, public=False) for tp in tps)
     if user.get("role") == "admin":
         home = "list"
@@ -877,8 +877,8 @@ def overview(user=Depends(current_user)):
                "tickets": db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (t["code"],))["n"]}
               for t in db.rows("SELECT code,name,grp,prefix FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
     return {"templates": tps, "hidden": hidden, "manage": mgr, "me": user["username"], "created": created, "approve": approve,
-            "lessons": lessons.pending(me),                             # đợt đúc rút mình chưa gửi bài (số trên thẻ Đúc rút)
-            "ideas": menu["ideas"], "nav": menu,                          # số ý đúc rút chờ mình xét; None = không có quyền duyệt
+            "lessons": lessons.pending(me),                             # đợt góp kinh nghiệm mình chưa gửi bài (số trên thẻ Kinh nghiệm)
+            "ideas": menu["ideas"], "nav": menu,                          # số ý kinh nghiệm chờ mình xét; None = không có quyền duyệt
             "modes": MODES, "who": WHO,
             "approvers": APPROVERS, "sources": SOURCES,
             "field_types": FIELD_TYPES,
@@ -1045,7 +1045,7 @@ def my(kind: str = "todo", days: int = 30, user=Depends(current_user)):
 
 @router.get("/count")
 def count(user=Depends(current_user)):
-    """Số trên menu trái: phiếu đang chờ chính mình xử lý (như "Việc của tôi"), ý đúc rút chờ mình xét; và mục con nào được hiện."""
+    """Số trên menu trái: phiếu đang chờ chính mình xử lý (như "Việc của tôi"), ý kinh nghiệm chờ mình xét; và mục con nào được hiện."""
     L = templates()
     tps, ppl, n = {t["code"]: t for t in L}, people(), 0
     for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):

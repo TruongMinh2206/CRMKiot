@@ -31,7 +31,7 @@ _lock = threading.Lock()
 
 # Bảng / cột trợ lý không được đọc (mật khẩu, khoá, token, dữ liệu thô)
 DENY_TABLES = {"meta", "ai_log", "sync_log", "ai_brief", "ai_actions",
-               "ls_rounds", "ls_members", "ls_posts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges"}      # bài đúc rút: quyền xem theo người / phòng, chỉ đọc qua app/lessons.py
+               "ls_rounds", "ls_members", "ls_posts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges"}      # bài chia sẻ: quyền xem theo người / phòng, chỉ đọc qua app/lessons.py
 DENY_COLS = {("crm_users", "password"), ("crm_users", "ver")}
 HIDE_COLS = {"raw", "password", "ver"}
 

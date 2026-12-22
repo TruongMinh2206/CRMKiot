@@ -1,4 +1,4 @@
-"""Báo cáo một đợt đúc rút (người quản lý) và Kho kinh nghiệm (mọi người). Chỉ đọc kết quả đã lưu: không gọi AI, không ghi gì.
+"""Báo cáo một đợt góp kinh nghiệm (người quản lý) và Kho kinh nghiệm (mọi người). Chỉ đọc kết quả đã lưu: không gọi AI, không ghi gì.
 
 Gom vấn đề lặp lại (_themes) cố ý bảo thủ, thà để rời còn hơn gom nhầm. Hai ý chỉ vào cùng một nhóm khi:
   - LB AI gắn cùng một bước, hoặc cùng chưa gắn bước nào; VÀ

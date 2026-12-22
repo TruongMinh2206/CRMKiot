@@ -1,4 +1,4 @@
-"""Đúc rút kinh nghiệm: tạo đợt → gửi → tổng hợp, quyền xem, chống gửi trùng, góp ý gắn đúng bước, ID bước ổn định.
+"""Kinh nghiệm: tạo đợt → gửi → tổng hợp, quyền xem, chống gửi trùng, góp ý gắn đúng bước, ID bước ổn định.
 Toàn bộ tên người / phòng / sự kiện là dữ liệu giả."""
 import json
 from concurrent.futures import ThreadPoolExecutor

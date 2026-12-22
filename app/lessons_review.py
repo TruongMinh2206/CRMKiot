@@ -1,4 +1,4 @@
-"""Duyệt từng ý đúc rút (ls_ideas) → lưu ý hiện ở đúng bước của phiếu (ls_notes).
+"""Duyệt từng ý kinh nghiệm (ls_ideas) → lưu ý hiện ở đúng bước của phiếu (ls_notes).
 
 Mỗi ý có kết quả riêng: pending (chờ xét, có thể kèm bản nháp) → approved | rejected | build (chờ xây dựng quy trình) | merged (trùng, gộp
 vào lưu ý đang áp dụng của ý khác ở cùng bước; ls_merges). Ý đã gộp không có lưu ý riêng và chỉ gộp được vào ý có lưu ý, nên không gộp vòng.

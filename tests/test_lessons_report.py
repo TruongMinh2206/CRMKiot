@@ -1,4 +1,4 @@
-"""Báo cáo đợt đúc rút và Kho kinh nghiệm. Dữ liệu giả, AI là mô phỏng (tests/mock_lb_ai.py), không gọi mạng."""
+"""Báo cáo đợt góp kinh nghiệm và Kho kinh nghiệm. Dữ liệu giả, AI là mô phỏng (tests/mock_lb_ai.py), không gọi mạng."""
 import json
 
 import pytest

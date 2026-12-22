@@ -1,4 +1,4 @@
-"""LB AI phân tích bài đúc rút. Mọi lượt AI ở đây là MÔ PHỎNG (hàm trả kết quả soạn sẵn hoặc Claude giả), không gọi mạng.
+"""LB AI phân tích bài chia sẻ. Mọi lượt AI ở đây là MÔ PHỎNG (hàm trả kết quả soạn sẵn hoặc Claude giả), không gọi mạng.
 Tên người, khách, quy trình đều là dữ liệu giả."""
 import json
 from concurrent.futures import ThreadPoolExecutor

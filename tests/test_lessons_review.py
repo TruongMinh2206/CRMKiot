@@ -1,4 +1,4 @@
-"""Duyệt từng ý đúc rút → lưu ý ở đúng bước. Dữ liệu giả, AI là mô phỏng (tests/mock_lb_ai.py), không gọi mạng."""
+"""Duyệt từng ý kinh nghiệm → lưu ý ở đúng bước. Dữ liệu giả, AI là mô phỏng (tests/mock_lb_ai.py), không gọi mạng."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 

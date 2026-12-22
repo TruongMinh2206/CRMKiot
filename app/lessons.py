@@ -1,6 +1,6 @@
-"""Đúc rút kinh nghiệm (tab trong trang Quy trình).
+"""Kinh nghiệm (tab trong trang Quy trình).
 
-  - Đợt đúc rút (ls_rounds): người có quyền tạo, chọn phòng / người tham gia, hạn gửi, có thể gắn với một sự kiện.
+  - Đợt góp kinh nghiệm (ls_rounds): người có quyền tạo, chọn phòng / người tham gia, hạn gửi, có thể gắn với một sự kiện.
     Danh sách người tham gia chốt lúc tạo (ls_members) để biết ai đã gửi / chưa gửi.
   - Bài gửi (ls_posts): "lesson" = gửi theo đợt hoặc tự nguyện (round_id trống); "improve" = góp ý cải tiến từ một phiếu,
     gắn phiếu, quy trình, phiên bản và ID bước (không đổi khi bước đổi thứ tự — xem workflow.fill_step_ids).
@@ -87,7 +87,7 @@ def _insert(user, kind, text, scope_key, **kw):
 def _round(rid):
     r = db.one("SELECT * FROM ls_rounds WHERE id=?", (rid,))
     if not r:
-        raise HTTPException(404, "Không tìm thấy đợt đúc rút")
+        raise HTTPException(404, "Không tìm thấy đợt góp kinh nghiệm")
     return r
 
 
@@ -160,7 +160,7 @@ def _my_rounds(me, extra="", order="r.closed IS NOT NULL, r.deadline, r.id"):
 
 @router.get("/todo")
 def todo(user=Depends(current_user)):
-    """Đợt đang mở mà người hỏi được mời và chưa gửi, hạn gần nhất trước (thẻ Cần gửi đúc rút ở Tổng quan). Không tính bài tự do."""
+    """Đợt đang mở mà người hỏi được mời và chưa gửi, hạn gần nhất trước (thẻ Cần gửi kinh nghiệm ở Tổng quan). Không tính bài tự do."""
     return {"items": _my_rounds(user["username"], "WHERE r.closed IS NULL AND r.sent=0", "r.deadline, r.id")}
 
 
@@ -212,13 +212,13 @@ def improve(tid: int, body: dict, user=Depends(current_user)):
 
 
 # ---------------------------------------------------------------------------
-# Đợt đúc rút (người có quyền)
+# Đợt góp kinh nghiệm (người có quyền)
 # ---------------------------------------------------------------------------
 @router.post("/rounds")
 def create_round(body: dict, request: Request, user=Depends(current_user)):
     scope = _scope(user)
     if scope == set():
-        raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt đúc rút")
+        raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt góp kinh nghiệm")
     title, note, deadline = _title(body), _note(body), _deadline(body)
     lst = lambda k: {str(x) for x in body[k]} if isinstance(body.get(k), list) else set()  # noqa: E731
     ppl = workflow.people()
@@ -238,7 +238,7 @@ def create_round(body: dict, request: Request, user=Depends(current_user)):
                           (title, note, ev and ev["id"], ev and ev["name"], deadline, _now(), user["username"])).lastrowid
         con.executemany("INSERT INTO ls_members(round_id,username,name,dept) VALUES(?,?,?,?)",
                         [(rid, p["username"], p["name"], p["dept"]) for p in who])
-    workflow._set_live(request, "Có đợt đúc rút kinh nghiệm mới cần bạn gửi", None, [p["username"] for p in who if p["username"] != user["username"]])
+    workflow._set_live(request, "Có đợt góp kinh nghiệm mới cần bạn gửi", None, [p["username"] for p in who if p["username"] != user["username"]])
     return {"ok": True, "id": rid, "members": len(who)}
 
 
@@ -247,7 +247,7 @@ def edit_round(rid: int, body: dict, user=Depends(current_user)):
     """Sửa tên, gợi ý, hạn; đóng / mở lại đợt. Người tham gia giữ nguyên như lúc tạo."""
     r = _round(rid)
     if not (can(user, "lesson_all") or _can_create(user) and r["created_by"] == user["username"]):
-        raise HTTPException(403, "Chỉ người tạo đợt hoặc người quản lý đúc rút toàn công ty được sửa")
+        raise HTTPException(403, "Chỉ người tạo đợt hoặc người quản lý kinh nghiệm toàn công ty được sửa")
     if "title" in body:
         r["title"] = _title(body)
     if "note" in body:
@@ -292,7 +292,7 @@ def collect(show, dept, user):
     if show.isdecimal():
         cur = next((r for r in rounds if r["id"] == int(show)), None)
         if not cur:
-            raise HTTPException(404, "Không tìm thấy đợt đúc rút")
+            raise HTTPException(404, "Không tìm thấy đợt góp kinh nghiệm")
         live = {p["username"] for p in workflow.people()}
         members = [{"username": m["username"], "name": m["name"], "dept": m["dept"], "sent_at": m["sent_at"], "posts": m["posts"],
                     "late": _late(m["sent_at"], cur["deadline"]), "off": m["username"] not in live}
