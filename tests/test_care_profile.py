@@ -29,8 +29,9 @@ def test_sua_tay_phai_dien_du(admin):
     for k in m["pf_req"]:
         q = m["pf_q"].get(k)
         full[k] = "\n".join(f"{i + 1}. trả lời {i + 1}" for i in range(len(q))) if q else "có"
-    part = dict(full, debt="1. Hạn mức 1 tỷ\n3. Hàng tuần", birth="")
+    part = dict(full, debt="1. Hạn mức 1 tỷ\n3. Hàng tuần", group="")
     r = admin.post("/api/care/profiles", json={"code": "KH000001", "data": part})
-    assert r.status_code == 400 and "Ngày sinh" in r.json()["detail"] and "Công nợ câu 2" in r.json()["detail"]
-    assert admin.post("/api/care/profiles", json={"code": "KH000001", "data": dict(full, tax="", email="", note="")}).status_code == 200
-    assert "tax" not in m["pf_req"] and "note" not in m["pf_req"]
+    assert r.status_code == 400 and r.json()["detail"].startswith("Còn 8 ô")          # nhóm khách + 7 câu công nợ thiếu
+    personal = dict(full, birth="", age="", gender="", email="", tax="", company="", note="")   # thông tin cá nhân: không bắt buộc
+    assert admin.post("/api/care/profiles", json={"code": "KH000001", "data": personal}).status_code == 200
+    assert not {"birth", "age", "gender", "email", "tax", "company", "note"} & set(m["pf_req"])

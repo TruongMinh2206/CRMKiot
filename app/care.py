@@ -39,7 +39,8 @@ PF_Q = {
              "Công nợ khách (lần khớp gần nhất, công nợ đến hiện tại)", "Tương tác trong tháng (gọi bao nhiêu lần)",
              "Đề xuất trong tháng mới với khách"],
 }
-PF_OPT = {"tax", "company", "email", "care_link", "sell_link", "handover", "note"}     # không bắt buộc khi sửa chân dung
+# không bắt buộc khi sửa chân dung: thông tin cá nhân (ngày sinh, tuổi, giới tính, email, MST, tên công ty), link, bàn giao, ghi chú
+PF_OPT = {"birth", "age", "gender", "email", "tax", "company", "care_link", "sell_link", "handover", "note"}
 PF_REQ = [k for k in PF_KEYS if k not in PF_OPT]
 
 
@@ -689,10 +690,8 @@ async def profile_save(request: Request, user=Depends(current_user)):
             con.execute("DELETE FROM cust_profiles WHERE code=?", (code,))
         else:
             miss = pf_missing(b.get("data") or {})          # sửa tay: phải điền đủ các mục bắt buộc (nhập từ sheet thì không bắt)
-            if miss:
-                lab = dict((k, l) for k, l, _ in PF)
-                names = [f"{lab[m.split('.')[0]]} câu {m.split('.')[1]}" if "." in m else lab[m] for m in miss]
-                raise HTTPException(400, f"Còn {len(miss)} mục chưa điền: " + ", ".join(names[:8]) + ("…" if len(names) > 8 else ""))
+            if miss:                                        # giao diện tự tô đỏ từng ô thiếu; đây chỉ chặn khi lách giao diện
+                raise HTTPException(400, f"Còn {len(miss)} ô bắt buộc chưa điền — tải lại trang (F5) để thấy các ô viền đỏ")
             _put_profile(con, code, b.get("name"), b.get("phone"), b.get("sale"), b.get("data") or {}, user, merge=False)
     return {"ok": True}
 
