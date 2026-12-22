@@ -266,7 +266,7 @@ def compute(user=None, until=None):
             "program": row_of(e["program"]), "name": P["name"], "unit": P["unit"], "unit_label": P["unit_label"],
             "mode": P["mode"], "hint": P["hint"], "entries": [], "qty": 0, "amount": 0, "carry": 0, "value": 0,
             "started": False, "last": None, "sheet_value": None, "sheet_last": None,
-            "reward": "", "registered": "", "note": "", "paid": "", "year_end": ""})
+            "reward": "", "registered": "", "note": "", "paid": "", "year_end": "", "transfer": 0, "transfers": []})
         got = _entry_lines(e, cust, lines, until, dups)
         qty = sum(r["q"] * r["k"] for r in got)
         amount = sum(r["amt"] for r in got)
@@ -289,6 +289,18 @@ def compute(user=None, until=None):
             if e.get(k) and e[k] not in row[k]:
                 row[k] = (row[k] + " · " if row[k] else "") + e[k]
 
+    # chia doanh số giữa các khách / team: bên chuyển trừ, bên nhận cộng (chỉ khi cả hai đang chạy chương trình đó)
+    for t in db.rows("SELECT * FROM campaign_transfers ORDER BY id"):
+        if t["program"] not in PROGRAMS:
+            continue
+        v = (t["amount"] if PROGRAMS[t["program"]]["unit"] == "amount" else t["qty"]) or 0
+        for grp, sign, other in ((t["from_grp"], -1, t["to_grp"]), (t["to_grp"], 1, t["from_grp"])):
+            row = ((groups.get(grp) or {}).get("rows") or {}).get(t["program"])
+            if row is not None:
+                row["transfer"] += sign * v
+                row["transfers"].append({"id": t["id"], "dir": "in" if sign > 0 else "out", "other": other, "value": v,
+                                         "note": t["note"] or "", "at": t["at"], "by": t["by"]})
+
     out = []
     for g in groups.values():
         if names is not None and not any(s in names for s in g.get("sales", ())):
@@ -300,7 +312,7 @@ def compute(user=None, until=None):
                 continue
             P = PROGRAMS[key]
             # hàng trả nhiều hơn hàng mua (trả hàng của đợt trước) thì coi là 0, không để âm
-            row["value"] = max(0, (row["amount"] if P["unit"] == "amount" else row["qty"]) + row["carry"])
+            row["value"] = max(0, (row["amount"] if P["unit"] == "amount" else row["qty"]) + row["carry"] + row["transfer"])
             v = row["value"]
             if P["mode"] == "ticket":
                 v = max(0, v)
@@ -382,6 +394,14 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
                          "q": e["carry_qty"] or 0, "k": 1, "amt": e["carry_amount"] or 0, "edited": False})
         for r in _entry_lines(e, cust, lines, until, dups):
             rows.append({k: r[k] for k in ("d", "code", "kind", "member", "cc", "customer", "pn", "q", "k", "amt", "edited")})
+    amt_unit = PROGRAMS[program]["unit"] == "amount"
+    for t in db.rows("SELECT * FROM campaign_transfers WHERE program=? AND (from_grp=? OR to_grp=?) ORDER BY id", (program, grp, grp)):
+        out = t["from_grp"] == grp
+        other = t["to_grp"] if out else t["from_grp"]
+        sg = -1 if out else 1
+        rows.append({"d": t["at"] or "", "code": "", "kind": "transfer", "member": "", "cc": "", "customer": other, "tid": t["id"],
+                     "pn": ("Chia sang “" if out else "Nhận từ “") + other + "”" + (f" ({t['note']})" if t["note"] else ""),
+                     "q": 0 if amt_unit else sg * (t["qty"] or 0), "k": 1, "amt": sg * (t["amount"] or 0) if amt_unit else 0, "edited": False})
     rows.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
     # Các mã hàng khác khách / team đang mua (Nghệ, Nạ Krlab, Eundan, Lumos…) để xem tổng từng mã của từng người:
     # - mã team ĐANG CHẠY chương trình: tính đúng như dòng chương trình đó ở bảng ngoài (ngày bắt đầu riêng + phần dư);
@@ -521,7 +541,7 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
                 b.get("note") or "", b.get("paid") or "", b.get("year_end") or ""]
         cols = ["grp", "stt", "customer_code", "member", "program", "start_at", "end_at", "carry_qty", "carry_amount",
                 "carry_note", "registered", "reward", "owner", "note", "paid", "year_end"]
-        old = con.execute("SELECT customer_code, program, start_at, end_at FROM campaign_entries WHERE id=?",
+        old = con.execute("SELECT customer_code, program, start_at, end_at, grp FROM campaign_entries WHERE id=?",
                           (int(b.get("id") or 0),)).fetchone()
         same_key = old and (old["customer_code"], old["program"], (old["start_at"] or "")[:10], (old["end_at"] or "")[:10]) == \
             (code, b["program"], (start or "")[:10], (end or "")[:10])
@@ -534,6 +554,9 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
                                          f" (STT {same['stt']}) — sửa dòng đó, không thêm trùng")
         if b.get("id"):
             con.execute(f"UPDATE campaign_entries SET {','.join(c + '=?' for c in cols)} WHERE id=?", vals + [b["id"]])
+            if old and old["grp"] != vals[0] and not con.execute("SELECT 1 FROM campaign_entries WHERE grp=?", (old["grp"],)).fetchone():
+                con.execute("UPDATE campaign_transfers SET from_grp=? WHERE from_grp=?", (vals[0], old["grp"]))
+                con.execute("UPDATE campaign_transfers SET to_grp=? WHERE to_grp=?", (vals[0], old["grp"]))
         else:
             if not vals[1]:                      # chưa nhập số thứ tự: theo nhóm sẵn có, hoặc số tiếp theo
                 g = con.execute("SELECT MAX(stt) FROM campaign_entries WHERE grp=?", (vals[0],)).fetchone()[0]
@@ -541,6 +564,48 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
             con.execute(f"INSERT INTO campaign_entries({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
         fill_stt(con)
     return {"ok": True, "sheet": schedule_export(user["display_name"])}
+
+
+@router.post("/campaign/transfer")
+async def campaign_transfer(request: Request, user=Depends(current_user)):
+    """Chia doanh số / số lượng một chương trình từ khách (team) này sang khách khác: {program, from_grp, to_grp, value, note}
+    (value theo đơn vị của chương trình: đồng hoặc set / hộp). {id, delete: true} để bỏ phiếu chia."""
+    if not is_mgr(user):
+        raise HTTPException(403)
+    b = await request.json()
+    who = user.get("display_name") or user["username"]
+    if b.get("delete") and b.get("id"):
+        with db.cursor() as con:
+            con.execute("DELETE FROM campaign_transfers WHERE id=?", (int(b["id"]),))
+        return {"ok": True, "sheet": schedule_export(who)}
+    prog = b.get("program")
+    if prog not in ORDER:
+        raise HTTPException(400, "Chương trình không hợp lệ")
+    fg, tg = (b.get("from_grp") or "").strip(), (b.get("to_grp") or "").strip()
+    if not fg or not tg or fg == tg:
+        raise HTTPException(400, "Chọn khách / team nhận khác với bên chia")
+    rows = {g["grp"]: {r["program"]: r for r in g["rows"]} for g in compute(None, None)["groups"]}
+    name = PROGRAMS[prog]["name"]
+    if prog not in rows.get(fg, {}):
+        raise HTTPException(400, f"“{fg}” không chạy chương trình {name}")
+    if prog not in rows.get(tg, {}):
+        raise HTTPException(400, f"“{tg}” chưa đăng ký chương trình {name} — thêm chương trình cho khách đó trước")
+    try:
+        v = round(float(b.get("value") or 0), 2)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Số chia không hợp lệ")
+    if v <= 0:
+        raise HTTPException(400, "Nhập số muốn chia")
+    have = rows[fg][prog]["value"]
+    if v > have + 0.5:
+        raise HTTPException(400, f"“{fg}” hiện chỉ có {have:,.0f} ở chương trình {name}".replace(",", "."))
+    amt = PROGRAMS[prog]["unit"] == "amount"
+    from . import work
+    with db.cursor() as con:
+        con.execute("INSERT INTO campaign_transfers(program,from_grp,to_grp,qty,amount,note,at,by) VALUES(?,?,?,?,?,?,?,?)",
+                    (prog, fg, tg, 0 if amt else v, v if amt else 0, str(b.get("note") or "").strip()[:300],
+                     work.now().strftime("%Y-%m-%d %H:%M:%S"), who))
+    return {"ok": True, "sheet": schedule_export(who)}
 
 
 @router.post("/campaign/import")
@@ -602,6 +667,13 @@ def sheet_tables(user, until=None):
             det.append([e["stt"], e["grp"], name, cname, e["customer_code"], r["d"][:16], r["code"],
                         "Trả hàng" if r["kind"] == "return" else ("Hoá đơn sửa" if r["edited"] else "Bán"),
                         r["pn"], r["q"], r["k"], r["q"] * r["k"], r["amt"]])
+    for g in d["groups"]:                                     # phiếu chia doanh số giữa các khách / team
+        for r in g["rows"]:
+            for t in r.get("transfers") or []:
+                sg = 1 if t["dir"] == "in" else -1
+                q, a = (0, sg * t["value"]) if r["unit"] == "amount" else (sg * t["value"], 0)
+                det.append([g["stt"], g["grp"], r["name"], t["other"], "", (t["at"] or "")[:16], "",
+                            "Nhận từ" if sg > 0 else "Chia sang", t["other"] + (f" ({t['note']})" if t["note"] else ""), q, 1, q, a])
     return {"until": until, "totals": d["totals"], "as_of": d["as_of"],
             "summary": [head] + rows, "detail": [dhead] + det}
 

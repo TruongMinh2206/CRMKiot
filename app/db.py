@@ -163,6 +163,11 @@ CREATE TABLE IF NOT EXISTS campaign_entries (
   carry_note TEXT, registered TEXT, reward TEXT, owner TEXT, note TEXT, paid TEXT,
   sheet_value REAL, sheet_last TEXT
 );
+-- Thưởng chiến dịch: chia doanh số / số lượng một chương trình từ khách (team) này sang khách khác
+CREATE TABLE IF NOT EXISTS campaign_transfers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, program TEXT, from_grp TEXT, to_grp TEXT,
+  qty REAL DEFAULT 0, amount REAL DEFAULT 0, note TEXT, at TEXT, by TEXT
+);
 
 CREATE TABLE IF NOT EXISTS pos_support (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, day TEXT, end_day TEXT, owner TEXT, title TEXT,

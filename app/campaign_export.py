@@ -151,6 +151,8 @@ def build_customer(title, g, entries, cust, lines, until, sep):
         amount = P["unit"] == "amount"
         members = {(e["member"] or e["customer_code"]) for e in es if e["program"] == prog}
         blocks = []
+        tr = next((x.get("transfers") or [] for x in g.get("rows", []) if x.get("program") == prog), [])   # phiếu chia doanh số
+        first = True
         for e in es:
             if e["id"] in dups:                       # đăng ký trùng: đã có khối ở dòng gốc
                 continue
@@ -189,6 +191,18 @@ def build_customer(title, g, entries, cust, lines, until, sep):
                     G.put(r, c0 + 4, C(f"={col(c0 + 2)}{r}*{col(c0 + 3)}{r}" if price else (ca or 0),
                                        bold=True, num="int", h="RIGHT"))
                 r += 1
+            if first:                                             # dòng chia / nhận doanh số ghi ở khối đầu của chương trình
+                for t in tr:
+                    sg = 1 if t["dir"] == "in" else -1
+                    red = "#CC0000" if sg < 0 else None
+                    G.put(r, c0, C(None))
+                    G.put(r, c0 + 1, C(("Nhận từ " if sg > 0 else "Chia sang ") + t["other"] + (f" ({t['note']})" if t["note"] else ""),
+                                       bold=True, wrap=True))
+                    G.put(r, c0 + 2, C(None if amount else sg * t["value"], bold=True, num="int", h="RIGHT", color=red))
+                    G.put(r, c0 + 3, C(None, num="int"))
+                    G.put(r, c0 + 4, C(sg * t["value"] if amount else None, bold=True, num="int", h="RIGHT", color=red))
+                    r += 1
+                first = False
             for x in got:
                 price = x["amt"] / x["q"] if x["q"] else 0
                 G.put(r, c0, C(serial(x["d"]), num="date", h="RIGHT"))
@@ -533,6 +547,9 @@ def pull(c, sid, by=""):
                         sets.append("grp=?"); vals.append(cname)
                     if sets:
                         con.execute(f"UPDATE campaign_entries SET {', '.join(sets)} WHERE grp=?", (*vals, cur["grp"]))
+                        if "grp=?" in sets:                # phiếu chia doanh số theo tên mới
+                            con.execute("UPDATE campaign_transfers SET from_grp=? WHERE from_grp=?", (cname, cur["grp"]))
+                            con.execute("UPDATE campaign_transfers SET to_grp=? WHERE to_grp=?", (cname, cur["grp"]))
                         updated.append(f"{cur['grp']}: " + ", ".join(x.split("=")[0].replace("owner", "người phụ trách").replace("stt", "STT").replace("grp", "tên") for x in sets))
                         if "grp=?" in sets:
                             grp_entries[cname] = grp_entries.pop(cur["grp"]); name_grp[cname.lower()] = cname
