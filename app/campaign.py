@@ -497,10 +497,12 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
     b = await request.json()
-    with db.cursor() as con:
-        if b.get("delete") and b.get("id"):
+    if b.get("delete") and b.get("id"):
+        with db.cursor() as con:
             con.execute("DELETE FROM campaign_entries WHERE id=?", (b["id"],))
-            return {"ok": True, "sheet": schedule_export(user["display_name"])}
+        # ghi trạng thái tự đổ sheet SAU khi xoá đã lưu: gọi trong lúc còn giữ giao dịch ghi thì SQLite báo khoá → lỗi, mất lệnh xoá
+        return {"ok": True, "sheet": schedule_export(user["display_name"])}
+    with db.cursor() as con:
         if b.get("program") not in PROGRAMS:
             raise HTTPException(400, "Chưa chọn chương trình")
         code = (b.get("customer_code") or "").strip()

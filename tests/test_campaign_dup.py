@@ -25,6 +25,29 @@ def test_dang_ky_trung_chi_tinh_mot_lan(admin):
     assert sum(x["amt"] for x in det["rows"]) == 5000000
 
 
+def test_xoa_dong_khi_da_noi_file_sheet(admin, monkeypatch):
+    """Đã nối file Google Sheet thưởng chiến dịch: xoá dòng vẫn lưu được (trước đây ghi trạng thái tự đổ sheet trong lúc còn
+    giữ giao dịch xoá → SQLite báo khoá, mất lệnh xoá)."""
+    from app import campaign
+
+    class NoTimer:
+        def __init__(self, *a, **k):
+            self.daemon = True
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            pass
+    _seed()
+    db.set_meta("campaign_export_id", "x" * 30)
+    monkeypatch.setattr(campaign.threading, "Timer", NoTimer)
+    eid = db.one("SELECT MAX(id) i FROM campaign_entries")["i"]
+    r = admin.post("/api/campaign/entry", json={"id": eid, "delete": True})
+    assert r.status_code == 200 and r.json()["sheet"] is True
+    assert not db.one("SELECT 1 FROM campaign_entries WHERE id=?", (eid,))
+
+
 def test_khong_cho_them_trung(admin):
     _seed()
     body = {"grp": "Nhóm Ba", "customer_code": "KH1", "program": "DER", "start_at": "2026-08-01"}
