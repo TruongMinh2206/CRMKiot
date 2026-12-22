@@ -50,7 +50,8 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/prices", "prices"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
-                "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
+                "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
+                "campaign_detail": "campaign"}
 CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "pos", "trend", "journey", "kpi")
 PBKDF2_ROUNDS = 120_000
 

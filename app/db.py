@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS campaign_entries (
 -- Thưởng chiến dịch: chia doanh số / số lượng một chương trình từ khách (team) này sang khách khác
 CREATE TABLE IF NOT EXISTS campaign_transfers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, program TEXT, from_grp TEXT, to_grp TEXT,
-  qty REAL DEFAULT 0, amount REAL DEFAULT 0, note TEXT, at TEXT, by TEXT
+  qty REAL DEFAULT 0, amount REAL DEFAULT 0, note TEXT, at TEXT, by TEXT, lines TEXT
 );
 
 CREATE TABLE IF NOT EXISTS pos_support (
@@ -531,6 +531,7 @@ def init():
             con.execute("ALTER TABLE invoice_details ADD COLUMN trade_mark TEXT")
         for t, adds in (("crm_users", ("dept TEXT", "active INTEGER DEFAULT 1", "ver INTEGER DEFAULT 0", "created TEXT", "last_login TEXT")),
                         ("campaign_entries", ("year_end TEXT",)),
+                        ("campaign_transfers", ("lines TEXT",)),
                         ("pos_support", ("src TEXT",)),
                         ("care_members", ("src TEXT",)),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),

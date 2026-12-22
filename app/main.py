@@ -766,8 +766,10 @@ def _cust_rows_xl(f, t, s):
 
 @app.get("/api/export/{report}")
 def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None,
-           months: int = 12, days: int = 30, ym: str = None, kind: str = None, user=Depends(current_user)):
-    if not can(user, "export"):
+           months: int = 12, days: int = 30, ym: str = None, kind: str = None, grp: str = None, program: str = None,
+           until: str = None, user=Depends(current_user)):
+    # Thưởng chiến dịch: ai xem được trang thì xuất được (quyền trang kiểm ở EXPORT_PAGES), không cần quyền "Xuất Excel"
+    if not can(user, "export") and report not in ("campaign", "campaign_detail"):
         raise HTTPException(403, "Tài khoản chưa được cấp quyền xuất Excel")
     f, t = _dates(from_d, to_d)
     s = sale_scope(user, sale)
@@ -817,9 +819,28 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
         sheets.append(("Thuong chien dich", [("stt", "STT"), ("grp", "Khách / Team"), ("codes", "Mã KH"), ("owner", "Phụ trách"),
                         ("program", "Chương trình"), ("reward", "Thưởng"), ("registered", "Số khách ĐK"), ("start", "Bắt đầu"),
                         ("carry", "Dư mang sang", M), ("qty", "Số lượng tính", M), ("amount", "Doanh số", M),
+                        ("transfer", "Chia (−) / nhận (+)", M), ("transfer_note", "Chia / nhận với"),
                         ("value", "Số thực đạt", M), ("result", "Kết quả"), ("gift", "Quy đổi quà"),
                         ("gap", "Còn thiếu", M), ("next", "Tới mốc"), ("last", "Đơn gần nhất"),
-                        ("paid", "Đã trả thưởng"), ("note", "Ghi chú")], campaign.export_sheets(user)))
+                        ("paid", "Đã trả thưởng"), ("note", "Ghi chú")], campaign.export_sheets(user, until)))
+        T = campaign.sheet_tables(user, until)["detail"]                 # mọi dòng hàng được tính (kể cả dư, chia / nhận)
+        sheets.append(("Chi tiet dong hang", [(str(i), h, M if h in ("SỐ LƯỢNG", "SỐ LƯỢNG TÍNH", "DOANH SỐ") else None)
+                                              for i, h in enumerate(T[0])],
+                       [{str(i): v for i, v in enumerate(r)} for r in T[1:]]))
+    elif report == "campaign_detail":
+        d = campaign.campaign_detail(grp or "", program or "", until, user)
+        kind = {"carry": "Dư kỳ trước", "transfer": "Chia doanh số", "return": "Trả hàng"}
+        cols = [("d", "Ngày"), ("code", "Mã HĐ"), ("kind", "Loại"), ("customer", "Khách"), ("cc", "Mã KH"), ("pn", "Sản phẩm / nội dung"),
+                ("q", "Số lượng", M), ("k", "Hệ số"), ("qk", "Số lượng tính", M), ("amt", "Doanh số", M), ("moved", "Ghi chú")]
+        conv = lambda L: [{"d": (x.get("d") or "")[:16], "code": x.get("code") or "", "kind": kind.get(x["kind"]) or ("Hoá đơn sửa" if x.get("edited") else "Bán"),
+                           "customer": x.get("member") or x.get("customer") or "", "cc": x.get("cc") or "", "pn": x.get("pn") or "",
+                           "q": x.get("q"), "k": x.get("k"), "qk": (x.get("q") or 0) * (x.get("k") or 1), "amt": x.get("amt"),
+                           "moved": ("Đã chia sang " + x["moved"]) if x.get("moved") else (d["prog_names"].get(x.get("prog"), "") if x.get("prog") else "")}
+                          for x in L]
+        safe = re.sub(r"[\\/*?:\[\]]", " ", f"{d['name']} - {grp}")[:31]
+        sheets.append((safe, cols, conv(d["rows"])))
+        if d["others"]:
+            sheets.append(("Ma hang khac (chi xem)", cols, conv(d["others"])))
     elif report == "debts":
         d = reports.debt_aging(s, ym)
         mm = f"{d['ym'][5:]}/{d['ym'][:4]}"

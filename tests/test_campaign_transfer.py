@@ -51,3 +51,39 @@ def test_chia_doanh_so(admin, client):
     tid = db.one("SELECT id FROM campaign_transfers")["id"]
     assert a.post("/api/campaign/transfer", json={"id": tid, "delete": True}).status_code == 200
     assert round(_der(a.get("/api/campaign").json(), "Khách B")["tickets"], 2) == 0.1
+
+
+def test_chia_theo_hoa_don_va_xuat_excel(admin, client):
+    """Chia theo từng hoá đơn: bên chia thấy HĐ nào đã chia đi, bên nhận thấy HĐ được nhận; hoá đơn đã chia không chia lại được.
+    Ai xem được Thưởng chiến dịch đều xuất được Excel (không cần quyền "Xuất Excel")."""
+    _seed()
+    with db.cursor() as con:                      # thêm 1 hoá đơn nữa cho Team A
+        con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(3,'HD3',1,'2026-09-05 10:00:00',1,0)")
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_name,quantity,sub_total) VALUES(3,1,'Kem Dermaxilic 50ml',5,100000000)")
+    inv = admin.get("/api/campaign/transfer/invoices?grp=Team A&program=DER").json()["invoices"]
+    assert [(x["code"], x["amt"]) for x in inv] == [("HD1", 538_000_000), ("HD3", 100_000_000)]
+    r = admin.post("/api/campaign/transfer", json={"program": "DER", "from_grp": "Team A", "to_grp": "Khách B", "invoices": ["HD3"],
+                                                   "value": 1})               # số chia do máy chủ tính từ hoá đơn, bỏ qua value gửi lên
+    assert r.status_code == 200
+    d = admin.get("/api/campaign").json()
+    assert _der(d, "Team A")["value"] == 538_000_000 and _der(d, "Khách B")["value"] == 126_900_000
+    assert _der(d, "Khách B")["transfers"][0]["lines"][0]["code"] == "HD3"
+    assert [x["code"] for x in admin.get("/api/campaign/transfer/invoices?grp=Team A&program=DER").json()["invoices"]] == ["HD1"]
+    assert admin.post("/api/campaign/transfer", json={"program": "DER", "from_grp": "Team A", "to_grp": "Khách B",
+                                                      "invoices": ["HD3"]}).status_code == 400      # đã chia rồi
+    a = admin.get("/api/campaign/detail?grp=Team A&program=DER").json()["rows"]
+    assert next(x for x in a if x["code"] == "HD3" and x["kind"] != "transfer")["moved"] == "Khách B"
+    assert next(x for x in a if x["kind"] == "transfer")["amt"] == -100_000_000
+    b = admin.get("/api/campaign/detail?grp=Khách B&program=DER").json()["rows"]
+    got = next(x for x in b if x["kind"] == "transfer")
+    assert got["code"] == "HD3" and got["amt"] == 100_000_000 and "Team A" in got["pn"]
+    # xuất Excel: sale (không có quyền "Xuất Excel" riêng nhưng xem được trang) vẫn xuất được
+    add_user("sale.xls", role="sale", sale_name="Sale A")
+    with db.cursor() as con:
+        con.execute("UPDATE roles SET perms='[]' WHERE code='sale'")
+    s = login(client, "sale.xls")
+    assert s.get("/api/export/sales").status_code == 403
+    x = s.get("/api/export/campaign")
+    assert x.status_code == 200 and x.content[:2] == b"PK"
+    x = s.get("/api/export/campaign_detail?grp=Khách B&program=DER")
+    assert x.status_code == 200 and x.content[:2] == b"PK"

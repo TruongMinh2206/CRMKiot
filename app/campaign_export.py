@@ -195,13 +195,16 @@ def build_customer(title, g, entries, cust, lines, until, sep):
                 for t in tr:
                     sg = 1 if t["dir"] == "in" else -1
                     red = "#CC0000" if sg < 0 else None
-                    G.put(r, c0, C(None))
-                    G.put(r, c0 + 1, C(("Nhận từ " if sg > 0 else "Chia sang ") + t["other"] + (f" ({t['note']})" if t["note"] else ""),
-                                       bold=True, wrap=True))
-                    G.put(r, c0 + 2, C(None if amount else sg * t["value"], bold=True, num="int", h="RIGHT", color=red))
-                    G.put(r, c0 + 3, C(None, num="int"))
-                    G.put(r, c0 + 4, C(sg * t["value"] if amount else None, bold=True, num="int", h="RIGHT", color=red))
-                    r += 1
+                    what = ("Nhận từ " if sg > 0 else "Chia sang ") + t["other"] + (f" ({t['note']})" if t["note"] else "")
+                    for x in (t.get("lines") or [None]):         # chia theo hoá đơn: mỗi hoá đơn một dòng
+                        G.put(r, c0, C(serial(x["d"]) if x and x.get("d") else None, num="date", h="RIGHT"))
+                        G.put(r, c0 + 1, C(what + (f" · {x['code']}" if x else ""), bold=True, wrap=True))
+                        q = sg * (x.get("q") or 0) if x else (None if amount else sg * t["value"])
+                        a = sg * (x.get("amt") or 0) if x else (sg * t["value"] if amount else None)
+                        G.put(r, c0 + 2, C(q if not amount or x else None, bold=True, num="int", h="RIGHT", color=red))
+                        G.put(r, c0 + 3, C(None, num="int"))
+                        G.put(r, c0 + 4, C(a, bold=True, num="int", h="RIGHT", color=red))
+                        r += 1
                 first = False
             for x in got:
                 price = x["amt"] / x["q"] if x["q"] else 0
