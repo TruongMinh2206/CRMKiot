@@ -177,7 +177,26 @@ def _lines(codes):
     return cust, out
 
 
-def _entry_lines(e, cust, lines, until=None):
+def dup_entries():
+    """Đăng ký trùng: cùng mã KH + cùng chương trình + cùng ngày bắt đầu và kết thúc chỉ được tính MỘT lần — dòng đầu tiên
+    (theo STT, tên nhóm, thứ tự thêm). Trả {id dòng trùng: "nhóm (STT n)" đã tính}; dòng trùng không cộng số, giao diện báo để xoá."""
+    seen, out = {}, {}
+    for e in db.rows("""SELECT id, grp, stt, customer_code, program, start_at, end_at FROM campaign_entries
+                        ORDER BY COALESCE(stt, 999999), grp, id"""):
+        if e["program"] not in PROGRAMS or not e["customer_code"] or not e["start_at"]:
+            continue
+        k = (e["customer_code"], e["program"], norm_start(e["start_at"]), (e["end_at"] or "")[:10])
+        if k in seen:
+            out[e["id"]] = seen[k]
+        else:
+            seen[k] = f"{e['grp']} (STT {e['stt']})"
+    return out
+
+
+def _entry_lines(e, cust, lines, until=None, dups=None):
+    """Dòng hàng được tính cho một đăng ký. dups = dup_entries() tính sẵn (một lần cho cả lượt); đăng ký trùng → không có dòng nào."""
+    if e.get("id") in (dup_entries() if dups is None else dups):
+        return []
     c = cust.get(e["customer_code"])
     st = norm_start(e["start_at"])
     if not c or not st:
@@ -230,6 +249,7 @@ def compute(user=None, until=None):
     names = team_names(user, team=True) if user is not None else None     # sale xem được cả team mình, không xem team khác
     entries = db.rows("SELECT * FROM campaign_entries ORDER BY stt, grp, id")
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
+    dups = dup_entries()
     groups = {}
     for e in entries:
         if e["program"] not in PROGRAMS:
@@ -247,14 +267,14 @@ def compute(user=None, until=None):
             "mode": P["mode"], "hint": P["hint"], "entries": [], "qty": 0, "amount": 0, "carry": 0, "value": 0,
             "started": False, "last": None, "sheet_value": None, "sheet_last": None,
             "reward": "", "registered": "", "note": "", "paid": "", "year_end": ""})
-        got = _entry_lines(e, cust, lines, until)
+        got = _entry_lines(e, cust, lines, until, dups)
         qty = sum(r["q"] * r["k"] for r in got)
         amount = sum(r["amt"] for r in got)
-        carry = (e["carry_amount"] if P["unit"] == "amount" else e["carry_qty"]) or 0
+        carry = 0 if e["id"] in dups else (e["carry_amount"] if P["unit"] == "amount" else e["carry_qty"]) or 0
         row["entries"].append({**{k: e[k] for k in ("id", "program", "customer_code", "member", "start_at", "end_at", "carry_qty",
                                                     "carry_amount", "carry_note", "registered", "reward", "note", "paid", "year_end")},
                                "customer": g["customers"][e["customer_code"]], "qty": qty, "amount": amount,
-                               "lines": len(got)})
+                               "lines": len(got), "dup": dups.get(e["id"], "")})
         row["qty"] += qty
         row["amount"] += amount
         row["carry"] += carry
@@ -349,17 +369,18 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
     if names is not None and not any(c["sale"] in names for c in cust.values()):
         raise HTTPException(403)
     rows, before = [], {}
+    dups = dup_entries()
     for e in entries:
         b = _before(e, cust, lines)
         if b:
             before[str(e["id"])] = b
         c = cust.get(e["customer_code"])
-        if e["carry_qty"] or e["carry_amount"]:
+        if (e["carry_qty"] or e["carry_amount"]) and e["id"] not in dups:
             rows.append({"d": e["start_at"] or "", "code": "", "kind": "carry", "member": e["member"] or "",
                          "cc": e["customer_code"], "customer": c["name"] if c else e["customer_code"],
                          "pn": "Dư từ chương trình trước" + (f" ({e['carry_note']})" if e["carry_note"] else ""),
                          "q": e["carry_qty"] or 0, "k": 1, "amt": e["carry_amount"] or 0, "edited": False})
-        for r in _entry_lines(e, cust, lines, until):
+        for r in _entry_lines(e, cust, lines, until, dups):
             rows.append({k: r[k] for k in ("d", "code", "kind", "member", "cc", "customer", "pn", "q", "k", "amt", "edited")})
     rows.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
     # Các mã hàng khác khách / team đang mua (Nghệ, Nạ Krlab, Eundan, Lumos…) để xem tổng từng mã của từng người:
@@ -375,11 +396,11 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
             continue
         c = cust2.get(e["customer_code"])
         base = {"member": e["member"] or "", "cc": e["customer_code"], "customer": c["name"] if c else e["customer_code"], "prog": R}
-        if e["carry_qty"] or e["carry_amount"]:
+        if (e["carry_qty"] or e["carry_amount"]) and e["id"] not in dups:
             others.append({**base, "d": e["start_at"] or "", "code": "", "kind": "carry", "edited": False, "k": 1,
                            "pn": "Dư từ chương trình trước" + (f" ({e['carry_note']})" if e["carry_note"] else ""),
                            "q": e["carry_qty"] or 0, "amt": e["carry_amount"] or 0})
-        for r in _entry_lines(e, cust2, lines2, until):
+        for r in _entry_lines(e, cust2, lines2, until, dups):
             others.append({**base, **{k: r[k] for k in ("d", "code", "kind", "pn", "q", "k", "amt", "edited")}})
     for code in {e["customer_code"] for e in entries}:
         c = cust.get(code)
@@ -498,6 +519,17 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
                 b.get("note") or "", b.get("paid") or "", b.get("year_end") or ""]
         cols = ["grp", "stt", "customer_code", "member", "program", "start_at", "end_at", "carry_qty", "carry_amount",
                 "carry_note", "registered", "reward", "owner", "note", "paid", "year_end"]
+        old = con.execute("SELECT customer_code, program, start_at, end_at FROM campaign_entries WHERE id=?",
+                          (int(b.get("id") or 0),)).fetchone()
+        same_key = old and (old["customer_code"], old["program"], (old["start_at"] or "")[:10], (old["end_at"] or "")[:10]) == \
+            (code, b["program"], (start or "")[:10], (end or "")[:10])
+        if start and not same_key:              # thêm mới / đổi khách, chương trình, ngày thành một đăng ký đã có → chặn
+            same = con.execute("""SELECT grp, stt FROM campaign_entries WHERE customer_code=? AND program=? AND substr(start_at,1,10)=?
+                                  AND COALESCE(substr(end_at,1,10),'')=? AND id<>?""",
+                               (code, b["program"], start[:10], (end or "")[:10], int(b.get("id") or 0))).fetchone()
+            if same:
+                raise HTTPException(409, f"Khách {code} đã đăng ký chương trình này từ ngày {start[8:10]}/{start[5:7]} ở “{same['grp']}”"
+                                         f" (STT {same['stt']}) — sửa dòng đó, không thêm trùng")
         if b.get("id"):
             con.execute(f"UPDATE campaign_entries SET {','.join(c + '=?' for c in cols)} WHERE id=?", vals + [b["id"]])
         else:
@@ -550,6 +582,7 @@ def sheet_tables(user, until=None):
              "SỐ LƯỢNG", "HỆ SỐ", "SỐ LƯỢNG TÍNH", "DOANH SỐ"]
     entries = [e for e in db.rows("SELECT * FROM campaign_entries ORDER BY stt, grp, id") if e["program"] in PROGRAMS]
     shown = {g["grp"] for g in d["groups"]}
+    dups = dup_entries()
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
     det = []
     for e in entries:
@@ -557,11 +590,13 @@ def sheet_tables(user, until=None):
             continue
         name = PROGRAMS[row_of(e["program"])]["name"]
         cname = (cust.get(e["customer_code"]) or {}).get("name", "")
+        if e["id"] in dups:
+            continue
         if e["carry_qty"] or e["carry_amount"]:
             det.append([e["stt"], e["grp"], name, cname, e["customer_code"], (e["start_at"] or "")[:16], "",
                         "Dư kỳ trước", e["carry_note"] or "Dư từ chương trình trước", e["carry_qty"] or 0, 1,
                         e["carry_qty"] or 0, e["carry_amount"] or 0])
-        for r in sorted(_entry_lines(e, cust, lines, until), key=lambda r: r["d"]):
+        for r in sorted(_entry_lines(e, cust, lines, until, dups), key=lambda r: r["d"]):
             det.append([e["stt"], e["grp"], name, cname, e["customer_code"], r["d"][:16], r["code"],
                         "Trả hàng" if r["kind"] == "return" else ("Hoá đơn sửa" if r["edited"] else "Bán"),
                         r["pn"], r["q"], r["k"], r["q"] * r["k"], r["amt"]])

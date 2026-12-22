@@ -138,6 +138,7 @@ def build_customer(title, g, entries, cust, lines, until, sep):
     G = Grid()
     result = {}
     by_prog = {}
+    dups = campaign.dup_entries()
     for e in entries:
         by_prog.setdefault(campaign.row_of(e["program"]), []).append(e)
     blk = 0                                                    # thứ tự khối trên tab, mỗi khối cách nhau 7 cột
@@ -151,6 +152,8 @@ def build_customer(title, g, entries, cust, lines, until, sep):
         members = {(e["member"] or e["customer_code"]) for e in es if e["program"] == prog}
         blocks = []
         for e in es:
+            if e["id"] in dups:                       # đăng ký trùng: đã có khối ở dòng gốc
+                continue
             c0 = 1 + blk * 7
             blk += 1
             fill = HEAD_FILL.get(prog, YELLOW)
@@ -160,7 +163,7 @@ def build_customer(title, g, entries, cust, lines, until, sep):
                 G.put(1, c0 + i, C(h, bold=True, fill=fill, h="CENTER", wrap=True))
             G.widths.update({c0: 125, c0 + 1: 330, c0 + 2: 105, c0 + 3: 100, c0 + 4: 145, c0 + 5: 30, c0 + 6: 30})
             r = 2
-            got = sorted(campaign._entry_lines(e, cust, lines, until), key=lambda x: (x["d"], x["code"] or ""))
+            got = sorted(campaign._entry_lines(e, cust, lines, until, dups), key=lambda x: (x["d"], x["code"] or ""))
             cq, ca = e["carry_qty"] or 0, e["carry_amount"] or 0
             if cq and not ca and not amount and got:          # phần dư tính theo đơn giá hay gặp nhất của khối, như kế toán
                 prices = {}
@@ -494,6 +497,12 @@ def pull(c, sid, by=""):
     read = 0
     with db.cursor() as con:
         def insert(grp, stt, code, prog, start, row, owner, member=""):
+            if start and (same := con.execute("""SELECT grp, stt FROM campaign_entries WHERE customer_code=? AND program=?
+                    AND substr(start_at,1,10)=? AND COALESCE(substr(end_at,1,10),'')=?""",
+                                             (code, prog, start[:10], (row["end"] or "")[:10])).fetchone()):
+                skipped.append(f"{grp} · {code} · {campaign.PROGRAMS[prog]['name']}: đã đăng ký từ {start[8:10]}/{start[5:7]} ở "
+                               f"“{same['grp']}” (STT {same['stt']}) — không thêm trùng")
+                return
             con.execute("""INSERT INTO campaign_entries(grp,stt,customer_code,member,program,start_at,end_at,carry_qty,carry_amount,
                 carry_note,registered,reward,owner,note,paid,year_end) VALUES(?,?,?,?,?,?,?,0,0,'',?,?,?,?,?,?)""",
                         (grp, stt, code, member, prog, (start + " " + campaign.START_TIME) if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
