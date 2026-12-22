@@ -81,21 +81,20 @@ def kpi_get(ym: str = None, user=Depends(current_user)):
 
 
 def kpi_editable(user):
-    """Ai đặt chỉ tiêu cho ai: quản lý dữ liệu → mọi sale (None); trưởng nhóm sale → thành viên trong team mình
-    (không gồm chính mình — chỉ tiêu của trưởng nhóm do quản lý đặt); còn lại → không ai (tập rỗng)."""
+    """Ai đặt chỉ tiêu cho ai: quản lý dữ liệu → mọi sale (None); trưởng nhóm sale → chính mình và các thành viên trong
+    team mình; còn lại → không ai (tập rỗng)."""
     if _is_mgr(user):
         return None
     if (user.get("scope") or "") != "team":
         return set()
-    me = (user.get("sale_name") or "").strip()
-    return {n for n in (team_names(user) or []) if n and n != me}
+    return {n for n in (team_names(user) or []) if n}
 
 
 @router.post("/kpi")
 async def kpi_set(request: Request, user=Depends(current_user)):
     ed = kpi_editable(user)
     if ed is not None and not ed:
-        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale (cho thành viên trong team) đặt chỉ tiêu")
+        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale (cho mình và thành viên trong team) đặt chỉ tiêu")
     b = await request.json()
     rows = b.get("rows") or [b]
     only = set(kpi_sales())
