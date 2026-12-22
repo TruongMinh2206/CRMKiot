@@ -18,3 +18,19 @@ def test_nhap_chan_dung_thay_han(admin):
         "group": "VVIP", "goods": "1. Lấy luôn\n2. Độc quyền", "handover": "Sale B"}}]})
     d = json.loads(db.one("SELECT data FROM cust_profiles WHERE code='KH000001'")["data"])
     assert d["note"] == "" and d["care"] == "" and d["goods"].startswith("1. Lấy luôn") and d["handover"] == "Sale B"   # thay hẳn
+
+
+def test_sua_tay_phai_dien_du(admin):
+    """Sửa chân dung trên CRM: thiếu mục bắt buộc (kể cả từng câu hỏi con) thì không lưu; mục tuỳ chọn (MST, email, ghi chú…) để trống được."""
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH000001','Khách Một',1,'Sale A')")
+    m = admin.get("/api/care/meta").json()
+    full = {}
+    for k in m["pf_req"]:
+        q = m["pf_q"].get(k)
+        full[k] = "\n".join(f"{i + 1}. trả lời {i + 1}" for i in range(len(q))) if q else "có"
+    part = dict(full, debt="1. Hạn mức 1 tỷ\n3. Hàng tuần", birth="")
+    r = admin.post("/api/care/profiles", json={"code": "KH000001", "data": part})
+    assert r.status_code == 400 and "Ngày sinh" in r.json()["detail"] and "Công nợ câu 2" in r.json()["detail"]
+    assert admin.post("/api/care/profiles", json={"code": "KH000001", "data": dict(full, tax="", email="", note="")}).status_code == 200
+    assert "tax" not in m["pf_req"] and "note" not in m["pf_req"]

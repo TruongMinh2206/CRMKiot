@@ -39,6 +39,47 @@ PF_Q = {
              "Công nợ khách (lần khớp gần nhất, công nợ đến hiện tại)", "Tương tác trong tháng (gọi bao nhiêu lần)",
              "Đề xuất trong tháng mới với khách"],
 }
+PF_OPT = {"tax", "company", "email", "care_link", "sell_link", "handover", "note"}     # không bắt buộc khi sửa chân dung
+PF_REQ = [k for k in PF_KEYS if k not in PF_OPT]
+
+
+def _qa(text, n):
+    """Tách câu trả lời "1. … 2. …" theo đúng số câu hỏi (giống carePfQA ở giao diện): số tăng dần, được bỏ câu, "5.000" không
+    phải số câu; không đánh số mà gạch đầu dòng thì lấy theo thứ tự dòng. Trả (danh sách câu trả lời, phần ghi thêm)."""
+    s = str(text or "").replace("\r", "").strip()
+    out = [""] * n
+    if not s:
+        return out, ""
+    marks, last = [], 0
+    for m in re.finditer(r"(^|\s)(\d{1,2})\s*[.)](?!\d)\s*", s):
+        k = int(m.group(2))
+        if last < k <= n:
+            marks.append((k, m.start() + len(m.group(1)), m.end()))
+            last = k
+    if len(marks) >= 2 or (len(marks) == 1 and (marks[0][1] == 0 or s[marks[0][1] - 1] == "\n")):   # một câu duy nhất: ở đầu dòng
+        for i, (k, _, b) in enumerate(marks):
+            out[k - 1] = s[b:marks[i + 1][1] if i + 1 < len(marks) else len(s)].strip()
+        return out, s[:marks[0][1]].strip()
+    lines = [x.strip() for x in s.split("\n") if x.strip()]
+    if len(lines) > 1 and all(re.match(r"[-•+*]", x) for x in lines):
+        for i, x in enumerate(lines[:n]):
+            out[i] = re.sub(r"^[-•+*]\s*", "", x)
+        return out, "\n".join(lines[n:])
+    return out, s
+
+
+def pf_missing(data):
+    """Mục bắt buộc còn trống — khoá mục, hoặc "khoá.số câu" với các mục có câu hỏi con."""
+    miss = []
+    for k in PF_REQ:
+        if k in PF_Q:
+            out, _ = _qa((data or {}).get(k), len(PF_Q[k]))
+            miss += [f"{k}.{i + 1}" for i, v in enumerate(out) if not v]
+        elif not str((data or {}).get(k) or "").strip():
+            miss.append(k)
+    return miss
+
+
 PF_HINT = {"portrait": "Tính cách (thích nhắn tin hay gọi điện? nhắn nhóm hay cá nhân? dễ hay khó tính?…) – tình trạng công nợ",
            "items": "Mặt hàng hay lấy + sản lượng, hoặc trung bình đơn (cập nhật mỗi ngày)"}
 PF_SHORT = ["group", "area", "ctype", "gender", "age", "care_channel", "sell_channel", "kpi", "dtype", "status", "freq", "order_value"]
@@ -242,7 +283,7 @@ def _camp(cid):
 
 @router.get("/meta")
 def meta(user=Depends(current_user)):
-    return {"pf": PF, "pf_short": PF_SHORT, "pf_q": PF_Q, "pf_hint": PF_HINT, "gift_steps": GIFT_STEPS, "eng_stages": ENG_STAGES, "touch_kinds": TOUCH_KINDS, "eng_pf": ENG_PF,
+    return {"pf": PF, "pf_short": PF_SHORT, "pf_q": PF_Q, "pf_hint": PF_HINT, "pf_req": PF_REQ, "gift_steps": GIFT_STEPS, "eng_stages": ENG_STAGES, "touch_kinds": TOUCH_KINDS, "eng_pf": ENG_PF,
             "potential": POTENTIAL, "phases": PHASES, "kinds": KIND_LABEL, "mgr": is_mgr(user), "my_sale": _my_sale(user),
             "me": user["username"]}
 
@@ -647,6 +688,11 @@ async def profile_save(request: Request, user=Depends(current_user)):
                 raise HTTPException(403)
             con.execute("DELETE FROM cust_profiles WHERE code=?", (code,))
         else:
+            miss = pf_missing(b.get("data") or {})          # sửa tay: phải điền đủ các mục bắt buộc (nhập từ sheet thì không bắt)
+            if miss:
+                lab = dict((k, l) for k, l, _ in PF)
+                names = [f"{lab[m.split('.')[0]]} câu {m.split('.')[1]}" if "." in m else lab[m] for m in miss]
+                raise HTTPException(400, f"Còn {len(miss)} mục chưa điền: " + ", ".join(names[:8]) + ("…" if len(names) > 8 else ""))
             _put_profile(con, code, b.get("name"), b.get("phone"), b.get("sale"), b.get("data") or {}, user, merge=False)
     return {"ok": True}
 

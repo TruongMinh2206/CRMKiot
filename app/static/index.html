@@ -844,11 +844,15 @@ tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:v
 .xtcust>*{min-width:0}.xtcust table{width:100%}@media(max-width:900px){.xtcust{grid-template-columns:minmax(0,1fr)}}
 .pfchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.pfchips .tag{font-size:12.5px}
 .pfgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}.pfqg{grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}
-.pfcard{border:1px solid var(--border);border-radius:10px;padding:10px 14px;background:var(--surface)}.pfcard h4{margin:0 0 8px;font-size:14px;display:flex;gap:8px;align-items:center}
+.pfcard{border:1px solid var(--border);border-left:4px solid var(--pfc,var(--border));border-radius:10px;padding:10px 14px;background:color-mix(in srgb,var(--pfc,transparent) 4%,var(--surface))}.pfcard h4{margin:0 0 8px;font-size:14.5px;display:flex;gap:8px;align-items:center}
+.pfdone{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-bottom:10px;background:var(--surface-2)}
+.pfmissv{color:var(--bad);font-style:italic;font-size:12.5px;font-weight:400}.pfbig{font-size:14.5px;font-weight:600}
+.pfbad{border-color:var(--bad)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 25%,transparent)!important;background:color-mix(in srgb,var(--bad) 6%,var(--surface))!important}
+.pfmiss{display:block;color:var(--bad);font-size:12px;font-weight:600;margin-top:2px}
 .pfn{font-size:11.5px;font-weight:500;color:var(--text-2);background:var(--surface-2);border-radius:20px;padding:1px 8px}
 .pfkv{display:grid;grid-template-columns:minmax(110px,38%) 1fr;gap:6px 12px;font-size:13.5px}.pfl{color:var(--text-2)}.pfv{white-space:pre-wrap;word-break:break-word}
 .pfqa{list-style:none;margin:0;padding:0}.pfqa li{display:grid;grid-template-columns:minmax(130px,44%) 1fr;gap:10px;padding:6px 0;border-top:1px dashed var(--border);font-size:13.5px}
-.pfqa li:first-child{border-top:0}.pfq{color:var(--text-2);font-size:12.5px}.pfa{white-space:pre-wrap;word-break:break-word}
+.pfqa li:first-child{border-top:0}.pfq{color:var(--text-2);font-size:12.5px}.pfa{white-space:pre-wrap;word-break:break-word;font-weight:600;color:var(--text)}.pfv{font-weight:600}
 .pfrest{white-space:pre-wrap;word-break:break-word;font-size:13.5px;margin-bottom:6px}
 @media(max-width:700px){.pfkv,.pfqa li{grid-template-columns:1fr}.pfq{font-weight:600}}
 .bntabs{align-items:center}.bnlbl{font-size:13px;font-weight:600;color:var(--muted)}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
@@ -5232,40 +5236,58 @@ async function carePfToCampGo(cid){const L=carePeopleRows(),codes=L.filter(r=>r.
   const r=await api(`/care/camps/${cid}/members/bulk`,{method:'POST',body:{codes,items},quiet:true});closeModal();toast(`Đã thêm ${r.created} khách`+(r.skipped?` · bỏ qua ${r.skipped} đã có`:''),'ok')}
 // Chân dung khách: chia thẻ theo nhóm mục; các mục có câu hỏi con (Hàng hoá, Tính cách, Công nợ, Chăm sóc) hiện từng câu hỏi
 // kèm câu trả lời "1. … 2. …" của khách. Sửa thì mỗi câu hỏi một ô.
+// tách câu trả lời theo số câu: số tăng dần (được bỏ câu); chỉ một câu đánh số thì câu đó phải ở đầu dòng
 function carePfQA(t,n){const s=String(t||'').replace(/\r/g,'').trim(),out=new Array(n).fill('');if(!s)return {out,rest:''};
   const re=/(^|\s)(\d{1,2})\s*[.)](?!\d)\s*/g,marks=[];let m,last=0;while((m=re.exec(s))){const k=+m[2];if(k>last&&k<=n){marks.push([k,m.index+m[1].length,re.lastIndex]);last=k}}   // số tăng dần (được bỏ câu), "5.000" không phải số câu
-  if(marks.length>=2||(marks.length===1&&marks[0][1]===0)){marks.forEach((k,i)=>{out[k[0]-1]=s.slice(k[2],i+1<marks.length?marks[i+1][1]:s.length).trim()});return {out,rest:s.slice(0,marks[0][1]).trim()}}
+  if(marks.length>=2||(marks.length===1&&(marks[0][1]===0||s[marks[0][1]-1]==='\n'))){marks.forEach((k,i)=>{out[k[0]-1]=s.slice(k[2],i+1<marks.length?marks[i+1][1]:s.length).trim()});return {out,rest:s.slice(0,marks[0][1]).trim()}}
   const L=s.split('\n').map(x=>x.trim()).filter(Boolean);if(L.length>1&&L.every(x=>/^[-•+*]/.test(x))){L.slice(0,n).forEach((x,i)=>out[i]=x.replace(/^[-•+*]\s*/,''));return {out,rest:L.slice(n).join('\n')}}
   return {out,rest:s}}
-const carePfVal=(k,v)=>!String(v||'').trim()?'<span class="muted">–</span>':/_link$/.test(k)?String(v).split(/[\s,]+/).filter(x=>/^https?:/.test(x)).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/,'').slice(0,48))}</a>`).join('<br>')||esc(v):esc(v);
-async function careProfile(code,edit){if(!state.careMeta||!state.careMeta.pf_q)state.careMeta=await api('/care/meta');const p=await api('/care/profiles/'+encodeURIComponent(code),{quiet:true});state.carePfOne=p;
-  const M=state.careMeta,PFm=M.pf,Q=M.pf_q||{},H=M.pf_hint||{},D=p.data||{},lab=k=>(PFm.find(x=>x[0]===k)||[k,k])[1];
+const carePfVal=(k,v)=>!String(v||'').trim()?'<span class="pfmissv">chưa ghi</span>':/_link$/.test(k)?String(v).split(/[\s,]+/).filter(x=>/^https?:/.test(x)).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/,'').slice(0,48))}</a>`).join('<br>')||esc(v):esc(v);
+// nhóm thẻ: màu nhấn + biểu tượng
+const CARE_PF_SEC={info:['🏢','Thông tin chung','#1f63e0'],chan:['📱','Kênh','#12a594'],buy:['🛒','Mua hàng','#0e7490'],portrait:['🧑','','#8e4ec6'],goods:['📦','','#f76b15'],temper:['🙂','','#d6409f'],debt:['💰','','#e5484d'],care:['🤝','','#0f9d58'],note:['📝','','#6b6d72']};
+// mục bắt buộc còn trống (giống pf_missing ở máy chủ): khoá mục hoặc "khoá.số câu"
+function carePfMissing(D){const M=state.careMeta,Q=M.pf_q||{},out=[];(M.pf_req||[]).forEach(k=>{if(Q[k]){const a=carePfQA(D[k],Q[k].length).out;a.forEach((v,i)=>{if(!v)out.push(k+'.'+(i+1))})}else if(!String(D[k]||'').trim())out.push(k)});return out}
+async function careProfile(code,edit){if(!state.careMeta||!state.careMeta.pf_req)state.careMeta=await api('/care/meta');const p=await api('/care/profiles/'+encodeURIComponent(code),{quiet:true});state.carePfOne=p;
+  const M=state.careMeta,PFm=M.pf,Q=M.pf_q||{},H=M.pf_hint||{},REQ=new Set(M.pf_req||[]),D=p.data||{},lab=k=>(PFm.find(x=>x[0]===k)||[k,k])[1];
+  const star=k=>REQ.has(k)?' <span class="req" aria-hidden="true">*</span>':'';
+  const head=(s,k)=>{const [ic2,t,c]=CARE_PF_SEC[s];return `<h4 style="color:${c}"><span aria-hidden="true">${ic2}</span> ${esc(t||lab(k))}</h4>`};
+  const card=(s,inner,extra='')=>`<div class="pfcard" style="--pfc:${CARE_PF_SEC[s][2]}" ${extra}>${inner}</div>`;
   const kv=ks=>`<div class="pfkv">${ks.map(k=>`<span class="pfl">${esc(lab(k))}</span><span class="pfv">${carePfVal(k,D[k])}</span>`).join('')}</div>`;
-  const inp=k=>`<label class="lb">${esc(lab(k))}<input class="f pfI" data-k="${k}" value="${esc(D[k]||'')}"></label>`;
-  const txt=(k,h=60)=>`<label class="lb">${esc(lab(k))}${H[k]?`<span class="small muted" style="font-weight:400"> — ${esc(H[k])}</span>`:''}<textarea class="f pfI" data-k="${k}" style="min-height:${h}px;width:100%">${esc(D[k]||'')}</textarea></label>`;
-  const qa=k=>{const qs=Q[k]||[],{out,rest}=carePfQA(D[k],qs.length),n=out.filter(Boolean).length;
-    if(edit)return `<div class="pfcard"><h4>${esc(lab(k))}</h4>${qs.map((q,i)=>`<label class="lb"><span class="pfq">${i+1}. ${esc(q)}</span><textarea class="f pfQ" data-k="${k}" data-i="${i}" rows="1" style="width:100%;min-height:34px">${esc(out[i])}</textarea></label>`).join('')}<label class="lb"><span class="pfq">Ghi thêm</span><textarea class="f pfQ" data-k="${k}" data-i="rest" rows="2" style="width:100%">${esc(rest)}</textarea></label></div>`;
-    return `<div class="pfcard"><h4>${esc(lab(k))} <span class="pfn">${n}/${qs.length} câu</span></h4>${rest?`<div class="pfrest">${esc(rest)}</div>`:''}<ol class="pfqa">${qs.map((q,i)=>`<li><span class="pfq">${i+1}. ${esc(q)}</span><span class="pfa">${out[i]?esc(out[i]):'<span class="muted">chưa ghi</span>'}</span></li>`).join('')}</ol></div>`};
+  const inp=k=>`<label class="lb">${esc(lab(k))}${star(k)}<input class="f pfI" data-k="${k}" value="${esc(D[k]||'')}"></label>`;
+  const txt=(k,h=60)=>`<label class="lb">${esc(lab(k))}${star(k)}${H[k]?`<span class="small muted" style="font-weight:400"> — ${esc(H[k])}</span>`:''}<textarea class="f pfI" data-k="${k}" style="min-height:${h}px;width:100%">${esc(D[k]||'')}</textarea></label>`;
+  const qa=k=>{const qs=Q[k]||[],{out,rest}=carePfQA(D[k],qs.length),n=out.filter(Boolean).length,cls=n===qs.length?'good':n?'warn':'bad';
+    if(edit)return card(k,`${head(k,k)}${qs.map((q,i)=>`<label class="lb"><span class="pfq">${i+1}. ${esc(q)}${star(k)}</span><textarea class="f pfQ" data-k="${k}" data-i="${i}" rows="1" style="width:100%;min-height:34px">${esc(out[i])}</textarea></label>`).join('')}<label class="lb"><span class="pfq">Ghi thêm (không bắt buộc)</span><textarea class="f pfQ" data-k="${k}" data-i="rest" rows="2" style="width:100%">${esc(rest)}</textarea></label>`);
+    return card(k,`<h4 style="color:${CARE_PF_SEC[k][2]}"><span aria-hidden="true">${CARE_PF_SEC[k][0]}</span> ${esc(lab(k))} <span class="tag ${cls}" style="margin-left:auto">${n}/${qs.length} câu</span></h4>${rest?`<div class="pfrest">${esc(rest)}</div>`:''}<ol class="pfqa">${qs.map((q,i)=>`<li><span class="pfq">${i+1}. ${esc(q)}</span><span class="pfa">${out[i]?esc(out[i]):'<span class="pfmissv">chưa ghi</span>'}</span></li>`).join('')}</ol>`)};
   const tag=(k,cls)=>D[k]?`<span class="tag ${cls||''}" title="${esc(lab(k))}">${esc(lab(k))}: <b>${esc(D[k])}</b></span>`:'';
-  const body=edit?`<div class="pfgrid"><div class="pfcard"><h4>Thông tin chung</h4><div class="evgrid">${['group','area','ctype','tax','company','email','birth','age','gender','handover'].map(inp).join('')}</div>${txt('address',40)}</div>
-      <div class="pfcard"><h4>Kênh</h4><div class="evgrid">${['care_channel','care_link','sell_channel','sell_link'].map(inp).join('')}</div><h4 style="margin-top:10px">Mua hàng</h4><div class="evgrid">${['kpi','dtype','status','freq','order_value'].map(inp).join('')}</div>${txt('items')}</div></div>
-     <div class="pfcard" style="margin-top:12px">${txt('portrait',70)}</div>
+  const miss=carePfMissing(D),total=[...REQ].reduce((a,k)=>a+(Q[k]?Q[k].length:1),0),pct=total?Math.round((total-miss.length)/total*100):100;
+  const missTxt=[...new Set(miss.map(m=>m.split('.')[0]))].map(k=>{const n=miss.filter(m=>m===k||m.startsWith(k+'.')).length;return esc(lab(k))+(Q[k]?` (${n} câu)`:'')}).join(', ');
+  const body=edit?`<p class="small" style="margin:0 0 10px">Các mục có dấu <span class="req">*</span> <b>bắt buộc</b>. Chưa biết thì ghi “Chưa rõ”, không có thì ghi “Không”. Thiếu mục nào CRM sẽ đánh dấu đỏ và không lưu.</p>
+     <div class="pfgrid">${card('info',`${head('info')}<div class="evgrid">${['group','area','ctype','tax','company','email','birth','age','gender','handover'].map(inp).join('')}</div>${txt('address',40)}`)}
+      ${card('chan',`${head('chan')}<div class="evgrid">${['care_channel','care_link','sell_channel','sell_link'].map(inp).join('')}</div><h4 style="margin-top:10px;color:${CARE_PF_SEC.buy[2]}">${CARE_PF_SEC.buy[0]} Mua hàng</h4><div class="evgrid">${['kpi','dtype','status','freq','order_value'].map(inp).join('')}</div>${txt('items')}`)}</div>
+     <div style="margin-top:12px">${card('portrait',`${head('portrait','portrait')}${txt('portrait',70)}`)}</div>
      <div class="pfgrid pfqg" style="margin-top:12px">${['goods','temper','debt','care'].map(qa).join('')}</div>
-     <div class="pfcard" style="margin-top:12px">${txt('note')}</div>`
-   :`<div class="pfchips">${tag('group','info')}${tag('status','good')}${tag('dtype')}${tag('freq')}${tag('order_value')}${tag('kpi')}</div>
-     <div class="pfgrid"><div class="pfcard"><h4>Thông tin chung</h4>${kv(['group','address','area','ctype','tax','company','email','birth','age','gender','handover'])}</div>
-      <div class="pfcard"><h4>Kênh</h4>${kv(['care_channel','care_link','sell_channel','sell_link'])}<h4 style="margin-top:10px">Mua hàng</h4>${kv(['kpi','dtype','status','freq','order_value','items'])}</div></div>
-     <div class="pfcard" style="margin-top:12px"><h4>${esc(lab('portrait'))}${H.portrait?` <span class="pfn" title="${esc(H.portrait)}">ⓘ</span>`:''}</h4><div class="pfrest">${D.portrait?esc(D.portrait):'<span class="muted">chưa ghi</span>'}</div></div>
+     <div style="margin-top:12px">${card('note',txt('note'))}</div>`
+   :`<div class="pfdone"><div class="row" style="gap:10px;align-items:center"><b>Hồ sơ đầy đủ ${pct}%</b><div class="prog" style="flex:1;max-width:320px"><i class="${pct<50?'low':pct<100?'mid':''}" style="width:${pct}%"></i></div><span class="small muted">${total-miss.length}/${total} mục bắt buộc</span></div>${miss.length?`<div class="small" style="margin-top:4px;color:var(--bad)">Còn thiếu: ${missTxt}</div>`:''}</div>
+     <div class="pfchips">${tag('group','info')}${tag('status','good')}${tag('dtype')}${tag('freq')}${tag('order_value')}${tag('kpi')}</div>
+     <div class="pfgrid">${card('info',`${head('info')}${kv(['group','address','area','ctype','tax','company','email','birth','age','gender','handover'])}`)}
+      ${card('chan',`${head('chan')}${kv(['care_channel','care_link','sell_channel','sell_link'])}<h4 style="margin-top:12px;color:${CARE_PF_SEC.buy[2]}">${CARE_PF_SEC.buy[0]} Mua hàng</h4>${kv(['kpi','dtype','status','freq','order_value','items'])}`)}</div>
+     <div style="margin-top:12px">${card('portrait',`${head('portrait','portrait')}${H.portrait?`<div class="small muted" style="margin:-4px 0 6px">${esc(H.portrait)}</div>`:''}<div class="pfrest pfbig">${D.portrait?esc(D.portrait):'<span class="pfmissv">chưa ghi</span>'}</div>`)}</div>
      <div class="pfgrid pfqg" style="margin-top:12px">${['goods','temper','debt','care'].map(qa).join('')}</div>
-     ${D.note?`<div class="pfcard" style="margin-top:12px"><h4>${esc(lab('note'))}</h4><div class="pfrest">${esc(D.note)}</div></div>`:''}`;
+     ${D.note?`<div style="margin-top:12px">${card('note',`${head('note','note')}<div class="pfrest">${esc(D.note)}</div>`)}</div>`:''}`;
   evModal(`<div class="row" style="gap:6px"><h2 style="flex:1;margin:0;font-size:17px">Chân dung: ${esc(p.name||code)} <span class="muted small">${esc(code)}</span></h2>${!edit?`<button class="btn primary" onclick="careProfile('${esc(code)}',1)">✎ Sửa</button>`:''}${p.customer_id?`<button class="btn" onclick="openCustomer(${p.customer_id})">Hồ sơ mua hàng</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
    <div class="small muted" style="margin:4px 0 8px">${esc(p.phone||'')} · Sale ${esc(p.sale||'–')}${p.updated?` · cập nhật ${esc(p.updated.replace('T',' '))} bởi ${esc(p.updated_by||'')}`:' · chưa có chân dung'}${p.customer_id?'':' · <span style="color:var(--warn)">mã này không có trên KiotViet</span>'}</div>
    ${p.in.length?`<div class="small" style="margin-bottom:8px">Đang ở chiến dịch: ${p.in.map(c=>`<span class="tag ${c.kind==='gift'?'good':'info'}">${c.kind==='gift'?'🎁':'💬'} ${esc(c.name)}</span>`).join(' ')}</div>`:''}
-   ${body}${edit?`<div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,()=>carePfSave('${esc(code)}'))">Lưu chân dung</button><button class="btn" onclick="careProfile('${esc(code)}')">Huỷ</button></div>`:''}`);$('#modalBody').style.width='min(1040px,100%)'}
+   ${body}${edit?`<div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,()=>carePfSave('${esc(code)}'))">Lưu chân dung</button><button class="btn" onclick="careProfile('${esc(code)}')">Huỷ</button></div>`:''}`);$('#modalBody').style.width='min(1040px,100%)';
+  if(edit)document.querySelectorAll('#modalBody .pfI,#modalBody .pfQ').forEach(e=>e.addEventListener('input',()=>{if(e.value.trim()){e.classList.remove('pfbad');const n=e.parentElement.querySelector('.pfmiss');if(n)n.remove()}}))}
 async function carePfSave(code){const data={};document.querySelectorAll('.pfI').forEach(e=>data[e.dataset.k]=e.value.trim());
   const G={};document.querySelectorAll('.pfQ').forEach(e=>{(G[e.dataset.k]||(G[e.dataset.k]={}))[e.dataset.i]=e.value.trim()});
   Object.entries(G).forEach(([k,a])=>{const n=(state.careMeta.pf_q[k]||[]).length,L=[];for(let i=0;i<n;i++)if(a[i])L.push(`${i+1}. ${a[i]}`);data[k]=[a.rest||'',L.join('\n')].filter(Boolean).join('\n')});
-  await api('/care/profiles',{method:'POST',body:{code,data}});closeModal();if(state.page==='leads'&&state.ldTab==='chan-dung')loadPage()}
+  // bắt buộc: đánh dấu đỏ ô còn trống, không lưu
+  const REQ=new Set(state.careMeta.pf_req||[]),bad=[...document.querySelectorAll('#modalBody .pfI,#modalBody .pfQ')].filter(e=>REQ.has(e.dataset.k)&&e.dataset.i!=='rest'&&!e.value.trim());
+  document.querySelectorAll('#modalBody .pfbad').forEach(e=>e.classList.remove('pfbad'));document.querySelectorAll('#modalBody .pfmiss').forEach(e=>e.remove());
+  if(bad.length){bad.forEach(e=>{e.classList.add('pfbad');e.insertAdjacentHTML('afterend','<span class="pfmiss">Chưa điền</span>')});bad[0].scrollIntoView({behavior:'smooth',block:'center'});bad[0].focus({preventScroll:true});
+    toast(`Còn ${bad.length} mục chưa điền — đã đánh dấu đỏ`,'err');return}
+  await api('/care/profiles',{method:'POST',body:{code,data}});closeModal();toast('Đã lưu chân dung');if(state.page==='leads'&&state.ldTab==='chan-dung')loadPage()}
 function carePfNew(){evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Thêm chân dung khách</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div><label class="lb" style="margin-top:10px">Tìm khách trên KiotViet (tên / mã / SĐT)<input class="f" id="pfFind" placeholder="Gõ từ 2 ký tự"></label><div id="pfFindL"></div>`);$('#modalBody').style.width='min(520px,100%)';
   const f=$('#pfFind');f.oninput=async()=>{const q=f.value.trim();if(q.length<2)return;const r=await api('/customers/search?q='+encodeURIComponent(q),{quiet:true});if(q!==f.value.trim())return;$('#pfFindL').innerHTML=r.slice(0,12).map(c=>`<div class="lead" onclick="careProfile('${esc(c.code)}',1)"><b>${esc(c.name)}</b><span class="m">${esc(c.code)} · ${esc(c.contact_number||'')} · ${esc(c.sale||'')}</span></div>`).join('')||'<div class="small muted">Không thấy khách.</div>'};f.focus()}
 const CARE_PF_COLS=['group','code','name','phone','address','area','ctype','tax','company','email','birth','age','gender','care_channel','care_link','sell_channel','sell_link','kpi','dtype','status','freq','order_value','items','portrait','goods','temper','debt','sale','care','note'];
