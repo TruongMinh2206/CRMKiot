@@ -75,3 +75,22 @@ def test_trang_gia_rieng(client):
     s = login(client, "sale.giarieng").get("/api/prices" + URL).json()                            # sale chỉ thấy khách của mình
     assert {x["code"] for x in s["customers"]} == {"KH000002", "KH000004"} and [x["code"] for x in s["custom"]] == ["KH000002"]
     assert client.get("/api/prices/customer/KH000001" + URL).status_code == 404
+
+
+def test_doc_sheet_qua_link_cong_khai(client, monkeypatch):
+    """Sheet không chia sẻ cho service account nhưng để "ai có link đều xem được": đọc qua link CSV."""
+    from app import gsheet
+
+    def no_sa(sid, rng):
+        raise gsheet.ConfigError("Chưa chia sẻ file Google Sheet cho sa@example.")
+    monkeypatch.setattr(gsheet, "read_values", no_sa)
+    monkeypatch.setattr(prices, "_read_public", lambda sid: ROWS)
+    c = login(client, "admin", "admin-test")
+    r = c.post("/api/prices/sync", json={"sheet": "https://docs.google.com/spreadsheets/d/" + "x" * 30 + "/edit"}).json()
+    assert (r["tiers"], r["custom"]) == (3, 2) and prices.book()["source"] == "sheet"
+
+    def private(sid):
+        raise ValueError("link chưa mở quyền xem")
+    monkeypatch.setattr(prices, "_read_public", private)
+    r = c.post("/api/prices/sync", json={})
+    assert r.status_code == 400 and "Ai có đường liên kết" in r.json()["detail"]

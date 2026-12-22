@@ -146,7 +146,19 @@ def _save(b, source, who):
     return b
 
 
+def _read_public(sid):
+    """Sheet để "Ai có link đều xem được": tải bản CSV của tab đầu tiên qua link, không cần service account."""
+    import csv
+    import io
+    import httpx
+    r = httpx.get(f"https://docs.google.com/spreadsheets/d/{sid}/export", params={"format": "csv"}, follow_redirects=True, timeout=30)
+    if r.status_code != 200 or "text/csv" not in (r.headers.get("content-type") or ""):
+        raise ValueError("link chưa mở quyền xem")
+    return list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
+
+
 def sync_sheet(who="tự động"):
+    """Đọc sheet bảng giá: ưu tiên service account (sheet được chia sẻ riêng), không được thì đọc qua link công khai (chỉ xem)."""
     from . import gsheet
     sid = db.get_meta("price_sheet") or ""
     if not sid:
@@ -154,7 +166,10 @@ def sync_sheet(who="tự động"):
     try:
         rows = gsheet.read_values(sid, "A1:AZ400")
     except gsheet.ConfigError as e:
-        raise ValueError(str(e))
+        try:
+            rows = _read_public(sid)
+        except Exception:
+            raise ValueError(f"{e} Hoặc nhờ chủ sheet bật “Ai có đường liên kết đều xem được”.")
     return _save(parse(rows), "sheet", who)
 
 
@@ -324,8 +339,9 @@ async def sync(request: Request, user=Depends(current_user)):
     b = await request.json()
     if b.get("sheet") is not None:
         db.set_meta("price_sheet", work._sheet_id(str(b["sheet"])))
+    from starlette.concurrency import run_in_threadpool
     try:
-        B = sync_sheet(user["username"])
+        B = await run_in_threadpool(sync_sheet, user["username"])        # gọi mạng: không chặn máy chủ
     except ValueError as e:
         raise HTTPException(400, str(e))
     _last[0] = time.time()
