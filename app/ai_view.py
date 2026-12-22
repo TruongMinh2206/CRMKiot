@@ -29,6 +29,11 @@ VIEWS = {
     "hang_can_date": ("/api/report/products/expiry", "Lô hàng cận date / hết hạn, hàng tồn lâu, giá trị tồn", []),
     "hang_doc_quyen": ("/api/report/products/exclusive", "Hàng độc quyền mới / cũ theo tháng, team, sale, nhãn hàng; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
     "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Trang Khách mục tiêu: top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
+    "gia_rieng": ("/api/prices", "Giá riêng: bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP…) và khách giá riêng (custom: khách live / sỉ "
+                  "chạy hàng độc quyền, doanh thu kỳ, rev_book = doanh thu hàng trong bảng giá); customers = mọi khách kèm bảng giá áp dụng (tier); "
+                  "top = hàng bán chạy ở nhóm khách giá riêng", ["from", "to", "sale"]),
+    "gia_rieng_khach": ("/api/prices/customer/{id}", "Giá từng sản phẩm của một khách (id = mã số khách KiotViet, lấy từ tim_khach): giá áp dụng, theo bảng nào, "
+                        "giá VIP, giá chung, đã mua trong kỳ và giá bán trung bình thực tế", ["from", "to"]),
     "hanh_trinh_don": ("/api/report/journey", "Hành trình đơn: đặt hàng → hoá đơn → giao hàng, đơn kẹt, ghép Base Workflow", ["from", "to", "sale"]),
     "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),

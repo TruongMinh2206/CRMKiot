@@ -15,7 +15,7 @@ COOKIE = "crm_session"
 # Quản trị chỉnh trong Cài đặt → Phân quyền. Quyền đọc lại từ DB mỗi lần gọi API, nên đổi quyền /
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
-PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers",
+PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
          "debts", "products", "pack", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
@@ -47,7 +47,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/prices", "prices"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products"}
@@ -155,6 +155,13 @@ def seed_roles():
                 if "top10" not in pg and {"overview", "products"} & set(pg):
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["top10"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('top10_page_v1','1')")
+        # Một lần: trang Giá riêng (bảng giá nhóm khách + giá riêng từng khách) cho các vai trò đang xem Doanh số KH
+        if not con.execute("SELECT 1 FROM meta WHERE key='prices_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "prices" not in pg and "customers" in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["prices"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('prices_page_v1','1')")
         # Một lần: To-do list sale — KPI "Zalo cá nhân" (chào hàng) là 50 khách, không phải 99
         if not con.execute("SELECT 1 FROM meta WHERE key='todo_zl50_v1'").fetchone():
             r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
