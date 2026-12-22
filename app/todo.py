@@ -17,6 +17,7 @@ from .main_auth import can, current_user, is_admin, team_names
 router = APIRouter(prefix="/api/todo")
 FILE_RE = re.compile(r"/api/files/[A-Za-z0-9_-]{20,40}\.(jpg|png|webp|pdf)")
 EDIT_DAYS = 3                        # sale sửa báo cáo của mình trong 3 ngày gần nhất
+LEAD_AUTO_FROM = "2026-12-22"        # trưởng nhóm sale lo đào tạo team: to-do list của trưởng nhóm tự ĐẠT từ ngày này (ngày trước giữ nguyên)
 SKIP_TEAMS = {"Kế toán", "Khác"}
 DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SALE"
     {"k": "zl_greet", "cat": "Chào hàng", "name": "Zalo cá nhân", "req": "Chào 50 người/lần – 1 lần/ngày", "kpi": 50, "unit": "KH", "auto": "zalo"},
@@ -58,6 +59,12 @@ def _see(u):
     return None if full(u) else team_names(u, team=True)
 
 
+def auto_sales():
+    """Tên sale của các trưởng nhóm sale (tài khoản vai trò "Trưởng nhóm sale" đang hoạt động) — to-do list tự ĐẠT."""
+    return {r["sale_name"].strip() for r in db.rows("""SELECT sale_name FROM crm_users WHERE role='lead'
+                                                      AND COALESCE(active,1)=1 AND COALESCE(sale_name,'')<>''""")}
+
+
 def _review(u):
     """Tên sale được chấm (None = tất cả): quản lý / BGĐ tất cả; trưởng nhóm cả team (trừ chính mình); còn lại không ai."""
     if full(u):
@@ -97,9 +104,15 @@ def day_view(d: str = None, user=Depends(current_user)):
     checks = {}
     for r in db.rows(f"SELECT * FROM todo_checks WHERE d=? AND sale IN ({','.join('?' * len(names))})", (day.isoformat(), *names)):
         checks.setdefault(r["sale"], {})[r["item"]] = _out(r)
+    auto = (auto_sales() & {s["sale"] for s in sales}) if day.isoformat() >= LEAD_AUTO_FROM else set()
+    for s in auto:                                   # trưởng nhóm: mọi việc ĐẠT (vẫn báo số / ảnh được nếu muốn)
+        for it in items():
+            c = checks.setdefault(s, {}).get(it["k"]) or {"d": day.isoformat(), "sale": s, "item": it["k"], "value": None, "note": "", "proof": []}
+            c.update(status="pass", auto=True)
+            checks[s][it["k"]] = c
     me = (user.get("sale_name") or "").strip()
     can_edit_day = (work.now().date() - day).days < EDIT_DAYS and day <= work.now().date()
-    return {"d": day.isoformat(), "items": items(), "sales": sales, "checks": checks,
+    return {"d": day.isoformat(), "items": items(), "sales": sales, "checks": checks, "auto": sorted(auto),
             "me": {"sale": me, "full": full(user), "review": None if rv is None else sorted(rv),
                    "edit_day": can_edit_day, "edit_days": EDIT_DAYS}}
 
@@ -110,12 +123,22 @@ def month_view(ym: str = None, user=Depends(current_user)):
     see = _see(user)
     sales = _sales(see)
     names = [s["sale"] for s in sales] or ["__none__"]
+    from .kpi_score import workdays
+    auto = auto_sales() & set(names)
     agg = {}
-    for r in db.rows(f"""SELECT sale, item, SUM(status='pass') p, SUM(status='fail') f, SUM(status='sent') s, COUNT(DISTINCT d) days
-                         FROM todo_checks WHERE substr(d,1,7)=? AND sale IN ({','.join('?' * len(names))}) GROUP BY sale, item""",
+    for r in db.rows(f"SELECT sale, item, d, status FROM todo_checks WHERE substr(d,1,7)=? AND sale IN ({','.join('?' * len(names))})",
                      (ym, *names)):
-        agg.setdefault(r["sale"], {})[r["item"]] = {"pass": r["p"] or 0, "fail": r["f"] or 0, "sent": r["s"] or 0}
-    return {"ym": ym, "items": items(), "sales": sales, "agg": agg}
+        if r["sale"] in auto and r["d"] >= LEAD_AUTO_FROM:
+            continue                                 # ngày trưởng nhóm tự ĐẠT: đếm bên dưới
+        a = agg.setdefault(r["sale"], {}).setdefault(r["item"], {"pass": 0, "fail": 0, "sent": 0})
+        if r["status"] in a:
+            a[r["status"]] += 1
+    if auto:
+        n = len([d for d in workdays(int(ym[:4]), int(ym[5:7]), upto=work.now().date()) if d.isoformat() >= LEAD_AUTO_FROM])
+        for s in auto:
+            for it in items():
+                agg.setdefault(s, {}).setdefault(it["k"], {"pass": 0, "fail": 0, "sent": 0})["pass"] += n
+    return {"ym": ym, "items": items(), "sales": sales, "agg": agg, "auto": sorted(auto)}
 
 
 def _check(con, day, sale, item):
@@ -198,6 +221,8 @@ async def review(request: Request, user=Depends(current_user)):
     rv = _review(user)
     if rv is not None and sale not in rv:
         raise HTTPException(403, "Chỉ kế toán / quản lý / trưởng nhóm của sale này được chấm")
+    if day >= LEAD_AUTO_FROM and sale in auto_sales():
+        raise HTTPException(409, "To-do list của trưởng nhóm sale tự ĐẠT — không cần chấm")
     st = b.get("status") if b.get("status") in ("pass", "fail", "") else None
     if st is None:
         raise HTTPException(400, "Chọn ĐẠT hoặc CHƯA ĐẠT")

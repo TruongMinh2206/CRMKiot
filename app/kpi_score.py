@@ -122,6 +122,7 @@ def daily(sales, y, m):
     for r in db.rows(f"SELECT d, sale, item FROM todo_checks WHERE status='pass' AND d IN ({q}) AND sale IN ({qs})", (*ds, *sales)):
         passed.setdefault((r["sale"], r["d"]), set()).add(r["item"])
     G = _groups()
+    auto, allk = todo.auto_sales(), {it["k"] for it in todo.items()}      # trưởng nhóm sale: to-do tự ĐẠT
     manual = {(r["sale"], r["d"], r["part"]): r["pct"] for r in db.rows(
         f"SELECT d, sale, part, pct FROM kpi_day_manual WHERE d IN ({q}) AND sale IN ({qs})", (*ds, *sales))}
     out = {}
@@ -136,7 +137,7 @@ def daily(sales, y, m):
                 row["owing"], row["overdue"], row["debt"] = 0, 0, 1.0      # ngày đã chốt mà sale không có khách nợ
             else:
                 row["debt"] = None                                          # chưa có số chốt ngày đó
-            p = passed.get((s, d), set())
+            p = allk if s in auto and d >= todo.LEAD_AUTO_FROM else passed.get((s, d), set())
             for k, items in G.items():
                 row[k] = (len(p & set(items)) / len(items)) if items else None
                 if (s, d, k) in manual:                                     # số cũ nhập từ sheet KPI
