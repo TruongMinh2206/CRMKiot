@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/care")
 PF = [("group", "Nhóm khách", "Chung"), ("address", "Địa chỉ", "Chung"), ("area", "Khu vực", "Chung"),
       ("ctype", "Phân loại (công ty / HKD)", "Chung"), ("tax", "Mã số thuế", "Chung"), ("company", "Tên công ty / HKD", "Chung"),
       ("email", "Email", "Chung"), ("birth", "Ngày sinh", "Chung"), ("age", "Độ tuổi", "Chung"), ("gender", "Giới tính", "Chung"),
+      ("handover", "Sale bàn giao", "Chung"),
       ("care_channel", "Kênh công ty chăm khách", "Kênh"), ("care_link", "Link nhóm chăm", "Kênh"),
       ("sell_channel", "Khách bán hàng qua kênh", "Kênh"), ("sell_link", "Link kênh bán", "Kênh"),
       ("kpi", "KPI", "Mua hàng"), ("dtype", "Data", "Mua hàng"), ("status", "Tình trạng hiện tại", "Mua hàng"),
@@ -24,6 +25,22 @@ PF = [("group", "Nhóm khách", "Chung"), ("address", "Địa chỉ", "Chung"), 
       ("temper", "Tính cách", "Chân dung"), ("debt", "Công nợ", "Chân dung"),
       ("care", "Chăm sóc khách hàng (chính sách, chương trình)", "Chân dung"), ("note", "Ghi chú", "Chân dung")]
 PF_KEYS = [k for k, _, _ in PF]
+# Câu hỏi con của các mục chân dung — đúng tiêu đề cột file "Chân dung khách hàng"; câu trả lời ghi "1. … 2. …" theo thứ tự này
+PF_Q = {
+    "goods": ["Mỗi hàng lấy luôn hay phải khảo giá?", "Khách lấy các mặt hàng nào? (Độc quyền / Thị trường / Hệ thống)",
+              "Khi lấy sản phẩm: số lượng, đơn giá, tần suất?", "Ưu tiên thương hiệu nào?", "Nhập hàng mới nhanh hay chờ phản hồi thị trường?",
+              "Quan tâm giá, chất lượng hay mẫu mã?", "Có nhập nhiều khi khuyến mãi không?", "Mặt hàng bán chạy nhất?"],
+    "temper": ["Khó tính hay dễ tính?", "Có dễ chào hàng không?", "Thích gọi điện hay nhắn tin?", "Quyết định nhanh hay suy nghĩ lâu?",
+               "Thích tư vấn chi tiết hay ngắn gọn?", "Khi có vấn đề: dễ thông cảm hay khó chịu?"],
+    "debt": ["Hạn mức nợ?", "Thu hồi công nợ: nhanh hay chậm?", "Tần suất trả nợ thế nào?", "Trung bình trả bao nhiêu mỗi lần?",
+             "Hay trả đúng hẹn hay thường trễ?", "Có báo trước khi khó khăn không?", "Trả gộp nhiều đơn hay từng đơn nhỏ?",
+             "Thanh toán tiền mặt hay chuyển khoản?", "Có từng nợ xấu chưa?"],
+    "care": ["Chính sách, chương trình hàng độc quyền đã báo khách trong tháng", "Doanh số chạy chương trình đã báo khách chưa?",
+             "Công nợ khách (lần khớp gần nhất, công nợ đến hiện tại)", "Tương tác trong tháng (gọi bao nhiêu lần)",
+             "Đề xuất trong tháng mới với khách"],
+}
+PF_HINT = {"portrait": "Tính cách (thích nhắn tin hay gọi điện? nhắn nhóm hay cá nhân? dễ hay khó tính?…) – tình trạng công nợ",
+           "items": "Mặt hàng hay lấy + sản lượng, hoặc trung bình đơn (cập nhật mỗi ngày)"}
 PF_SHORT = ["group", "area", "ctype", "gender", "age", "care_channel", "sell_channel", "kpi", "dtype", "status", "freq", "order_value"]
 GIFT_STEPS = [("banner", "Đã làm banner"), ("sent", "Đã gửi quà"), ("greet", "Đã nhắn chúc"), ("book", "Đã hẹn gặp"), ("met", "Đã gặp")]
 # Đi tương tác: gặp ở sự kiện / đại lý nhãn khác → sếp vào tương tác → chia sale → sale làm quen → có Zalo → trao đổi bán → có đơn
@@ -225,7 +242,7 @@ def _camp(cid):
 
 @router.get("/meta")
 def meta(user=Depends(current_user)):
-    return {"pf": PF, "pf_short": PF_SHORT, "gift_steps": GIFT_STEPS, "eng_stages": ENG_STAGES, "touch_kinds": TOUCH_KINDS, "eng_pf": ENG_PF,
+    return {"pf": PF, "pf_short": PF_SHORT, "pf_q": PF_Q, "pf_hint": PF_HINT, "gift_steps": GIFT_STEPS, "eng_stages": ENG_STAGES, "touch_kinds": TOUCH_KINDS, "eng_pf": ENG_PF,
             "potential": POTENTIAL, "phases": PHASES, "kinds": KIND_LABEL, "mgr": is_mgr(user), "my_sale": _my_sale(user),
             "me": user["username"]}
 
@@ -636,14 +653,16 @@ async def profile_save(request: Request, user=Depends(current_user)):
 
 @router.post("/profiles/import")
 async def profile_import(request: Request, user=Depends(current_user)):
-    """Nhập từ file Chân dung khách hàng (dán từ Google Sheet). Ô trống không ghi đè dữ liệu đã có."""
+    """Nhập từ file Chân dung khách hàng (dán từ Google Sheet). Ô trống không ghi đè dữ liệu đã có;
+    replace=true thì chân dung của các khách trong lần nhập được thay hẳn bằng dữ liệu nhập (ô trống = xoá)."""
     if not is_mgr(user):
         raise HTTPException(403, "Chỉ quản lý mới nhập hàng loạt")
     b = await request.json()
     n = linked = 0
     with db.cursor() as con:
         for r in list(b.get("rows") or [])[:1000]:
-            if _put_profile(con, r.get("code"), r.get("name"), r.get("phone"), r.get("sale"), r.get("data") or {}, user):
+            if _put_profile(con, r.get("code"), r.get("name"), r.get("phone"), r.get("sale"), r.get("data") or {}, user,
+                            merge=not b.get("replace")):
                 n += 1
                 linked += 1 if _match(code=r.get("code")) else 0
     return {"ok": True, "saved": n, "linked": linked}
