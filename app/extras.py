@@ -170,7 +170,9 @@ async def tasks_save(request: Request, user=Depends(current_user)):
                             (b.get("title"), b.get("type", "call"), b.get("due_date"), b.get("assigned_to"), int(b.get("priority") or 0), b["id"]))
             return {"ok": True, "id": b["id"]}
         assigned = b.get("assigned_to") or task_key(user)
-        if names is not None and assigned not in names:
+        # kế toán / quản lý dữ liệu bấm "Nhắc nợ" ở trang Công nợ: giao việc nhắc công nợ cho sale phụ trách khách
+        debt_ok = b.get("type") == "debt" and _is_mgr(user)
+        if names is not None and assigned not in names and not debt_ok:
             raise HTTPException(403, "Không giao việc cho người ngoài phạm vi của bạn")
         cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,lead_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,priority)
             VALUES(?,?,?,?,?,?,'open',?,?,?,?)""",
