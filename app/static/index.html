@@ -971,6 +971,7 @@ const ICONS={
  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
  trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
  tag:'<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
+ bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
  menu:'<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
  star:'<path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z"/>',
@@ -4139,7 +4140,7 @@ const UX={n:0,open:'',list:null};
 function uxAva(url,name,size=34){const ini=String(name||'?').trim().split(/\s+/).slice(-1)[0].charAt(0).toUpperCase()||'?';
   return url?`<img class="uxav" src="${esc(url)}" alt="" style="width:${size}px;height:${size}px">`:`<span class="uxav uxini" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.42)}px" aria-hidden="true">${esc(ini)}</span>`}
 function uxMount(){const b=document.getElementById('ubox');if(!b)return;
-  const u=state.user;b.innerHTML=`<button type="button" class="uxbell" id="uxBell" aria-label="Thông báo" aria-haspopup="true">${ic('alert')}<b class="uxn" id="uxN" ${UX.n?'':'hidden'}>${UX.n>99?'99+':UX.n}</b></button>
+  const u=state.user;b.innerHTML=`<button type="button" class="uxbell" id="uxBell" aria-label="Thông báo" aria-haspopup="true">${ic('bell')}<b class="uxn" id="uxN" ${UX.n?'':'hidden'}>${UX.n>99?'99+':UX.n}</b></button>
    <button type="button" class="uxme" id="uxMe" aria-label="Tài khoản của tôi" aria-haspopup="true" title="${esc(u.display_name)}">${uxAva(u.avatar,u.display_name)}</button><div class="uxpop" id="uxPop" hidden></div>`;
   $('#uxBell').onclick=e=>{e.stopPropagation();uxToggle('notif')};$('#uxMe').onclick=e=>{e.stopPropagation();uxToggle('me')};uxCount()}
 function uxUnmount(){UX.open='';UX.n=0;uxTitle()}
@@ -4150,7 +4151,7 @@ function uxMe(){const u=state.user,p=$('#uxPop');
   p.innerHTML=`<div class="uxhead">${uxAva(u.avatar,u.display_name,48)}<div><b>${esc(u.display_name)}</b><div class="small muted">${esc(u.role_name||u.role)}${u.dept?' · '+esc(u.dept):''}</div></div></div>
    <button class="uxitem" onclick="uxProfile()">${ic('user')} Thông tin cá nhân</button>
    ${u.env?'':`<button class="uxitem" onclick="uxPickAva()">${ic('image')} Đổi ảnh đại diện</button><button class="uxitem" onclick="uxClose();pwForm()">${ic('lock')} Đổi mật khẩu</button>`}
-   <button class="uxitem" onclick="uxMute()">${ic('alert')} ${uxMuted()?'Bật tiếng thông báo':'Tắt tiếng thông báo'}</button>
+   <button class="uxitem" onclick="uxMute()">${ic('bell')} ${uxMuted()?'Bật tiếng thông báo':'Tắt tiếng thông báo'}</button>
    <button class="uxitem" onclick="uxLogout()">${ic('back')} Đăng xuất</button>`}
 function uxClose(){UX.open='';const p=$('#uxPop');if(p)p.hidden=true}
 async function uxLogout(){uxClose();await api('/logout',{method:'POST'});state.user=null;uxUnmount();render()}
@@ -4171,7 +4172,7 @@ function uxAgo(t){const s=(Date.now()-new Date(String(t).replace(' ','T')).getTi
 function uxNotif(){const p=$('#uxPop');p.innerHTML='<div class="empty">Đang tải…</div>';uxCount()}
 function uxNotifDraw(){const p=$('#uxPop'),L=UX.list||[];if(!p)return;
   p.innerHTML=`<div class="row uxnh"><b style="flex:1">Thông báo</b>${UX.n?`<button class="btn small" onclick="uxReadAll()">Đánh dấu đã đọc hết</button>`:''}</div>
-   <div class="uxlist">${L.map(r=>`<button class="uxnote ${r.read_at?'':'unread'}" onclick="uxGo(${r.id},'${esc(r.link||'')}')">${r.avatar?uxAva(r.avatar,r.by_name,32):`<span class="uxic">${ic(UX_ICO[r.area]||'alert')}</span>`}<span class="uxt"><span>${esc(r.text)}</span><span class="small muted">${uxAgo(r.at)}</span></span>${r.read_at?'':'<i class="uxdot" aria-label="chưa đọc"></i>'}</button>`).join('')||'<div class="empty">Chưa có thông báo nào. Khi được giao việc, có lịch phòng họp… CRM báo ở đây.</div>'}</div>`}
+   <div class="uxlist">${L.map(r=>`<button class="uxnote ${r.read_at?'':'unread'}" onclick="uxGo(${r.id},'${esc(r.link||'')}')">${r.avatar?uxAva(r.avatar,r.by_name,32):`<span class="uxic">${ic(UX_ICO[r.area]||'bell')}</span>`}<span class="uxt"><span>${esc(r.text)}</span><span class="small muted">${uxAgo(r.at)}</span></span>${r.read_at?'':'<i class="uxdot" aria-label="chưa đọc"></i>'}</button>`).join('')||'<div class="empty">Chưa có thông báo nào. Khi được giao việc, có lịch phòng họp… CRM báo ở đây.</div>'}</div>`}
 async function uxGo(id,link){await api('/notif/read',{method:'POST',body:{ids:[id]},quiet:true}).catch(()=>{});uxClose();if(link&&location.hash!==link)location.hash=link;uxCount()}
 async function uxReadAll(){await api('/notif/read',{method:'POST',body:{all:true},quiet:true});uxCount()}
 // hồ sơ cá nhân: ảnh đại diện + liên hệ (tên, vai trò, phòng ban do quản trị đặt)
