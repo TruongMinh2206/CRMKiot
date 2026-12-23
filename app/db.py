@@ -151,6 +151,19 @@ CREATE TABLE IF NOT EXISTS rq_files (
   removed TEXT, removed_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_rq_files ON rq_files(req_id);
+-- Phiên bản mẫu đã xuất bản (chỉ thêm, không sửa), nháp cấu hình, bản chụp mỗi lần gửi, lịch sử sửa trước / sau
+CREATE TABLE IF NOT EXISTS rq_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT, no INTEGER, snap TEXT, at TEXT, by TEXT, note TEXT, UNIQUE(grp, no)
+);
+CREATE TABLE IF NOT EXISTS rq_drafts (grp TEXT PRIMARY KEY, snap TEXT, base INTEGER, rev INTEGER DEFAULT 1, updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS rq_rounds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, req_id INTEGER, round INTEGER, at TEXT, version_id INTEGER, title TEXT, amount REAL,
+  data TEXT, flow TEXT, source TEXT, late INTEGER DEFAULT 0, UNIQUE(req_id, round)
+);
+CREATE TABLE IF NOT EXISTS rq_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, req_id INTEGER, round INTEGER, at TEXT, who TEXT, changes TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_rq_changes ON rq_changes(req_id);
 
 -- Nhiệm vụ của quy trình xử lý đơn hàng trên Base Workflow (chỉ đọc về, ghép với hoá đơn KiotViet theo mã HD ở đầu tên nhiệm vụ)
 CREATE TABLE IF NOT EXISTS base_stages (id INTEGER PRIMARY KEY, workflow_id INTEGER, name TEXT, metatype TEXT, position INTEGER);
