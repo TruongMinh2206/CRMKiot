@@ -1,19 +1,23 @@
-"""Công nợ: tỉ lệ công nợ / doanh số theo sale, team và theo tháng (nợ cuối tháng tính lùi từ nợ hiện tại). Tên giả."""
-from datetime import date, timedelta
+"""Công nợ: tỉ lệ công nợ / doanh số theo sale, team và theo tháng (nợ cuối tháng tính lùi từ nợ hiện tại),
+nợ chia trong hạn / quá hạn theo hoá đơn còn nợ tại cuối tháng, xem từng khách của một sale. Tên giả."""
+from datetime import date
 
-from app import db
+import pytest
+
+from app import db, reports
 
 from conftest import add_user, login
 
-
-def _ym(back):
-    d = date.today().replace(day=1)
-    for _ in range(back):
-        d = (d - timedelta(days=1)).replace(day=1)
-    return d.strftime("%Y-%m")
+CUR, PREV, OLD = "2026-12", "2026-11", "2026-08"
 
 
-CUR, PREV, OLD = _ym(0), _ym(1), _ym(4)
+@pytest.fixture(autouse=True)
+def hom_nay(monkeypatch):
+    class D(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 12, 23)
+    monkeypatch.setattr(reports, "date", D)
 
 
 def _seed():
@@ -40,9 +44,36 @@ def test_ty_le_no_tren_doanh_so(admin):
     assert rows["Sale C"]["ratio"] is None and rows["Sale C"]["debt"] == 3e6                  # có nợ, không có doanh số
     t = {x["team"]: x for x in d["teams"]}
     assert (t["Team 1"]["revenue"], t["Team 1"]["debt"], t["Team 1"]["ratio"], t["Team 1"]["prev_ratio"]) == (10e6, 8e6, 0.8, 1.0)
-    assert d["total"] == {"ym": CUR, "revenue": 10e6, "debt": 11e6, "ratio": 1.1}             # khách trả trước không trừ vào nợ
+    T = d["total"]
+    assert (T["revenue"], T["debt"], T["ratio"], T["owing"]) == (10e6, 11e6, 1.1, 2)          # khách trả trước không trừ vào nợ
     assert d["prev_total"]["debt"] == 13e6 and d["prev_total"]["ratio"] == 1.3
-    assert [s["ym"] for s in d["series"]][-2:] == [PREV, CUR]
+    assert [s["ym"] for s in d["series"]][-2:] == [PREV, CUR] and d["months"][0] == CUR
+
+
+def test_no_chia_trong_han_qua_han(admin):
+    """Hạn nợ chung 30 ngày. Cuối tháng 12 (tính tới 23/12): 4tr ở HĐ 05/12 còn trong hạn, 4tr ở HĐ 05/11 quá hạn 18 ngày;
+    cuối tháng 11: cả 10tr ở HĐ 05/11 còn trong hạn. Nợ không có hoá đơn trong CRM coi là quá hạn trên 90 ngày."""
+    _seed()
+    d = admin.get(f"/api/debts/ratio?ym={CUR}").json()
+    a = {r["sale"]: r for r in d["rows"]}["Sale A"]
+    assert (a["ok"], a["o30"], a["o90"], a["o90p"]) == (4e6, 4e6, 0, 0)
+    T, P = d["total"], d["prev_total"]
+    assert (T["ok"], T["o30"], T["o90"], T["o90p"]) == (4e6, 4e6, 0, 3e6)
+    assert (P["ok"], P["o30"], P["o90"], P["o90p"]) == (10e6, 0, 0, 3e6)
+    with db.cursor() as con:                                       # khách có hạn nợ riêng 60 ngày: chưa quá hạn
+        con.execute("INSERT INTO debt_terms(customer_id,days) VALUES(1,60)")
+    a = {r["sale"]: r for r in admin.get(f"/api/debts/ratio?ym={CUR}&_=2").json()["rows"]}["Sale A"]   # _= bỏ qua bộ nhớ đệm báo cáo
+    assert (a["ok"], a["o30"]) == (8e6, 0)
+
+
+def test_tung_khach_cua_mot_sale(admin):
+    _seed()
+    rows = admin.get(f"/api/debts/ratio/customers?sale=Sale A&ym={CUR}").json()["rows"]
+    assert [(r["code"], r["revenue"], r["debt"], r["ok"], r["o30"], r["late"], r["ratio"]) for r in rows] == \
+        [("KH1", 4e6, 8e6, 4e6, 4e6, 18, 2.0)]                       # KH4 trả trước, không mua: không hiện
+    c = admin.get(f"/api/debts/ratio/customers?sale=Sale C&ym={CUR}").json()["rows"]
+    assert c[0]["older"] is True and c[0]["o90p"] == 3e6
+    assert admin.get(f"/api/debts/ratio/customers?ym={CUR}").status_code == 400
 
 
 def test_sale_chi_thay_cua_minh(client):
@@ -51,3 +82,5 @@ def test_sale_chi_thay_cua_minh(client):
     login(client, "sale.c")
     d = client.get(f"/api/debts/ratio?ym={CUR}").json()
     assert [r["sale"] for r in d["rows"]] == ["Sale C"] and d["total"]["debt"] == 3e6
+    rows = client.get(f"/api/debts/ratio/customers?sale=Sale A&ym={CUR}").json()["rows"]
+    assert [r["code"] for r in rows] == ["KH3"]                    # hỏi sale khác vẫn chỉ ra khách của mình

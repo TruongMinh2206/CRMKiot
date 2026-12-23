@@ -38,7 +38,9 @@ VIEWS = {
     "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),
     "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
-    "ty_le_no_doanh_so": ("/api/debts/ratio", "Tỉ lệ công nợ / doanh số theo sale, team và 6 tháng gần nhất: nợ cuối tháng ÷ doanh số tháng (ym)", ["sale", "ym"]),
+    "ty_le_no_doanh_so": ("/api/debts/ratio", "Tỉ lệ công nợ / doanh số theo sale, team và 6 tháng gần nhất: nợ cuối tháng ÷ doanh số tháng (ym), "
+                          "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
+    "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers", "Tỉ lệ công nợ / doanh số từng khách của một sale (sale bắt buộc, ym)", ["sale", "ym"]),
     "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
     "ho_so_khach": ("/api/customers/{id}", "Hồ sơ mua hàng một khách: hoá đơn, hàng hay mua, doanh thu theo tháng, ghi chú", []),

@@ -101,7 +101,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 
 | Nhóm | Trang (khoá) | Máy chủ | Nội dung chính |
 |---|---|---|---|
-| — | Tổng quan (`overview`) | main.py, reports.py | Doanh số, hoá đơn, khách, việc hôm nay, sổ quỹ, tình hình công việc |
+| — | Tổng quan (`overview`) | main.py, reports.py | Việc hôm nay + các khối có viền màu riêng: Bán hàng, Công nợ (tỉ lệ nợ / doanh số, trong hạn – quá hạn, theo sale → từng khách), Sổ quỹ, Công việc |
 | — | Khách mục tiêu (`top10`) | reports.exclusive_top | Top 10 khách theo từng thương hiệu độc quyền và tổng; khách × thương hiệu; thiết lập thương hiệu ẩn/hiện, nhóm ĐQ mới/cũ |
 | — | Mục tiêu OKR (`okr`) | okr.py, okr_weekly.py, okr_score.py | OKR công ty → phòng → cá nhân, check-in tuần, review 1-1 (đang chạy thử, chỉ quản trị) |
 | — | Bảng doanh số (`board`) | extras.py, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet |
@@ -112,7 +112,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Biến động KH (`trend`) | reports.py | Khách mới, mua lần đầu, quay lại, ngừng mua theo tháng |
 | | Khách tiềm năng (`leads`) | extras.py, care.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác |
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
-| | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale + 6 tháng (nợ cuối tháng ÷ doanh số tháng) |
+| | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale – khách + 6 tháng (nợ cuối tháng ÷ doanh số tháng, chia trong hạn / quá hạn ≤30 / 31–90 / >90 ngày) — khối dùng chung với Tổng quan |
 | | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
 | | Hỗ trợ khách (`pos`) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó |
 | Công việc | Công việc (`tasks`) | extras.py, todo.py, banner.py, camnghi.py | Việc với khách, gợi ý hệ thống, cảm nghĩ video, **To-do list sale** (báo số + ảnh, chấm ĐẠT), **Chiến dịch banner** |
