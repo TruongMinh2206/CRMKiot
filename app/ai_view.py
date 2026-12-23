@@ -37,8 +37,9 @@ VIEWS = {
     "hanh_trinh_don": ("/api/report/journey", "Hành trình đơn: đặt hàng → hoá đơn → giao hàng, đơn kẹt, ghép Base Workflow", ["from", "to", "sale"]),
     "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),
-    "chia_khach": ("/api/report/handover", "Chia khách: khách người khác (thường là leader) chia cho sale — doanh số TB/tháng 3 tháng trước "
-                   "ngày nhận vs sau khi nhận, tăng / giữ / giảm / ngừng mua; khách sale tự phát triển (months = 3/6/12/0)", ["sale", "months"]),
+    "chia_khach": ("/api/report/handover", "Chia khách: khách của từng sale ở đâu (tự phát triển / được chia / người khác bán / chưa mua), "
+                   "doanh số trong kỳ sale tự bán vs người khác bán; khách được chia trong kỳ: DS TB/tháng trước ngày nhận vs phần sale "
+                   "tự bán sau khi nhận, tăng / giữ / giảm / ngừng mua / người khác vẫn bán chính; khách tự phát triển mới", ["from", "to", "sale"]),
     "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
     "ty_le_no_doanh_so": ("/api/debts/ratio", "Tỉ lệ công nợ / doanh số theo sale, team và 6 tháng gần nhất: nợ cuối tháng ÷ doanh số tháng (ym), "
                           "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),

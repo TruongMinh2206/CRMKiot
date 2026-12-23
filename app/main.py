@@ -330,9 +330,12 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
 
 
 @app.get("/api/report/handover")
-def r_handover(months: int = 6, sale: str = None, lead: int = 0, user=Depends(current_user)):
-    """Chia khách: khách người khác (thường là leader) chia cho sale — bán có bằng trước khi chia không; khách tự phát triển."""
-    return reports.handover(sale_scope(user, sale), months if months in (0, 3, 6, 12) else 6, bool(lead))
+def r_handover(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, lead: int = 0,
+               user=Depends(current_user)):
+    """Chia khách: khách của từng sale ở đâu (tự phát triển / được chia / người khác bán / chưa mua) và khách được chia trong kỳ
+    — sale bán có bằng người cũ không."""
+    f, t = _dates(from_d, to_d)
+    return reports.handover(sale_scope(user, sale), f, t, bool(lead))
 
 
 @app.get("/api/report/sales")
