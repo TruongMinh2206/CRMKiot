@@ -485,3 +485,23 @@ def test_dung_thu_theo_vai(client):
     ch = {x["code"]: x for x in client.get("/api/rq?box=all").json()["groups"]}["tt_noi_bo"]["chain"]
     assert {"name": "Giám đốc kinh doanh", "users": ["gd1"], "pick": False} in ch
     assert any(s["pick"] and s["users"] == [] for s in ch)                 # bước "Người chi": người tạo chọn
+
+
+def test_chuong_thong_bao_dan_ve_trang_de_xuat(client):
+    """Người duyệt nhận thông báo ở chuông, bấm vào mở trang Đề xuất; người gửi không tự nhận thông báo của mình."""
+    _people()
+    login(client, "sale1")
+    assert _price(client).status_code == 200
+    r = db.rows("SELECT username, link FROM notifications WHERE area='rq'")
+    assert r and all(x["link"] == "#request" and x["username"] != "sale1" for x in r)
+
+
+def test_thanh_nhom_dung_kieu_rieng():
+    """Thanh nhóm đề xuất dùng kiểu riêng rqt-…: Quy trình đổi giao diện không làm vỡ trang Đề xuất."""
+    import re
+    from pathlib import Path
+    h = Path(request.__file__).with_name("static").joinpath("index.html").read_text(encoding="utf-8")
+    css, js = h[:h.index("</style>")], h[h.index("// Đề xuất (Request): nhân sự"):h.index("function wfInit(")]
+    dung = set(re.findall(r"rqt-[a-z]+", js))
+    assert {"rqt-nav", "rqt-chip", "rqt-pop", "rqt-si", "rqt-pin"} <= dung
+    assert not [k for k in dung if f".{k}" not in css] and not re.search(r"\bwf(chip|nav|pop|pin|si|sl|sq)\b", js)

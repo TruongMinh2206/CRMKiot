@@ -369,6 +369,86 @@ def campaign_get(until: str = None, user=Depends(current_user)):
     return compute(user, _until(until))
 
 
+# ---------------------------------------------------------------------------
+# Người phụ trách: chọn theo tài khoản CRM. Tên nhập từ sheet (viết hoa, có "Sale" / "TL" / "KT" ở đầu…)
+# được ghép một lần vào đúng tài khoản rồi đổi hết; file Google Sheet thưởng chiến dịch của CRM tự cập nhật theo.
+OWNER_PREFIX = (("truong nhom", "lead"), ("leader", "lead"), ("tl", "lead"), ("ke toan", "KT"), ("kt", "KT"),
+                ("sale", ""), ("nv", ""))
+
+
+def _fold(s):
+    s = unicodedata.normalize("NFD", str(s or "").lower().replace("đ", "d"))
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", s).split())
+
+
+def owner_accounts():
+    """Tài khoản CRM đang mở: tên hiển thị là tên ghi ở cột người phụ trách."""
+    return [{"name": (r["display_name"] or r["username"]).strip(), "username": r["username"], "sale": r["sale_name"] or "",
+             "dept": (r["dept"] or "").upper(), "role": r["role"] or ""}
+            for r in db.rows("""SELECT username, display_name, sale_name, dept, role FROM crm_users
+                                WHERE COALESCE(active,1)=1 ORDER BY display_name""")]
+
+
+def owner_suggest(text, accs):
+    """Đoán tài khoản CRM của một tên gõ tay; không chắc (nhiều người cùng tên) thì trả về chuỗi rỗng để người dùng chọn."""
+    keys = lambda a: {_fold(a["name"]), _fold(a["sale"]), _fold(a["username"])} - {""}     # noqa: E731
+    words = _fold(text).split()
+    if not words:
+        return ""
+    hit = [a for a in accs if " ".join(words) in keys(a)]
+    if len(hit) == 1:
+        return hit[0]["name"]
+    hint = ""
+    for pre, h in OWNER_PREFIX:
+        pw = pre.split()
+        if words[:len(pw)] == pw and len(words) > len(pw):
+            words, hint = words[len(pw):], h
+            break
+    hit = [a for a in accs if " ".join(words) in keys(a)]
+    if len(hit) == 1:
+        return hit[0]["name"]
+    pool = hit or [a for a in accs if set(words) <= set(" ".join(keys(a)).split())]
+    narrow = [a for a in pool if (hint == "KT" and a["dept"] == "KT") or (hint == "lead" and a["role"] == "lead")]
+    if len(narrow) == 1:
+        return narrow[0]["name"]
+    return pool[0]["name"] if len(pool) == 1 else ""
+
+
+@router.get("/campaign/owners")
+def campaign_owners(user=Depends(current_user)):
+    """Tài khoản CRM để chọn người phụ trách + các tên đang ghi (tên chưa khớp tài khoản kèm gợi ý)."""
+    if not is_mgr(user):
+        raise HTTPException(403)
+    accs = owner_accounts()
+    names = {a["name"] for a in accs}
+    rows = db.rows("""SELECT TRIM(owner) owner, COUNT(DISTINCT grp) n FROM campaign_entries
+                      WHERE TRIM(COALESCE(owner,'')) <> '' GROUP BY TRIM(owner) ORDER BY TRIM(owner)""")
+    return {"accounts": [{"name": a["name"], "dept": a["dept"]} for a in accs],
+            "owners": [{"owner": r["owner"], "n": r["n"], "ok": r["owner"] in names,
+                        "suggest": r["owner"] if r["owner"] in names else owner_suggest(r["owner"], accs)} for r in rows]}
+
+
+@router.post("/campaign/owners")
+async def campaign_owners_save(request: Request, user=Depends(current_user)):
+    """Đổi tên người phụ trách theo tài khoản CRM: {map: {tên đang ghi: tên tài khoản}} — đổi ở mọi dòng có tên đó."""
+    if not is_mgr(user):
+        raise HTTPException(403)
+    b = await request.json()
+    names = {a["name"] for a in owner_accounts()}
+    m = {str(k or "").strip(): str(v or "").strip() for k, v in (b.get("map") or {}).items()}
+    m = {k: v for k, v in m.items() if k and v and k != v}
+    bad = [v for v in m.values() if v not in names]
+    if bad:
+        raise HTTPException(400, f"Không có tài khoản CRM tên “{bad[0]}”")
+    n = 0
+    with db.cursor() as con:
+        for old, new in m.items():
+            n += con.execute("UPDATE campaign_entries SET owner=? WHERE TRIM(COALESCE(owner,''))=?", (new, old)).rowcount
+    who = user.get("display_name") or user["username"]
+    return {"ok": True, "rows": n, "sheet": schedule_export(who) if n else False}
+
+
 @router.get("/campaign/detail")
 def campaign_detail(grp: str, program: str, until: str = None, user=Depends(current_user)):
     """Các dòng hàng được tính cho một khách/team trong một chương trình (như tab riêng của khách trên sheet)."""
@@ -504,7 +584,7 @@ def _run_export():
     by = _auto["by"]
     try:
         r = campaign_export.run(None, True, by=by)
-        st = {"state": "ok", "tabs": len(r.get("tabs") or []) if isinstance(r, dict) else None}
+        st = {"state": "ok", "tabs": r.get("tabs") if isinstance(r, dict) else None}
     except Exception as e:  # noqa
         log.exception("tự đổ thưởng chiến dịch thất bại")
         st = {"state": "error", "error": str(e)[:300]}

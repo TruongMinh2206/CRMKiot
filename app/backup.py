@@ -12,7 +12,7 @@ from . import db
 
 log = logging.getLogger("backup")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
-TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets", "tasks", "leads", "teams", "campaign_entries", "campaign_transfers",
+TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets", "tasks", "leads", "teams", "campaign_entries", "campaign_transfers", "user_profiles",
           "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",
@@ -21,13 +21,15 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets",
           "hr_profiles", "hr_contracts", "hr_jobs", "hr_candidates", "hr_reviews", "hr_review_items", "pos_support",
           "wf_templates", "wf_tickets", "wf_log", "wf_files", "pack_scans", "okr_cycles", "okr_objectives", "okr_krs", "okr_checkins", "okr_alignments", "okr_milestones", "okr_approvals", "okr_revisions",
           "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations", "okr_weekly", "banner_campaigns", "banner_rows", "todo_checks", "kpi_debt_daily", "kpi_day_manual",
+          "ls_rounds", "ls_members", "ls_posts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges",
           "rq_groups", "rq_requests", "rq_log", "rq_files"]
+
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",
                 "work_name_map", "work_recur_from_HCNS", "cn_token", "cn_hook_key", "cn_hook_on", "cn_bot_name", "cn_chat_id",
                 "ai_key", "ai_model", "ai_users", "ai_block", "seller_rules", "ai_limit", "ai_rules", "ts_grace", "post_bosses",
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
-                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "rq_roles"]
+                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "rq_roles"]
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.

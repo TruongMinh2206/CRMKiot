@@ -93,6 +93,43 @@ CREATE TABLE IF NOT EXISTS wf_files (
   bytes INTEGER, by TEXT, at TEXT, removed TEXT, removed_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_wf_files ON wf_files(ticket_id, step);
+-- Kinh nghiệm (app/lessons.py): đợt, người tham gia (chốt lúc tạo đợt), bài gửi nguyên văn (kind: lesson | improve)
+CREATE TABLE IF NOT EXISTS ls_rounds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, event_id INTEGER, event_name TEXT, deadline TEXT,
+  created TEXT, created_by TEXT, closed TEXT
+);
+CREATE TABLE IF NOT EXISTS ls_members (round_id INTEGER, username TEXT, name TEXT, dept TEXT, PRIMARY KEY(round_id, username));
+CREATE TABLE IF NOT EXISTS ls_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, round_id INTEGER, username TEXT, name TEXT, dept TEXT, at TEXT, body TEXT,
+  ticket_id INTEGER, ticket_code TEXT, tpl TEXT, tver INTEGER, step_id TEXT, step_no INTEGER, step_name TEXT,
+  scope_key TEXT, hash TEXT, UNIQUE(username, scope_key, hash)
+);
+CREATE INDEX IF NOT EXISTS ix_ls_posts ON ls_posts(round_id, username);
+-- LB AI phân tích bài chia sẻ (app/lessons_ai.py): lượt chạy của mỗi bài, và từng ý đề xuất chờ xét (state: pending; không tự ghi vào quy trình)
+CREATE TABLE IF NOT EXISTS ls_ai (
+  post_id INTEGER PRIMARY KEY, status TEXT, run TEXT, at TEXT, by TEXT, done TEXT, error TEXT, model TEXT, mock INTEGER DEFAULT 0,
+  dropped INTEGER DEFAULT 0, in_tok INTEGER, out_tok INTEGER
+);
+CREATE TABLE IF NOT EXISTS ls_ideas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, no INTEGER, quote TEXT, issue TEXT, kind TEXT, tpl TEXT, tver INTEGER,
+  step_id TEXT, step_no INTEGER, step_name TEXT, fp TEXT, new_name TEXT, reason TEXT, note TEXT, flags TEXT, state TEXT DEFAULT 'pending'
+);
+CREATE INDEX IF NOT EXISTS ix_ls_ideas ON ls_ideas(post_id);
+-- Duyệt từng ý (app/lessons_review.py): bản người duyệt chỉnh (ls_ideas giữ nguyên đề xuất gốc), lưu ý đang hiện ở bước, và lịch sử quyết định
+CREATE TABLE IF NOT EXISTS ls_reviews (
+  idea_id INTEGER PRIMARY KEY, rev INTEGER, tpl TEXT, tver INTEGER, step_id TEXT, step_name TEXT, fp TEXT, note TEXT, reason TEXT, at TEXT, by TEXT
+);
+CREATE TABLE IF NOT EXISTS ls_notes (
+  idea_id INTEGER PRIMARY KEY, tpl TEXT, tver INTEGER, step_id TEXT, step_name TEXT, fp TEXT, body TEXT, active INTEGER, at TEXT, by TEXT,
+  stopped TEXT, stopped_by TEXT, stop_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ls_notes ON ls_notes(tpl, step_id);
+CREATE TABLE IF NOT EXISTS ls_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, idea_id INTEGER, at TEXT, by TEXT, action TEXT, before TEXT, after TEXT, reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ls_audit ON ls_audit(idea_id);
+-- Ý trùng đã gộp vào lưu ý của ý khác (into_id): không có lưu ý riêng, bài gốc và đề xuất gốc giữ nguyên
+CREATE TABLE IF NOT EXISTS ls_merges (idea_id INTEGER PRIMARY KEY, into_id INTEGER, at TEXT, by TEXT);
 
 -- Đề xuất (app/request.py): nhóm đề xuất (mẫu ô nhập + chuỗi duyệt), đề xuất, nhật ký / ý kiến duyệt, tệp đính kèm
 CREATE TABLE IF NOT EXISTS rq_groups (
@@ -184,6 +221,14 @@ CREATE TABLE IF NOT EXISTS campaign_entries (
   carry_note TEXT, registered TEXT, reward TEXT, owner TEXT, note TEXT, paid TEXT,
   sheet_value REAL, sheet_last TEXT
 );
+-- Hồ sơ cá nhân do mỗi tài khoản tự sửa (ảnh đại diện, liên hệ…) và thông báo trong CRM (chuông)
+CREATE TABLE IF NOT EXISTS user_profiles (
+  username TEXT PRIMARY KEY, avatar TEXT, phone TEXT, email TEXT, birth TEXT, address TEXT, bio TEXT, updated TEXT
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, at TEXT, area TEXT, text TEXT, link TEXT, by TEXT, by_name TEXT, read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_notif_user ON notifications(username, id);
 -- Thưởng chiến dịch: chia doanh số / số lượng một chương trình từ khách (team) này sang khách khác
 CREATE TABLE IF NOT EXISTS campaign_transfers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, program TEXT, from_grp TEXT, to_grp TEXT,

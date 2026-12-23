@@ -25,20 +25,22 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
          "rq_manage": "Quản lý đề xuất: xem mọi đề xuất, rút lại hộ, cài nhóm đề xuất (ô nhập, người duyệt)",
+         "lesson_manage": "Kinh nghiệm: tạo đợt, xem bài gửi và ai đã gửi / chưa gửi của phòng mình",
+         "lesson_all": "Kinh nghiệm: tạo đợt và xem bài gửi của mọi phòng",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
 _ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all"]),
+    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all"]),
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
     ("mkt", "Marketing", ["events", "banner"], "all", ["export"]),
     ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
-    ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export"]),
+    ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
     ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}

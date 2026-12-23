@@ -113,7 +113,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Khách tiềm năng (`leads`) | extras.py, care.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác |
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
 | | Công nợ (`debts`) | reports.debt_aging, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet |
-| | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn |
+| | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
 | | Hỗ trợ khách (`pos`) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó |
 | Công việc | Công việc (`tasks`) | extras.py, todo.py, banner.py, camnghi.py | Việc với khách, gợi ý hệ thống, cảm nghĩ video, **To-do list sale** (báo số + ảnh, chấm ĐẠT), **Chiến dịch banner** |
 | | Giao việc & KPI (`work`) | work.py, wkgoal.py, wkpub.py | Giao việc nội bộ, độ khó × giờ chuẩn, duyệt, việc định kỳ, giao đồng cấp, KPI năng suất, chỉ tiêu tuần |
@@ -127,7 +127,9 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | Hệ thống | Công cụ ngoại vi (`tools`) | tools.py, rooms.py | Công cụ nhỏ nhúng vào CRM, đặt phòng họp |
 | | Cài đặt (`settings`) | main.py, main_auth.py | Người dùng, vai trò, gộp tên sale, ánh xạ nhãn hàng, Google Sheet, trợ lý ảo… |
 
-Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `files.py` (ảnh / PDF tải lên, lưu Postgres),
+Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `notify.py` (hồ sơ cá nhân — ảnh đại diện, liên hệ — và
+chuông thông báo ở góc trên bên phải: mọi sự kiện `live.emit` có người nhận cụ thể được ghi vào bảng `notifications`; đặt phòng họp báo
+HCNS, giao việc / nhắc nợ báo người nhận), `files.py` (ảnh / PDF tải lên, lưu Postgres),
 `excel.py` (xuất Excel), `ai*.py` (trợ lý ảo, mục 10).
 
 ## 8. Quy tắc tính số quan trọng

@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db
+from . import db, notify
 from .main_auth import current_user, is_admin
 from .work import now
 
@@ -79,7 +79,8 @@ async def book(request: Request, user=Depends(current_user)):
                 else:
                     n = con.execute("UPDATE room_bookings SET status='cancelled', updated=? WHERE id=?", (t.isoformat(timespec="minutes"), old["id"])).rowcount
                 rn = con.execute("SELECT name FROM rooms WHERE id=?", (old["room_id"],)).fetchone()
-                request.state.live = {"text": f"{user['display_name']} huỷ lịch {rn['name'] if rn else 'phòng họp'} {old['start_at'][11:16]} {_dm(old['start_at'][:10])}: {old['title']}"}
+                request.state.live = {"text": f"{user['display_name']} huỷ lịch {rn['name'] if rn else 'phòng họp'} {old['start_at'][11:16]} {_dm(old['start_at'][:10])}: {old['title']}",
+                                      "notify": notify.hcns_users(user["username"])}
                 return {"ok": True, "cancelled": n}
         title = (b.get("title") or "").strip()
         if not title:
@@ -111,7 +112,8 @@ async def book(request: Request, user=Depends(current_user)):
         if old:
             con.execute("UPDATE room_bookings SET room_id=?, title=?, attendees=?, note=?, updated=?, start_at=?, end_at=? WHERE id=?",
                         tuple(vals.values()) + (f"{slots[0]}T{s}", f"{slots[0]}T{e}", old["id"]))
-            request.state.live = {"text": f"{user['display_name']} sửa lịch {room['name']} {s}–{e} {_dm(slots[0])}: {title}"}
+            request.state.live = {"text": f"{user['display_name']} sửa lịch {room['name']} {s}–{e} {_dm(slots[0])}: {title}",
+                                  "notify": notify.hcns_users(user["username"])}
             return {"ok": True, "id": old["id"]}
         series = uuid.uuid4().hex[:12] if weeks > 1 else None
         ids = []
@@ -120,7 +122,8 @@ async def book(request: Request, user=Depends(current_user)):
                                       VALUES(?,?,?,?,?,?,?,?,?,?, 'ok', ?, ?)""",
                                    (room["id"], title, f"{d}T{s}", f"{d}T{e}", user["username"], user["display_name"], user.get("dept") or "",
                                     vals["attendees"], vals["note"], series, vals["updated"], vals["updated"])).lastrowid)
-        request.state.live = {"text": f"{user['display_name']} đặt {room['name']} {s}–{e} {_dm(slots[0])}" + (f" (lặp {weeks} tuần)" if weeks > 1 else "") + f": {title}"}
+        request.state.live = {"text": f"{user['display_name']} đặt {room['name']} {s}–{e} {_dm(slots[0])}" + (f" (lặp {weeks} tuần)" if weeks > 1 else "") + f": {title}",
+                              "notify": notify.hcns_users(user["username"])}       # HCNS quản lý phòng họp: nhận thông báo
         return {"ok": True, "ids": ids}
 
 
