@@ -314,6 +314,8 @@ def sync_all(full=False):
             if base_wf.enabled():
                 state["progress"] = "Hành trình đơn từ Base"
                 base_wf.sync_jobs()
+                from . import wf_base
+                wf_base.mirror()                  # chạy song song: nhiệm vụ Base → phiếu Quy trình Xử lý đơn hàng
         except Exception:
             log.exception("base workflow sync failed (bỏ qua)")
 
@@ -790,6 +792,13 @@ def start_scheduler():
         time.sleep(90)
         while True:
             wait = 10
+            try:                                    # nhắc check-in OKR trong app (thứ Sáu 16h / hạn thứ Bảy 10h, mỗi KR một lần mỗi mốc)
+                from . import okr
+                okr.remind()
+            except Exception:
+                log.exception("okr remind failed")
+            from . import kpi_score
+            kpi_score.tick()                        # chốt số khách đang nợ / quá hạn cho KPI công nợ (mỗi giờ một lần)
             try:
                 from . import workflow
                 if config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET and workflow.auto_on():

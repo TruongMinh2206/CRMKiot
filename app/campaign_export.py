@@ -138,6 +138,7 @@ def build_customer(title, g, entries, cust, lines, until, sep):
     G = Grid()
     result = {}
     by_prog = {}
+    dups = campaign.dup_entries()
     for e in entries:
         by_prog.setdefault(campaign.row_of(e["program"]), []).append(e)
     blk = 0                                                    # thứ tự khối trên tab, mỗi khối cách nhau 7 cột
@@ -150,7 +151,11 @@ def build_customer(title, g, entries, cust, lines, until, sep):
         amount = P["unit"] == "amount"
         members = {(e["member"] or e["customer_code"]) for e in es if e["program"] == prog}
         blocks = []
+        tr = next((x.get("transfers") or [] for x in g.get("rows", []) if x.get("program") == prog), [])   # phiếu chia doanh số
+        first = True
         for e in es:
+            if e["id"] in dups:                       # đăng ký trùng: đã có khối ở dòng gốc
+                continue
             c0 = 1 + blk * 7
             blk += 1
             fill = HEAD_FILL.get(prog, YELLOW)
@@ -160,7 +165,7 @@ def build_customer(title, g, entries, cust, lines, until, sep):
                 G.put(1, c0 + i, C(h, bold=True, fill=fill, h="CENTER", wrap=True))
             G.widths.update({c0: 125, c0 + 1: 330, c0 + 2: 105, c0 + 3: 100, c0 + 4: 145, c0 + 5: 30, c0 + 6: 30})
             r = 2
-            got = sorted(campaign._entry_lines(e, cust, lines, until), key=lambda x: (x["d"], x["code"] or ""))
+            got = sorted(campaign._entry_lines(e, cust, lines, until, dups), key=lambda x: (x["d"], x["code"] or ""))
             cq, ca = e["carry_qty"] or 0, e["carry_amount"] or 0
             if cq and not ca and not amount and got:          # phần dư tính theo đơn giá hay gặp nhất của khối, như kế toán
                 prices = {}
@@ -186,6 +191,21 @@ def build_customer(title, g, entries, cust, lines, until, sep):
                     G.put(r, c0 + 4, C(f"={col(c0 + 2)}{r}*{col(c0 + 3)}{r}" if price else (ca or 0),
                                        bold=True, num="int", h="RIGHT"))
                 r += 1
+            if first:                                             # dòng chia / nhận doanh số ghi ở khối đầu của chương trình
+                for t in tr:
+                    sg = 1 if t["dir"] == "in" else -1
+                    red = "#CC0000" if sg < 0 else None
+                    what = ("Nhận từ " if sg > 0 else "Chia sang ") + t["other"] + (f" ({t['note']})" if t["note"] else "")
+                    for x in (t.get("lines") or [None]):         # chia theo hoá đơn: mỗi hoá đơn một dòng
+                        G.put(r, c0, C(serial(x["d"]) if x and x.get("d") else None, num="date", h="RIGHT"))
+                        G.put(r, c0 + 1, C(what + (f" · {x['code']}" if x else ""), bold=True, wrap=True))
+                        q = sg * (x.get("q") or 0) if x else (None if amount else sg * t["value"])
+                        a = sg * (x.get("amt") or 0) if x else (sg * t["value"] if amount else None)
+                        G.put(r, c0 + 2, C(q if not amount or x else None, bold=True, num="int", h="RIGHT", color=red))
+                        G.put(r, c0 + 3, C(None, num="int"))
+                        G.put(r, c0 + 4, C(a, bold=True, num="int", h="RIGHT", color=red))
+                        r += 1
+                first = False
             for x in got:
                 price = x["amt"] / x["q"] if x["q"] else 0
                 G.put(r, c0, C(serial(x["d"]), num="date", h="RIGHT"))
@@ -494,9 +514,15 @@ def pull(c, sid, by=""):
     read = 0
     with db.cursor() as con:
         def insert(grp, stt, code, prog, start, row, owner, member=""):
+            if start and (same := con.execute("""SELECT grp, stt FROM campaign_entries WHERE customer_code=? AND program=?
+                    AND substr(start_at,1,10)=? AND COALESCE(substr(end_at,1,10),'')=?""",
+                                             (code, prog, start[:10], (row["end"] or "")[:10])).fetchone()):
+                skipped.append(f"{grp} · {code} · {campaign.PROGRAMS[prog]['name']}: đã đăng ký từ {start[8:10]}/{start[5:7]} ở "
+                               f"“{same['grp']}” (STT {same['stt']}) — không thêm trùng")
+                return
             con.execute("""INSERT INTO campaign_entries(grp,stt,customer_code,member,program,start_at,end_at,carry_qty,carry_amount,
                 carry_note,registered,reward,owner,note,paid,year_end) VALUES(?,?,?,?,?,?,?,0,0,'',?,?,?,?,?,?)""",
-                        (grp, stt, code, member, prog, (start + " 00:00:00") if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
+                        (grp, stt, code, member, prog, (start + " " + campaign.START_TIME) if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
                          row["registered"], row["reward"], owner, row["note"], row["paid"], row["year_end"]))
             added.append(f"{grp} · {campaign.PROGRAMS[prog]['name']}" + (f" · {member}" if member else "")
                          + ("" if start else " (chưa có ngày bắt đầu nên chưa tính)"))
@@ -524,6 +550,9 @@ def pull(c, sid, by=""):
                         sets.append("grp=?"); vals.append(cname)
                     if sets:
                         con.execute(f"UPDATE campaign_entries SET {', '.join(sets)} WHERE grp=?", (*vals, cur["grp"]))
+                        if "grp=?" in sets:                # phiếu chia doanh số theo tên mới
+                            con.execute("UPDATE campaign_transfers SET from_grp=? WHERE from_grp=?", (cname, cur["grp"]))
+                            con.execute("UPDATE campaign_transfers SET to_grp=? WHERE to_grp=?", (cname, cur["grp"]))
                         updated.append(f"{cur['grp']}: " + ", ".join(x.split("=")[0].replace("owner", "người phụ trách").replace("stt", "STT").replace("grp", "tên") for x in sets))
                         if "grp=?" in sets:
                             grp_entries[cname] = grp_entries.pop(cur["grp"]); name_grp[cname.lower()] = cname
@@ -588,7 +617,7 @@ def pull(c, sid, by=""):
                 if row["start"]:
                     con.execute(f"""UPDATE campaign_entries SET start_at=? WHERE id IN ({','.join('?' * len(mine))})
                                     AND (start_at IS NULL OR substr(start_at,1,10)=?)""",
-                                (row["start"] + " 00:00:00", *[e["id"] for e in mine], s0.get("start") or ""))
+                                (row["start"] + " " + campaign.START_TIME, *[e["id"] for e in mine], s0.get("start") or ""))
                     ch.append("ngày bắt đầu")
             if row["end"] != (s0.get("end") or ""):
                 con.execute(f"UPDATE campaign_entries SET end_at=? WHERE id IN ({','.join('?' * len(mine))})",

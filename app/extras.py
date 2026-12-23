@@ -71,19 +71,36 @@ def kpi_get(ym: str = None, user=Depends(current_user)):
     ym = ym or date.today().strftime("%Y-%m")
     r = kpi_report(ym)
     r["rows"] = [x for x in r["rows"] if allowed(user, x["sale"])]
+    ed = kpi_editable(user)
+    r["edit_sales"] = None if ed is None else sorted(ed)       # None = đặt được cho mọi sale; [] = chỉ xem
+    tm = {t["sale"]: (t["team"] or "").strip() for t in db.rows("SELECT sale, team FROM teams ORDER BY position, team")}
+    for x in r["rows"]:
+        x["team"] = tm.get(x["sale"], "")
+    r["teams"] = list(dict.fromkeys(t for t in tm.values() if t and t in {x["team"] for x in r["rows"]}))   # thứ tự như bảng Xếp team
     return r
+
+
+def kpi_editable(user):
+    """Ai đặt chỉ tiêu cho ai: quản lý dữ liệu → mọi sale (None); trưởng nhóm sale → chính mình và các thành viên trong
+    team mình; còn lại → không ai (tập rỗng)."""
+    if _is_mgr(user):
+        return None
+    if (user.get("scope") or "") != "team":
+        return set()
+    return {n for n in (team_names(user) or []) if n}
 
 
 @router.post("/kpi")
 async def kpi_set(request: Request, user=Depends(current_user)):
-    if not _is_mgr(user):
-        raise HTTPException(403)
+    ed = kpi_editable(user)
+    if ed is not None and not ed:
+        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale (cho mình và thành viên trong team) đặt chỉ tiêu")
     b = await request.json()
     rows = b.get("rows") or [b]
     only = set(kpi_sales())
     with db.cursor() as con:
         for r in rows:
-            if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only):
+            if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only) or (ed is not None and r["sale"] not in ed):
                 continue
             con.execute("""INSERT INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target) VALUES(?,?,?,?,?)
                 ON CONFLICT(sale,ym) DO UPDATE SET revenue_target=excluded.revenue_target,
@@ -95,14 +112,16 @@ async def kpi_set(request: Request, user=Depends(current_user)):
 
 @router.post("/kpi/copy")
 async def kpi_copy(request: Request, user=Depends(current_user)):
-    """Sao chép chỉ tiêu tháng trước sang tháng này."""
-    if not _is_mgr(user):
-        raise HTTPException(403)
+    """Sao chép chỉ tiêu tháng trước sang tháng này (trưởng nhóm: chỉ thành viên trong team)."""
+    ed = kpi_editable(user)
+    if ed is not None and not ed:
+        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale chép chỉ tiêu")
     b = await request.json()
     src, dst = b["from"], b["to"]
+    lim, lp = ("", ()) if ed is None else (f" AND sale IN ({','.join('?' * len(ed))})", tuple(ed))
     with db.cursor() as con:
-        con.execute("""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
-                       SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?""", (dst, src))
+        con.execute(f"""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
+                       SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?{lim}""", (dst, src) + lp)
     return {"ok": True}
 
 
@@ -423,7 +442,7 @@ def teams_get(user=Depends(current_user)):
     people = [{"name": n, "revenue": v} for n, v in rev.items()]
     people.sort(key=lambda x: -x["revenue"])
     return {"teams": db.rows("SELECT sale, team FROM teams ORDER BY team, sale"),
-            "people": people, "basis": db.get_meta("report_basis") or "customer"}
+            "people": people, "basis": db.get_meta("report_basis") or "customer", "seller_rules": reports.seller_rules()}
 
 
 @router.post("/teams")
@@ -444,6 +463,14 @@ async def teams_save(request: Request, user=Depends(current_user)):
                 con.execute("DELETE FROM teams WHERE sale=?", (b["sale"],))
     if b.get("basis") in ("customer", "invoice", "accounting"):
         db.set_meta("report_basis", b["basis"])
+    if isinstance(b.get("seller_rules"), list):      # đơn do người bán X lên thì tính cho X (không cho sale phụ trách khách)
+        import json as _j
+        rules = [{"seller": str(x.get("seller") or "").strip(), "sales": [str(s).strip() for s in (x.get("sales") or []) if str(s).strip()]}
+                 for x in b["seller_rules"] if isinstance(x, dict) and str(x.get("seller") or "").strip()]
+        db.set_meta("seller_rules", _j.dumps(rules, ensure_ascii=False))
+    if "basis" in b or "seller_rules" in b:
+        from . import live
+        live.emit("settings")                        # xoá bộ nhớ đệm báo cáo để số đổi ngay
     return {"ok": True}
 
 
@@ -531,20 +558,60 @@ async def debts_term(request: Request, user=Depends(current_user)):
         v = None
     cid = b.get("customer_id")
     if cid:
+        if v is not None and not 0 <= v <= 365:
+            raise HTTPException(400, "Hạn nợ riêng từ 0 đến 365 ngày")
         with db.cursor() as con:
-            if v is None:
+            old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
+            lim = _money(b.get("limit")) if "limit" in b else (old["limit_amount"] if old else None)
+            if v is None and not lim:
                 con.execute("DELETE FROM debt_terms WHERE customer_id=?", (cid,))
-            elif not 0 <= v <= 365:
-                raise HTTPException(400, "Hạn nợ riêng từ 0 đến 365 ngày")
             else:
-                con.execute("""INSERT INTO debt_terms(customer_id,days,note,updated,updated_by) VALUES(?,?,?,?,?)
-                    ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, note=excluded.note, updated=excluded.updated,
-                    updated_by=excluded.updated_by""", (cid, v, (b.get("note") or "").strip(), _now(), user["display_name"]))
+                con.execute("""INSERT INTO debt_terms(customer_id,days,note,limit_amount,updated,updated_by) VALUES(?,?,?,?,?,?)
+                    ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, note=excluded.note, limit_amount=excluded.limit_amount,
+                    updated=excluded.updated, updated_by=excluded.updated_by""",
+                            (cid, v, (b.get("note") or "").strip(), lim or None, _now(), user["display_name"]))
         return {"ok": True}
     if v not in (30, 60, 90):
         raise HTTPException(400, "Hạn nợ chung chỉ nhận 30, 60 hoặc 90 ngày")
     db.set_meta("debt_term_days", str(v))
     return {"ok": True, "term": v}
+
+
+def _money(v):
+    """'3.000.000' / '3000000' / 3e6 → số; trống → None."""
+    s = "".join(ch for ch in str(v if v is not None else "") if ch.isdigit())
+    return float(s) if s else None
+
+
+@router.post("/debts/terms/import")
+async def debts_terms_import(request: Request, user=Depends(current_user)):
+    """Dán nhiều dòng từ sheet công nợ: Mã KH · số ngày được nợ · hạn mức tiền (cách nhau Tab, | hoặc ;). Thiếu cột nào thì giữ nguyên."""
+    if not is_mgr(user):
+        raise HTTPException(403)
+    b = await request.json()
+    import re
+    done, missing = 0, []
+    codes = {r["code"].upper(): r["id"] for r in db.rows("SELECT id, code FROM customers WHERE code IS NOT NULL")}
+    with db.cursor() as con:
+        for line in str(b.get("text") or "").splitlines():
+            parts = [p.strip() for p in re.split(r"\t|\||;", line)]       # giữ vị trí cột: cột trống = giữ nguyên giá trị cũ
+            if not parts or not parts[0]:
+                continue
+            cid = codes.get(parts[0].upper())
+            if not cid:
+                if re.match(r"^[A-Za-z]{2,4}\d+$", parts[0]):
+                    missing.append(parts[0])
+                continue
+            days = _money(parts[1]) if len(parts) > 1 and parts[1] else None
+            lim = _money(parts[2]) if len(parts) > 2 and parts[2] else None
+            old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
+            days = int(days) if days is not None and days <= 365 else (old["days"] if old else None)
+            lim = lim if lim is not None else (old["limit_amount"] if old else None)
+            con.execute("""INSERT INTO debt_terms(customer_id,days,note,limit_amount,updated,updated_by) VALUES(?,?,?,?,?,?)
+                ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, limit_amount=excluded.limit_amount, updated=excluded.updated,
+                updated_by=excluded.updated_by""", (cid, days, old["note"] if old else "", lim, _now(), user["display_name"]))
+            done += 1
+    return {"ok": True, "updated": done, "missing": missing[:50]}
 
 
 @router.get("/debts/sheet")

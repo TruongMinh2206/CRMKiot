@@ -28,6 +28,12 @@ VIEWS = {
     "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
     "hang_can_date": ("/api/report/products/expiry", "Lô hàng cận date / hết hạn, hàng tồn lâu, giá trị tồn", []),
     "hang_doc_quyen": ("/api/report/products/exclusive", "Hàng độc quyền mới / cũ theo tháng, team, sale, nhãn hàng; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
+    "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Trang Khách mục tiêu: top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
+    "gia_rieng": ("/api/prices", "Giá riêng: bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP…) và khách giá riêng (custom: khách live / sỉ "
+                  "chạy hàng độc quyền, doanh thu kỳ, rev_book = doanh thu hàng trong bảng giá); customers = mọi khách kèm bảng giá áp dụng (tier); "
+                  "top = hàng bán chạy ở nhóm khách giá riêng", ["from", "to", "sale"]),
+    "gia_rieng_khach": ("/api/prices/customer/{id}", "Giá từng sản phẩm của một khách (id = mã số khách KiotViet, lấy từ tim_khach): giá áp dụng, theo bảng nào, "
+                        "giá VIP, giá chung, đã mua trong kỳ và giá bán trung bình thực tế", ["from", "to"]),
     "hanh_trinh_don": ("/api/report/journey", "Hành trình đơn: đặt hàng → hoá đơn → giao hàng, đơn kẹt, ghép Base Workflow", ["from", "to", "sale"]),
     "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),
@@ -40,6 +46,19 @@ VIEWS = {
     "danh_sach_sale": ("/api/sales", "Tên các sale đang có trên dữ liệu", []),
     "thuong_chien_dich": ("/api/campaign", "Thưởng chiến dịch nhãn hàng: tiến độ từng khách (số set / tiền đã lấy, mốc thưởng, quà đăng ký, còn thiếu bao nhiêu)",
                           ["until"]),
+    "okr": ("/api/okr", "Mục tiêu OKR của chu kỳ hiện tại (hoặc cycle = mã chu kỳ): mục tiêu công ty / phòng ban, KR, tiến độ %, độ tự tin check-in", ["cycle"]),
+    "chien_dich_banner": ("/api/banner", "Chiến dịch banner: khách đã được gửi content đăng banner (kèm ảnh minh chứng), link bài khách đã đăng, "
+                          "theo team / sale; campaign = mã chiến dịch (mặc định chiến dịch đang mở mới nhất)", ["campaign"]),
+    "kpi_cham_diem": ("/api/kpiscore", "KPI chấm điểm tháng của từng sale (ym = YYYY-MM): % Công nợ (1 − khách quá hạn / khách đang nợ), "
+                      "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) và tổng KPI có trọng số", ["ym"]),
+    "todo_list_sale": ("/api/todo", "To-do list hằng ngày của sale (d = ngày): từng việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn) "
+                       "— số sale tự báo, ảnh minh chứng, trạng thái ĐẠT / CHƯA ĐẠT do kế toán / trưởng nhóm chấm (trưởng nhóm sale chấm thành viên team; "
+                       "to-do của trưởng nhóm sale tự ĐẠT vì lo đào tạo team — auto = danh sách đó)", ["d"]),
+    "todo_list_thang": ("/api/todo/month", "Tổng hợp to-do list sale theo tháng (ym = YYYY-MM): số ngày ĐẠT / CHƯA ĐẠT từng việc của từng sale", ["ym"]),
+    "okr_review_tuan": ("/api/okr/weekly/team", "Trưởng phòng / BGĐ: ai đã gửi check-in OKR tuần, ai chờ review 1-1, ai chưa làm, % tự tin "
+                        "trung bình (week = ngày bất kỳ trong tuần, mặc định tuần cần review)", ["week", "cycle"]),
+    "okr_checkin_tuan_cua_toi": ("/api/okr/weekly/me", "Bản check-in OKR tuần của người hỏi: việc đã làm, khó khăn, tiến độ và % tự tin từng KR, "
+                                 "nhận xét của trưởng phòng sau 1-1", ["week", "cycle"]),
     "ton_theo_kho": ("/api/kho/stock", "Tồn từng hàng ở từng kho / chi nhánh KiotViet; branch = mã kho (xem danh sách branches), q = tìm mã / tên hàng; "
                      "khi chọn kho có thêm giá trị tồn và hạn lô gần nhất ở kho đó", ["branch", "q", "only"]),
     "dong_hang_ngay": ("/api/kho/pack/day", "Đơn đã quét Đóng xong / Giao vận chuyển trong ngày d (nhân viên kho thấy của mình, leader thấy cả kho)", ["d"]),
@@ -100,7 +119,7 @@ VIEWS = {
 
 
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
-INTERNAL = {"giao_viec", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
+INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su",
             "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
 

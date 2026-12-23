@@ -251,3 +251,29 @@ def test_tro_ly_dung_dung_quyen_cua_nguoi_hoi(client):
     assert {"sql_query", "sales_board", "debts", "customer"} <= kt
     # mô hình cố gọi công cụ không được cấp thì bị chặn
     assert "quyền" in ai._run_one(U("sale", _ALL, "own"), "", {"name": "sales_board", "input": {}}, [])
+
+
+# ---------------------------------------------------------------------------
+# Mọi người dùng được trợ lý, nhưng chủ đề ngoài quyền bị chặn ngay ở máy chủ (không gửi Claude)
+def test_moi_nguoi_dung_duoc_va_chan_theo_tu_khoa(client, fake):
+    c = fake([([_text("Việc của bạn hôm nay: 2 việc.")], "end_turn")])
+    add_user("hcns.b", role="hcns", dept="HCNS")
+    add_user("kho.c", role="kho", dept="KHO")
+    add_user("sale.d", role="sale", dept="SALE", sale_name="Sale D")
+    db.set_meta("ai_users", json.dumps(["*"]))
+    k = login(client, "kho.c")
+    assert k.get("/api/ai").json()["allowed"] is True
+    r = k.post("/api/ai/ask", json={"q": "Doanh số tháng này của công ty bao nhiêu?"}).json()
+    assert r["blocked"] and "doanh số" in r["answer"] and c.calls == []               # chặn, không gọi Claude
+    r = k.post("/api/ai/ask", json={"q": "Bảng lương tháng 11 của phòng kho?"}).json()
+    assert r["blocked"] and "lương" in r["answer"]
+    r = k.post("/api/ai/ask", json={"q": "Hôm nay tôi có việc gì?"}).json()
+    assert not r.get("blocked") and len(c.calls) == 1                                  # việc của mình: hỏi bình thường
+    s = login(client, "sale.d")
+    assert ai.guard(__import__("app.main_auth", fromlist=["resolve"]).resolve("sale.d"), "doanh số của tôi tháng này") is None
+    assert s.post("/api/ai/ask", json={"q": "Sổ quỹ hôm nay thu chi bao nhiêu?"}).json()["blocked"]
+    from app.main_auth import resolve
+    assert ai.guard(resolve("hcns.b"), "bảng lương tháng này") is None                # HCNS hỏi lương được
+    assert ai.guard(resolve("kho.c"), "chất lượng hàng ở kho B") is None              # "chất lượng" không phải "lương"
+    db.set_meta("ai_block", "giá nhập")
+    assert "giá nhập" in ai.guard(resolve("sale.d"), "Giá nhập kem Dermaxilic là bao nhiêu?")

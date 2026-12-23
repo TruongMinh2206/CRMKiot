@@ -17,12 +17,12 @@ import logging
 import unicodedata
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import db
-from .main_auth import current_user, is_mgr, is_admin, allowed, team_names
+from .main_auth import current_user, is_mgr, is_admin, team_names
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -63,6 +63,13 @@ PROGRAMS = {
 ORDER = ["NA", "NGHE", "EUN", "DER", "WB", "LUM"]
 # Hoá đơn được tính: Hoàn thành và Đang xử lý (báo cáo bán hàng KiotViet mà kế toán dùng gồm cả hai); Đã huỷ thì không.
 COUNTED_STATUS = (1, 3)
+# Ngày bắt đầu tính của mọi khách / thành viên: từ 3 giờ sáng của ngày đó (đơn lên sau nửa đêm trước 3h vẫn thuộc ngày hôm trước)
+START_TIME = "03:00:00"
+
+
+def norm_start(s):
+    s = (s or "").strip().replace("T", " ")
+    return f"{s[:10]} {START_TIME}" if len(s) >= 10 else None
 
 
 def _key(s):
@@ -133,6 +140,7 @@ def import_entries(entries, replace=False):
                 skipped += 1
                 continue
             have.add(key)
+            e = {**e, "start_at": norm_start(e.get("start_at"))}
             con.execute(f"INSERT INTO campaign_entries({','.join(IMPORT_COLS)}) VALUES({','.join('?' * len(IMPORT_COLS))})",
                         [e.get(k) for k in IMPORT_COLS])
             added += 1
@@ -169,18 +177,59 @@ def _lines(codes):
     return cust, out
 
 
-def _entry_lines(e, cust, lines, until=None):
+def dup_entries():
+    """Đăng ký trùng: cùng mã KH + cùng chương trình + cùng ngày bắt đầu và kết thúc chỉ được tính MỘT lần — dòng đầu tiên
+    (theo STT, tên nhóm, thứ tự thêm). Trả {id dòng trùng: "nhóm (STT n)" đã tính}; dòng trùng không cộng số, giao diện báo để xoá."""
+    seen, out = {}, {}
+    for e in db.rows("""SELECT id, grp, stt, customer_code, program, start_at, end_at FROM campaign_entries
+                        ORDER BY COALESCE(stt, 999999), grp, id"""):
+        if e["program"] not in PROGRAMS or not e["customer_code"] or not e["start_at"]:
+            continue
+        k = (e["customer_code"], e["program"], norm_start(e["start_at"]), (e["end_at"] or "")[:10])
+        if k in seen:
+            out[e["id"]] = seen[k]
+        else:
+            seen[k] = f"{e['grp']} (STT {e['stt']})"
+    return out
+
+
+def _entry_lines(e, cust, lines, until=None, dups=None):
+    """Dòng hàng được tính cho một đăng ký. dups = dup_entries() tính sẵn (một lần cho cả lượt); đăng ký trùng → không có dòng nào."""
+    if e.get("id") in (dup_entries() if dups is None else dups):
+        return []
     c = cust.get(e["customer_code"])
-    if not c or not e["start_at"]:
+    st = norm_start(e["start_at"])
+    if not c or not st:
         return []
     got = []
     for r in lines.get(c["id"], []):
-        if r["d"] < e["start_at"] or (e["end_at"] and r["d"][:10] > e["end_at"][:10]) or (until and r["d"] > until):
+        if r["d"] < st or (e["end_at"] and r["d"][:10] > e["end_at"][:10]) or (until and r["d"] > until):
             continue
         k = factor(e["program"], r["pn"])
         if k:
-            got.append({**r, "k": k, "customer": c["name"], "member": e["member"] or ""})
+            got.append({**r, "k": k, "customer": c["name"], "member": e["member"] or "", "cc": e["customer_code"]})
     return got
+
+
+BEFORE_DAYS = 60
+
+
+def _before(e, cust, lines):
+    """Dòng hàng đúng chương trình của khách trong 60 ngày TRƯỚC ngày bắt đầu (chưa được tính): thành viên team có thể
+    đã chạy trước ngày bắt đầu của trưởng nhóm — báo để người quản lý chọn tính từ hoá đơn đầu tiên."""
+    c = cust.get(e["customer_code"])
+    st = norm_start(e["start_at"])
+    if not c or not st:
+        return None
+    lo = (datetime.fromisoformat(st) - timedelta(days=BEFORE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    got = [r for r in lines.get(c["id"], []) if lo <= r["d"] < st and factor(e["program"], r["pn"])]
+    if not got:
+        return None
+    got.sort(key=lambda r: r["d"])
+    f = got[0]["d"]                              # ngày bắt đầu mới: 3h sáng của ngày hoá đơn đầu (đơn trước 3h → ngày hôm trước)
+    day = (datetime.fromisoformat(f) - timedelta(hours=3)).strftime("%Y-%m-%d")
+    return {"n": len(got), "first_d": got[0]["d"], "start": f"{day} {START_TIME}", "first_code": got[0]["code"], "amount": sum(r["amt"] for r in got),
+            "qty": sum(r["q"] * factor(e["program"], r["pn"]) for r in got)}
 
 
 def _until(s):
@@ -197,12 +246,15 @@ def _until(s):
 
 
 def compute(user=None, until=None):
+    names = team_names(user, team=True) if user is not None else None     # sale xem được cả team mình, không xem team khác
     entries = db.rows("SELECT * FROM campaign_entries ORDER BY stt, grp, id")
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
+    dups = dup_entries()
     groups = {}
     for e in entries:
         if e["program"] not in PROGRAMS:
             continue
+        e["start_at"] = norm_start(e["start_at"])
         g = groups.setdefault(e["grp"], {"grp": e["grp"], "stt": e["stt"], "owner": e["owner"] or "",
                                          "customers": {}, "rows": {}})
         c = cust.get(e["customer_code"])
@@ -214,15 +266,15 @@ def compute(user=None, until=None):
             "program": row_of(e["program"]), "name": P["name"], "unit": P["unit"], "unit_label": P["unit_label"],
             "mode": P["mode"], "hint": P["hint"], "entries": [], "qty": 0, "amount": 0, "carry": 0, "value": 0,
             "started": False, "last": None, "sheet_value": None, "sheet_last": None,
-            "reward": "", "registered": "", "note": "", "paid": "", "year_end": ""})
-        got = _entry_lines(e, cust, lines, until)
+            "reward": "", "registered": "", "note": "", "paid": "", "year_end": "", "transfer": 0, "transfers": []})
+        got = _entry_lines(e, cust, lines, until, dups)
         qty = sum(r["q"] * r["k"] for r in got)
         amount = sum(r["amt"] for r in got)
-        carry = (e["carry_amount"] if P["unit"] == "amount" else e["carry_qty"]) or 0
+        carry = 0 if e["id"] in dups else (e["carry_amount"] if P["unit"] == "amount" else e["carry_qty"]) or 0
         row["entries"].append({**{k: e[k] for k in ("id", "program", "customer_code", "member", "start_at", "end_at", "carry_qty",
                                                     "carry_amount", "carry_note", "registered", "reward", "note", "paid", "year_end")},
                                "customer": g["customers"][e["customer_code"]], "qty": qty, "amount": amount,
-                               "lines": len(got)})
+                               "lines": len(got), "dup": dups.get(e["id"], "")})
         row["qty"] += qty
         row["amount"] += amount
         row["carry"] += carry
@@ -237,9 +289,22 @@ def compute(user=None, until=None):
             if e.get(k) and e[k] not in row[k]:
                 row[k] = (row[k] + " · " if row[k] else "") + e[k]
 
+    # chia doanh số giữa các khách / team: bên chuyển trừ, bên nhận cộng (chỉ khi cả hai đang chạy chương trình đó)
+    for t in db.rows("SELECT * FROM campaign_transfers ORDER BY id"):
+        if t["program"] not in PROGRAMS:
+            continue
+        v = (t["amount"] if PROGRAMS[t["program"]]["unit"] == "amount" else t["qty"]) or 0
+        for grp, sign, other in ((t["from_grp"], -1, t["to_grp"]), (t["to_grp"], 1, t["from_grp"])):
+            row = ((groups.get(grp) or {}).get("rows") or {}).get(t["program"])
+            if row is not None:
+                row["transfer"] += sign * v
+                row["transfers"].append({"id": t["id"], "dir": "in" if sign > 0 else "out", "other": other, "value": v,
+                                         "note": t["note"] or "", "at": t["at"], "by": t["by"],
+                                         "lines": json.loads(t["lines"] or "[]")})
+
     out = []
     for g in groups.values():
-        if user is not None and team_names(user) is not None and not any(allowed(user, s) for s in g.get("sales", ())):
+        if names is not None and not any(s in names for s in g.get("sales", ())):
             continue
         rows = []
         for key in ORDER:
@@ -248,7 +313,7 @@ def compute(user=None, until=None):
                 continue
             P = PROGRAMS[key]
             # hàng trả nhiều hơn hàng mua (trả hàng của đợt trước) thì coi là 0, không để âm
-            row["value"] = max(0, (row["amount"] if P["unit"] == "amount" else row["qty"]) + row["carry"])
+            row["value"] = max(0, (row["amount"] if P["unit"] == "amount" else row["qty"]) + row["carry"] + row["transfer"])
             v = row["value"]
             if P["mode"] == "ticket":
                 v = max(0, v)
@@ -313,28 +378,94 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
     entries = [e for e in db.rows("SELECT * FROM campaign_entries WHERE grp=? ORDER BY id", (grp,))
                if e["program"] in PROGRAMS and row_of(e["program"]) == program]
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
-    if team_names(user) is not None and not any(allowed(user, c["sale"]) for c in cust.values()):
+    names = team_names(user, team=True)
+    if names is not None and not any(c["sale"] in names for c in cust.values()):
         raise HTTPException(403)
-    rows = []
+    rows, before = [], {}
+    dups = dup_entries()
     for e in entries:
-        if e["carry_qty"] or e["carry_amount"]:
+        b = _before(e, cust, lines)
+        if b:
+            before[str(e["id"])] = b
+        c = cust.get(e["customer_code"])
+        if (e["carry_qty"] or e["carry_amount"]) and e["id"] not in dups:
             rows.append({"d": e["start_at"] or "", "code": "", "kind": "carry", "member": e["member"] or "",
+                         "cc": e["customer_code"], "customer": c["name"] if c else e["customer_code"],
                          "pn": "Dư từ chương trình trước" + (f" ({e['carry_note']})" if e["carry_note"] else ""),
                          "q": e["carry_qty"] or 0, "k": 1, "amt": e["carry_amount"] or 0, "edited": False})
-        for r in _entry_lines(e, cust, lines, until):
-            rows.append({k: r[k] for k in ("d", "code", "kind", "member", "pn", "q", "k", "amt", "edited")})
+        for r in _entry_lines(e, cust, lines, until, dups):
+            rows.append({k: r[k] for k in ("d", "code", "kind", "member", "cc", "customer", "pn", "q", "k", "amt", "edited")})
+    amt_unit = PROGRAMS[program]["unit"] == "amount"
+    moved = {}
+    for t in db.rows("SELECT * FROM campaign_transfers WHERE program=? AND (from_grp=? OR to_grp=?) ORDER BY id", (program, grp, grp)):
+        out = t["from_grp"] == grp
+        other = t["to_grp"] if out else t["from_grp"]
+        sg = -1 if out else 1
+        label = ("Chia sang “" if out else "Nhận từ “") + other + "”" + (f" ({t['note']})" if t["note"] else "")
+        L = json.loads(t["lines"] or "[]")
+        for x in L:                                  # chia theo hoá đơn: mỗi hoá đơn một dòng
+            rows.append({"d": x.get("d") or "", "code": x["code"], "kind": "transfer", "member": "", "cc": "", "tid": t["id"],
+                         "customer": x.get("customer") or "", "pn": label, "q": sg * (x.get("q") or 0), "k": 1,
+                         "amt": sg * (x.get("amt") or 0), "edited": False})
+            if out:
+                moved[x["code"]] = other
+        if not L:                                    # phiếu chia theo số tiền (không gắn hoá đơn)
+            rows.append({"d": t["at"] or "", "code": "", "kind": "transfer", "member": "", "cc": "", "customer": other, "tid": t["id"],
+                         "pn": label, "q": 0 if amt_unit else sg * (t["qty"] or 0), "k": 1,
+                         "amt": sg * (t["amount"] or 0) if amt_unit else 0, "edited": False})
+    for r in rows:
+        if r["kind"] != "transfer" and r.get("code") in moved:
+            r["moved"] = moved[r["code"]]
     rows.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
+    # Các mã hàng khác khách / team đang mua (Nghệ, Nạ Krlab, Eundan, Lumos…) để xem tổng từng mã của từng người:
+    # - mã team ĐANG CHẠY chương trình: tính đúng như dòng chương trình đó ở bảng ngoài (ngày bắt đầu riêng + phần dư);
+    # - mã chưa chạy: hàng mua từ ngày bắt đầu của khách trong chương trình đang xem. Chỉ để xem, không cộng vào chương trình này.
+    allent = [e for e in db.rows("SELECT * FROM campaign_entries WHERE grp=? ORDER BY id", (grp,)) if e["program"] in PROGRAMS]
+    run = {row_of(e["program"]) for e in allent} - {program}
+    cust2, lines2 = _lines(sorted({e["customer_code"] for e in allent if e["customer_code"]}))
+    others = []
+    for e in allent:
+        R = row_of(e["program"])
+        if R not in run:
+            continue
+        c = cust2.get(e["customer_code"])
+        base = {"member": e["member"] or "", "cc": e["customer_code"], "customer": c["name"] if c else e["customer_code"], "prog": R}
+        if (e["carry_qty"] or e["carry_amount"]) and e["id"] not in dups:
+            others.append({**base, "d": e["start_at"] or "", "code": "", "kind": "carry", "edited": False, "k": 1,
+                           "pn": "Dư từ chương trình trước" + (f" ({e['carry_note']})" if e["carry_note"] else ""),
+                           "q": e["carry_qty"] or 0, "amt": e["carry_amount"] or 0})
+        for r in _entry_lines(e, cust2, lines2, until, dups):
+            others.append({**base, **{k: r[k] for k in ("d", "code", "kind", "pn", "q", "k", "amt", "edited")}})
+    for code in {e["customer_code"] for e in entries}:
+        c = cust.get(code)
+        st = min((norm_start(e["start_at"]) for e in entries if e["customer_code"] == code and e["start_at"]), default=None)
+        if not c or not st:
+            continue
+        mem = next((e["member"] or "" for e in entries if e["customer_code"] == code), "")
+        for r in lines.get(c["id"], []):
+            if r["d"] < st or (until and r["d"] > until):
+                continue
+            p = next((k for k in PROGRAMS if row_of(k) != program and row_of(k) not in run and factor(k, r["pn"])), None)
+            if p:
+                others.append({"d": r["d"], "code": r["code"], "kind": r["kind"], "member": mem, "cc": code, "customer": c["name"],
+                               "pn": r["pn"], "q": r["q"], "k": factor(p, r["pn"]), "amt": r["amt"], "edited": r["edited"],
+                               "prog": row_of(p)})
+    others.sort(key=lambda r: (r["kind"] != "carry", r["d"]))
     return {"grp": grp, "program": program, "name": PROGRAMS[program]["name"], "unit": PROGRAMS[program]["unit"],
-            "rows": rows}
+            "rows": rows, "before": before, "before_days": BEFORE_DAYS, "others": others, "run": sorted(run),
+            "prog_names": {k: PROGRAMS[k]["name"] for k in ORDER}, "prog_units": {k: PROGRAMS[k]["unit"] for k in ORDER},
+            "prog_labels": {k: PROGRAMS[k]["unit_label"] for k in ORDER}}
 
 
 def fill_stt(con=None):
-    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào)."""
+    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào); ngày bắt đầu đưa về 3h sáng."""
     own = con is None
     if own:
         cm = db.cursor()
         con = cm.__enter__()
     try:
+        con.execute(f"""UPDATE campaign_entries SET start_at = substr(replace(start_at,'T',' '),1,10) || ' {START_TIME}'
+                        WHERE COALESCE(start_at,'') <> '' AND length(start_at) >= 10 AND substr(start_at,12) <> '{START_TIME}'""")
         top = con.execute("SELECT COALESCE(MAX(stt),0) FROM campaign_entries").fetchone()[0] or 0
         for r in con.execute("""SELECT grp, MIN(id) i FROM campaign_entries GROUP BY grp
                                 HAVING MAX(COALESCE(stt,0))=0 ORDER BY i""").fetchall():
@@ -400,10 +531,12 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
     b = await request.json()
-    with db.cursor() as con:
-        if b.get("delete") and b.get("id"):
+    if b.get("delete") and b.get("id"):
+        with db.cursor() as con:
             con.execute("DELETE FROM campaign_entries WHERE id=?", (b["id"],))
-            return {"ok": True, "sheet": schedule_export(user["display_name"])}
+        # ghi trạng thái tự đổ sheet SAU khi xoá đã lưu: gọi trong lúc còn giữ giao dịch ghi thì SQLite báo khoá → lỗi, mất lệnh xoá
+        return {"ok": True, "sheet": schedule_export(user["display_name"])}
+    with db.cursor() as con:
         if b.get("program") not in PROGRAMS:
             raise HTTPException(400, "Chưa chọn chương trình")
         code = (b.get("customer_code") or "").strip()
@@ -412,7 +545,7 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
         start = (b.get("start_at") or "").strip().replace("T", " ") or None
         if start:
             try:
-                start = datetime.fromisoformat(start).strftime("%Y-%m-%d %H:%M:%S")
+                start = norm_start(datetime.fromisoformat(start[:10]).strftime("%Y-%m-%d"))
             except ValueError:
                 raise HTTPException(400, "Ngày bắt đầu không hợp lệ")
         end = (b.get("end_at") or "").strip()[:10] or None
@@ -422,8 +555,22 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
                 b.get("note") or "", b.get("paid") or "", b.get("year_end") or ""]
         cols = ["grp", "stt", "customer_code", "member", "program", "start_at", "end_at", "carry_qty", "carry_amount",
                 "carry_note", "registered", "reward", "owner", "note", "paid", "year_end"]
+        old = con.execute("SELECT customer_code, program, start_at, end_at, grp FROM campaign_entries WHERE id=?",
+                          (int(b.get("id") or 0),)).fetchone()
+        same_key = old and (old["customer_code"], old["program"], (old["start_at"] or "")[:10], (old["end_at"] or "")[:10]) == \
+            (code, b["program"], (start or "")[:10], (end or "")[:10])
+        if start and not same_key:              # thêm mới / đổi khách, chương trình, ngày thành một đăng ký đã có → chặn
+            same = con.execute("""SELECT grp, stt FROM campaign_entries WHERE customer_code=? AND program=? AND substr(start_at,1,10)=?
+                                  AND COALESCE(substr(end_at,1,10),'')=? AND id<>?""",
+                               (code, b["program"], start[:10], (end or "")[:10], int(b.get("id") or 0))).fetchone()
+            if same:
+                raise HTTPException(409, f"Khách {code} đã đăng ký chương trình này từ ngày {start[8:10]}/{start[5:7]} ở “{same['grp']}”"
+                                         f" (STT {same['stt']}) — sửa dòng đó, không thêm trùng")
         if b.get("id"):
             con.execute(f"UPDATE campaign_entries SET {','.join(c + '=?' for c in cols)} WHERE id=?", vals + [b["id"]])
+            if old and old["grp"] != vals[0] and not con.execute("SELECT 1 FROM campaign_entries WHERE grp=?", (old["grp"],)).fetchone():
+                con.execute("UPDATE campaign_transfers SET from_grp=? WHERE from_grp=?", (vals[0], old["grp"]))
+                con.execute("UPDATE campaign_transfers SET to_grp=? WHERE to_grp=?", (vals[0], old["grp"]))
         else:
             if not vals[1]:                      # chưa nhập số thứ tự: theo nhóm sẵn có, hoặc số tiếp theo
                 g = con.execute("SELECT MAX(stt) FROM campaign_entries WHERE grp=?", (vals[0],)).fetchone()[0]
@@ -431,6 +578,95 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
             con.execute(f"INSERT INTO campaign_entries({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
         fill_stt(con)
     return {"ok": True, "sheet": schedule_export(user["display_name"])}
+
+
+def group_lines(grp, program, until=None):
+    """Dòng hàng được tính của một khách / team trong một chương trình (bỏ đăng ký trùng)."""
+    entries = [e for e in db.rows("SELECT * FROM campaign_entries WHERE grp=? ORDER BY id", (grp,))
+               if e["program"] in PROGRAMS and row_of(e["program"]) == program]
+    cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
+    dups = dup_entries()
+    out = []
+    for e in entries:
+        out += _entry_lines(e, cust, lines, until, dups)
+    return out
+
+
+def transfer_invoices(grp, program):
+    """Hoá đơn của khách / team còn chia được trong chương trình: gộp theo mã HĐ (doanh số + số lượng tính), bỏ HĐ đã chia đi."""
+    used = set()
+    for t in db.rows("SELECT lines FROM campaign_transfers WHERE from_grp=? AND program=?", (grp, program)):
+        used |= {x["code"] for x in json.loads(t["lines"] or "[]")}
+    inv = {}
+    for r in group_lines(grp, program):
+        if r["kind"] == "return" or not r.get("code") or r["code"] in used:
+            continue
+        x = inv.setdefault(r["code"], {"code": r["code"], "d": r["d"], "customer": r.get("member") or r.get("customer") or "",
+                                       "amt": 0, "q": 0, "items": 0})
+        x["amt"] += r["amt"] or 0
+        x["q"] += (r["q"] or 0) * (r["k"] or 1)
+        x["items"] += 1
+    return sorted((x for x in inv.values() if x["amt"] > 0 or x["q"] > 0), key=lambda x: x["d"])
+
+
+@router.get("/campaign/transfer/invoices")
+def campaign_transfer_invoices(grp: str, program: str, user=Depends(current_user)):
+    if not is_mgr(user):
+        raise HTTPException(403)
+    if program not in ORDER:
+        raise HTTPException(404)
+    return {"invoices": transfer_invoices(grp, program), "unit": PROGRAMS[program]["unit"]}
+
+
+@router.post("/campaign/transfer")
+async def campaign_transfer(request: Request, user=Depends(current_user)):
+    """Chia doanh số / số lượng một chương trình từ khách (team) này sang khách khác: {program, from_grp, to_grp, value, note}
+    (value theo đơn vị của chương trình: đồng hoặc set / hộp). {id, delete: true} để bỏ phiếu chia."""
+    if not is_mgr(user):
+        raise HTTPException(403)
+    b = await request.json()
+    who = user.get("display_name") or user["username"]
+    if b.get("delete") and b.get("id"):
+        with db.cursor() as con:
+            con.execute("DELETE FROM campaign_transfers WHERE id=?", (int(b["id"]),))
+        return {"ok": True, "sheet": schedule_export(who)}
+    prog = b.get("program")
+    if prog not in ORDER:
+        raise HTTPException(400, "Chương trình không hợp lệ")
+    fg, tg = (b.get("from_grp") or "").strip(), (b.get("to_grp") or "").strip()
+    if not fg or not tg or fg == tg:
+        raise HTTPException(400, "Chọn khách / team nhận khác với bên chia")
+    rows = {g["grp"]: {r["program"]: r for r in g["rows"]} for g in compute(None, None)["groups"]}
+    name = PROGRAMS[prog]["name"]
+    if prog not in rows.get(fg, {}):
+        raise HTTPException(400, f"“{fg}” không chạy chương trình {name}")
+    if prog not in rows.get(tg, {}):
+        raise HTTPException(400, f"“{tg}” chưa đăng ký chương trình {name} — thêm chương trình cho khách đó trước")
+    amt = PROGRAMS[prog]["unit"] == "amount"
+    picked = None
+    if isinstance(b.get("invoices"), list):         # chia theo hoá đơn: số chia = tổng các hoá đơn chọn (máy chủ tự tính)
+        codes = list(dict.fromkeys(str(c) for c in b["invoices"]))
+        avail = {x["code"]: x for x in transfer_invoices(fg, prog)}
+        if not codes or any(c not in avail for c in codes):
+            raise HTTPException(400, "Có hoá đơn không còn chia được (đã chia trước đó hoặc không thuộc chương trình này) — tải lại rồi chọn lại")
+        picked = [{k: avail[c][k] for k in ("code", "d", "customer", "amt", "q")} for c in codes]
+        b["value"] = sum(x["amt"] if amt else x["q"] for x in picked)
+    try:
+        v = round(float(b.get("value") or 0), 2)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Số chia không hợp lệ")
+    if v <= 0:
+        raise HTTPException(400, "Nhập số muốn chia")
+    have = rows[fg][prog]["value"]
+    if v > have + 0.5:
+        raise HTTPException(400, f"“{fg}” hiện chỉ có {have:,.0f} ở chương trình {name}".replace(",", "."))
+    amt = PROGRAMS[prog]["unit"] == "amount"
+    from . import work
+    with db.cursor() as con:
+        con.execute("INSERT INTO campaign_transfers(program,from_grp,to_grp,qty,amount,note,at,by,lines) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (prog, fg, tg, 0 if amt else v, v if amt else 0, str(b.get("note") or "").strip()[:300],
+                     work.now().strftime("%Y-%m-%d %H:%M:%S"), who, json.dumps(picked, ensure_ascii=False) if picked else None))
+    return {"ok": True, "sheet": schedule_export(who)}
 
 
 @router.post("/campaign/import")
@@ -474,6 +710,7 @@ def sheet_tables(user, until=None):
              "SỐ LƯỢNG", "HỆ SỐ", "SỐ LƯỢNG TÍNH", "DOANH SỐ"]
     entries = [e for e in db.rows("SELECT * FROM campaign_entries ORDER BY stt, grp, id") if e["program"] in PROGRAMS]
     shown = {g["grp"] for g in d["groups"]}
+    dups = dup_entries()
     cust, lines = _lines(sorted({e["customer_code"] for e in entries if e["customer_code"]}))
     det = []
     for e in entries:
@@ -481,14 +718,30 @@ def sheet_tables(user, until=None):
             continue
         name = PROGRAMS[row_of(e["program"])]["name"]
         cname = (cust.get(e["customer_code"]) or {}).get("name", "")
+        if e["id"] in dups:
+            continue
         if e["carry_qty"] or e["carry_amount"]:
             det.append([e["stt"], e["grp"], name, cname, e["customer_code"], (e["start_at"] or "")[:16], "",
                         "Dư kỳ trước", e["carry_note"] or "Dư từ chương trình trước", e["carry_qty"] or 0, 1,
                         e["carry_qty"] or 0, e["carry_amount"] or 0])
-        for r in sorted(_entry_lines(e, cust, lines, until), key=lambda r: r["d"]):
+        for r in sorted(_entry_lines(e, cust, lines, until, dups), key=lambda r: r["d"]):
             det.append([e["stt"], e["grp"], name, cname, e["customer_code"], r["d"][:16], r["code"],
                         "Trả hàng" if r["kind"] == "return" else ("Hoá đơn sửa" if r["edited"] else "Bán"),
                         r["pn"], r["q"], r["k"], r["q"] * r["k"], r["amt"]])
+    for g in d["groups"]:                                     # phiếu chia doanh số giữa các khách / team
+        for r in g["rows"]:
+            for t in r.get("transfers") or []:
+                sg = 1 if t["dir"] == "in" else -1
+                what = t["other"] + (f" ({t['note']})" if t["note"] else "")
+                if t.get("lines"):
+                    for x in t["lines"]:
+                        det.append([g["stt"], g["grp"], r["name"], x.get("customer") or "", "", (x.get("d") or "")[:16], x["code"],
+                                    "Nhận từ" if sg > 0 else "Chia sang", what, sg * (x.get("q") or 0), 1, sg * (x.get("q") or 0),
+                                    sg * (x.get("amt") or 0)])
+                    continue
+                q, a = (0, sg * t["value"]) if r["unit"] == "amount" else (sg * t["value"], 0)
+                det.append([g["stt"], g["grp"], r["name"], t["other"], "", (t["at"] or "")[:16], "",
+                            "Nhận từ" if sg > 0 else "Chia sang", what, q, 1, q, a])
     return {"until": until, "totals": d["totals"], "as_of": d["as_of"],
             "summary": [head] + rows, "detail": [dhead] + det}
 
@@ -574,6 +827,8 @@ def export_sheets(user, until=None):
                          "owner": g["owner"], "program": r["name"], "reward": r["reward"], "registered": r["registered"],
                          "start": min((e["start_at"] for e in r["entries"] if e["start_at"]), default=""),
                          "carry": r["carry"], "qty": r["qty"], "amount": r["amount"], "value": r["value"],
+                         "transfer": r.get("transfer") or None,
+                         "transfer_note": "; ".join(("nhận từ " if t["dir"] == "in" else "chia sang ") + t["other"] for t in r.get("transfers") or []),
                          "result": r["text"] if r["started"] else "Chưa bắt đầu", "gift": r.get("gift", ""),
                          "gap": r["next_gap"], "next": r["next_label"], "last": (r["last"] or "")[:10],
                          "paid": r["paid"], "note": r["note"]})

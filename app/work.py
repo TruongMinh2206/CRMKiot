@@ -73,6 +73,11 @@ def seed():
                     con.execute("UPDATE OR IGNORE dept_docs SET dept='TM' WHERE dept='KHO'")
             con.execute("UPDATE roles SET name='Leader Thu mua' WHERE name='Leader Kho / Thu mua'")
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('dept_tm_v1','1')")
+    try:
+        auto_peer_pending()
+    except Exception:                         # không để lỗi ở đây chặn khởi động
+        import logging
+        logging.getLogger("work").exception("auto_peer_pending")
 
 
 def depts(active_only=True):
@@ -124,6 +129,25 @@ def _see_all(user):
 def _managers(dept, exclude=None):
     """Tài khoản quản lý giao việc của phòng (nhận thông báo khi nhân viên cập nhật việc)."""
     return [p["username"] for p in people() if p["manager"] and p["dept"] == dept and p["username"] != exclude]
+
+
+def _auto_peer(dept):
+    """Phòng nhận không có người duyệt (không ai có quyền quản lý giao việc trong phòng, hoặc phòng đặt "không cần duyệt"):
+    việc giao đồng cấp cho người phòng đó tự duyệt luôn, không phải chờ."""
+    return bool(_cfg(dept).get("no_approve")) or not _managers(dept)
+
+
+def auto_peer_pending():
+    """Việc giao đồng cấp đang chờ duyệt mà phòng nhận không có người duyệt → duyệt luôn (chạy khi khởi động / đổi cài đặt phòng)."""
+    ids = [r["id"] for r in db.rows("SELECT id, dept FROM work_items WHERE status='proposed'") if _auto_peer(r["dept"])]
+    if ids:
+        t = _iso(now())
+        with db.cursor() as con:
+            for i in ids:
+                con.execute("UPDATE work_items SET status='new', assigned_at=COALESCE(assigned_at, ?), updated=? WHERE id=? AND status='proposed'",
+                            (t, t, i))
+                _log(con, i, "", "Tự duyệt giao việc đồng cấp (phòng nhận không có người duyệt)", "proposed", "new")
+    return len(ids)
 
 
 def _mgr_of(user, dept):
@@ -498,21 +522,24 @@ async def save(request: Request, user=Depends(current_user)):
         diff = int(_num(b.get("difficulty", 1), 1, 5, "Độ khó từ 1 đến 5"))
         hours = _num(b.get("hours", 1), 0.05, 500, "Thời lượng phải lớn hơn 0")
         due = _due(b.get("due_at"), cfg)
-        status = "proposed" if peer else "doing" if self_made else "new"
+        auto = peer and _auto_peer(dept)              # phòng nhận không có người duyệt (vd. Kế toán): tự duyệt giao luôn
+        wait = peer and not auto
+        status = "proposed" if wait else "doing" if self_made else "new"
         cur = con.execute("""INSERT INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,status,accepted_at,
                              source,created_by,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                          (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, None if peer else _iso(t), due, status,
+                          (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, None if wait else _iso(t), due, status,
                            _iso(t) if self_made else None, "peer" if peer else "self" if self_made else "assign", me, _iso(t)))
-        _log(con, cur.lastrowid, me, "Giao việc đồng cấp (chờ quản lý duyệt)" if peer else "Tự tạo việc" if self_made else "Giao việc", None, status,
+        _log(con, cur.lastrowid, me, "Giao việc đồng cấp (tự duyệt — phòng nhận không có người duyệt)" if auto
+             else "Giao việc đồng cấp (chờ quản lý duyệt)" if peer else "Tự tạo việc" if self_made else "Giao việc", None, status,
              f"Độ khó {diff}, {hours:g} giờ, hạn {due.replace('T', ' ')}")
-        if peer:
+        if wait:
             request.state.live = {"text": f"{user['display_name']} đề nghị giao việc cho {P[to]['name']}: {title} — chờ quản lý duyệt",
                                   "notify": _managers(dept, me)}
         elif not self_made:
             request.state.live = {"text": f"{user['display_name']} giao việc cho {P[to]['name']}: {title} (hạn {due[8:10]}/{due[5:7]} {due[11:16]})", "target": to}
         else:
             request.state.live = {"text": f"{user['display_name']} tự tạo việc: {title}", "notify": _managers(dept, me)}
-        return {"ok": True, "id": cur.lastrowid}
+        return {"ok": True, "id": cur.lastrowid, "status": status}
 
 
 def _check_assign(user, to, P, active):
@@ -1043,6 +1070,7 @@ async def depts_save(request: Request, user=Depends(current_user)):
         if cfg["no_approve"]:                 # việc đang Chờ duyệt của phòng → tính Đã duyệt luôn
             n = con.execute("""UPDATE work_items SET status='approved', approved_at=COALESCE(done_at, updated), good=0
                                WHERE dept=? AND status='review'""", (code,)).rowcount
+    auto_peer_pending()
     return {"ok": True, "approved": n}
 
 
