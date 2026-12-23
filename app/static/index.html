@@ -94,6 +94,7 @@ td.name{white-space:normal;min-width:160px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14.5px} .kv b{color:var(--text-2);font-weight:500}
 .bar{height:8px;border-radius:var(--r-sm);background:var(--surface-2);overflow:hidden}.bar i{display:block;height:100%;background:var(--s1);border-radius:var(--r-sm)}
+.wftipn{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:49;display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:max-content;max-width:calc(100vw - 16px);background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--r-lg);padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,8px);max-width:min(560px,calc(100vw - 32px));display:flex;gap:9px;align-items:center;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:var(--r-lg);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:200;box-shadow:0 6px 24px rgba(0,0,0,.18);font-weight:500}
 .toast.show{opacity:1;transform:translate(-50%,0)}.toast .ic{width:18px;height:18px;flex:none}
 .toast.ok .ic{color:#4cbd4c}.toast.err{background:var(--bad);color:#fff}
@@ -159,28 +160,13 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .evgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:520px){.evgrid{grid-template-columns:1fr}}
 /* Quy trình: pipeline kéo thả */
 .wfmain{min-width:0}
-.wfnav{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;margin:0 0 12px}.wfnav>*{flex:none}.wfchip.wfoff{display:none}
-.wfchip b.me.lt{background:var(--brand-2);color:var(--brand)}.wfchip.on b.me.lt{background:var(--surface)}
-.wfchip.wfmg{margin-left:auto}.wfchip.wfmg .ic{transform:none}.wfchip.wfmg.on{border-color:var(--brand)}
 .wftb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}.wftbr{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.wftb #wfQ{flex:0 1 240px;min-width:150px}.wftt{font-size:16px;margin:0}
 .wftb .btn.gh{background:transparent;border-color:transparent;box-shadow:none;color:var(--text-2)}.wftb .btn.gh:hover{background:var(--surface-2);color:var(--text)}.wftb .btn.gh.on{background:var(--brand-2);color:var(--brand)}
-@media (max-width:760px){.wfnav{flex-wrap:wrap}.wfchip.wfmg{margin-left:0}.wftb #wfQ{flex:1 1 90px;min-width:0;order:5}.wftbr{order:6;flex-wrap:nowrap}.wftb .btn.gh{padding-left:10px;padding-right:10px}.wftb .btn.gh .wfbl,.wfchip.wfmg .wfbl{display:none}.wfchip.wfmg{width:32px;padding:0;justify-content:center}}.wfnsep{width:1px;height:20px;background:var(--border)}.wfpopw{position:relative}
-.wfchip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);font-size:14px;color:var(--text);cursor:pointer;white-space:nowrap}
-.wfchip:hover{background:var(--surface-2)}.wfchip.gh{border-color:transparent;background:none;color:var(--muted);padding:0 8px}.wfchip.gh:hover{background:var(--surface-2);color:var(--text)}
-.wfchip[data-code]{cursor:grab;-webkit-user-drag:none;user-select:none}.wfchip.drag{border-style:dashed;border-color:var(--brand);background:var(--brand-2)}.wfchip.drag>*{visibility:hidden}
-.wfghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}body.wfdragging,body.wfdragging *{cursor:grabbing!important;user-select:none}.wfchip .wfcpin{display:inline-flex;margin-left:-2px}.wfchip .wfcpin .ic{width:12px;height:12px;transform:none;color:var(--muted)}
-.wfpin{all:unset;flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:var(--r-sm);color:var(--muted);opacity:.55;cursor:pointer}.wfpin .ic{width:15px;height:15px}
-.wfpin:hover,.wfpin:focus-visible{background:var(--surface-2);opacity:1}.wfpin.on{color:var(--brand);opacity:1}.wfpin:focus-visible{outline:2px solid var(--brand)}.wfsiw .wfsimore{right:32px}
-.wfchip.sq{width:32px;padding:0;justify-content:center;border-radius:8px;margin-left:auto;color:var(--muted)}.wfchip.sq .ic{width:16px;height:16px;transform:none}.wfchip.on{background:var(--brand-2);border-color:var(--brand);color:var(--brand);font-weight:600}.wfchip:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
-.wfchip b{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}.wfchip b.me{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--brand);color:#fff;font-size:11.5px;font-weight:600}.wfchip .ic{width:14px;height:14px;transform:rotate(90deg)}
-.wfpop{position:absolute;top:calc(100% + 6px);left:0;z-index:120;width:300px;max-width:calc(100vw - 24px);max-height:min(70vh,560px);overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:0 8px 24px rgba(0,0,0,.08);padding:10px 8px;display:flex;flex-direction:column;gap:4px}
-.wfsq{width:100%;margin-bottom:4px}.wfsl{display:flex;flex-direction:column;gap:1px;margin-bottom:4px}
-.wfsh{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;border-radius:var(--r-sm)}
+@media (max-width:760px){.wftb #wfQ{flex:1 1 90px;min-width:0;order:5}.wftbr{order:6;flex-wrap:nowrap}.wftb .btn.gh{padding-left:10px;padding-right:10px}.wftb .btn.gh .wfbl{display:none}}
+.wfghost{position:fixed;left:0;top:0;z-index:999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}body.wfdragging,body.wfdragging *{cursor:grabbing!important;user-select:none}
+.wfsh{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 2px;font-size:15px;font-weight:600;color:var(--text);cursor:pointer;border-radius:var(--r-sm)}.wfsh[disabled]{cursor:default}.wfsh .small{font-weight:400}
 .wfsh .ic{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}.wfsh[aria-expanded=false] .ic{transform:none}.wfsh:hover{color:var(--text-2)}
-.wfsi{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;padding:8px;border-radius:var(--r-md);font-size:14px;color:var(--text);cursor:pointer;line-height:1.3}
-.wfsi:hover{background:var(--surface-2)}.wfsi.on{background:var(--brand-2);color:var(--brand);font-weight:600}.wfsi .ic{width:16px;height:16px;flex:none;color:var(--muted)}.wfsi.on .ic{color:var(--brand)}.wfsi span{flex:1;min-width:0}
-.wfsi b{flex:none;font-size:12px;min-width:20px;text-align:right;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}.wfsi b.me{color:var(--brand);font-weight:600}
-.wfsi:focus-visible,.wfsh:focus-visible{outline:2px solid var(--brand);outline-offset:1px}.wflt{overflow-x:auto!important;max-width:100%}.wfmore{all:unset;flex:none;display:inline-grid;place-items:center;width:26px;height:24px;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.wfmore:hover,.wfmore:focus-visible{background:var(--surface-2);color:var(--text)}.wfmore:focus-visible{outline:2px solid var(--brand)}.wfmore .ic{width:18px;height:18px}
+.wfsh:focus-visible{outline:2px solid var(--brand);outline-offset:1px}.wflt{overflow-x:auto!important;max-width:100%}.wfmore{all:unset;flex:none;display:inline-grid;place-items:center;width:26px;height:24px;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.wfmore:hover,.wfmore:focus-visible{background:var(--surface-2);color:var(--text)}.wfmore:focus-visible{outline:2px solid var(--brand)}.wfmore .ic{width:18px;height:18px}
 .wfmenu{position:fixed;z-index:150;min-width:250px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:0 8px 24px rgba(0,0,0,.08);padding:4px}
 .wfmenu button{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-md);font-size:14px;cursor:pointer;color:var(--text)}.wfmenu button:hover,.wfmenu button:focus-visible{background:var(--surface-2)}
 .wfmenu button .ic{width:16px;height:16px;color:var(--muted);flex:none}.wfmenu button.bad,.wfmenu button.bad .ic{color:var(--bad)}.wfmenu hr{border:0;border-top:1px solid var(--border);margin:4px}.wfshw{display:flex;align-items:center;gap:2px}.wfshw .wfsh{flex:1;min-width:0}.wfgadd{all:unset;flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--brand);cursor:pointer;opacity:0;transition:opacity .12s}.wfgadd .ic{width:15px;height:15px}.wfshw:hover .wfgadd,.wfgadd:focus-visible{opacity:1}.wfgadd:hover{background:var(--brand-2)}.wfgadd:focus-visible{outline:2px solid var(--brand)}.wfsiw{position:relative;display:flex;align-items:center}.wfsiw .wfsi{flex:1;min-width:0}.wfsimore{position:absolute;right:4px;opacity:0;background:var(--surface)}.wfsiw:hover .wfsimore,.wfsimore:focus-visible,.wfsimore[aria-expanded=true]{opacity:1}.wfprog{flex:1 0 100%;width:100%;height:3px;border-radius:2px;background:var(--border);overflow:hidden;margin-top:4px}.wfprog i{display:block;height:100%;background:var(--bad)}@media (hover:none){.wfgadd,.wfsimore{opacity:1}}.wfrow{cursor:pointer}.wfrow:hover td{background:var(--surface-2)}
@@ -217,6 +203,16 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .wfcur{border:1px solid var(--border);background:var(--surface-2);border-radius:var(--r-lg);padding:12px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
 
 .wfguide{font-size:13px;line-height:1.5;color:var(--ink-2,inherit);border-left:3px solid var(--border);padding:2px 0 2px 10px;white-space:pre-line}
+.lsbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.lsbar>*{flex:0 1 280px;min-width:0}.lsrow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:0 0 8px;padding:12px 14px}.lsmain{flex:1 1 200px;min-width:0;overflow-wrap:anywhere;display:block}.lsmain>.small{display:block}
+button.lsgo{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer}button.lsgo:hover{background:var(--surface-2)}button.lsgo:focus-visible{outline:2px solid var(--brand)}
+.lsreq{color:var(--bad-ink)}.modal .lsview .card{width:auto;height:auto;min-height:0;max-height:none;box-shadow:none;border-radius:var(--r-lg);padding:12px 14px;margin:0 0 8px}.lspost{margin:0 0 8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}.lsph{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}.lsph .tag{white-space:normal;overflow-wrap:anywhere}.lspt{margin-left:auto;white-space:nowrap}.lsbody{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.lspg{margin:4px 0 10px}.lsmem{max-height:340px;overflow-y:auto;margin:0 0 12px;padding:6px 14px}.lsm:first-child{border-top:0}.lserr{color:var(--bad-ink);background:var(--bad-2);border-radius:var(--r-md);padding:8px 10px;margin:0 0 10px;font-size:13.5px}.lsm{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--border)}.lsm{flex-wrap:wrap}.lsm .tag,.lsm .btn{white-space:nowrap}.lsm>span:first-child{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
+.lsck{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 12px}.lsck label{display:inline-flex;align-items:center;gap:6px;min-height:30px;cursor:pointer}.lsck label[hidden]{display:none}.lsppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--r-md);padding:6px 10px}
+.ls2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:start}.ls2>section{min-width:0}.lsai{display:flex;flex-direction:column;gap:10px;margin:0 0 10px;padding:14px;overflow-wrap:anywhere}.lsai blockquote{margin:0;padding:2px 0 2px 10px;border-left:3px solid var(--brand);font-style:italic;white-space:pre-wrap}.lsai dl{margin:0;display:grid;gap:8px}.lsai dt{font-size:12.5px;color:var(--muted)}.lsai dd{margin:0;line-height:1.45}.lsai ul{margin:4px 0 0;padding-left:18px}.lsfoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.lsed{border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px}.lsed .lb{margin:0}.lsed select,.lsed textarea{width:100%}.lssel{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.lschk{display:flex;gap:8px;align-items:flex-start;cursor:pointer;line-height:1.45}.lschk input{margin-top:3px;flex:none}.lsai details summary{cursor:pointer;font-size:13px;color:var(--muted)}.lsh{border-top:1px solid var(--border);padding:8px 0;font-size:13px;line-height:1.45}.lscol{max-width:860px}
+.wftips{background:var(--info-2,var(--brand-2,transparent));border:1px solid var(--border);border-left:3px solid var(--brand);border-radius:var(--r-md);padding:8px 12px;font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}.wftips ul{margin:4px 0 0;padding-left:18px}.wftips li{white-space:pre-line}.wftips summary{cursor:pointer;color:var(--brand);margin-top:4px}
+@media (max-width:1000px){.ls2{grid-template-columns:minmax(0,1fr)}}
+.lsst{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 12px}.lsst .card{width:auto;margin:0;padding:12px 14px;min-width:0}.lsst strong{display:block;font-size:22px;line-height:1.3}.lscl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0}.lsmini{gap:4px;padding:10px 14px}.lsmini .lsph>b{flex:0 1 auto}.lsmini .lsfoot{margin-top:4px}@media (min-width:761px){.lsmini{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px}.lsmini>*{grid-column:1}.lsmini>.lsfoot{grid-column:2;grid-row:1/span 3;align-self:center;flex-direction:column;align-items:stretch;margin:0}}.lstodo{border-left:3px solid var(--brand);margin:0 0 14px}.lswn{margin:0 0 10px}.lstg{margin:0 0 4px}.lsnote{margin:0 0 10px;padding:12px 14px;overflow-wrap:anywhere}.lsnote p{margin:0 0 6px;font-weight:600;white-space:pre-line;line-height:1.5}.lsro{border-left:3px solid var(--warn,var(--brand));margin:0 0 12px;padding:12px 14px;line-height:1.5}
+@media (max-width:760px){.lsst4{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.lsst4 .card{padding:8px 12px}.wftb .wfsegs{max-width:100%;overflow-x:auto;scrollbar-width:none}.wftb .wfseg{white-space:nowrap}.wfbar .wfsegs{max-width:100%;overflow-x:auto}.lsbar>*{flex:1 1 100%}.lsck label{min-height:38px}}
 .wfnf{display:flex;flex-direction:column}.wfnf .req{color:var(--bad-ink)}
 .wfalert{border:1px solid var(--border);background:var(--bad-2);border-radius:var(--r-lg);padding:12px;margin:0 0 12px}.wfalert>b{color:var(--bad-ink)}
 .wfh{margin:16px 0 8px;font-size:15px;font-weight:600}
@@ -226,7 +222,7 @@ textarea{width:100%;min-height:60px;border:1px solid var(--border);border-radius
 .wfinvg>div{padding:8px 12px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;min-width:0}.wfinvg .k{font-weight:500;color:var(--text-2)}
 .wfinvg .w{grid-column:2/-1}.wfinvg .note{background:var(--warn-2);font-weight:500}
 .wfshipn{background:var(--warn-2);color:var(--warn-ink);border-radius:8px;padding:8px 12px;margin:0 0 8px;font-size:13px}
-.wfinvt{margin:0;font-variant-numeric:tabular-nums}.wfinvt th{background:var(--surface-2)}.wfinvt tfoot td{border-top:1px solid var(--border)}.wfinv .tblwrap{border:0;border-radius:0;margin:0}
+.wfinvt{margin:0;font-variant-numeric:tabular-nums}.wfinvt td.nm{white-space:normal;min-width:180px;overflow-wrap:anywhere}.wfinvt th{background:var(--surface-2)}.wfinvt tfoot td{border-top:1px solid var(--border)}.wfinv .tblwrap{border:0;border-radius:0;margin:0}
 .wfinvs{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px}
 @media (max-width:760px){.wfinvg{grid-template-columns:100px minmax(0,1fr)}.wfinvg .w{grid-column:2}}.wffg{margin:0 0 10px}.wfinvt tr.wfowe td{color:var(--bad)}.wfbrief{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--text-2);margin-top:2px;overflow-wrap:anywhere}
 .wfcard.sel,.wfrow.sel{outline:2px solid var(--brand);outline-offset:-2px}.wfsel{margin:0 6px 0 0;vertical-align:middle}.wflt td.nw{white-space:nowrap}
@@ -451,7 +447,6 @@ main a:not(.btn):not(.item){text-underline-offset:2px}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #main>*{animation:rise .2s ease-out both}#main>.topbar{position:relative;z-index:40}
 /* hiệu ứng rise tách mỗi khối con của #main thành một lớp riêng → khối có ô bật ra (dropdown) phải nổi trên khối sau, nếu không bị bảng đè */
-#main>.wfnav{position:relative;z-index:35}
 .tile{position:relative;overflow:hidden;--tc:var(--s1);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 7%,var(--surface)),var(--surface) 62%);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 .tile::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--tc)}
 .grid>.tile:nth-child(8n+2){--tc:var(--s3)}.grid>.tile:nth-child(8n+3){--tc:var(--s4)}.grid>.tile:nth-child(8n+4){--tc:var(--s2)}.grid>.tile:nth-child(8n+5){--tc:var(--s5)}.grid>.tile:nth-child(8n+6){--tc:var(--s7)}.grid>.tile:nth-child(8n+7){--tc:var(--s8)}.grid>.tile:nth-child(8n+8){--tc:var(--s6)}
@@ -869,6 +864,23 @@ tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:v
 @media(max-width:760px){#okrDrw{width:100%;border-left:0}.okcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.okcard{padding:8px 10px;font-size:12.5px}.okcn{font-size:20px}.okrtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.okrtabs .chip{flex:none}.okwz4{grid-template-columns:1fr 1fr}.okring{width:60px;height:60px}.okring span{width:48px;height:48px;font-size:13px}}
 .ovclick{cursor:pointer}tr.ovclick:hover td{background:var(--hover,rgba(127,127,127,.08))}.card.tile.ovclick:hover{border-color:var(--s1)}
 .ovsec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.ovsec h2{margin:0;font-size:17px}
+/* Quy trình: mục con ở menu trái, danh sách quy trình, việc của tôi */
+.navgrp{display:flex;align-items:center;gap:2px}.navgrp>a.item{flex:1;min-width:0}.navgrp>a.item.active.open{background:none;color:var(--text)}
+.navtg{all:unset;box-sizing:border-box;flex:none;width:28px;height:30px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.navtg:hover{background:var(--surface-2);color:var(--text)}.navtg:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.navtg .ic{width:14px;height:14px;transition:transform .15s}.navtg[aria-expanded=true] .ic{transform:rotate(90deg)}
+.navsub{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 18px;padding-left:8px;border-left:1px solid var(--border)}.navsub[hidden],.navsub a.item[hidden]{display:none}.navsub a.item{font-size:14.5px;padding:5px 8px}.navsub a.item>.ic{display:none}
+.app.navmin .navgrp{flex-direction:column}.app.navmin .navgrp>a.item{flex:none}.app.navmin .navtg{width:36px;height:18px}.app.navmin .navsub{margin:0 0 4px;padding:2px 0;border:0;border-block:1px solid var(--border)}.app.navmin .navsub a.item{padding:0}.app.navmin .navsub a.item>.ic{display:block;width:17px;height:17px}
+.wfcrumb{all:unset;cursor:pointer;font-size:14px;color:var(--brand);margin:0 0 4px;border-radius:var(--r-sm)}.wfcrumb:hover{text-decoration:underline}.wfcrumb:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.wfsq{width:320px;max-width:100%}.wfgh{font-size:15px;font-weight:600;margin:16px 0 8px}.wfmain>.wfgh:first-child,#wfGal>:first-child .wfgh,#wfGal>.wfgh{margin-top:0}
+.wfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:0 0 16px}
+.wfgc{position:relative;display:flex;flex-direction:column;min-height:84px;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);transition:border-color .15s}.wfgc:hover{border-color:var(--brand)}
+.wfgo{all:unset;box-sizing:border-box;flex:1;display:flex;flex-direction:column;gap:4px;padding:12px 42px 10px 14px;cursor:pointer;border-radius:inherit}.wfgo:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}.wfgo b{font-weight:600;line-height:1.35;overflow-wrap:anywhere}.wfgo .small{display:flex;gap:10px;flex-wrap:wrap}.wfgl{color:var(--bad-ink);font-weight:600}
+.wfstar{all:unset;position:absolute;top:6px;right:6px;width:32px;height:32px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.wfstar .ic{width:18px;height:18px}.wfstar:hover{background:var(--surface-2)}.wfstar.on{color:#c98a00}.wfstar.on .ic{fill:currentColor}.wfstar:focus-visible,.wfgm:focus-visible{outline:2px solid var(--brand)}
+.wfgf{display:flex;align-items:center;gap:6px;padding:0 8px 8px 14px;min-height:24px}.wfgf .wfmore{margin-left:auto}.wfgm{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--brand-2);color:var(--brand)}
+#wfPinRow .wfgo{-webkit-user-drag:none;user-select:none}.wfgc.drag{border-style:dashed;border-color:var(--brand);background:var(--brand-2)}.wfgc.drag>*{visibility:hidden}
+.wftodo table{table-layout:fixed;width:100%}.wftodo td{overflow-wrap:anywhere;white-space:normal}.wftodo .wfstn{display:inline;white-space:normal;max-width:none}.wftodo th.h{width:186px}.wftodo th.m{width:44px}.wftodo th.p{width:42%}
+.wftodo{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px;align-items:start}.wftodo.one{grid-template-columns:minmax(0,1fr)}.wftodo>.card{margin:0}.wftodo aside{display:grid;gap:12px;min-width:0}.wftodo aside .card{margin:0}@media (max-width:1100px){.wftodo{grid-template-columns:minmax(0,1fr)}}
+.wfpinl h3{margin:0 0 6px}.wfpinl button{all:unset;box-sizing:border-box;width:100%;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:7px 8px;border-radius:var(--r-sm);cursor:pointer;font-size:14px}.wfpinl button:hover{background:var(--surface-2)}.wfpinl button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}.wfpinl b{flex:none;font-size:12.5px;color:var(--brand)}
 </style>
 </head>
 <body>
@@ -942,6 +954,7 @@ const ICONS={
  tag:'<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
  menu:'<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+ star:'<path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z"/>',
  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
  flow:'<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
@@ -963,7 +976,7 @@ async function api(path,opt={}){
   if(r.status===401&&path!=='/login'){state.user=null;render();throw new Error('401')}
   // người dùng đã chuyển trang trong lúc chờ: bỏ kết quả tải cũ, không để trang cũ vẽ đè lên trang mới
   if(!opt.method&&nav!==state._nav&&!document.querySelector('#modal.open'))throw new Error('stale');
-  if(!r.ok){let m='Lỗi';try{m=(await r.json()).detail||m}catch{}if(typeof m!=='string')m='Dữ liệu chưa hợp lệ';toast(m,'err');throw new Error(m)}
+  if(!r.ok){let m='Lỗi';try{m=(await r.json()).detail||m}catch{}if(typeof m!=='string')m='Dữ liệu chưa hợp lệ';if(!opt.mute)toast(m,'err');throw new Error(m)}
   const d=await r.json();
   if(busy){const n=toast._n;setTimeout(()=>{if(toast._n===n)toast(opt.done||(d&&d.ok===false&&d.message?d.message:del?'Đã xoá':/sync|verify/.test(path)?'Đã gửi yêu cầu':/export|sheet/.test(path)?'Đã cập nhật Google Sheet':'Đã lưu'),d&&d.ok===false?'':'ok')},80)}
   if(!opt.method&&!API_LIVE.test(path)){if(API_CACHE.size>80)API_CACHE.clear();API_CACHE.set(path,{t:Date.now(),d:structuredClone(d)})}
@@ -1003,7 +1016,7 @@ const PAGES=[['overview','Tổng quan','overview'],['top10','Khách mục tiêu'
 const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers prices trend leads birthdays debts campaign pos'],['Công việc','tasks work timesheet hrm events workflow'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',prices:'#0e7490',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
-const navLink=k=>{const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='workflow'?'<b class="navn" id="navWf" hidden></b>':''}</a>`};
+const navLink=k=>{if(k==='workflow')return wfNavHTML();const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span></a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
   return out+pages.filter(p=>!done.has(p[0])&&p[0]!=='banner').map(p=>navLink(p[0])).join('')}   // banner: tab trong Công việc, không có mục riêng
@@ -1036,7 +1049,7 @@ function render(){
   const cp=$('#chpw');if(cp)cp.onclick=e=>{e.preventDefault();navSet(false,false);pwForm()};
   $('#navBtn').onclick=()=>navSet(true);$('#navClose').onclick=()=>navSet(false);$('#navScrim').onclick=()=>navSet(false);
   document.querySelectorAll('#nav a.item').forEach(a=>a.addEventListener('click',()=>navSet(false,false)));navSet(false,false);
-  loadPage();refreshSync();aiMount();liveStart();wfCount();
+  if(state.page==='workflow')wfRoute();loadPage();refreshSync();aiMount();liveStart();wfBadge();if(state.page==='workflow')wfNavSee();wfCount();
 }
 // Menu hamburger chỉ dùng trên điện thoại. Khi đóng, menu "trơ" (không tab tới được); khi mở, focus vào mục đang xem
 const navMob=matchMedia('(max-width:760px)');
@@ -1074,9 +1087,10 @@ async function refreshSync(){try{const s=await api('/status');const el=$('#syncb
   state._busy=busy;
   el.innerHTML=`<span class="dot ${busy?'busy':''}"></span>${busy?esc(s.sync.progress||'Đang xử lý'):'Đồng bộ: '+(s.last_sync?dmy(s.last_sync)+' '+s.last_sync.slice(11,16):'chưa')}`;
   if(busy)setTimeout(refreshSync,3000)}catch{}}
-const hashPage=()=>(location.hash.slice(1)||'overview').split('?')[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu)
-window.addEventListener('hashchange',()=>{pkStopCam();state.page=hashPage();render()});
-async function boot(){state.page=hashPage();try{state.sales=await api('/sales')}catch{}render()}
+const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu) · #workflow/trang-con (wfRoute)
+window.addEventListener('hashchange',()=>{pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
+// Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) để không lẫn sang người sau
+async function boot(){state.page=hashPage();state.wf=null;state.wfN=null;state.lsTd=[];API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{})]);render()}
 
 // ============================================================================
 // Pages
@@ -1091,7 +1105,7 @@ async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
-  m.innerHTML=topbar('Tổng quan')+`<div class="grid g4 g5">
+  m.innerHTML=topbar('Tổng quan')+`<div id="ovLs"></div><div class="grid g4 g5">
     <div class="card tile"><h3>Doanh số</h3><div class="v"><span${catAttr(s.revenue,s.cats,s.revenue_prev,s.cats_prev)}>${fmtK(s.revenue)}</span></div><div class="d">${delta(s.revenue_growth)} so kỳ trước (${fmtK(s.revenue_prev)})</div></div>
     <div class="card tile"><h3>Hoá đơn</h3><div class="v">${fmt(s.invoices)}</div><div class="d">${delta(s.invoices_prev?(s.invoices-s.invoices_prev)/s.invoices_prev*100:null)} · TB ${fmtK(s.invoices?s.revenue/s.invoices:0)}/HĐ</div></div>
     <div class="card tile"><h3>Khách có mua</h3><div class="v">${fmt(s.customers)}</div><div class="d">${delta(s.customers_prev?(s.customers-s.customers_prev)/s.customers_prev*100:null)} · tổng ${fmt(s.total_customers)} KH</div></div>
@@ -1102,7 +1116,7 @@ async function overview(){
     <div class="card"><h3>Tỷ trọng doanh số theo sale <span class="x"><a href="#sales">chi tiết</a></span></h3><div class="chart pie"><canvas id="cSale"></canvas></div></div>
   </div><div id="ovCash"></div><div id="ovWork"></div>`;
   bindTopbar();
-  ovCash();ovWork();
+  lsTodo();ovCash();ovWork();
   chart('cDaily',{type:'bar',data:{labels:s.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[{data:s.daily.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},
     options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+s.daily[c.dataIndex].n+' HĐ'}}}})});
   const sr=(await api('/report/sales?'+qs())).filter(r=>r.revenue>0).slice(0,12);
@@ -1635,24 +1649,58 @@ function custCats(id){const r=(state.custRows||[]).find(x=>x.id===id);if(!r)retu
 //   kéo sang cột kế bên phải = chuyển bước / duyệt; kéo về cột trước = trả lại (cần lý do); kéo vào "Thất bại / huỷ" = đóng phiếu.
 //   Máy chủ kiểm quyền và điều kiện từng bước; giao diện chỉ tô sáng cột thả được.
 // ============================================================================
-const WF_DEPT={BGD:'Ban giám đốc',SALE:'Kinh doanh',KT:'Kế toán',KHO:'Kho / Thu mua',MKT:'Marketing',HCNS:'Hành chính – Nhân sự'};
+const WF_DEPT={BGD:'Ban giám đốc',SALE:'Kinh doanh',KT:'Kế toán',KHO:'Kho',TM:'Thu mua',MKT:'Marketing',HCNS:'Hành chính – Nhân sự'};
 const WF_ACT={create:'Tạo phiếu',next:'Chuyển bước',approve:'Duyệt',done:'Hoàn thành',back:'Trả lại',fail:'Thất bại / huỷ',assign:'Giao việc',claim:'Nhận việc',comment:'Ghi chú',invoice:'KiotViet',reopen:'Mở lại',edit:'Sửa thông tin',due:'Sửa hạn',forward:'Chuyển tiếp',file:'Tải chứng từ',file_del:'Gỡ chứng từ',alt:'Kết quả khác',alert:'Cảnh báo từ KiotViet',alert_ok:'Đã kiểm tra cảnh báo',submit:'Gửi duyệt',reject:'Chưa duyệt, trả lại người làm'};
 const wfUrl=()=>{const W=state.wf;return `/wf/board?tpl=${encodeURIComponent(W.tpl)}&days=${W.days}&q=${encodeURIComponent(W.q)}`};
 // Đầu trang: hàng thẻ (Việc của tôi · Tôi tạo · các quy trình đang có việc) + nút "Tất cả quy trình" mở danh sách đầy đủ theo nhóm
-// (giống Base: tìm, gập / mở nhóm, + thêm quy trình). Không chiếm cột riêng nên menu chính của CRM vẫn mở.
-// state.wf.view: board (bảng một quy trình) | todo (việc của tôi, mọi quy trình) | created (phiếu tôi tạo) | manage (quản lý quy trình)
-async function workflow(){if(!state.wf){let tpl='xld',fold={},mode='board';try{tpl=localStorage.getItem('crm-wf-tpl')||tpl;mode=localStorage.getItem('crm-wf-mode')||mode;fold=JSON.parse(localStorage.getItem('crm-wf-fold')||'{}')||{}}catch(e){}
-    state.wf={tpl,fold,view:'board',mode,sel:new Set(),selOn:false,repDays:30,mine:0,q:'',sq:'',days:7}}
-  const W=state.wf;W.meta=await api('/wf');if(!W.meta.templates.some(t=>t.code===W.tpl))W.tpl=(W.meta.templates[0]||{}).code;
-  if(W.view==='manage'&&!W.meta.manage||W.view==='dash'&&!W.meta.templates.some(t=>t.all))W.view='board';
-  if(W.view==='board'){W.d=await api(wfUrl());if(W.mode==='report')W.rep=await api(`/wf/report?tpl=${encodeURIComponent(W.tpl)}&days=${W.repDays}`)}else if(W.view==='todo'||W.view==='created')W.list=await api('/wf/my?kind='+W.view);
-  wfDraw();wfCount();const lk=location.hash.match(/[?&]t=(\d+)/);if(lk){history.replaceState(null,'','#workflow');wfOpen(+lk[1]).catch(()=>{})}}
+// Các trang con nằm ở menu trái (wfNavHTML), mỗi trang một địa chỉ #workflow/… nên tải lại và nút Quay lại của trình duyệt giữ đúng chỗ.
+// state.wf.view: todo (việc của tôi) | created (phiếu tôi tạo) | list (danh sách quy trình) | board (bảng một quy trình) | manage (quản lý quy trình)
+//   | dash (báo cáo) | lessons (kinh nghiệm) | '' = trang mặc định theo vai trò (máy chủ trả ở nav.home)
+function wfInit(){if(state.wf)return;let tpl='xld',mode='board';try{tpl=localStorage.getItem('crm-wf-tpl')||tpl;mode=localStorage.getItem('crm-wf-mode')||mode}catch(e){}
+    state.wf={tpl,fold:wfStored('fold',{}),view:'',mode:mode==='report'?'board':mode,sel:new Set(),selOn:false,repDays:30,mine:0,q:'',sq:'',days:7,sy:{}}}
+const WF_AT={todo:'todo',created:'created',list:'list',manage:'manage',report:'dash'};
+function wfHash(){const W=state.wf,L=W.ls;return '#workflow/'+(W.view==='board'?'board/'+encodeURIComponent(W.tpl)+(W.mode==='report'?'/report':''):W.view==='dash'?'report':W.view!=='lessons'?W.view:'lessons'+(!L?'':L.post?'/post/'+L.post:L.tab==='sum'&&L.rep?'/rep/'+L.rep:'/'+L.tab))}
+// Đọc địa chỉ vào state.wf. #workflow = trang mặc định; #workflow?t=12 = mở phiếu trên trang đang xem
+function wfRoute(){wfInit();const W=state.wf,[p,q='']=location.hash.slice(1).split('?');let A=[];try{A=p.split('/').map(decodeURIComponent)}catch(e){}const[,v,a,b]=A;
+  if(!v){if(!/(^|&)t=\d/.test(q))W.view='';return}
+  if(v==='board'&&a){if(a!==W.tpl){W.tpl=a;W.q=''}W.view='board';W.mode=b==='report'?'report':W.mode==='report'?'board':W.mode;return}
+  if(v==='lessons'){const L=lsSt(),was=L.post;W.view='lessons';L.post=0;
+    if(a==='post'&&+b)L.post=+b;else if(a==='rep'&&+b){L.tab='sum';L.rep=+b}else{L.rep=0;L.tab=['mine','lib','sum','rev'].includes(a)?a:(state.wfN||{}).ideas?'rev':'mine'}
+    if(was&&!L.post)W.toY=L.y||0;return}
+  W.view=WF_AT[v]||''}
+function wfHashGo(){if(!/[?&]t=\d/.test(location.hash))closeModal();const W=state.wf,v0=W.view;wfRoute();if(W.toY==null&&W.view!==v0)W.toY=W.sy[W.view]||0;return wfRun()}
+const wfRun=()=>{state._nav=(state._nav||0)+1;return workflow().catch(e=>{if(e.message==='stale'||e.message==='401')return;console.error(e);const m=$('#main');if(m)m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`})};
+const wfPush=()=>{const h=wfHash();if(state.page==='workflow'&&location.hash!==h)history.pushState(null,'',h)};
+async function workflow(){wfInit();
+  const W=state.wf;W.meta=await api('/wf');const M=W.meta,has=M.templates.some(t=>t.code===W.tpl);
+  if(!has){if(W.view==='board'){W.view='list';toast('Quy trình này không có hoặc bạn không được xem','err')}W.tpl=(M.templates[0]||{}).code}
+  if(!W.view||W.view==='manage'&&!M.manage||W.view==='dash'&&!M.nav.report)W.view=M.nav.home;
+  if(W.view==='board'){W.d=await api(wfUrl());if(W.mode==='report')W.rep=await api(`/wf/report?tpl=${encodeURIComponent(W.tpl)}&days=${W.repDays}`)}
+  else if(W.view==='todo'||W.view==='created')[W.list,W.made,state.lsTd]=await Promise.all([api('/wf/my?kind=todo'),W.view==='created'?api('/wf/my?kind=created'):null,api('/wf/lessons/todo?_='+Date.now(),{mute:true}).then(r=>r.items).catch(()=>[])]);
+  else if(W.view==='dash')W.rd=M.nav.rounds?(await api('/wf/lessons/summary?_='+Date.now()).catch(()=>({rounds:null}))).rounds:null;
+  else if(W.view==='lessons')await lsLoad();
+  if(state.page!=='workflow')return;const lk=location.hash.match(/[?&]t=(\d+)/),h=wfHash();if(location.hash!==h)history.replaceState(null,'',h);
+  wfDraw();wfCount();if(W.toY!=null){scrollTo(0,W.toY);W.toY=null}if(lk)wfOpen(+lk[1]).catch(()=>{})}
 async function wfReload(){if(state.page!=='workflow')return;try{await workflow()}catch(e){}}
-// Số phiếu chờ mình xử lý (như "Việc của tôi") cạnh mục Quy trình ở menu trái
-function wfBadge(n){const b=$('#navWf');if(!b)return;b.hidden=!n;b.textContent=n>99?'99+':n||'';b.title=n?n+' phiếu quy trình đang chờ bạn xử lý':''}
+// ---- Quy trình ở menu trái: chữ mở trang mặc định, mũi tên chỉ thu / mở 4 mục con ----
+const WF_SUB=[['todo','Việc của tôi','tasks'],['list','Danh sách quy trình','flow'],['lessons','Kinh nghiệm','pencil'],['report','Báo cáo','trend']];
+const wfSubAt=()=>state.page!=='workflow'||!state.wf?'':{created:'todo',board:'list',manage:'list',dash:'report'}[state.wf.view]||state.wf.view;
+const wfNavOpen=()=>{const v=wfStored('nav',null);return v===null?state.page==='workflow':!!v};
+function wfNavHTML(){const op=wfNavOpen(),on=state.page==='workflow',N=state.wfN||{};
+  return `<div class="navgrp${on?' in':''}"><a class="item${on?' active':''}" id="navWfA" href="#workflow" title="Quy trình" onclick="wfNavTgl(true)">${pgIco('workflow')}<span class="lbl">Quy trình</span><b class="navn" id="navWf" hidden></b></a><button class="navtg" id="navWfT" onclick="wfNavTgl()" aria-expanded="${op}" aria-controls="navWfS" aria-label="Các mục của Quy trình" title="Thu / mở các mục">${ic('chevron')}</button></div>
+    <div class="navsub" id="navWfS" role="group" aria-label="Quy trình"${op?'':' hidden'}>${WF_SUB.map(([k,l,i])=>`<a class="item sub" data-k="${k}" href="#workflow/${k}" title="${l}"${k==='report'&&!N.report?' hidden':''}>${ic(i)}<span class="lbl">${l}</span>${k==='todo'||k==='lessons'?'<b class="navn" hidden></b>':''}</a>`).join('')}</div>`}
+function wfNavTgl(open){const b=$('#navWfT'),op=open===undefined?b.getAttribute('aria-expanded')!=='true':open;wfStore('nav',op);b.setAttribute('aria-expanded',op);$('#navWfS').hidden=!op;wfBadge();wfNavSee()}
+// Menu dài hơn màn hình: cuộn riêng menu để thấy đủ các mục con của Quy trình
+function wfNavSee(){const n=$('#navWfS'),nav=n&&n.closest('nav');if(!n||n.hidden)return;const d=n.getBoundingClientRect().bottom+12-nav.getBoundingClientRect().bottom;if(d>0)nav.scrollTop+=d}
+// Số và mục đang xem trên menu. Đang mở các mục con thì số nằm ở mục con; thu lại thì số phiếu đến lượt hiện cạnh chữ Quy trình
+function wfBadge(){const S=$('#navWfS'),N=state.wfN||{};if(!S)return;const at=wfSubAt(),op=!S.hidden;
+  const put=(b,n,t)=>{b.hidden=!n;b.textContent=n>99?'99+':n||'';b.title=n?n+t:''},T=' phiếu quy trình đang chờ bạn xử lý';put($('#navWf'),op?0:N.todo,T);
+  S.querySelectorAll('a').forEach(a=>{const k=a.dataset.k,on=k===at,b=a.querySelector('.navn');a.classList.toggle('active',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');if(k==='report')a.hidden=!N.report;
+    if(b)k==='todo'?put(b,N.todo,T):put(b,N.ideas,' ý kinh nghiệm đang chờ bạn xét')});
+  const A=$('#navWfA');A.classList.toggle('open',op);!op&&at?A.setAttribute('aria-current','page'):A.removeAttribute('aria-current')}
 // gom nhiều lần gọi liền nhau thành 1, giãn ngẫu nhiên vài giây: mọi máy nhận cùng một sự kiện không hỏi máy chủ cùng lúc
 let wfCntT=0;function wfCount(){if(!state.user||!$('#navWf'))return;clearTimeout(wfCntT);wfCntT=setTimeout(wfCountNow,500+Math.random()*2500)}
-async function wfCountNow(){if(!state.user||!$('#navWf'))return;try{const r=await api('/wf/count?_='+Date.now(),{quiet:true});wfBadge(r.todo)}catch(e){}}
+async function wfCountNow(){if(!state.user||!$('#navWf'))return;try{state.wfN=await api('/wf/count?_='+Date.now(),{quiet:true,mute:true});wfBadge()}catch(e){}}
 // Lọc bảng ngay trên trình duyệt: hạn (due) + Đến lượt bạn (fme) / Chưa ai nhận (fu) / Cần kiểm tra (fa). Giữ nguyên khi đổi quy trình.
 const wfDueK=t=>t.status!=='open'?'':t.over?'over':t.due&&t.left!=null&&t.left<=60?'soon':'ok';
 function wfPass(t,anyDue){const W=state.wf,k=W.due||'all';if(W.fme&&!(t.status==='open'&&t.todo))return false;if(W.fu&&(t.status!=='open'||t.assignee||t.hold)||W.fa&&!t.alert)return false;
@@ -1671,85 +1719,58 @@ function wfFilterBar(T){const W=state.wf,k0=W.due||'all',open=T.filter(t=>t.stat
     ${W.fw!=null?`<span class="tag info wffw">Người xử lý: ${esc(W.fw?wfName(W.fw):'Chưa ai nhận')}<button onclick="wfF('fw',null)" aria-label="Bỏ lọc người xử lý">×</button></span>`:''}
     ${any?`<span class="small muted">Đang hiện ${shown} / ${T.length} phiếu</span><button class="wfclr" onclick="wfF()">Bỏ lọc</button>`:''}
     <span class="wfhelp" tabindex="0" title="Kéo thẻ sang cột kế tiếp để chuyển bước · kéo về cột trước để trả lại · bấm thẻ để xem chi tiết">Cách dùng</span></div>`}
-function wfGo(view,tpl,me){const W=state.wf;W.view=view;W.pop=false;if(me){wfResetF();W.fme=true}if(tpl&&tpl!==W.tpl){W.tpl=tpl;W.q='';try{localStorage.setItem('crm-wf-tpl',tpl)}catch(e){}}
-  if(view==='board')wfStore('recent',[W.tpl,...wfStored('recent',[]).filter(c=>c!==W.tpl)].slice(0,3));return workflow()}
-// Hàng thẻ của từng người (lưu trên trình duyệt, theo tài khoản): quy trình đã ghim (mặc định 3 quy trình chính) + 3 quy trình mở gần đây
+function wfGo(view,tpl,me,back){const W=state.wf,v0=W.view;W.sy[v0]=scrollY;if(view==='board'&&v0!=='board')W.src=v0;W.view=view;W.toY=back?W.sy[view]||0:0;if(me){wfResetF();W.fme=true}
+  if(tpl&&tpl!==W.tpl){W.tpl=tpl;W.q='';try{localStorage.setItem('crm-wf-tpl',tpl)}catch(e){}}wfPush();return wfRun()}
+// Lưu trên trình duyệt, tách theo tài khoản (và theo địa chỉ CRM, nên bản thử không lẫn bản thật): quy trình đã ghim, nhóm đang gập, menu đang mở
 function wfStored(k,def){try{const v=localStorage.getItem(`crm-wf-${k}:${state.user.username}`);if(v)return JSON.parse(v)}catch(e){}return def}
 function wfStore(k,v){try{localStorage.setItem(`crm-wf-${k}:${state.user.username}`,JSON.stringify(v))}catch(e){}}
 const wfPins=()=>wfStored('pins',['xld','huydon','hoankho']);
-function wfPin(code){const p=wfPins(),i=p.indexOf(code);if(i<0)p.push(code);else p.splice(i,1);wfStore('pins',p);wfAllToggle(true)}
+const wfPinned=()=>wfPins().map(c=>state.wf.meta.templates.find(t=>t.code===c)).filter(Boolean);
+function wfPin(code,btn){const p=wfPins(),i=p.indexOf(code),row=!!btn.closest('#wfPinRow');if(i<0)p.push(code);else p.splice(i,1);wfStore('pins',p);wfGalRe();
+  const f=(row?null:$('#wfGrps'))||$('#wfGal'),b=f&&f.querySelector(`[data-star="${CSS.escape(code)}"]`);(b||$('#wfSq')).focus({preventScroll:true})}
 // Kéo thẻ quy trình để đổi chỗ (như kéo biểu tượng trên màn hình Windows): giữ chuột kéo quá vài px thì có bóng thẻ chạy
 // theo chuột, chỗ cũ thành ô trống nét đứt; các thẻ khác trượt ra chừa chỗ. Thả ra thì lưu thứ tự (thẻ được kéo tự thành đã ghim)
 let wfDrag=null,wfDragAt=0;
-document.addEventListener('pointerdown',e=>{const el=e.button===0&&e.pointerType!=='touch'&&e.target.closest('#wfNav .wfchip[data-code]');
+document.addEventListener('pointerdown',e=>{const el=e.button===0&&e.pointerType!=='touch'&&!e.target.closest('.wfstar,.wfmore,.wfgm')&&e.target.closest('#wfPinRow .wfgc[data-code]');
   if(el)wfDrag={el,x:e.clientX,y:e.clientY,on:false}});
 document.addEventListener('pointermove',e=>{const D=wfDrag;if(!D)return;
   if(!D.on){if(Math.hypot(e.clientX-D.x,e.clientY-D.y)<6)return;const r=D.el.getBoundingClientRect();
     D.on=true;D.dx=D.x-r.left;D.dy=D.y-r.top;D.ghost=D.el.cloneNode(true);D.ghost.classList.add('wfghost');D.ghost.style.width=r.width+'px';
     document.body.appendChild(D.ghost);D.el.classList.add('drag');document.body.classList.add('wfdragging')}
   e.preventDefault();D.ghost.style.transform=`translate(${e.clientX-D.dx}px,${e.clientY-D.dy}px) rotate(-2deg)`;
-  const t=document.elementFromPoint(e.clientX,e.clientY),c=t&&t.closest('#wfNav .wfchip[data-code]');if(!c||c===D.el)return;
+  const t=document.elementFromPoint(e.clientX,e.clientY),c=t&&t.closest('#wfPinRow .wfgc[data-code]');if(!c||c===D.el)return;
   const r=c.getBoundingClientRect(),ref=e.clientX>r.left+r.width/2?c.nextSibling:c;if(ref===D.el||ref===D.el.nextSibling)return;
-  const L=[...document.querySelectorAll('#wfNav .wfchip[data-code]')],at=new Map(L.map(x=>[x,x.getBoundingClientRect()]));
+  const L=[...document.querySelectorAll('#wfPinRow .wfgc[data-code]')],at=new Map(L.map(x=>[x,x.getBoundingClientRect()]));
   c.parentNode.insertBefore(D.el,ref);
   L.forEach(x=>{const a=at.get(x),b=x.getBoundingClientRect(),dx=a.left-b.left,dy=a.top-b.top;if(dx||dy)x.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:180,easing:'ease-out'})})});
 function wfDragEnd(save){const D=wfDrag;wfDrag=null;if(!D||!D.on)return;wfDragAt=Date.now();D.ghost.remove();D.el.classList.remove('drag');document.body.classList.remove('wfdragging');
-  if(save){const old=wfPins(),dom=[...document.querySelectorAll('#wfNav .wfchip[data-code]')].map(b=>b.dataset.code);
+  if(save){const old=wfPins(),dom=[...document.querySelectorAll('#wfPinRow .wfgc[data-code]')].map(b=>b.dataset.code);
     const keep=dom.filter(c=>old.includes(c)||c===D.el.dataset.code);wfStore('pins',[...keep,...old.filter(c=>!keep.includes(c))])}
-  wfNavRe()}
+  wfGalRe()}
 document.addEventListener('pointerup',()=>wfDragEnd(true));
 document.addEventListener('pointercancel',()=>wfDragEnd(false));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wfDrag&&wfDrag.on)wfDragEnd(false)});
-document.addEventListener('click',e=>{if(Date.now()-wfDragAt<300&&e.target.closest('#wfNav')){e.stopImmediatePropagation();e.preventDefault()}},true);
-function wfMgr(){const W=state.wf;if(W.view==='manage')return wfGo(W.back&&W.back!=='manage'?W.back:'board');W.back=W.view;return wfGo('manage')}
-function wfFold(k){const W=state.wf;W.fold[k]=!W.fold[k];try{localStorage.setItem('crm-wf-fold',JSON.stringify(W.fold))}catch(e){}const s=$('#wfSide');if(s)s.innerHTML=wfSide()}
-function wfSq(v){state.wf.sq=v;const s=$('#wfSide');if(!s)return;s.innerHTML=wfSide();const q=$('#wfSq');q.focus();q.setSelectionRange(v.length,v.length)}
+document.addEventListener('click',e=>{if(Date.now()-wfDragAt<300&&e.target.closest('#wfPinRow')){e.stopImmediatePropagation();e.preventDefault()}},true);
+function wfFold(k){const W=state.wf;W.fold[k]=!W.fold[k];wfStore('fold',W.fold);wfGalRe();const b=[...document.querySelectorAll('#wfGal .wfsh')].find(x=>x.dataset.g===k);if(b)b.focus({preventScroll:true})}
+function wfSq(v){state.wf.sq=v;wfGalRe()}                 // chỉ vẽ lại danh sách, không đụng ô đang gõ (bộ gõ tiếng Việt)
+function wfGalRe(){const g=$('#wfGal');if(g)g.innerHTML=wfGalList()}
 const wfTip=t=>`${t.mine?t.mine+' phiếu đang chờ bạn · ':''}${t.name}${t.open?' · '+t.open+' phiếu đang chạy':''}${t.over?' · '+t.over+' quá hạn':''}`;
-function wfSide(){const W=state.wf,M=W.meta,T=M.templates,q=(W.sq||'').trim().toLowerCase();
-  const it=(on,go,icon,label,n,me,tip)=>`<button class="wfsi${on?' on':''}" onclick="${go}" ${on?'aria-current="page"':''} title="${esc(tip||label)}">${ic(icon)}<span>${esc(label)}</span>${n?`<b class="${me?'me':''}">${n}</b>`:''}</button>`;
-  const sec=(k,title,body,add)=>{const open=q||!W.fold[k];return `<div class="wfsg"><div class="wfshw"><button class="wfsh" onclick="wfFold('${esc(k)}')" aria-expanded="${!!open}">${esc(title)}${ic('chevron')}</button>${add&&M.manage?`<button class="wfgadd" onclick="wfAdd(${esc(JSON.stringify(k))})" title="Thêm quy trình vào nhóm ${esc(title)}" aria-label="Thêm quy trình vào nhóm ${esc(title)}">${ic('plus')}</button>`:''}</div>${open?`<div class="wfsl">${body}</div>`:''}</div>`};
-  const pins=wfPins();
-  const itT=t=>{const b=it(W.view==='board'&&W.tpl===t.code,`wfGo('board','${esc(t.code)}')`,'flow',t.name,t.mine,true,wfTip(t)),on=pins.includes(t.code);
-    const pin=`<button class="wfpin${on?' on':''}" onclick="wfPin('${esc(t.code)}')" aria-pressed="${on}" aria-label="${on?'Bỏ ghim':'Ghim'} ${esc(t.name)}" title="${on?'Bỏ ghim khỏi hàng thẻ':'Ghim lên hàng thẻ'}">${ic('pin')}</button>`;
-    return `<div class="wfsiw">${b}${pin}${M.manage?`<button class="wfmore wfsimore" onclick="wfTplMenu(this,'${esc(t.code)}')" aria-label="Thao tác với quy trình ${esc(t.name)}" aria-haspopup="menu">${ic('more')}</button>`:''}</div>`};
-  const G=wfByGroup(T);
-  let out=`<input class="f wfsq" id="wfSq" placeholder="Tìm quy trình" value="${esc(W.sq||'')}" aria-label="Tìm quy trình" oninput="wfSq(this.value)">`;
-  const groups=Object.entries(G).map(([g,L])=>{L=L.filter(t=>!q||t.name.toLowerCase().includes(q));if(!L.length)return '';
-    return sec(g,g,L.map(itT).join(''),1)}).join('');
-  return out+(groups||'<div class="wfempty">Không có quy trình phù hợp</div>')+(M.manage&&!q?sec('_mgr','Quản lý',it(false,'wfAdd()','plus','Tạo mới quy trình',0,false,'Tạo quy trình mới với 1 bước, tự thêm bước sau')
-    +it(false,"wfAdd('',1)",'flow','Tạo quy trình từ mẫu',0,false,'Sao chép các bước của một quy trình có sẵn')
-    +((M.hidden||[]).length?it(W.view==='manage',"wfGo('manage')",'settings','Quy trình đã ẩn',M.hidden.length,false,'Xem / hiện lại quy trình đã ẩn'):'')):'')}
-function wfNav(){const W=state.wf,M=W.meta,T=M.templates,mine=T.reduce((a,t)=>a+(t.mine||0),0);
-  // số: "Việc của tôi" chấm xanh đậm (chỗ nhìn đầu tiên); số trên từng quy trình xanh nhạt (me='lt'). Thẻ đã ghim không hiện biểu tượng ghim nữa
-  const chip=(on,go,label,n,me,tip,code)=>`<button class="wfchip${on?' on':''}" onclick="${go}" ${on?'aria-current="page"':''} title="${esc(tip||label)}"${code?` data-code="${esc(code)}"`:''}><span>${esc(label)}</span>${n?`<b class="${me?'me':''}${me==='lt'?' lt':''}">${n}</b>`:''}</button>`;
-  // hiện: quy trình có việc chờ bạn (luôn hiện) + đã ghim + đang xem + mở gần đây.
-  // Thứ tự: quy trình đã ghim theo thứ tự người dùng kéo, rồi các quy trình còn lại theo danh sách quy trình
-  const pins=wfPins(),rec=wfStored('recent',[]),pi=c=>{const i=pins.indexOf(c);return i<0?1e3:i};
-  const act=T.map((t,i)=>[t,i]).filter(([t])=>t.mine||pins.includes(t.code)||rec.includes(t.code)||W.view==='board'&&t.code===W.tpl)
-    .sort((a,b)=>pi(a[0].code)-pi(b[0].code)||a[1]-b[1]).map(x=>x[0]);
-  const dash=T.some(t=>t.all)?chip(W.view==='dash',"wfGo('dash')",'Tổng quan',0,false,'Mọi quy trình: đang chạy, quá hạn, bước đang ùn'):'';
-  return `<div class="wfnav" id="wfNav" role="navigation" aria-label="Chọn quy trình">${dash}${chip(W.view==='todo',"wfGo('todo')",'Việc của tôi',mine,true,'Phiếu ở mọi quy trình đang chờ bạn xử lý'+(M.approve?` · ${M.approve} phiếu chờ bạn duyệt`:''))}${chip(W.view==='created',"wfGo('created')",'Tôi tạo',0,false,'Phiếu bạn tạo'+(M.created?` (${M.created})`:''))}<span class="wfnsep" aria-hidden="true"></span>
-    ${act.map(t=>chip(W.view==='board'&&W.tpl===t.code,`wfGo('board','${esc(t.code)}',!!event.target.closest('b.me'))`,t.name,t.mine,'lt',wfTip(t)+(pins.includes(t.code)?' · đã ghim':'')+' · kéo để đổi chỗ',t.code)).join('')}
-    <div class="wfpopw"><button class="wfchip gh" onclick="wfAllToggle()" aria-haspopup="true" aria-expanded="${!!W.pop}" title="Tất cả ${T.length} quy trình, theo nhóm"><span class="wfmn" data-n="${T.length-act.length}">${wfMoreTxt(T.length-act.length)}</span> ${ic('chevron')}</button>${W.pop?`<div class="wfpop" id="wfSide" role="dialog" aria-label="Tất cả quy trình">${wfSide()}</div>`:''}</div>
-    ${M.manage?`<button class="wfchip gh wfmg${W.view==='manage'?' on':''}" onclick="wfMgr()" title="${W.view==='manage'?'Đóng Quản lý quy trình':'Quản lý quy trình: thêm, ẩn, sửa các bước'}"${W.view==='manage'?' aria-current="page"':''} aria-label="Quản lý quy trình">${ic('tools')}<span class="wfbl"> Quản lý</span></button>`:''}</div>`}
-const wfMoreTxt=n=>n>0?(matchMedia('(max-width:760px)').matches?`+${n} khác`:`+${n} quy trình khác`):'Tất cả quy trình';
-const wfTb=(l,r)=>`<div class="wftb">${l}<div class="wftbr">${r}</div></div>`;   // hàng công cụ dưới thanh thẻ quy trình; cụm nút phải luôn đi cùng nhau, canh phải (kể cả khi xuống dòng)
-// Giữ thanh thẻ trên một dòng (máy tính): thẻ quy trình không vừa thì ẩn bớt từ cuối (trừ thẻ đang xem), gộp vào "+N quy trình khác"
-function wfNavFit(){const n=$('#wfNav');if(!n)return;const cs=[...n.querySelectorAll('.wfchip[data-code]')];cs.forEach(c=>c.classList.remove('wfoff'));
-  const m=n.querySelector('.wfmn');if(m)m.textContent=wfMoreTxt(+m.dataset.n);const mob=matchMedia('(max-width:760px)').matches;
-  // điện thoại: cho xuống dòng nhưng tối đa 2 dòng thẻ; máy tính: một dòng
-  const over=()=>{if(mob)return n.offsetHeight>2*32+8+2;const L=n.lastElementChild;return L&&L.getBoundingClientRect().right>n.getBoundingClientRect().right+1};
-  const hide=cs.filter(c=>!c.classList.contains('on')).reverse();let k=0;
-  while(over()&&k<hide.length){hide[k++].classList.add('wfoff');if(m)m.textContent=wfMoreTxt(+m.dataset.n+k)}}
-function wfNavRe(){const n=$('#wfNav');if(n){n.outerHTML=wfNav();wfNavFit()}}
-let wfFitT=0;addEventListener('resize',()=>{clearTimeout(wfFitT);wfFitT=setTimeout(()=>{if(state.page==='workflow')wfNavFit()},120)});
-function wfAllToggle(open){const W=state.wf;W.pop=open===undefined?!W.pop:open;if(!W.pop)W.sq='';if(!$('#wfNav'))return;wfNavRe();
-  const p=$('#wfSide');if(!p)return;const r=p.getBoundingClientRect();if(r.right>innerWidth-8)p.style.left=(innerWidth-8-r.right)+'px';$('#wfSq').focus()}
-// bấm ra ngoài: chỉ gỡ ô bật ra, không vẽ lại hàng thẻ — vẽ lại ngay lúc nhấn chuột làm mất lượt bấm vào thẻ quy trình khác
-function wfAllClose(){const W=state.wf;W.pop=false;W.sq='';const p=$('#wfSide');if(p)p.remove();const b=$('#wfNav .wfpopw>button');if(b)b.setAttribute('aria-expanded','false')}
-document.addEventListener('mousedown',e=>{const W=state.wf;if(W&&W.pop&&state.page==='workflow'&&!e.target.closest('.wfpopw,.wfmenu'))wfAllClose()});
-document.addEventListener('keydown',e=>{const W=state.wf;if(e.key==='Escape'&&W&&W.pop&&state.page==='workflow'&&!document.querySelector('.wfmenu'))wfAllToggle(false)});
-function wfLive(){if(state.page!=='workflow')return;if(liveBusy()||state.wf&&state.wf.pop){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,2500);return}wfReload()}   // đang mở danh sách quy trình: chờ, không vẽ lại giữa lúc gõ tìm
+const wfTb=(l,r)=>`<div class="wftb">${l}<div class="wftbr">${r}</div></div>`;   // hàng công cụ đầu trang; cụm nút phải luôn đi cùng nhau, canh phải (kể cả khi xuống dòng)
+// ---- Danh sách quy trình: ghim thường dùng ở trên (kéo để đổi chỗ), bên dưới theo nhóm ----
+function wfOpenTpl(code,me){const W=state.wf;wfResetF();if(W.mode==='report')W.mode='board';return wfGo('board',code,me)}
+function wfGalCard(t){const c=esc(JSON.stringify(t.code)),on=wfPins().includes(t.code),n=esc(t.name);
+  return `<div class="wfgc" data-code="${esc(t.code)}"><button class="wfgo" onclick="wfOpenTpl(${c})" title="${esc(wfTip(t))}"><b>${n}</b><span class="small muted"><span>${t.open} đang xử lý</span>${t.over?`<span class="wfgl">${t.over} quá hạn</span>`:''}</span></button>
+    <button class="wfstar${on?' on':''}" data-star="${esc(t.code)}" onclick="wfPin(${c},this)" aria-pressed="${on}" aria-label="${on?'Bỏ ghim':'Ghim'} ${n}" title="${on?'Bỏ ghim':'Ghim lên đầu trang'}">${ic('star')}</button>
+    ${t.mine||state.wf.meta.manage?`<div class="wfgf">${t.mine?`<button class="wfgm" onclick="wfOpenTpl(${c},true)" title="Chỉ xem phiếu đang chờ bạn">${t.mine} chờ bạn</button>`:''}${state.wf.meta.manage?`<button class="wfmore" onclick="wfTplMenu(this,${c})" aria-label="Thao tác với quy trình ${n}" aria-haspopup="menu">${ic('more')}</button>`:''}</div>`:''}</div>`}
+function wfGalList(){const W=state.wf,M=W.meta,q=evNoAcc(W.sq||'').split(/\s+/).filter(Boolean),ok=t=>q.every(w=>evNoAcc(t.name+' '+t.prefix).includes(w)),P=wfPinned().filter(ok),G=wfByGroup(M.templates.filter(ok)),K=Object.keys(G);
+  if(!K.length)return `<div class="card muted">${M.templates.length?'Không có quy trình nào khớp. Thử bớt chữ.':'Chưa có quy trình nào bạn được xem.'}</div>`;
+  return (P.length?`<section aria-label="Ghim thường dùng"><h2 class="wfgh">Ghim thường dùng</h2><div class="wfgrid" id="wfPinRow">${P.map(wfGalCard).join('')}</div></section>`:q.length?'':'<p class="small muted wfgh">Bấm ngôi sao trên thẻ để ghim quy trình hay dùng lên đây.</p>')
+    +`<div id="wfGrps">${K.map(g=>{const L=G[g],op=q.length||!W.fold[g],o=L.reduce((a,t)=>a+t.over,0);
+      return `<section class="wfsg"><div class="wfshw"><button class="wfsh" data-g="${esc(g)}" onclick="wfFold(this.dataset.g)" aria-expanded="${!!op}"${q.length?' disabled':''}>${ic('chevron')}<span>${esc(g)}</span><span class="small muted">${L.length} quy trình${!op&&o?` · ${o} phiếu quá hạn`:''}</span></button>${M.manage?`<button class="wfgadd" onclick="wfAdd(${esc(JSON.stringify(g))})" title="Thêm quy trình vào nhóm ${esc(g)}" aria-label="Thêm quy trình vào nhóm ${esc(g)}">${ic('plus')}</button>`:''}</div>${op?`<div class="wfgrid">${L.map(wfGalCard).join('')}</div>`:''}</section>`}).join('')}</div>`}
+function wfGalHTML(){const W=state.wf,M=W.meta,h=(M.hidden||[]).length;
+  return wfTb(`<input class="f wfsq" id="wfSq" type="search" placeholder="Tìm quy trình" value="${esc(W.sq||'')}" aria-label="Tìm quy trình theo tên" oninput="wfSq(this.value)">`,
+    M.manage?`<button class="btn gh" onclick="wfGo('manage')" title="Cài đặt, ẩn, xoá, hiện lại quy trình">${ic('settings')} Quản lý${h?` (${h} đang ẩn)`:''}</button><button class="btn primary" onclick="wfAdd()">${ic('plus')} Tạo quy trình</button>`:'')+`<div id="wfGal">${wfGalList()}</div>`}
+function wfLive(){if(state.page!=='workflow')return;if(liveBusy()||wfDrag){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,2500);return}wfReload()}
 const wfMoreBtn=t=>`<button class="wfmore" onclick="event.stopPropagation();wfMenu(this,${t.id})" onkeydown="event.stopPropagation()" aria-label="Thao tác với phiếu ${esc(t.code)}" aria-haspopup="menu">${ic('more')}</button>`;
 const wfStTag=t=>t.status==='done'?'<span class="tag good">Hoàn thành</span>':'<span class="tag bad">Thất bại / huỷ</span>';
 const wfHours=h=>String(h).replace('.',',')+' giờ';
@@ -1784,11 +1805,13 @@ function wfCard(t,S){const st=S[t.step]||{},W=state.wf,on=W.selOn&&W.sel.has(t.i
     <div class="wfmeta">${t.amount!=null?'<b>'+fmt(t.amount)+'</b> đ':''}${t.doc_code&&t.doc_code!==t.invoice_code?' · '+esc(t.doc_code):''}${!t.doc_code&&!t.invoice_code?' · '+(t.base?'Base #'+t.base:'Phiếu tạo tay'):''}${t.sale?' · '+esc(t.sale):''}</div>
     ${wfHoldTag(t)||noInv||t.waiting||t.alert||t.files_need?`<div class="row wftags">${wfHoldTag(t)}${noInv?'<span class="tag warn">Chưa có hoá đơn</span>':''}${t.waiting?'<span class="tag info">Chờ duyệt</span>':''}${t.alert?`<span class="tag bad" title="${esc(t.alert)}">Cần kiểm tra</span>`:''}${t.files_need?`<span class="tag warn">Thiếu ${t.files_need} ${esc(((st.files||{}).label||'ảnh').replace(/^./,c=>c.toLowerCase()))}</span>`:''}</div>`:''}${t.status==='failed'&&t.fail_reason?`<div class="small" style="color:var(--bad)">${esc(t.fail_reason)}</div>`:''}
     <div class="row wfwho">${t.status!=='open'?'':(t.todo?'<span class="wfme">Đến lượt bạn</span>':t.assignee?`<span class="wkwho">${esc(t.assignee_name)}</span>`:'')+wfClaimTag(t)}<span class="wfdr">${wfDue(t)}</span></div></article>`}
-function wfDraw(){const W=state.wf,m=$('#main');if(!m)return;
-  const sy=$('#wfSide')?$('#wfSide').scrollTop:0,bx=$('#wfBoard')&&W._bx===W.tpl?$('#wfBoard').scrollLeft:0;
-  const body=W.view==='board'?wfBoardHTML():W.view==='manage'?wfManageHTML():W.view==='dash'?wfDashHTML():wfListHTML();
-  m.innerHTML=`${topbar('Quy trình',{dates:false,sale:false})}${wfNav()}<section class="wfmain">${body}</section>`;wfNavFit();
-  if($('#wfSide'))$('#wfSide').scrollTop=sy;if(W.view!=='board')return;W._bx=W.tpl;
+const wfCrumb=(v,l)=>`<button class="wfcrumb" onclick="wfGo('${v}',null,0,1)">‹ ${l}</button>`;
+function wfDraw(){const W=state.wf,m=$('#main'),v=W.view;if(!m||state.page!=='workflow')return;state.wfN={...state.wfN,...W.meta.nav,todo:W.meta.templates.reduce((a,t)=>a+(t.mine||0),0)};wfBadge();
+  const bx=$('#wfBoard')&&W._bx===W.tpl?$('#wfBoard').scrollLeft:0,sq=document.activeElement&&document.activeElement.id==='wfSq'?document.activeElement.selectionStart:-1,tp=W.meta.templates.find(t=>t.code===W.tpl)||{};
+  const[h,body]=v==='board'?[esc(tp.name||'Quy trình'),wfBoardHTML()]:v==='manage'?['Quản lý quy trình',wfManageHTML()]:v==='dash'?['Báo cáo',wfDashHTML()]:v==='lessons'?['Kinh nghiệm',lsHTML()]:v==='list'?['Danh sách quy trình',wfGalHTML()]:['Việc của tôi',wfListHTML()];
+  const sr={dash:'Báo cáo',todo:'Việc của tôi',created:'Việc của tôi'}[W.src];
+  m.innerHTML=`${v==='board'?wfCrumb(sr?W.src:'list',sr||'Danh sách quy trình'):v==='manage'?wfCrumb('list','Danh sách quy trình'):''}${topbar(h,{dates:false,sale:false,extra:v==='todo'||v==='created'?wfCanNew().length?`<button class="btn primary" onclick="wfNew()">${ic('plus')} Tạo phiếu</button>`:'':''})}<section class="wfmain">${body}</section>`;
+  if(sq>=0&&$('#wfSq')){$('#wfSq').focus();$('#wfSq').setSelectionRange(sq,sq)}if(v!=='board')return;W._bx=W.tpl;
   if($('#wfQ'))$('#wfQ').oninput=e=>{clearTimeout(W._qt);W._qt=setTimeout(async()=>{W.q=e.target.value.trim();try{W.d=await api(wfUrl());wfDraw()}catch(e){}const q=$('#wfQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},350)};
   if($('#wfBoard')){$('#wfBoard').scrollLeft=bx;wfDnD()}}
 const wfHoldTag=t=>t.hold?`<span class="tag bad" title="${esc(t.hold)} đang xin huỷ đơn này">Tạm dừng · đang xin huỷ</span>`:'';
@@ -1801,21 +1824,23 @@ function wfAt(s){                        // giờ hạn dễ đọc: 16:30 (hôm
   const k=Math.round((d-n)/864e5);
   return k===0?h:k===1?'mai '+h:k>1&&k<7?(d.getDay()?'T'+(d.getDay()+1):'CN')+' '+h:`${s.slice(8,10)}/${s.slice(5,7)} ${h}`}
 const wfLate=(m,full)=>{m=Math.max(1,m||0);if(m<60)return m+' phút';const h=Math.floor(m/60);return h<8?h+' giờ':Math.floor(h/8)+' ngày'+(full&&h%8?' '+h%8+' giờ':'')};
-function wfTF(k){state.wf.tf=k;wfDraw()}
+function wfTF(k){const W=state.wf;if(k==='made')return W.view==='created'?0:wfGo('created');W.tf=k;if(W.view==='created')return wfGo('todo');wfDraw()}
 const wfDocL=t=>t.invoice_code||t.doc_code?`<div class="small muted">${esc(t.invoice_code||t.doc_code)}</div>`:'';
-function wfListHTML(){const W=state.wf,L0=(W.list||{}).tickets||[],todo=W.view==='todo',nA=todo?L0.filter(t=>t.approve).length:0,f=todo&&nA?W.tf||'all':'all';
-  const L=f==='all'?L0:L0.filter(t=>f==='appr'?t.approve:!t.approve);
-  const seg=(k,l,n)=>`<button class="wfseg${f===k?' on':''}" onclick="wfTF('${k}')" aria-pressed="${f===k}">${l}<b>${n}</b></button>`;
-  const rows=L.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfOpen(${t.id})" onkeydown="if(event.key==='Enter')wfOpen(${t.id})"><td><b>${esc(t.code)}</b></td><td>${esc(t.tpl_name)}</td><td>${esc(t.title||t.customer_name)}${wfDocL(t)}</td>
+// Hạn trong Việc của tôi: hai dòng, nói rõ thời gian còn lại tính theo giờ làm việc
+const wfDueL=t=>t.status==='open'&&!t.hold&&t.due&&!t.over?`<span class="nw">${wfAt(t.due)}</span>${t.left?`<div class="small ${t.left<=60?'wfsoon':'muted'}">Còn ${wfLeft(t.left)} làm việc</div>`:''}`:wfDue(t);
+function wfListHTML(){const W=state.wf,made=W.view==='created',T=(W.list||{}).tickets||[],M=W.meta;
+  const by={all:T,over:T.filter(t=>t.over),appr:T.filter(t=>t.approve),do:T.filter(t=>!t.approve)},f=made?'made':by[W.tf]?W.tf:'all',L=made?(W.made||{}).tickets||[]:by[f];
+  const seg=(k,l,n,c='')=>`<button class="wfseg ${c}${f===k?' on':''}" onclick="wfTF('${k}')" aria-pressed="${f===k}">${l}<b>${n}</b></button>`;
+  const rows=L.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfOpen(${t.id})" onkeydown="if(event.key==='Enter')wfOpen(${t.id})"><td><b>${esc(t.title||t.customer_name||t.code)}</b><div class="small muted">${esc(t.tpl_name)} · ${esc(t.code)}${t.invoice_code||t.doc_code?' · '+esc(t.invoice_code||t.doc_code):''}</div></td>
     <td>${t.status==='open'?`<span class="wfstn" title="${esc(t.step_name)}">${t.step+1}/${t.steps_n} · ${esc(t.step_name)}</span>${t.approve?' <span class="tag info">Duyệt</span>':''}`:wfStTag(t)}</td>
-    <td>${t.status==='open'?(t.assignee?esc(t.assignee_name):wfClaimTag(t)):''}</td><td>${wfDue(t)}</td><td>${wfMoreBtn(t)}</td></tr>`).join('');
-  return wfTb(nA?`<div class="wfsegs" role="group" aria-label="Lọc việc">${seg('all','Tất cả',L0.length)}${seg('appr','Chờ tôi duyệt',nA)}${seg('do','Cần làm',L0.length-nA)}</div>`:'',
-    `<button class="btn primary" onclick="wfNew()">${ic('plus')} Tạo phiếu</button>`)
-    +`
-    <div class="card tblwrap wflt"><table><thead><tr><th>Mã</th><th>Quy trình</th><th>Nội dung</th><th>Bước hiện tại</th><th>Người xử lý</th><th>Hạn</th><th></th></tr></thead>
-    <tbody>${rows||`<tr><td colspan="7" class="muted">${todo?'Không có việc nào đang chờ bạn.':'Chưa có phiếu nào.'}</td></tr>`}</tbody></table></div>`}
+    ${made?`<td>${t.status==='open'?(t.assignee?esc(t.assignee_name):wfClaimTag(t)):''}</td>`:''}<td>${wfDueL(t)}</td><td>${wfMoreBtn(t)}</td></tr>`).join('');
+  const none={made:'Bạn chưa tạo phiếu nào.',over:'Không có việc nào quá hạn.',appr:'Không có phiếu nào chờ bạn duyệt.',do:'Không có việc nào cần làm.'}[f]||'Không có việc nào đang chờ bạn.';
+  const P=wfPinned().slice(0,6),td=lsTodoHTML(),side=(td?`<div id="ovLs">${td}</div>`:'')+(P.length?`<section class="card wfpinl" aria-label="Quy trình ghim"><h3>Quy trình ghim</h3>${P.map(t=>`<button onclick="wfOpenTpl(${esc(JSON.stringify(t.code))})" title="${esc(wfTip(t))}"><span>${esc(t.name)}</span>${t.mine?`<b>${t.mine} chờ bạn</b>`:''}</button>`).join('')}</section>`:'');
+  return `<div class="wfbar"><div class="wfsegs" role="group" aria-label="Lọc việc">${seg('all','Đến lượt tôi',T.length)}${seg('over','Quá hạn',by.over.length,'bad')}${seg('appr','Chờ tôi duyệt',by.appr.length)}${by.appr.length&&by.do.length||f==='do'?seg('do','Cần làm',by.do.length):''}${seg('made','Tôi tạo',M.created)}</div></div>
+    <div class="wftodo${side?'':' one'}"><div class="card tblwrap wflt"><table><thead><tr><th class="p">Phiếu và quy trình</th><th>Bước hiện tại</th>${made?'<th>Người xử lý</th>':''}<th class="h">Hạn</th><th class="m"></th></tr></thead>
+    <tbody>${rows||`<tr><td colspan="5" class="muted">${none}</td></tr>`}</tbody></table></div>${side?`<aside aria-label="Nhắc việc và lối tắt">${side}</aside>`:''}</div>`}
 function wfManageHTML(){const T=state.wf.meta.templates,H=state.wf.meta.hidden||[];
-  return wfTb('<h2 class="wftt">Quản lý quy trình</h2>',`<button class="btn primary" onclick="wfAdd()">${ic('plus')} Thêm quy trình</button>`)+`<p class="small muted" style="margin:0 0 10px">Sửa các bước chỉ áp dụng cho phiếu tạo mới. Quy trình đã có phiếu thì chỉ <b>Ẩn</b> được.</p>
+  return wfTb('<span class="small muted">Sửa các bước chỉ áp dụng cho phiếu tạo mới. Quy trình đã có phiếu thì chỉ <b>Ẩn</b> được.</span>',`<button class="btn" onclick="wfAdd('',1)" title="Sao chép các bước của một quy trình có sẵn">Tạo từ mẫu</button><button class="btn primary" onclick="wfAdd()">${ic('plus')} Tạo quy trình</button>`)+`
     <div class="card tblwrap wflt"><table><thead><tr><th>Nhóm</th><th>Quy trình</th><th class="r">Số bước</th><th class="r">Đang chạy</th><th class="r">Quá hạn</th><th></th></tr></thead><tbody>
     ${T.map(t=>`<tr><td>${esc(t.grp)}</td><td><a href="#workflow" onclick="event.preventDefault();wfGo('board','${esc(t.code)}')">${esc(t.name)}</a> <span class="small muted">${esc(t.prefix)}</span></td><td class="r">${t.steps.length}</td><td class="r">${t.open}</td>
       <td class="r">${t.over?`<span class="tag bad">${t.over}</span>`:'0'}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn small" onclick="state.wf.tpl='${esc(t.code)}';wfSettings()">${ic('settings')} Cài đặt</button><button class="btn small" onclick="wfState('${esc(t.code)}','hide')" title="Ẩn khỏi danh sách, giữ phiếu cũ">Ẩn</button><button class="btn small" onclick="wfState('${esc(t.code)}','delete')" title="Chỉ xoá được quy trình chưa có phiếu">${ic('x')} Xoá</button></div></td></tr>`).join('')}</tbody></table></div>
@@ -1825,12 +1850,15 @@ const wfKpi=(l,v,cls='')=>`<div class="wfrk ${cls}"><span class="small muted">${
 function wfDashHTML(){const M=state.wf.meta,T=M.templates.filter(t=>t.all),A=T.filter(t=>t.open).sort((a,b)=>b.over-a.over||b.open-a.open),Z=T.filter(t=>!t.open);
   const sum=k=>A.reduce((a,t)=>a+(t[k]||0),0),k=wfKpi;
   const rows=A.map(t=>`<tr class="wfrow" tabindex="0" onclick="wfDashGo('${esc(t.code)}',${t.over?1:0})" onkeydown="if(event.key==='Enter')wfDashGo('${esc(t.code)}',${t.over?1:0})"><td><b>${esc(t.name)}</b></td><td class="r">${t.open}</td><td class="r">${t.over?`<span class="tag bad">${t.over}</span>`:'0'}</td>
-    <td>${t.jam?`<span class="wfstn" title="${esc(t.jam.name)}">${t.jam.step+1}. ${esc(t.jam.name)}</span> <span class="small muted">· ${t.jam.open} phiếu${t.jam.over?`, ${t.jam.over} trễ`:''}</span>`:''}</td><td class="r">${t.mine||''}</td></tr>`).join('');
-  return `<div class="wfrks">${k('Đang chạy',sum('open'))}${k('Quá hạn',sum('over'),sum('over')?'bad':'')}${k('Chờ bạn duyệt',M.approve||0)}${k('Việc của bạn',sum('mine'))}</div>
+    <td>${t.jam?`<span class="wfstn" title="${esc(t.jam.name)}">${t.jam.step+1}. ${esc(t.jam.name)}</span> <span class="small muted">· ${t.jam.open} phiếu${t.jam.over?`, ${t.jam.over} trễ`:''}</span>`:''}</td><td class="r">${t.mine||''}</td><td class="r"><button class="btn small" onclick="event.stopPropagation();wfRepGo('${esc(t.code)}')" onkeydown="event.stopPropagation()" aria-label="Báo cáo ${esc(t.name)}">Báo cáo</button></td></tr>`).join('');
+  const R=state.wf.rd,rounds=M.nav.rounds?`<h2 class="wfgh">Đợt góp kinh nghiệm</h2>${!R?'<div class="card muted">Chưa tải được danh sách đợt. Tải lại trang để thử lại.</div>':R.map(x=>`<button class="card lsrow lsgo" onclick="lsRepGo(${x.id})"><span class="lsmain"><b>${esc(x.title)}</b><span class="small muted">Hạn ${dmy(x.deadline)}${x.closed?' · đã đóng':''}</span></span><span class="small">Đã gửi <b>${x.sent}/${x.total}</b></span><span class="tag info">Xem báo cáo ›</span></button>`).join('')||'<div class="card muted">Chưa có đợt góp kinh nghiệm nào trong phạm vi bạn được xem.</div>'}`:'';
+  if(!M.nav.ops)return rounds;
+  return `<h2 class="wfgh">Vận hành quy trình</h2><div class="wfrks">${k('Đang chạy',sum('open'))}${k('Quá hạn',sum('over'),sum('over')?'bad':'')}${k('Chờ bạn duyệt',M.approve||0)}${k('Việc của bạn',sum('mine'))}</div>
 
-    <div class="card tblwrap wflt"><table><thead><tr><th>Quy trình</th><th class="r">Đang chạy</th><th class="r">Quá hạn</th><th>Bước đang ùn nhất</th><th class="r">Việc của bạn</th></tr></thead>
-    <tbody>${rows||'<tr><td colspan="5" class="muted">Không có phiếu nào đang chạy.</td></tr>'}</tbody></table></div>
-    ${Z.length?`<p class="small muted" style="margin-top:10px" title="${esc(Z.map(t=>t.name).join(', '))}">${Z.length} quy trình khác chưa có phiếu đang chạy</p>`:''}`}
+    <div class="card tblwrap wflt"><table><thead><tr><th>Quy trình</th><th class="r">Đang chạy</th><th class="r">Quá hạn</th><th>Bước đang ùn nhất</th><th class="r">Việc của bạn</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="6" class="muted">Không có phiếu nào đang chạy.</td></tr>'}</tbody></table></div>
+    ${Z.length?`<p class="small muted" style="margin-top:10px" title="${esc(Z.map(t=>t.name).join(', '))}">${Z.length} quy trình khác chưa có phiếu đang chạy</p>`:''}${rounds}`}
+function wfRepGo(code){state.wf.mode='report';return wfGo('board',code)}
 function wfDashGo(code,over){const W=state.wf;wfResetF(over?'over':'all');if(W.mode==='report')W.mode='board';return wfGo('board',code)}
 // ---- Thêm / ẩn / xoá quy trình (quản lý quy trình) ----
 const wfGroups=()=>[...new Set(state.wf.meta.templates.map(t=>t.grp).filter(Boolean))];
@@ -1849,7 +1877,7 @@ async function wfState(code,action){const W=state.wf,t=[...W.meta.templates,...(
   const msg={hide:`Ẩn quy trình "${t.name}"? Quy trình biến khỏi danh sách, phiếu cũ vẫn giữ. Có thể hiện lại trong Quản lý quy trình.`,
     delete:`Xoá hẳn quy trình "${t.name}"? Không khôi phục được.`}[action];
   if(msg&&!confirm(msg))return;const r=await api('/wf/templates/'+code+'/state',{method:'POST',body:{action}}).catch(()=>null);if(!r)return;
-  toast({hide:'Đã ẩn quy trình',show:'Đã hiện lại quy trình',delete:'Đã xoá quy trình'}[action]);W.view='manage';workflow()}
+  toast({hide:'Đã ẩn quy trình',show:'Đã hiện lại quy trình',delete:'Đã xoá quy trình'}[action]);if(W.view!=='list')W.view='manage';wfRun()}
 function wfBoardHTML(){const W=state.wf,d=W.d,S=d.steps,tp=W.meta.templates.find(t=>t.code===W.tpl)||{};
   const rep=d.manage||d.all,many=d.manage||d.tickets.some(t=>t.act);if(W.mode==='report'&&!rep)W.mode='board';
   const md=W.mode||'board',mb=(k,l)=>`<button class="wfseg${md===k?' on':''}" onclick="wfMode('${k}')" aria-pressed="${md===k}">${l}</button>`;
@@ -1868,7 +1896,7 @@ function wfBoardHTML(){const W=state.wf,d=W.d,S=d.steps,tp=W.meta.templates.find
   return head+wfFilterBar(d.tickets)+(W.selOn?wfBulkBar():'')+(md==='list'?wfRowsHTML(d.tickets,S):`
     <div class="evboard wfboard" id="wfBoard" style="grid-template-columns:${[...S.map((s,i)=>String(i)),'done','failed'].map(k=>(by[k]||[]).length?'minmax(260px,1fr)':'minmax(180px,.6fr)').join(' ')}">${cols}</div>`)}
 // ---- Kiểu xem Danh sách / Báo cáo, chọn nhiều phiếu (như Base: Danh sách · Báo cáo · Tác vụ hàng loạt) ----
-function wfMode(k){const W=state.wf;W.mode=k;try{localStorage.setItem('crm-wf-mode',k)}catch(e){}return workflow()}
+function wfMode(k){const W=state.wf;W.mode=k;if(k!=='report')try{localStorage.setItem('crm-wf-mode',k)}catch(e){}wfPush();return wfRun()}
 const wfSelOk=t=>t.status==='open'&&t.act;
 const wfSelBox=t=>state.wf.selOn&&wfSelOk(t)?`<input type="checkbox" class="wfsel" ${state.wf.sel.has(t.id)?'checked':''} aria-label="Chọn phiếu ${esc(t.code)}" onclick="event.stopPropagation();wfSelT(${t.id})" onkeydown="event.stopPropagation()">`:'';
 function wfCardClick(id){if(state.wf.selOn)return wfSelT(id);wfOpen(id)}
@@ -1919,17 +1947,23 @@ function wfDrop(id,key){const W=state.wf,t=W.d.tickets.find(x=>x.id===id);if(!t|
   if(to<t.step)return wfReason(t,to);
   toast(key==='done'?'Phiếu phải đi hết các bước rồi mới hoàn thành':'Chỉ chuyển sang bước kế tiếp — kéo từng bước một','err')}
 const wfSteps=t=>t.steps||state.wf.d.steps;
-async function wfPost(id,act,body,close){try{await api(`/wf/tickets/${id}/${act}`,{method:'POST',body});if(close)closeModal();await wfReload();return true}
+async function wfPost(id,act,body,close){wfTipOff();try{const r=await api(`/wf/tickets/${id}/${act}`,{method:'POST',body});if(close)closeModal();await wfReload();if(r&&r.next_tips)wfTipOn(id,r.next_tips);return true}
   catch(e){if(/người khác cập nhật/.test(e.message)){closeModal();wfReload()}return false}}
+// Vừa chuyển bước mà bước mới có lưu ý (máy chủ trả next_tips): báo và cho mở đúng phiếu đó, không tự mở
+function wfTipOff(){$('#wfTipN')?.remove()}
+function wfTipOn(id,n){if(state.page!=='workflow')return;wfTipOff();document.body.insertAdjacentHTML('beforeend',`<div id="wfTipN" class="wftipn" role="status"><span>Bước tiếp theo có <b>${n} lưu ý</b></span><button class="btn small primary" onclick="wfTipOff();wfOpen(${id}).catch(()=>{})">Mở phiếu</button><button class="btn small" onclick="wfTipOff()">Đóng</button></div>`)}
+window.addEventListener('hashchange',wfTipOff);
 const wfAppr=(st,t)=>st.mode==='approve'||t.waiting;
 const wfPickNext=t=>{const S=wfSteps(t),st=S[t.step]||{},nx=S[t.step+1];return !!(st.pick&&nx&&(nx.who||{}).type==='pick')};
 function wfNext(t){const st=wfSteps(t)[t.step],pick=wfPickNext(t),inv=st.need_invoice&&!t.invoice_code;
   if(t.hold)return toast(`${t.code}: phiếu đang tạm dừng vì ${t.hold} xin huỷ đơn này — chờ xử lý xong phiếu huỷ`,'err');
   if(t.waiting)return wfPost(t.id,'move',{to:'next',rev:t.rev},document.querySelector('#modal.open'));
-  if(t.files_need){toast(`Cần tải lên ${t.files_need} file “${(st.files||{}).label||'ảnh / chứng từ'}” trước khi chuyển bước`,'err');return wfOpen(t.id)}
-  if(st.check&&!inv&&!pick){if(!confirm(`${t.code}: ${st.check}?`))return;return wfPost(t.id,'move',{to:'next',rev:t.rev,checked:true},document.querySelector('#modal.open'))}
+  const fl=(st.files||{}).label||'ảnh / chứng từ',sk=!!t.files_need;state.wf.skip=sk;
+  if(sk&&!t.skip_files){toast(`Cần tải lên ${t.files_need} file “${fl}” trước khi chuyển bước`,'err');return wfOpen(t.id)}
+  if(sk&&!confirm(`${t.code}: bước này còn thiếu ${t.files_need} file “${fl}”.\nBạn là quản trị / Ban giám đốc nên vẫn chuyển được, lịch sử phiếu sẽ ghi lại. Vẫn chuyển bước?`))return;
+  if(st.check&&!inv&&!pick){if(!confirm(`${t.code}: ${st.check}?`))return;return wfPost(t.id,'move',{to:'next',rev:t.rev,checked:true,skip_files:sk},document.querySelector('#modal.open'))}
   if(st.check||inv||pick)return wfNextModal(t);
-  return wfPost(t.id,'move',{to:'next',rev:t.rev},document.querySelector('#modal.open'))}
+  return wfPost(t.id,'move',{to:'next',rev:t.rev,skip_files:sk},document.querySelector('#modal.open'))}
 function wfNextModal(t){const S=wfSteps(t),st=S[t.step],nx=S[t.step+1];const pick=wfPickNext(t);state.wf.cur=t;
   const ppl=pick?wfGrpPeople(wfWhoGrp(nx.who)):[];const verb=wfVerb(st,t);
   evModal(`<h2>${verb}: ${esc(t.code)}</h2><p class="muted" style="margin-top:0">${esc(st.name)} → <b>${nx?esc(nx.name):'Hoàn thành'}</b></p>
@@ -1943,7 +1977,7 @@ function wfVerb(st,t){return wfAppr(st,t)?'Duyệt':st.mode==='review'?'Gửi du
 function wfMainL(st,t){if(wfAppr(st,t)||st.mode==='review')return wfVerb(st,t);
   if(t.tpl==='huydon'&&t.step===0)return 'Gửi duyệt huỷ';
   return st.check&&st.check.length<=40?st.check:wfPickNext(t)?'Chọn người làm bước sau':t.steps&&t.step>=t.steps.length-1?'Hoàn thành phiếu':'Xong bước này'}
-function wfNextSave(id){const t=state.wf.cur;const b={to:'next',rev:t.rev,note:$('#wfNote').value};
+function wfNextSave(id){const t=state.wf.cur;const b={to:'next',rev:t.rev,note:$('#wfNote').value,skip_files:!!state.wf.skip};
   if($('#wfInv'))b.invoice_code=$('#wfInv').value.trim();if($('#wfChk'))b.checked=$('#wfChk').checked;if($('#wfPick'))b.assignee=$('#wfPick').value;
   return wfPost(id,'move',b,true)}
 function wfReason(t,to){const S=wfSteps(t);state.wf.cur=t;const fail=to==='fail',ap=wfAppr(S[t.step]||{},t);
@@ -1983,15 +2017,16 @@ async function wfOpen(id,keep){const t=await api('/wf/tickets/'+id);state.wf.cur
   const rx=(t.related||[]).find(r=>r.tpl==='xld'),cx=(t.checks||[]).find(c=>c.label==='Đã huỷ trên KiotViet');
   const summ=open&&D&&['huydon','hoankho','hoanncc'].includes(t.tpl)?`<div class="wfsumm"><b>${esc(D.code)}</b> · ${fmt(D.total)} đ${D.paid!=null?(D.total-D.paid>=1?` · khách còn nợ <b>${fmt(D.total-D.paid)} đ</b>`:' · khách đã trả đủ'):''}${rx?` · Xử lý đơn: ${rx.status==='open'?esc(rx.step_name):rx.status==='done'?'đã hoàn thành':'đã đóng'}`:''}</div>`:'';
   const kvNote=open&&t.tpl==='huydon'&&D&&t.step>=1&&cx&&!cx.ok?`<div class="wfwarnl">Nhớ huỷ <b>${esc(D.code)}</b> trên KiotViet — CRM không tự huỷ.</div>`:'';
+  const impB=`<button class="btn small" onclick="lsImprove()">${ic('pencil')} Góp ý cải tiến</button>`;     // ngay dưới hướng dẫn bước; phiếu đã đóng: dưới thanh bước
   const cur=open?`<div class="wfcur">${prog||st.mode!=='do'?`<div class="row" style="gap:8px">${prog}${st.mode==='approve'?'<span class="tag info">Duyệt</span>':st.mode==='review'?'<span class="tag info">Gửi duyệt</span>':''}</div>`:''}${summ}${kvNote}
-      ${st.guide?`<div class="wfguide" aria-label="Hướng dẫn bước này">${esc(st.guide)}</div>`:''}
+      ${st.guide?`<div class="wfguide" aria-label="Hướng dẫn bước này">${esc(st.guide)}</div>`:''}${wfTips(t.tips)}<div>${impB}</div>
       ${st.mode==='review'?`<div class="small">${t.waiting?`<b>${esc(t.sent_by||'Người làm')}</b> đã gửi duyệt — chờ <b>${esc(t.approvers.join(', ')||'BGĐ / quản lý')}</b> duyệt`:`Làm xong bấm “Gửi duyệt” — người duyệt: <b>${esc(t.approvers.join(', ')||'BGĐ / quản lý')}</b>`}</div>`:''}
       ${st.check&&st.check.length>40?`<div class="small">Cần xác nhận: ${esc(st.check)}</div>`:''}
-      <div class="row" style="gap:8px;flex-wrap:wrap">${t.act?`${t.hold?'':needUp?wfUpBtn(t,fc,'btn primary','Tải '):`<button class="btn primary" onclick="wfNext(state.wf.cur)">${esc(wfMainL(st,t))} ${ic('arrow')}</button>`}${st.alt&&!t.waiting?`<button class="btn" onclick="wfAlt(state.wf.cur)">${esc(st.alt.label)}</button>`:''}${t.waiting?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step})">Chưa duyệt, trả lại</button>`:t.step>0&&(ap||!st.alt)?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step-1})">${ap?'Trả lại bổ sung':'Trả lại'}</button>`:''}${ap?`<button class="btn danger" onclick="wfReason(state.wf.cur,'fail')">Không duyệt</button>`:''}`:''}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${t.act?`${t.hold?'':needUp?wfUpBtn(t,fc,'btn primary','Tải ')+(t.skip_files?`<button class="btn" onclick="wfNext(state.wf.cur)" title="Chỉ quản trị / Ban giám đốc — lịch sử phiếu ghi lại">Vẫn chuyển bước</button>`:''):`<button class="btn primary" onclick="wfNext(state.wf.cur)">${esc(wfMainL(st,t))} ${ic('arrow')}</button>`}${st.alt&&!t.waiting?`<button class="btn" onclick="wfAlt(state.wf.cur)">${esc(st.alt.label)}</button>`:''}${t.waiting?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step})">Chưa duyệt, trả lại</button>`:t.step>0&&(ap||!st.alt)?`<button class="btn" onclick="wfReason(state.wf.cur,${t.step-1})">${ap?'Trả lại bổ sung':'Trả lại'}</button>`:''}${ap?`<button class="btn danger" onclick="wfReason(state.wf.cur,'fail')">Không duyệt</button>`:''}`:''}
         ${claim?`<button class="btn" onclick="wfPost(${t.id},'assign',{assignee:'${esc(me)}',rev:${t.rev}}).then(ok=>ok&&wfOpen(${t.id}))" title="Báo cho mọi người biết bạn đang làm phiếu này">Nhận việc</button>`:''}
         ${canAssign?`<button class="btn" onclick="wfAssignModal(state.wf.cur)">Giao việc…</button>`:''}${t.close&&!ap?`<button class="btn small wfquiet" onclick="wfReason(state.wf.cur,'fail')" style="margin-left:auto">Đóng phiếu…</button>`:''}</div>
       ${!t.act&&!claim?`<div class="small muted">Chỉ xem — ${t.waiting?'đang chờ người duyệt':'bước của người khác'}</div>`:''}</div>`
-    :t.manage?`<div class="row" style="margin-bottom:12px"><button class="btn" onclick="wfPost(${t.id},'reopen',{rev:${t.rev}}).then(ok=>ok&&wfOpen(${t.id}))">Mở lại phiếu</button></div>`:'';
+    :`<div class="row" style="margin-bottom:12px;gap:8px">${t.manage?`<button class="btn" onclick="wfPost(${t.id},'reopen',{rev:${t.rev}}).then(ok=>ok&&wfOpen(${t.id}))">Mở lại phiếu</button>`:''}${impB}</div>`;
   const hx=(t.related||[]).filter(r=>r.tpl==='huydon'&&r.status==='open');
   const cancel=t.hold?`<div class="wfalert" role="alert"><b>Tạm dừng:</b> đơn đang xin huỷ, chưa đóng / giao hàng. Phiếu tự chạy tiếp khi huỷ xong hoặc không được duyệt.${hx.length?' Xem '+hx.map(r=>`<a href="#" onclick="event.preventDefault();wfOpen(${r.id})">${esc(r.code)}</a>`).join(', '):''}</div>`:'';
   const alert=t.alert?`<div class="wfalert" role="alert"><b>Cần kiểm tra:</b> ${esc(t.alert)}${t.can_clear?`<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><input class="f" id="wfAlertNote" placeholder="Đã kiểm tra / xử lý thế nào (bắt buộc)" style="flex:1 1 220px" onkeydown="if(event.key==='Enter')wfAlertOk(${t.id})"><button class="btn" onclick="wfAlertOk(${t.id})">Đã kiểm tra</button></div>`:''}</div>`:'';
@@ -2016,7 +2051,7 @@ async function wfOpen(id,keep){const t=await api('/wf/tickets/'+id);state.wf.cur
       ${D.ship?`<div class="k">Giao hàng</div><div class="w">${wfShipText(D.ship)}</div>`:''}
       ${D.notes.length?`<div class="k">Ghi chú KiotViet</div><div class="w note">${D.notes.map(n=>esc(n).replace(/\n/g,'<br>')).join('<br>')}</div>`:''}</div>
     ${t.lines.length?`<div class="tblwrap"><table class="wfinvt"><thead><tr><th class="r">STT</th><th>Mã hàng</th><th>Tên hàng</th><th class="r">SL</th><th class="r">Đơn giá</th><th class="r">Giảm giá</th><th class="r">Đơn giá xuất</th><th class="r">Thành tiền</th></tr></thead><tbody>
-      ${t.lines.map((l,i)=>`<tr><td class="r">${i+1}</td><td>${esc(l.product_code||'')}</td><td>${esc(l.product_name||'')}${+l.sub_total===0?' <span class="tag">Tặng</span>':''}</td><td class="r">${fmt(l.quantity)}</td><td class="r">${fmt(l.price)}</td><td class="r">${l.discount?fmt(l.discount):''}</td><td class="r"><b>${fmt(l.unit_out)}</b></td><td class="r">${fmt(l.sub_total)}</td></tr>`).join('')}</tbody>
+      ${t.lines.map((l,i)=>`<tr><td class="r">${i+1}</td><td>${esc(l.product_code||'')}</td><td class="nm">${esc(l.product_name||'')}${+l.sub_total===0?' <span class="tag">Tặng</span>':''}</td><td class="r">${fmt(l.quantity)}</td><td class="r">${fmt(l.price)}</td><td class="r">${l.discount?fmt(l.discount):''}</td><td class="r"><b>${fmt(l.unit_out)}</b></td><td class="r">${fmt(l.sub_total)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="7" class="r">Tổng số lượng</td><td class="r"><b>${fmt(D.qty)}</b></td></tr><tr><td colspan="7" class="r">Tổng tiền hàng</td><td class="r"><b>${fmt(D.goods)}</b></td></tr>
       <tr><td colspan="7" class="r">Giảm giá hoá đơn</td><td class="r"><b>${fmt(D.discount)}</b></td></tr><tr><td colspan="7" class="r">Khách cần trả</td><td class="r"><b>${fmt(D.total)}</b></td></tr>
       ${D.paid!=null?`<tr><td colspan="7" class="r">Khách đã trả</td><td class="r"><b>${fmt(D.paid)}</b></td></tr>`:''}${D.paid!=null&&D.total-D.paid>=1?`<tr class="wfowe"><td colspan="7" class="r">Còn phải thu</td><td class="r"><b>${fmt(D.total-D.paid)}</b></td></tr>`:''}</tfoot></table></div>`
@@ -2027,7 +2062,7 @@ async function wfOpen(id,keep){const t=await api('/wf/tickets/'+id);state.wf.cur
   const need=k=>{const p=P[k];if(!p)return `${(G[k]||[]).length} file`;const ok=p.n>=p.min;return `<span class="tag ${ok?'good':+k<t.step||t.status!=='open'?'bad':'warn'}">${p.n}/${p.min}${ok?'':' · bắt buộc'}</span>`};
   const files=ks.length||up?`<h3 class="wfh">Ảnh & chứng từ</h3>${ks.map(k=>`<div class="wffg" data-st="${k}"><div class="small"><b>${esc((P[k]||{}).label||G[k][0].label)}</b> · bước ${+k+1} · ${need(k)}</div>${G[k]?`<div class="wfthumbs">${G[k].map(wfThumb).join('')}</div>`:''}</div>`).join('')}${up}`:'';
   const ck=t.checks.filter(c=>c.ok!=null);     // mục chưa tới bước: không hiện
-  const chk=ck.length||(t.kv_returns||[]).length?`<h3 class="wfh">Đối chiếu KiotViet</h3><ul class="wfchk">${ck.map(c=>`<li class="${c.ok?'ok':'no'}"><span class="wfck" role="img" aria-label="${c.ok?'Đạt':'Chưa đạt'}"></span><b>${esc(c.label)}</b><span class="small muted">${esc(c.note||'')}</span></li>`).join('')}</ul>${(t.kv_returns||[]).map(r=>`<div class="small" style="margin:8px 0 4px"><b>Phiếu trả hàng ${esc(r.code)}</b> · ${dmy(r.date)} · ${fmt(r.total)} đ${r.status?' · '+esc(r.status):''}</div><div class="tblwrap"><table class="wfinvt"><thead><tr><th>Mã hàng</th><th>Tên hàng</th><th class="r">SL trả</th></tr></thead><tbody>${r.lines.map(l=>`<tr><td>${esc(l.product_code||'')}</td><td>${esc(l.product_name||'')}</td><td class="r">${fmt(l.quantity)}</td></tr>`).join('')}</tbody></table></div>`).join('')}`:'';
+  const chk=ck.length||(t.kv_returns||[]).length?`<h3 class="wfh">Đối chiếu KiotViet</h3><ul class="wfchk">${ck.map(c=>`<li class="${c.ok?'ok':'no'}"><span class="wfck" role="img" aria-label="${c.ok?'Đạt':'Chưa đạt'}"></span><b>${esc(c.label)}</b><span class="small muted">${esc(c.note||'')}</span></li>`).join('')}</ul>${(t.kv_returns||[]).map(r=>`<div class="small" style="margin:8px 0 4px"><b>Phiếu trả hàng ${esc(r.code)}</b> · ${dmy(r.date)} · ${fmt(r.total)} đ${r.status?' · '+esc(r.status):''}</div><div class="tblwrap"><table class="wfinvt"><thead><tr><th>Mã hàng</th><th>Tên hàng</th><th class="r">SL trả</th></tr></thead><tbody>${r.lines.map(l=>`<tr><td>${esc(l.product_code||'')}</td><td class="nm">${esc(l.product_name||'')}</td><td class="r">${fmt(l.quantity)}</td></tr>`).join('')}</tbody></table></div>`).join('')}`:'';
   const log=t.log.slice().reverse().map(x=>`<li data-st="${x.from_step}">${['hold','resume'].includes(x.action)?'':`<b>${esc(WF_ACT[x.action]||x.action)}</b>`}${x.to_step!=null&&['next','approve','back','reopen','invoice','alt'].includes(x.action)&&S[x.to_step]&&x.to_step!==x.from_step?' → '+esc(S[x.to_step].name):''}${x.note?(['hold','resume'].includes(x.action)?'':': ')+esc(x.note):''}<div class="small">${esc(x.who_name||'')} · ${wfTime(x.at)}</div></li>`).join('');
   evModal(`<div class="wfhead"><h2>${esc(t.code)} · ${esc(t.tpl_name)} ${stTag}</h2>${open?wfPicBox(t,st):''}</div><div class="wfarr" role="img" aria-label="Bước ${t.step+1} / ${S.length}">${steps}</div>${cancel}${alert}${cur}${files}
     <dl class="wfdl">${dl.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${lines}${chk}
@@ -2143,6 +2178,246 @@ function wfNew(){const L=wfCanNew();if(!L.length)return toast('Bạn chưa đư�
     <label class="lb">Ghi chú<textarea class="f" id="wfNote" rows="2"></textarea></label>
     <div class="row"><button class="btn primary" onclick="evRun(this,wfNewSave)">Tạo phiếu</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);wfNF($('#wfNTpl').value)}
 async function wfNewSave(){return wfCreated(await api('/wf/tickets',{method:'POST',body:{tpl:$('#wfNTpl').value,doc_code:$('#wfDoc').value.trim(),title:$('#wfTitle').value.trim(),note:$('#wfNote').value.trim(),fields:wfFieldVals()}}).catch(()=>null))}
+// ---- Kinh nghiệm (app/lessons.py), hàm tiền tố ls…: Của tôi (đợt cần gửi, bài đã gửi) và Tổng hợp (người được phép) ----
+const lsUrl=()=>{const L=state.wf.ls;return `/wf/lessons/summary?show=${encodeURIComponent(L.show)}&dept=${encodeURIComponent(L.dept)}`};
+const lsSt=()=>state.wf.ls=state.wf.ls||{tab:'mine',show:'',dept:''};
+async function lsLoad(){const W=state.wf,L=lsSt();L.d=await api('/wf/lessons');if(!L.d.can.summary){if(L.tab!=='lib')L.tab='mine';L.post=0}
+  if(L.post)try{L.p=await api(lsPUrl());lsPoll();return}catch(e){L.post=0}
+  if(L.tab==='lib'){L.lib=(await api('/wf/lessons/library?_='+Date.now())).items;return}
+  if(L.tab==='rev'){L.r=await api(`/wf/lessons/ideas?state=${L.rst||'pending'}&tpl=${encodeURIComponent(L.rtp||'')}&view=${L.d.can.review==null?1:0}&_=${Date.now()}`);return}
+  if(L.tab==='sum'&&L.rep)try{L.rp=await api(`/wf/lessons/rounds/${L.rep}/report?dept=${encodeURIComponent(L.dept)}&_=${Date.now()}`);return}catch(e){L.rep=0}
+  if(L.tab==='sum')try{L.s=await api(lsUrl())}catch(e){if(!L.show&&!L.dept)throw e;L.show=L.dept='';L.s=await api(lsUrl())}}
+async function lsSet(k,v){const L=state.wf.ls,old=L[k];L[k]=v;if(k!=='post')L.post=0;if(k==='tab')L.rep=0;if(k==='show')L.grp='';try{await lsLoad();wfPush();wfDraw()}catch(e){L[k]=old}}
+const lsDept=d=>d?`<span class="tag d-${esc(d)}">${esc(WF_DEPT[d]||d)}</span>`:'';
+const lsEmpty=t=>`<div class="card muted">${t}</div>`;
+function lsPost(p,who,full){const mv=p.step_now==null?' · bước này nay đã bỏ':p.step_now+1!==p.step_no?` · nay là bước ${p.step_now+1}`:'';
+  return `<article class="card lspost"><div class="lsph">${who?`<b>${esc(p.name)}</b>${lsDept(p.dept)}`:''}<span class="tag${p.kind==='improve'?' info':''}">${p.kind==='improve'?'Góp ý cải tiến':p.round_id?esc(p.round_title||'Đợt góp kinh nghiệm'):'Tự do'}</span>${p.late?'<span class="tag warn">Gửi sau hạn</span>':''}<span class="small muted lspt">${dmy(p.at)} ${esc(p.at.slice(11,16))}</span></div>
+    ${p.kind==='improve'?`<div class="small muted">Phiếu <a href="#workflow" onclick="event.preventDefault();wfOpen(${p.ticket_id}).catch(()=>{})">${esc(p.ticket_code)}</a> · ${esc(p.tpl_name)} (phiên bản ${p.tver}) · Bước ${p.step_no}. ${esc(p.step_name)}${mv}</div>`:''}
+    <div class="lsbody">${esc(p.body)}</div>${who&&!full?`<div class="lsfoot"><button class="btn small" onclick="lsOpen(${p.id})">Chi tiết và phân tích</button>${p.ideas!=null?`<span class="small muted">LB AI: ${p.ideas?p.ideas+' ý':'không có ý cụ thể'}</span>`:''}</div>`:!who&&!full&&state.wf.ls.d.track?`<div class="lsfoot"><button class="btn small" onclick="lsMyPost(${p.id})">Xem bài</button></div>`:''}</article>`}
+// Bài của chính mình: từng ý đang ở đâu (chỉ câu trích, trạng thái và lưu ý công khai)
+const LS_MY={pending:['warn','Người quản lý sẽ xem và quyết định.'],applied:['good','Ý của bạn đã thành lưu ý cho người làm bước này.'],merged:['good','Ý của bạn trùng với một lưu ý đang áp dụng nên được gộp chung.'],build:['info','Chưa có quy trình cho việc này. Ý đã được ghi nhận để xây dựng.'],
+  rejected:['','Ý này chưa được đưa vào quy trình.'],paused:['warn','Quy trình vừa thay đổi nên lưu ý tạm ẩn, chờ người quản lý kiểm tra lại.'],stopped:['','Lưu ý từ ý này không còn áp dụng.']};
+async function lsMyPost(pid){const p=state.wf.ls.d.posts.find(x=>x.id===pid),r=await api(`/wf/lessons/mine/${pid}?_=${Date.now()}`);
+  evModal(`<h2>Bài đã gửi</h2><div class="lsview">${lsPost(p,0,1)}<h3 class="wfh">Từng ý trong bài</h3>${r.status==='sent'?`<div class="card lspost"><div class="lsph"><span class="tag">${esc(r.label)}</span></div><div class="small muted">Bài đã tới người quản lý, chưa được tách thành từng ý.</div></div>`
+    :r.ideas.map(x=>{const[c,t]=LS_MY[x.status]||['',''];return `<article class="card lspost"><div class="lsph"><b>Ý ${x.no}</b><span class="tag ${c}">${esc(x.label)}</span></div><div class="lsbody">“${esc(x.quote)}”</div><div class="small muted">${t}</div>${x.note?`<div class="small">${lsTo(x)}</div>${wfTips([x.note])}`:''}</article>`}).join('')||lsEmpty('Bài này không có ý cụ thể nào để đưa vào quy trình.')}</div><div class="row" style="margin-top:12px">${p.round_id&&state.wf.ls.d.posts.filter(q=>q.round_id===p.round_id).length>1?`<button class="btn" onclick="lsMine(${p.round_id})">‹ Bài khác</button>`:''}${lsMore(p.round_id)}<button class="btn" onclick="closeModal()">Đóng</button></div>`)}
+function lsHTML(){const L=state.wf.ls,c=L.d.can;if(L.post)return lsDetHTML();const seg=(k,l)=>`<button class="wfseg${L.tab===k?' on':''}" onclick="lsSet('tab','${k}')" aria-pressed="${L.tab===k}">${l}</button>`;
+  return wfTb(`<div class="wfsegs" role="group" aria-label="Kinh nghiệm">${seg('mine','Của tôi')}${seg('lib','Kho kinh nghiệm')}${c.summary?seg('sum','Tổng hợp')+seg('rev',c.review!=null?`Chờ xét (${c.review})`:'Chờ xét'):''}</div>`,
+    `${c.create&&L.tab==='sum'?`<button class="btn" onclick="lsNew()">${ic('plus')} Tạo đợt</button>`:''}<button class="btn primary" onclick="lsWrite()">${ic('plus')} Gửi tự do</button>`)+(L.tab==='sum'?L.rep?lsRepHTML():lsSumHTML():L.tab==='rev'?lsRevHTML():L.tab==='lib'?lsLibHTML():lsMineHTML())}
+function lsMineHTML(){const D=state.wf.ls.d,open=D.rounds.filter(r=>!r.closed).sort((a,b)=>!!a.sent-!!b.sent),n=open.filter(r=>!r.sent).length;
+  const rd=r=>`<div class="card lsrow"><div class="lsmain"><b>${esc(r.title)}</b><div class="small muted">${r.event_name?'Sự kiện: '+esc(r.event_name)+' · ':''}Hạn ${dmy(r.deadline)}</div></div>
+    ${r.sent?'<span class="tag good">Đã gửi</span>':r.over?'<span class="tag bad">Quá hạn</span>':'<span class="tag warn">Chưa gửi</span>'}<button class="btn small${r.sent?'':' primary'}" onclick="${r.sent?'lsMine':'lsWrite'}(${r.id})">${r.sent?'Xem bài':'Viết bài'}</button></div>`;
+  return `<h3 class="wfh">Cần gửi (${n})</h3>${open.map(rd).join('')||lsEmpty('Không có đợt nào đang chờ bạn. Có ý muốn góp thì bấm “Gửi tự do”.')}<h3 class="wfh">Đã gửi (${D.posts.length})</h3>${D.posts.map(p=>lsPost(p)).join('')||lsEmpty('Bạn chưa gửi bài nào.')}`}
+function lsShow(h,P,who,btn=''){evModal(`<h2>${esc(h)}</h2><div class="lsview">${P.map(p=>lsPost(p,who)).join('')}</div><div class="row" style="margin-top:12px">${btn}<button class="btn" onclick="closeModal()">Đóng</button></div>`)}
+// Một bài thì mở thẳng kết quả từng ý; nhiều bài thì chọn bài trước
+function lsMine(rid){const D=state.wf.ls.d,r=D.rounds.find(x=>x.id===rid),P=D.posts.filter(p=>p.round_id===rid);if(D.track&&P.length===1)return lsMyPost(P[0].id);
+  if(!D.track||!P.length)return lsShow(r.title,P,0,lsMore(rid));
+  evModal(`<h2>${esc(r.title)}</h2><p class="small muted" style="margin:0 0 8px">Bạn đã gửi ${P.length} bài. Chọn bài để xem từng ý.</p><div class="lsview">${P.map(p=>`<button class="card lsrow lsgo" onclick="evRun(this,()=>lsMyPost(${p.id}))"><span class="lsmain"><span class="lscl">${esc(p.body)}</span><span class="small muted">${dmy(p.at)} ${esc(p.at.slice(11,16))}</span></span></button>`).join('')}</div>
+    <div class="row" style="margin-top:12px">${lsMore(rid)}<button class="btn" onclick="closeModal()">Đóng</button></div>`)}
+const lsMore=rid=>{const r=rid&&state.wf.ls.d.rounds.find(x=>x.id===rid);return r&&!r.closed?`<button class="btn" onclick="lsWrite(${rid})">Gửi thêm bài</button>`:''};
+function lsMem(u){const S=state.wf.ls.s;lsShow(S.round.title,S.posts.filter(p=>p.username===u),1)}
+function lsGrp(k){const L=state.wf.ls;L.grp=L.grp===k?'':k;wfDraw()}
+const lsDpSel=A=>{const v=state.wf.ls.dept;return A.length>1||v?`<select class="f" onchange="lsSet('dept',this.value)" aria-label="Lọc theo phòng ban"><option value="">Mọi phòng ban</option>${A.map(d=>`<option value="${esc(d)}"${d===v?' selected':''}>${esc(WF_DEPT[d]||d)}</option>`).join('')}</select>`:''};
+// Báo cáo một đợt (app/lessons_report.py): đếm từ kết quả đã lưu, trong phạm vi phòng người xem được phép
+async function lsRep(id){const L=state.wf.ls;L.rtab='again';await lsSet('rep',+id)}
+const LS_SC={pending:'warn',approved:'good',stale:'warn',build:'info',merged:'info'};
+const lsPill=(k,n)=>`<span class="tag ${LS_SC[k]||''}">${esc(state.wf.ls.rp.states.find(s=>s.key===k).name)}${n?' '+n:''}</span>`;
+const lsWhere=x=>x.hidden&&!x.target&&!(x.targets||[]).length?'Quy trình bạn không được xem':(x.targets||(x.target?[x.target]:[])).map(lsTo).join('<br>')||'Chưa có quy trình hoặc chưa rõ bước';
+function lsRepHTML(){const L=state.wf.ls,R=L.rp,r=R.round,P=R.posts,tab=L.rtab||'again',left=r.total-r.sent,N=k=>R.states.find(s=>s.key===k).n,many=R.themes.filter(t=>t.people>1),one=R.themes.filter(t=>t.people<2);
+  const ap=R.items.filter(x=>['approved','stale','stopped'].includes(x.st)),bd=R.items.filter(x=>x.st==='build'),nw=R.items.filter(x=>x.st==='pending'&&x.kind==='new');
+  const seg=(k,l,n)=>`<button class="wfseg${tab===k?' on':''}" onclick="state.wf.ls.rtab='${k}';wfDraw()" aria-pressed="${tab===k}">${l} (${n})</button>`;
+  const line=(id,title,ppl,where,tags,extra='')=>`<button class="card lsrow lsgo" onclick="lsRepOpen([${id}])"><span class="lsmain"><b>${esc(title)}</b><span class="small muted">${where}</span>${extra}</span><span class="small"><b>${ppl}</b> người</span>${tags}</button>`;
+  const th=t=>line(t.ids,t.title,t.people,lsWhere(t)+(t.times>t.people?` · nêu ${t.times} lần`:''),Object.entries(t.states).map(([k,n])=>lsPill(k,n)).join(''));
+  const row=(x,title,extra)=>line(x.id,title,x.people,lsWhere(x),lsPill(x.st),extra);
+  const top=many[0],rest=many.slice(1),tie=top?rest.filter(t=>t.people===top.people).length:0;
+  const tile=(l,v,sub)=>`<div class="card"><span class="small muted">${l}</span><strong>${v}</strong>${sub?`<span class="small muted">${sub}</span>`:''}</div>`;
+  const more=['merged','rejected','stopped'].filter(N).map(k=>`${R.states.find(s=>s.key===k).name.toLowerCase()} ${N(k)}`);
+  const body=tab==='again'?`${rest.map(th).join('')}${one.length?`<details${many.length?'':' open'}><summary class="wfh" style="cursor:pointer">Vấn đề chỉ 1 người nêu (${one.length})</summary>${one.map(th).join('')}</details>`:rest.length?'':lsEmpty('Không còn vấn đề nào khác.')}<details><summary class="small muted" style="cursor:pointer">Cách gom vấn đề</summary><p class="small muted">${esc(R.rule)}</p></details>`
+    :tab==='done'?ap.map(x=>row(x,x.note||x.issue,x.at?`<span class="small muted">Áp dụng ${dmy(x.at)}</span>`:'')).join('')||lsEmpty('Đợt này chưa có lưu ý nào được áp dụng.')
+    :`${bd.map(x=>row(x,x.new_name||x.issue,x.ba?`<span class="small">Ghi chú cho BA: ${esc(x.ba)}</span>`:'')).join('')||lsEmpty('Chưa có ý nào được chuyển chờ xây dựng.')}${nw.length?`<h3 class="wfh">LB AI cho là chưa có quy trình, chưa ai xét (${nw.length})</h3>${nw.map(x=>row(x,x.new_name||x.issue)).join('')}`:''}`;
+  return `<div class="lsbar"><button class="btn" style="flex:0 0 auto" onclick="lsRepBack()">‹ Danh sách bài</button><select class="f" onchange="lsRep(this.value)" aria-label="Chọn đợt">${R.rounds.map(x=>`<option value="${x.id}"${x.id===r.id?' selected':''}>${esc(x.title)}${x.closed?' (đã đóng)':''}</option>`).join('')}</select>${lsDpSel(R.depts)}</div>
+    ${R.mock||P.todo?`<div class="lsph small lswn">${R.mock?`<span class="tag warn">Mô phỏng</span><span>${R.mock}/${P.n-P.todo} bài tách ý bằng bộ mô phỏng, không phải AI thật.</span>`:''}${P.todo?`<span class="tag warn">Còn ${P.todo}/${P.n} bài chưa phân tích</span><span>Số ý dưới đây có thể còn thiếu${P.error?`, trong đó ${P.error} bài bị lỗi cần thử lại`:''}.</span>`:''}</div>`:''}
+    <div class="lsst lsst4">${tile('Đã gửi',`${r.sent}/${r.total}`,left?`Chưa gửi ${left}`:r.total?'Đã gửi đủ':'Không có ai trong phạm vi này')}${tile('Chờ xét',N('pending'),N('stale')?`${N('stale')} lưu ý cần xác minh lại`:'')}${tile('Đã áp dụng',`${N('approved')} lưu ý`,R.applied_tpls?`Ở ${R.applied_tpls} quy trình`:'')}${tile('Chờ xây dựng',N('build'),'')}</div>
+    <h3 class="wfh">Nhiều người phản ánh nhất</h3>${top?th(top)+(tie?`<p class="small muted">Còn ${tie} vấn đề khác cũng có ${top.people} người nêu, xem ngay dưới.</p>`:''):lsEmpty(R.ideas?'Chưa thấy vấn đề nào do từ 2 người trở lên cùng nêu.':P.n?'Chưa có ý nào được tách từ bài gửi của đợt này.':'Chưa có bài gửi nào trong phạm vi này.')}
+    <p class="small muted">${R.ideas} ý từ ${P.n-P.todo} bài đã phân tích${more.length?' · '+more.join(' · '):''}${P.empty?` · ${P.empty} bài không có ý cụ thể`:''}${R.hidden?` · có ${R.hidden} ý thuộc quy trình bạn không được xem`:''}</p>
+    <div class="wfbar"><div class="wfsegs" role="group" aria-label="Nội dung báo cáo">${seg('again','Vấn đề khác',rest.length+one.length)}${seg('done','Đã áp dụng',ap.length)}${seg('build','Chờ xây dựng',bd.length)}</div></div>${body}`}
+async function lsRepBack(){const L=state.wf.ls,id=L.rep;L.rep=0;await lsSet('show',String(id))}
+function lsRepOpen(ids){const A=state.wf.ls.rp.items.filter(x=>ids.includes(x.id)),n=new Set(A.map(x=>x.post_id)).size;
+  evModal(`<h2>${esc(A[0].issue)}</h2><p class="small muted" style="margin:0 0 10px">${A.length} ý trong ${n} bài. Mỗi ý vẫn được xét riêng.</p><div class="lsview">${A.map(x=>`<article class="card lspost"><div class="lsph"><b>${esc(x.name)}</b>${lsDept(x.dept)}${lsPill(x.st)}${x.merged_off?'<span class="tag">Lưu ý đã ngừng hoặc tạm ẩn</span>':''}</div><div class="lsbody">“${esc(x.quote)}”</div><div class="small muted">${lsWhere(x)}</div>${x.note?`<div class="small">Lưu ý: <b>${esc(x.note)}</b></div>`:''}${x.ba?`<div class="small">Ghi chú cho BA: ${esc(x.ba)}</div>`:''}<div><button class="btn small" onclick="lsOpen(${x.post_id})">Xem cả bài</button></div></article>`).join('')}</div><div class="row"><button class="btn" onclick="closeModal()">Đóng</button></div>`)}
+// Kho kinh nghiệm: lưu ý đang áp dụng ở các bước người này xem được; lọc ngay trên máy, không gọi lại
+function lsLibF(k,v){const L=state.wf.ls;L[k]=v;if(k==='ltp')L.lst='';if(k==='lq')$('#lsLib').innerHTML=lsLibList();else wfDraw()}
+function lsLibList(){const L=state.wf.ls,q=evNoAcc(L.lq||'').split(/\s+/).filter(Boolean);
+  const A=L.lib.filter(x=>(!L.ltp||x.tpl===L.ltp)&&(!L.lst||x.step_id===L.lst)&&q.every(w=>evNoAcc(`${x.note} ${x.tpl_name} ${x.step_name}`).includes(w)));
+  return A.map(x=>`<article class="card lsnote"><p>${esc(x.note)}</p><div class="small muted">${lsTo(x)} · áp dụng ${dmy(x.at)}</div>${x.post_id?`<div style="margin-top:8px"><button class="btn small" onclick="lsOpen(${x.post_id})">Xem nguồn</button></div>`:''}</article>`).join('')
+    ||lsEmpty(L.lib.length?'Không có lưu ý nào khớp. Thử bớt chữ hoặc bỏ bộ lọc.':'Chưa có kinh nghiệm nào được áp dụng ở các bước bạn xem được.')}
+function lsLibHTML(){const L=state.wf.ls,opt=(v,l,c)=>`<option value="${esc(v)}"${v===(c||'')?' selected':''}>${esc(l)}</option>`,uq=(A,k)=>[...new Map(A.map(x=>[x[k],x])).values()];
+  const T=uq(L.lib,'tpl').sort((a,b)=>a.tpl_name.localeCompare(b.tpl_name,'vi')),S=uq(L.lib.filter(x=>x.tpl===L.ltp),'step_id').sort((a,b)=>a.step_no-b.step_no);
+  if(L.ltp&&!S.length)L.ltp=L.lst='';if(L.lst&&!S.some(x=>x.step_id===L.lst))L.lst='';
+  return `<div class="lsbar"><input class="f" type="search" placeholder="Tìm nội dung" aria-label="Tìm nội dung lưu ý" value="${esc(L.lq||'')}" oninput="lsLibF('lq',this.value)"><select class="f" onchange="lsLibF('ltp',this.value)" aria-label="Lọc theo quy trình">${opt('','Mọi quy trình',L.ltp)}${T.map(x=>opt(x.tpl,x.tpl_name,L.ltp)).join('')}</select>
+    <select class="f" onchange="lsLibF('lst',this.value)" aria-label="Lọc theo bước"${L.ltp?'':' disabled'}>${opt('','Mọi bước',L.lst)}${L.ltp?S.map(x=>opt(x.step_id,`${x.step_no}. ${x.step_name}`,L.lst)).join(''):''}</select></div><div class="lscol" id="lsLib" aria-live="polite">${lsLibList()}</div>`}
+function lsSumHTML(){const L=state.wf.ls,S=L.s,r=S.round,opt=(v,l)=>`<option value="${esc(v)}"${String(v)===String(L.show)?' selected':''}>${esc(l)}</option>`;
+  const bar=`<div class="lsbar"><select class="f" onchange="lsSet('show',this.value)" aria-label="Lọc theo đợt">${opt('',S.improve_only?'Góp ý quy trình bạn quản trị':'Tất cả bài gửi')}${S.improve_only?'':opt('free','Bài tự do')+opt('improve','Góp ý cải tiến')}${S.rounds.length?`<optgroup label="Đợt góp kinh nghiệm">${S.rounds.map(x=>opt(x.id,x.title+(x.closed?' (đã đóng)':''))).join('')}</optgroup>`:''}</select>
+    ${lsDpSel(S.depts)}${S.rounds.length?`<button class="btn" style="flex:0 0 auto" onclick="lsRep(${r?r.id:S.rounds[0].id})" title="${r?'':'Mở đợt mới nhất, đổi đợt ở trang báo cáo'}">${ic('trend')} Báo cáo đợt</button>`:''}</div>`;
+  const st=x=>x.closed?'<span class="tag">Đã đóng</span>':x.over?'<span class="tag bad">Quá hạn</span>':'<span class="tag info">Đang mở</span>';
+  // tiến độ: đếm người (mỗi người một lần), bấm "Đã gửi" / "Còn" để xem đúng những người đó
+  const mem=A=>`<div class="card lsmem">${A.map(m=>`<div class="lsm"><span>${esc(m.name)}${m.off?' <span class="small muted">(đã khoá)</span>':''}</span>${S.depts.length>1?lsDept(m.dept):''}${m.posts?`<span class="small muted lspt">${wfTime(m.sent_at)}${m.late?' · sau hạn':''}</span>${S.posts.some(p=>p.username===m.username)?`<button class="btn small" onclick="lsMem('${esc(m.username)}')" aria-label="Xem bài của ${esc(m.name)}">Xem bài</button>`:''}`:''}</div>`).join('')||'<div class="small muted">Không có ai</div>'}</div>`;
+  const pg=(k,l)=>`<button class="wfseg${L.grp===k?' on':''}" onclick="lsGrp('${k}')" aria-expanded="${L.grp===k}" title="Bấm để xem danh sách người">${l}</button>`;
+  const head=r?`<div class="card lsrow"><div class="lsmain"><b>${esc(r.title)}</b><div class="small muted">${r.event_name?'Sự kiện: '+esc(r.event_name)+' · ':''}Hạn ${dmy(r.deadline)}</div>${r.note?`<div class="small lsbody">${esc(r.note)}</div>`:''}</div>${st(r)}${r.edit?`<button class="btn small" onclick="lsEdit()">Sửa / đóng đợt</button>`:''}</div>
+      <div class="wfsegs lspg" role="group" aria-label="Tiến độ gửi bài">${pg('sent',`Đã gửi <b>${r.sent}/${r.total}</b>`)}${pg('left',`Còn <b>${r.total-r.sent}</b>`)}</div>${L.grp?mem(S.members.filter(m=>!!m.posts===(L.grp==='sent'))):''}`
+    :!L.show&&S.rounds.length?`<h3 class="wfh">Các đợt</h3>${S.rounds.map(x=>`<button class="card lsrow lsgo" onclick="lsSet('show','${x.id}')"><span class="lsmain"><b>${esc(x.title)}</b><span class="small muted">Hạn ${dmy(x.deadline)}</span></span><span class="small">Đã gửi <b>${x.sent}/${x.total}</b></span>${st(x)}</button>`).join('')}`:'';
+  return bar+head+`<h3 class="wfh">Bài gửi (${S.total})${S.total>S.posts.length?` <span class="small muted">đang hiện ${S.posts.length} bài mới nhất — chọn đợt hoặc phòng để xem bớt</span>`:''}</h3>${S.posts.map(p=>lsPost(p,1)).join('')||lsEmpty('Chưa có bài nào.')}`}
+// Chi tiết bài + kết quả LB AI (app/lessons_ai.py): chỉ là bản đề xuất chờ xét, không ghi vào quy trình
+const lsPUrl=()=>`/wf/lessons/posts/${state.wf.ls.post}?_=${Date.now()}`;
+// Mở thẳng báo cáo một đợt từ trang Báo cáo
+function lsRepGo(id){const L=lsSt();Object.assign(L,{tab:'sum',post:0,dept:'',show:'',rtab:'again',rep:id});return wfGo('lessons')}
+// Tổng quan: đợt còn mở mà mình chưa gửi, gần hạn nhất trước. Tải riêng, lỗi thì bỏ qua để không ảnh hưởng trang
+async function lsTodo(){const el=$('#ovLs');if(!el||!canPage('workflow'))return;let A=[];try{A=(await api('/wf/lessons/todo?_='+Date.now(),{mute:true})).items}catch(e){}
+  if(!el.isConnected)return;state.lsTd=A;el.innerHTML=lsTodoHTML()}
+function lsTodoHTML(){const A=state.lsTd||[],r=A[0];return r?`<section class="card lsrow lstodo" aria-label="Cần gửi kinh nghiệm"><div class="lsmain"><b>Cần gửi kinh nghiệm · ${A.length}</b><div class="small lscl">${esc(r.title)}</div><div class="small muted">Hạn ${dmy(r.deadline)}${r.over?' <span class="tag bad">Quá hạn, vẫn gửi được</span>':''}</div></div>
+    <div class="lsfoot">${A.length>1?'<a class="btn small" href="#workflow/lessons/mine">Xem tất cả</a>':''}<button class="btn small primary" onclick="lsTodoWrite(${r.id})">Viết ngay</button></div></section>`:''}
+function lsTodoWrite(id){wfInit();lsWrite(id,state.lsTd.find(r=>r.id===id))}
+async function lsOpen(id){const L=state.wf.ls;closeModal();if(!L.post)L.y=scrollY;await lsSet('post',id);window.scrollTo(0,0)}
+async function lsBack(){const y=state.wf.ls.y||0;await lsSet('post',0);window.scrollTo(0,y)}
+function lsPoll(){const W=state.wf,L=W.ls,id=L.post;clearTimeout(L.tm);if(L.p?.ai?.status!=='running')return;
+  L.tm=setTimeout(async()=>{const on=()=>state.page==='workflow'&&W.view==='lessons'&&L.post===id;if(!on())return;
+    try{const d=await api(lsPUrl(),{quiet:true});if(!on())return;L.p=d;if(d.ai?.status!=='running')wfDraw()}catch(e){}lsPoll()},2000)}
+async function lsRun(){const L=state.wf.ls;await api(`/wf/lessons/posts/${L.post}/analyze`,{method:'POST',body:{},busy:'Đang gửi phân tích…',done:'LB AI đang phân tích'});L.p=await api(lsPUrl());wfDraw();lsPoll()}
+function lsAiOn(on){evModal(`<h2>${on?'Bật':'Tắt'} phân tích bằng LB AI</h2><p>${on?'Khi người quản lý bấm phân tích, nội dung bài cùng tên và hướng dẫn các bước quy trình được gửi sang Claude (Anthropic) bằng khoá API của trợ lý LB, có tính phí. CRM che tên người, khách, số điện thoại và mã đơn nhận ra được trước khi gửi, nhưng không bảo đảm nhận ra hết trong chữ viết tự do.':'Người quản lý không phân tích thêm được bài mới. Kết quả đã có vẫn xem được.'}</p>
+  <div class="row"><button class="btn primary" onclick="evRun(this,async()=>{await api('/wf/lessons/ai',{method:'POST',body:{on:${on}}});closeModal();await wfReload()})">${on?'Bật':'Tắt'}</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`)}
+const LS_ST={linked:['good','Đã khớp bước'],verify:['warn','Cần xác minh'],unsure:['warn','Cần xác minh'],new:['info','Chưa có quy trình']};
+const LS_RS={build:['info','Chờ xây dựng quy trình'],approved:['good','Đang áp dụng'],rejected:['','Đã từ chối'],merged:['info','Đã gộp']};
+const LS_AC={draft:'Lưu nháp',approve:'Duyệt và áp dụng',reject:'Từ chối',build:'Chuyển chờ xây dựng',reopen:'Xét lại',verify:'Xác minh lại',stop:'Ngừng áp dụng',merge:'Gộp ý kiến'};
+const lsTo=k=>`<b>${esc(k.tpl_name)}</b> › ${k.step_no?`Bước ${k.step_no}. `:''}${esc(k.step_name||'')}`;
+const lsItems=()=>{const L=state.wf.ls;return L.post?L.p.ideas:L.r.items},lsTg=()=>{const L=state.wf.ls;return(L.post?L.p:L.r).targets};
+// Phần đang sửa của từng ý, giữ khi trang tự làm mới; bản trên máy chủ đổi (rev khác) thì nạp lại từ đó
+function lsFm(x){const F=state.wf.lsF=state.wf.lsF||{},ap=x.applied,d=x.draft;let f=F[x.id];if(f&&f.rev===x.rev)return f;
+  const T=lsTg(),k=ap?ap.target:d&&d.target||(d?null:x.link),t=k&&T.find(t=>t.code===k.tpl),s=t&&t.steps.find(s=>s.id===k.step_id);
+  f=F[x.id]={rev:x.rev,tpl:t?t.code:'',step:s?s.id:'',note:ap?ap.note:d&&d.note||x.note,ok:false,mode:'',reason:''};f.o=lsKey(f);return f}
+const lsKey=f=>JSON.stringify([f.tpl,f.step,f.note,f.reason]);   // khác lúc nạp = có phần sửa chưa lưu
+const lsGet=id=>{const x=lsItems().find(i=>i.id===id);return[x,lsFm(x)]};
+function lsUp(id,k,v){const[x,f]=lsGet(id);f[k]=v;if(k==='tpl')f.step='';if(k==='tpl'||k==='step')f.ok=false;if(k==='note'||k==='reason'||k==='ok')return;
+  const e=$('#lsI'+id);if(e){e.outerHTML=lsIdea(x);const n=$(`#lsI${id} [data-k="${k==='mode'&&v?'reason':k}"]`);if(n)n.focus()}}
+// Phải tích xác nhận, trừ khi đúng bước AI đề xuất và đề xuất còn khớp (máy chủ kiểm lại)
+const lsAsk=(x,f)=>!(x.status==='linked'&&!x.applied&&x.link&&f.tpl===x.link.tpl&&f.step===x.link.step_id&&!(x.draft&&x.draft.target&&x.draft.target.stale));
+function lsEdHTML(x){const f=lsFm(x),T=lsTg(),t=T.find(t=>t.code===f.tpl),s=t&&t.steps.find(s=>s.id===f.step),ap=x.applied,d=x.draft&&x.draft.target;
+  const opt=(v,l,c)=>`<option value="${esc(v)}"${v===c?' selected':''}>${esc(l)}</option>`,b=(l,js,c='')=>`<button class="btn ${c}" onclick="${js}">${l}</button>`;
+  if(f.mode)return `<div class="lsed"><label class="lb">${{reject:'Lý do từ chối',build:'Ghi chú cho người xây dựng quy trình (BA)',stop:'Lý do ngừng áp dụng'}[f.mode]}<textarea class="f" data-k="reason" rows="3" maxlength="1000" oninput="lsUp(${x.id},'reason',this.value)">${esc(f.reason)}</textarea></label>
+    ${f.mode==='build'?'<p class="small muted" style="margin:0">Chỉ ghi nhận để xây dựng sau, không tạo quy trình mới.</p>':''}
+    <div class="lsfoot">${b({reject:'Từ chối ý này',build:'Chuyển chờ xây dựng',stop:'Ngừng áp dụng'}[f.mode],`evRun(this,()=>lsAct(${x.id},'${f.mode}'))`,f.mode==='build'?'primary':'danger')}${b('Quay lại',`lsUp(${x.id},'mode','')`)}</div></div>`;
+  if(ap&&!ap.target.stale)return x.can_close?`<div class="lsfoot">${b('Ngừng áp dụng…',`lsUp(${x.id},'mode','stop')`,'small')}</div>`:'';
+  return `<div class="lsed">${!ap&&d&&d.stale?`<div class="lserr" style="margin:0">Bản nháp chọn ${lsTo(d)}: ${esc(d.stale.toLowerCase())}. Kiểm tra lại bước.</div>`:''}
+    <div class="lssel"><label class="lb">Quy trình<select class="f" data-k="tpl" onchange="lsUp(${x.id},'tpl',this.value)">${opt('','Chọn quy trình',f.tpl)}${T.map(t=>opt(t.code,t.name,f.tpl)).join('')}</select></label>
+    <label class="lb">Bước<select class="f" data-k="step" onchange="lsUp(${x.id},'step',this.value)"${t?'':' disabled'}>${opt('','Chọn bước',f.step)}${t?t.steps.map((s,i)=>opt(s.id,`${i+1}. ${s.name}`,f.step)).join(''):''}</select></label></div>
+    ${s?`<div><div class="small muted">Hướng dẫn hiện hành của bước</div><div class="wfguide">${esc(s.guide||'Bước này chưa có hướng dẫn.')}</div></div>`:''}
+    <label class="lb">Lưu ý sau chỉnh sửa<textarea class="f" data-k="note" rows="3" maxlength="500" oninput="lsUp(${x.id},'note',this.value)">${esc(f.note)}</textarea></label>
+    <p class="small muted" style="margin:0">Mọi người làm bước này sẽ đọc được. Bỏ tên người, khách, số điện thoại, mã đơn.</p>
+    ${s&&lsAsk(x,f)?`<label class="lschk"><input type="checkbox" data-k="ok" onchange="lsUp(${x.id},'ok',this.checked)"${f.ok?' checked':''}><span>Tôi đã đọc hướng dẫn hiện hành và lưu ý này đúng với bước đã chọn</span></label>`:''}
+    <div class="lsfoot">${b(ap?'Xác minh và áp dụng':'Xem trước khi duyệt',`evRun(this,()=>lsPre(${x.id}))`,'primary')}${ap?'':b('Lưu nháp',`evRun(this,()=>lsAct(${x.id},'draft'))`)}${x.can_close?ap?b('Ngừng áp dụng…',`lsUp(${x.id},'mode','stop')`):(x.state==='pending'&&!s?b('Chuyển chờ xây dựng…',`lsUp(${x.id},'mode','build')`):'')+(x.can_merge?b('Gộp ý kiến…',`evRun(this,()=>lsMerge(${x.id}))`):'')+b('Từ chối…',`lsUp(${x.id},'mode','reject')`):''}</div>${x.can_close?'':'<p class="small muted" style="margin:0">Ý này chưa có quy trình phụ trách: từ chối hoặc chuyển chờ xây dựng do người quản lý quy trình làm.</p>'}</div>`}
+function lsBody(id,action,more){const[,f]=lsGet(id),t=lsTg().find(t=>t.code===f.tpl);return{action,rev:f.rev,tpl:f.tpl,ver:t?t.ver:null,step_id:f.step,note:f.note,reason:f.reason,confirm:f.ok,...more}}
+async function lsAct(id,action,more){const[x,f]=lsGet(id),need={reject:'Nhập lý do từ chối',build:'Nhập ghi chú cho BA',stop:'Nhập lý do ngừng áp dụng'}[action];
+  if(need&&!f.reason.trim()){toast(need,'err');$(`#lsI${id} [data-k="reason"]`)?.focus();return}
+  await api('/wf/lessons/ideas/'+id,{method:'POST',body:lsBody(id,action,more),done:{draft:'Đã lưu nháp',approve:'Đã áp dụng lưu ý',verify:'Đã áp dụng lưu ý',reject:'Đã từ chối',build:'Đã chuyển chờ xây dựng',reopen:'Đã đưa về chờ xét',stop:'Đã ngừng áp dụng'}[action]});
+  lsDone(id);await wfReload()}
+function lsDone(id){delete state.wf.lsF[id];delete (state.wf.ls.open||{})[id];closeModal()}
+async function lsPre(id){const[x,f]=lsGet(id),act=x.applied?'verify':'approve',go=k=>$(`#lsI${id} [data-k="${k}"]`)?.focus();
+  for(const[bad,k,m]of[[!f.tpl||!f.step,f.tpl?'step':'tpl','Chọn quy trình và bước'],[!f.note.trim(),'note','Nhập lưu ý cho người làm'],[lsAsk(x,f)&&!f.ok,'ok','Tích xác nhận đã kiểm tra bước']])if(bad){toast(m,'err');f.mode='';if(!$(`#lsI${id} [data-k]`))lsTgl(id,true);go(k);return}
+  const p=(await api('/wf/lessons/ideas/'+id,{method:'POST',body:lsBody(id,act,{dry:true}),busy:'Đang kiểm tra…',done:'Xem lại rồi bấm Công bố'})).preview;
+  evModal(`<h2>Xem trước khi công bố</h2><p class="small" style="margin:0 0 10px">Hiện khi mở phiếu ở ${lsTo(p)}</p>${p.guide?`<div class="wfguide" style="margin:0 0 8px">${esc(p.guide)}</div>`:''}${wfTips([p.note])}
+    ${p.found.length?`<div class="lserr" style="margin:10px 0 0" role="alert">Có vẻ còn thông tin cá nhân: <b>${p.found.map(esc).join(', ')}</b><label class="lschk" style="margin-top:6px"><input type="checkbox" id="lsPii"><span>Tôi đã kiểm tra, đây không phải thông tin cá nhân</span></label></div>`:'<p class="small muted">CRM chỉ nhận ra một phần tên và mã. Đọc lại lần nữa trước khi công bố.</p>'}
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,()=>lsPub(${id},'${act}'))">Công bố</button><button class="btn" onclick="closeModal()">Sửa tiếp</button></div>`)}
+async function lsPub(id,act){const c=$('#lsPii');if(c&&!c.checked)return toast('Sửa lại lưu ý hoặc tích xác nhận','err');await lsAct(id,act,{pii_ok:!!c})}
+// Gộp ý trùng vào một lưu ý đang áp dụng ở cùng bước: chọn → xem trước → xác nhận. Bài gốc giữ nguyên, không tạo thêm lưu ý
+async function lsMerge(id){const[x]=lsGet(id),A=(await api(`/wf/lessons/ideas/${id}/merge?_=${Date.now()}`)).items;if(!A.length){toast('Không còn lưu ý nào phù hợp để gộp','err');return wfReload()}
+  state.wf.lsMg={id,rev:x.rev,quote:x.quote,items:A,into:A.length===1?A[0].id:0};lsMgPick()}
+function lsMgPick(){const M=state.wf.lsMg;evModal(`<h2>Gộp ý kiến</h2><p class="small muted" style="margin:0 0 4px">Ý đang xét</p><div class="lsbody" style="margin:0 0 10px">“${esc(M.quote)}”</div><p class="small muted" style="margin:0 0 8px">Chọn lưu ý đang áp dụng ở ${lsTo(M.items[0].target)}</p>
+    <div class="lsview">${M.items.map(n=>`<label class="card lschk"><input type="radio" name="lsMg" value="${n.id}"${n.id===M.into?' checked':''} onchange="state.wf.lsMg.into=${n.id}"><span><b>${esc(n.note)}</b><br><span class="small muted">Áp dụng ${dmy(n.at)}</span></span></label>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,lsMgPre)">Xem trước</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`)}
+const lsMgSend=(dry,opt)=>{const M=state.wf.lsMg,n=M.items.find(n=>n.id===M.into);return api('/wf/lessons/ideas/'+M.id,{method:'POST',body:{action:'merge',rev:M.rev,into:n.id,into_rev:n.rev,ver:n.ver,dry},...opt})};
+async function lsMgPre(){const M=state.wf.lsMg;if(!M.into)return toast('Chọn một lưu ý để gộp vào','err');
+  const p=(await lsMgSend(true,{busy:'Đang kiểm tra…',done:'Xem lại rồi bấm Xác nhận gộp'})).preview;
+  evModal(`<h2>Xem trước khi gộp</h2><p class="small muted" style="margin:0 0 4px">Ý này</p><div class="lsbody" style="margin:0 0 10px">“${esc(p.quote)}”</div><p class="small muted" style="margin:0 0 4px">được gộp vào lưu ý đang áp dụng ở ${lsTo(p.target)}</p>${wfTips([p.note])}
+    <p class="small muted">Lưu ý giữ nguyên, không thêm lưu ý mới. Bài gốc vẫn còn và người gửi vẫn được tính là có đóng góp.</p>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,lsMgGo)">Xác nhận gộp</button><button class="btn" onclick="lsMgPick()">Chọn lại</button></div>`)}
+async function lsMgGo(){const id=state.wf.lsMg.id;await lsMgSend(false,{done:'Đã gộp ý kiến'});lsDone(id);await wfReload()}
+function lsHist(x){const w=s=>s.step_name?` · ${esc(s.tpl_name)} › ${esc(s.step_name)}`:'';
+  return x.history.length?`<details><summary>Lịch sử xét (${x.history.length})</summary>${x.history.map(h=>`<div class="lsh"><b>${LS_AC[h.action]||esc(h.action)}</b> · ${esc(h.by)} · ${wfTime(h.at)}${h.reason?`<div>Lý do / ghi chú: ${esc(h.reason)}</div>`:''}${h.before.note!==h.after.note||w(h.before)!==w(h.after)?`<div class="muted">Trước: ${esc(h.before.note||'(trống)')}${w(h.before)}</div><div>Sau: ${esc(h.after.note||'(trống)')}${w(h.after)}</div>`:''}</div>`).join('')}</details>`:''}
+// Thẻ gọn ở Chờ xét: hiện đúng quy trình, bước và lưu ý sẽ được công bố (kể cả phần đang sửa). Mở / thu gọn không đụng tới phần đang sửa
+function lsTgl(id,on){const L=state.wf.ls,O=L.open=L.open||{};O[id]=on;const e=$('#lsI'+id);if(!e)return;e.outerHTML=lsIdea(lsGet(id)[0]);const n=$('#lsI'+id);n.querySelector('.lstgl').focus({preventScroll:true});n.scrollIntoView({block:'nearest'})}
+function lsMini(x){const f=lsFm(x),t=lsTg().find(t=>t.code===f.tpl),s=t&&t.steps.find(s=>s.id===f.step),[c,l]=LS_ST[x.status]||LS_ST.unsure,dirty=lsKey(f)!==f.o,note=x.can_edit?f.note:x.note;
+  const to=t?lsTo({tpl_name:t.name,step_no:s?t.steps.indexOf(s)+1:0,step_name:s?s.name:'chưa chọn bước'}):x.link?lsTo(x.link):x.status==='new'?x.new_name?`Đề xuất xây dựng: ${esc(x.new_name)}`:'':'Chưa rõ thuộc quy trình nào';
+  return `<article class="card lsai lsmini" id="lsI${x.id}" aria-label="${esc(x.issue)}"><div class="lsph"><b class="lscl">${esc(x.issue)}</b><span class="tag ${c}">${l}</span>${dirty?'<span class="tag warn">Đang sửa, chưa lưu</span>':x.draft?'<span class="tag">Có bản nháp</span>':''}${x.mock?'<span class="tag warn" title="Kết quả mô phỏng, không phải AI thật">Mô phỏng</span>':''}</div>
+    ${to?`<div class="small lscl">${to}</div>`:''}<div class="lscl"><span class="small muted">Lưu ý:</span> ${esc(note||'(trống)')}</div>
+    <div class="lsfoot">${x.can_edit&&s?`<button class="btn small primary" onclick="evRun(this,()=>lsPre(${x.id}))">Xem trước khi duyệt</button>`:''}<button class="btn small lstgl" aria-expanded="false"${x.can_edit&&!s?' title="Chọn bước rồi mới duyệt được"':''} onclick="lsTgl(${x.id},true)">${x.can_edit?'Xem chi tiết / chỉnh sửa':'Xem chi tiết'}</button></div></article>`}
+// Thẻ một ý, dùng chung cho Chờ xét và Chi tiết bài
+function lsIdea(x){const pd=!state.wf.ls.post&&x.state==='pending';if(pd&&!(state.wf.ls.open||{})[x.id])return lsMini(x);
+  const k=x.link,ap=x.applied,row=(t,v)=>v?`<div><dt>${t}</dt><dd>${v}</dd></div>`:'',rv=!state.wf.ls.post;
+  const[c,l]=x.state==='pending'?LS_ST[x.status]||LS_ST.unsure:ap&&!ap.active?['','Ngừng áp dụng']:ap&&ap.target.stale?['warn','Cần xác minh lại']:LS_RS[x.state]||['',x.state];
+  const to=k?lsTo(k):x.status==='new'?`Chưa có quy trình phụ trách${x.new_name?`. Đề xuất xây dựng: <b>${esc(x.new_name)}</b>`:''}`:'Chưa rõ thuộc quy trình nào';
+  const res=ap?`<dl>${row('Lưu ý cho người làm',`<b>${esc(ap.note)}</b>`)}${row('Hiện ở',lsTo(ap.target))}${ap.active?row('Tạm ẩn ở phiếu mới',ap.target.stale&&esc(ap.target.stale)+'. Phiếu mới chưa hiện lưu ý này cho tới khi xác minh lại.'):row('Lý do ngừng',esc(ap.stop_reason||''))}</dl>`
+    :x.merged?`<dl>${x.merged.active?row('Đã gộp vào lưu ý',`<b>${esc(x.merged.note)}</b>`):row('Đã gộp','Lưu ý đã gộp vào nay ngừng áp dụng hoặc tạm ẩn, không còn hiện cho người làm.')}${row('Ở bước',x.merged.target&&lsTo(x.merged.target))}</dl>`
+    :x.state==='rejected'||x.state==='build'?`<dl>${row(x.state==='build'?'Ghi chú cho BA':'Lý do từ chối',esc(x.reason_out||''))}</dl>`:'';
+  const ed=(x.state==='pending'||x.state==='build'||ap&&ap.active)&&x.can_edit?x.state==='build'&&!lsFm(x).open&&!lsFm(x).mode?`<div><button class="btn small" onclick="lsUp(${x.id},'open',true)">Đã có quy trình, chọn bước…</button></div>`:lsEdHTML(x):x.why_ro&&(x.state==='pending'||x.state==='build')?`<p class="small muted" style="margin:0">${esc(x.why_ro)}.</p>`:'';
+  const re=(x.state==='rejected'||x.state==='build'||x.state==='merged')&&x.can_close&&!lsFm(x).mode?`<div><button class="btn small" onclick="evRun(this,()=>lsAct(${x.id},'reopen'))">Đưa về chờ xét</button></div>`:'';
+  return `<article class="card lsai" id="lsI${x.id}" aria-label="Ý ${x.no}"><div class="lsph"><b>${rv?`${esc(x.post_name)} · ý ${x.no}`:`Ý ${x.no}`}</b>${rv&&x.round_title?`<span class="tag">${esc(x.round_title)}</span>`:''}<span class="tag ${c}">${l}</span>${x.draft&&x.state==='pending'?'<span class="tag">Có bản nháp</span>':''}${rv&&x.mock?'<span class="tag warn">Mô phỏng, không phải AI thật</span>':''}${rv?`<span class="lsfoot lspt"><button class="btn small" onclick="lsOpen(${x.post_id})">Xem cả bài</button>${pd?`<button class="btn small lstgl" aria-expanded="true" onclick="lsTgl(${x.id},false)">Thu gọn</button>`:''}</span>`:''}</div><blockquote>${esc(x.quote)}</blockquote>
+    <dl>${row('Vấn đề',esc(x.issue))}${row('LB AI đề xuất bước',to+(x.why.length?`<ul class="small">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''))}${row('Vì sao chọn',esc(x.reason))}${row('LB AI đề xuất lưu ý',esc(x.note))}</dl>${res}${ed}${re}${lsHist(x)}</article>`}
+async function lsRSet(k,v){const L=state.wf.ls,o=L[k];L[k]=v;try{await lsLoad();wfDraw()}catch(e){L[k]=o}}
+function lsRevHTML(){const L=state.wf.ls,R=L.r,st=L.rst||'pending',opt=(v,l,c)=>`<option value="${esc(v)}"${v===(c||'')?' selected':''}>${esc(l)}</option>`;
+  const ro=R.readonly?`<div class="card lsro lscol"><b>Bạn đang ở chế độ chỉ xem.</b> Bạn xem được bài gửi nhưng chưa được chỉ định quản trị quy trình nào, nên không duyệt hay từ chối được. Muốn duyệt, nhờ quản trị thêm bạn vào phần Quản trị của quy trình cần duyệt, hoặc cấp quyền Quản lý quy trình.</div>`:'';
+  return `${ro}<div class="wfbar"><div class="wfsegs" role="group" aria-label="Lọc theo trạng thái">${R.counts.map(c=>`<button class="wfseg${c.key===st?' on':''}" style="white-space:nowrap" onclick="lsRSet('rst','${c.key}')" aria-pressed="${c.key===st}">${esc(c.name)} (${c.n})</button>`).join('')}</div></div>
+    <div class="lsbar"><select class="f" onchange="lsRSet('rtp',this.value)" aria-label="Lọc theo quy trình">${opt('','Mọi quy trình',L.rtp)}${R.tpls.map(t=>opt(t.code,t.name,L.rtp)).join('')}</select></div>
+    ${st==='build'&&R.items.length?'<p class="small muted">Các việc chưa có quy trình phụ trách, để BA xây dựng. CRM không tự tạo quy trình.</p>':''}
+    ${st==='pending'&&R.items.some(x=>x.mock)?'<p class="small muted lstg">Ý gắn nhãn “Mô phỏng” do bộ mô phỏng tách ra, không phải AI thật.</p>':''}<div class="lscol">${R.items.map(lsIdea).join('')||lsEmpty('Không có ý nào ở mục này.')}${R.total>R.items.length?`<p class="small muted">Đang hiện ${R.items.length}/${R.total} ý mới nhất. Lọc theo quy trình để xem bớt.</p>`:''}</div>`}
+function lsDetHTML(){const L=state.wf.ls,D=L.p,a=D.ai,st=a?a.status:'',can=D.mode==='mock'||D.mode==='live',n=D.ideas.length;
+  const btn=can&&st!=='done'&&st!=='running'?`<button class="btn primary" onclick="evRun(this,lsRun)">${ic('sparkle')} ${st==='error'?'Thử lại':'Phân tích với LB AI'}</button>`:'';
+  const off=can?'':`<div class="card muted">${D.mode==='nokey'?'Chưa nhập khoá API cho trợ lý LB AI.':'Phân tích bằng LB AI đang tắt.'} ${D.admin?D.mode==='nokey'?'Nhập ở nút cài đặt trong khung Trợ lý ảo LB.':'<button class="btn small" onclick="lsAiOn(true)">Bật</button>':'Cần dùng thì nhờ quản trị bật.'}</div>`;
+  const body=st==='running'?`<div class="card" role="status" aria-busy="true">LB AI đang phân tích, thường mất dưới một phút. Có thể rời trang rồi quay lại xem.</div>`
+    :st==='error'?`<div class="lserr" role="alert">${esc(a.error)}. Bài gốc không bị ảnh hưởng.</div>${off}`
+    :st==='done'?(n?D.ideas.map(lsIdea).join(''):lsEmpty('Không có ý cụ thể nào để đưa vào quy trình.'))+(a.dropped?`<p class="small muted">CRM đã bỏ ${a.dropped} ý vì trích dẫn không khớp bài gốc hoặc thiếu nội dung.</p>`:'')
+    :off||lsEmpty('Chưa phân tích. LB AI sẽ tách bài thành từng ý và đề xuất bước liên quan.');
+  return wfTb(`<button class="btn" onclick="lsBack()">‹ ${L.tab==='rev'?'Chờ xét':L.tab==='lib'?'Kho kinh nghiệm':L.rep?'Báo cáo đợt':'Tổng hợp'}</button><h2 class="wftt">Chi tiết bài</h2>`,btn)
+    +`<div class="ls2"><section><h3 class="wfh">Nguyên văn</h3>${lsPost(D.post,1,1)}</section><section aria-live="polite"><h3 class="wfh">Kết quả${st==='done'?` · ${n} ý · ${D.todo} cần phân loại`:''}${a&&a.mock?' <span class="tag warn">Kết quả mô phỏng, không phải AI thật</span>':''}</h3>
+    ${st==='done'&&n?'<p class="small muted" style="margin:0 0 8px">Duyệt từng ý. Chỉ lưu ý được duyệt mới hiện cho người làm; hướng dẫn bước không đổi.</p>':''}${body}${D.admin&&D.mode==='live'?'<p class="small"><button class="btn small" onclick="lsAiOn(false)">Tắt phân tích bằng LB AI</button></p>':''}</section></div>`}
+// Ô viết: chữ đang viết dở được giữ (theo tài khoản) nếu lỡ đóng cửa sổ. Không đặt maxlength để không tự cắt chữ khi dán
+const lsDrafts=()=>{const W=state.wf,u=state.user.username;if(!W.lsDr||W.lsDr.u!==u)W.lsDr={u,t:{}};return W.lsDr.t};
+const LS_PH='Ví dụ: Tài liệu in xong sát giờ nên thiếu 20 bộ. Lần sau chốt file in trước 3 ngày.';
+function lsForm(key,head,back){const u=state.user;evModal(`${head}<p class="small muted" style="margin:0 0 10px">Người gửi: <b>${esc(u.display_name||u.username)}</b>${u.dept?' · '+esc(WF_DEPT[u.dept]||u.dept):''}</p>
+    <label class="lb"><span>Nội dung <span class="lsreq" aria-hidden="true">*</span></span><span class="small muted" id="lsHint" style="display:block;font-weight:400">Bạn gặp chuyện gì? Lần sau nên làm gì khác?</span><textarea class="f" id="lsBody" aria-describedby="lsHint" rows="8" placeholder="${LS_PH}" aria-required="true">${esc(lsDrafts()[key]||'')}</textarea></label>
+    <div class="lserr" id="lsErr" role="alert" hidden></div>
+    <div class="row"><button class="btn" onclick="${back||'closeModal()'}">Huỷ</button><button class="btn primary" onclick="evRun(this,lsSend)">Gửi</button><span class="small muted">Gửi xong không sửa được</span></div>`);
+  const b=$('#lsBody');b.oninput=()=>{lsDrafts()[key]=b.value;$('#lsErr').hidden=true};b.focus()}
+function lsWrite(rid,rd){const r=rd||rid&&state.wf.ls.d.rounds.find(x=>x.id===rid);state.wf.lsW={key:'r'+(rid||0),url:'/wf/lessons',body:{round_id:rid||null}};
+  lsForm(state.wf.lsW.key,r?`<h2>${esc(r.title)}</h2><p class="small muted" style="margin:0 0 6px">${r.event_name?'Sự kiện: '+esc(r.event_name)+' · ':''}Hạn ${dmy(r.deadline)}</p>${r.note?`<p class="lsbody" style="margin:0 0 6px">${esc(r.note)}</p>`:''}`
+    :'<h2>Gửi tự do</h2><p class="small muted" style="margin:0 0 6px">Viết về nhiều phòng trong một bài cũng được, không cần chọn quy trình.</p>')}
+// Lưu ý đã duyệt cho bước đang làm (chỉ chữ, không kèm nguồn): hiện 3, còn lại bấm xem thêm
+const wfTips=A=>{const li=B=>`<ul>${B.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;return A&&A.length?`<div class="wftips"><b>Kinh nghiệm & lưu ý (${A.length})</b>${li(A.slice(0,3))}${A.length>3?`<details><summary>Xem thêm ${A.length-3} lưu ý</summary>${li(A.slice(3))}</details>`:''}</div>`:''};
+function lsImprove(){const t=state.wf.cur;state.wf.lsW={key:'t'+t.id,url:'/wf/lessons/tickets/'+t.id,body:{},tid:t.id};
+  lsForm('t'+t.id,`<h2>Góp ý cải tiến</h2><p class="small muted" style="margin:0 0 10px">Phiếu <b>${esc(t.code)}</b> · ${esc(t.tpl_name)} (phiên bản ${t.tver}) · không làm thay đổi phiếu</p>
+    <label class="lb">Góp ý cho bước<select class="f" id="lsStep">${t.steps.map((s,i)=>`<option value="${esc(s.id||'')}"${i===t.step?' selected':''}>${i+1}. ${esc(s.name)}</option>`).join('')}</select></label>`,`wfOpen(${t.id})`)}
+// Gửi lỗi (mất mạng, đợt vừa đóng…): giữ nguyên cửa sổ và chữ đã viết. Gửi xong: mở lại bài vừa gửi
+async function lsSend(){const w=state.wf.lsW,v=$('#lsBody').value,er=m=>{const e=$('#lsErr');if(e){e.textContent=m;e.hidden=false}};if(!v.trim()){er('Nhập nội dung rồi bấm Gửi.');$('#lsBody').focus();return}
+  let r;try{r=await api(w.url,{method:'POST',body:{...w.body,...($('#lsStep')?{step_id:$('#lsStep').value}:{}),body:v},busy:'Đang gửi…'})}
+  catch(e){er(`Chưa gửi được: ${e instanceof TypeError?'mất kết nối, thử lại sau':e.message}. Nội dung vẫn được giữ ở đây.`);return}
+  const h=r.dup?'Bạn đã gửi đúng nội dung này rồi':'Đã gửi';delete lsDrafts()[w.key];closeModal();toast(h,r.dup?'':'ok');if(!w.tid){lsTodo();await wfReload()}
+  const d=await api('/wf/lessons').catch(()=>null),p=d&&d.posts.find(x=>x.id===r.id);if(d)lsSt().d=d;if(p)lsShow(h,[p],0,w.tid?`<button class="btn primary" onclick="wfOpen(${w.tid})">Về phiếu</button>`:'')}
+// Tạo đợt: trưởng phòng chỉ thấy phòng mình (máy chủ kiểm lại)
+function lsNew(){const D=state.wf.ls.d,c=D.can,P=wfPeople().filter(p=>c.all||p.dept===c.dept),dl=new Date(Date.now()+7*864e5+7*36e5).toISOString().slice(0,10);
+  const ds=[...new Set(P.map(p=>p.dept).filter(Boolean))].sort((a,b)=>(WF_DEPT[a]||a).localeCompare(WF_DEPT[b]||b,'vi'));
+  evModal(`<h2>Tạo đợt góp kinh nghiệm</h2><label class="lb">Tên đợt<input class="f" id="lsT" maxlength="160" placeholder="VD: Kinh nghiệm tháng 12"></label>
+    <div class="lsbar"><label class="lb">Hạn gửi<input class="f" type="date" id="lsDl" value="${dl}"></label>${D.events.length?`<label class="lb">Sự kiện (không bắt buộc)<select class="f" id="lsEv"><option value="">Không gắn sự kiện</option>${D.events.map(e=>`<option value="${e.id}">${esc(e.name)}${e.date?' · '+dmy(e.date):''}</option>`).join('')}</select></label>`:''}</div>
+    <div class="lb">Phòng ban tham gia</div><div class="lsck" id="lsDs">${ds.map(d=>`<label><input type="checkbox" value="${esc(d)}" onchange="lsCnt()"> ${esc(WF_DEPT[d]||d)}</label>`).join('')}</div>
+    <div class="lb">Thêm từng người</div><input class="f" placeholder="Gõ tên để tìm" aria-label="Tìm người" oninput="lsFind(this.value)" style="width:100%"><div class="lsck lsppl" id="lsUs">${P.map(p=>`<label data-n="${esc(evNoAcc(p.name))}"><input type="checkbox" value="${esc(p.username)}" data-d="${esc(p.dept||'')}" onchange="lsCnt()"> ${esc(p.name)}</label>`).join('')}</div>
+    <label class="lb">Gợi ý nội dung (không bắt buộc)<textarea class="f" id="lsN" rows="2"></textarea></label>
+    <div class="row"><button class="btn primary" onclick="evRun(this,lsCreate)">Tạo đợt</button><button class="btn" onclick="closeModal()">Huỷ</button><span class="small muted" id="lsC" aria-live="polite"></span></div>`);lsCnt();$('#lsT').focus()}
+const lsPicked=id=>[...document.querySelectorAll(`#${id} input:checked`)].map(x=>x.value);
+function lsCnt(){const d=lsPicked('lsDs'),n=[...document.querySelectorAll('#lsUs input')].filter(x=>x.checked||x.dataset.d&&d.includes(x.dataset.d)).length;$('#lsC').textContent=n?`${n} người tham gia`:'Chưa chọn ai'}
+function lsFind(v){const q=evNoAcc(v);document.querySelectorAll('#lsUs label').forEach(l=>{l.hidden=!!q&&!l.dataset.n.includes(q)})}
+async function lsCreate(){const title=wfNeed('lsT','Nhập tên đợt');if(!title)return;const depts=lsPicked('lsDs'),users=lsPicked('lsUs');if(!depts.length&&!users.length)return toast('Chọn phòng ban hoặc người tham gia','err');
+  const r=await api('/wf/lessons/rounds',{method:'POST',body:{title,deadline:$('#lsDl').value,event_id:$('#lsEv')&&+$('#lsEv').value||null,depts,users,note:$('#lsN').value}});
+  closeModal();toast(`Đã tạo đợt cho ${r.members} người`,'ok');const L=state.wf.ls;L.tab='sum';L.dept='';await lsSet('show',String(r.id))}
+function lsEdit(){const r=state.wf.ls.s.round;evModal(`<h2>Sửa đợt góp kinh nghiệm</h2><label class="lb">Tên đợt<input class="f" id="lsT" maxlength="160" value="${esc(r.title)}"></label><label class="lb">Hạn gửi<input class="f" type="date" id="lsDl" value="${esc(r.deadline)}"></label>
+    <label class="lb">Gợi ý nội dung<textarea class="f" id="lsN" rows="2">${esc(r.note||'')}</textarea></label>
+    <div class="row"><button class="btn primary" onclick="evRun(this,()=>lsEditSave(${r.id}))">Lưu</button><button class="btn" onclick="evRun(this,()=>lsEditSave(${r.id},${!r.closed}))">${r.closed?'Mở lại đợt':'Đóng đợt'}</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`)}
+async function lsEditSave(id,closed){const title=wfNeed('lsT','Nhập tên đợt');if(!title)return;
+  await api('/wf/lessons/rounds/'+id,{method:'POST',body:closed===undefined?{title,deadline:$('#lsDl').value,note:$('#lsN').value}:{closed}});closeModal();await wfReload()}
 // ---- Cài đặt quy trình (quản lý quy trình) ----
 function wfSettings(){const W=state.wf,tp=W.meta.templates.find(t=>t.code===W.tpl);
   const steps=structuredClone(tp.steps).map(s=>{const w=s.who||{};if(w.type==='user'||w.type==='pick'&&w.value)s.who={type:w.type==='user'?'people':'pick',...wfWhoGrp(w)};return s});   // kiểu cũ → danh sách chỉ định
@@ -2175,7 +2450,7 @@ function wfSetDraw(){const W=state.wf,E=W.edit,tp=W.meta.templates.find(t=>t.cod
       <label>Ô xác nhận</label>${inp(i,'check',s.check,'VD Đã đóng gói đủ hàng','Ô xác nhận')}
       ${i>0?`<label>Kết quả khác</label><div class="wfssr">${inp(i,'alt.label',(s.alt||{}).label,'VD Giao chưa thành công','Nút kết quả khác',' style="flex:1;min-width:160px"')}<select class="f" data-i="${i}" data-k="alt.to" onchange="wfSetCh(this)" aria-label="Trả về bước" style="width:110px">${E.steps.slice(0,i).map((x,j)=>`<option value="${j}"${((s.alt||{}).to??i-1)===j?' selected':''}>về bước ${j+1}</option>`).join('')}</select></div>`:''}
       <span></span><div class="wfssr"><label class="row small" style="gap:6px"><input type="checkbox" data-i="${i}" data-k="need_invoice" ${s.need_invoice?'checked':''} onchange="wfSetCh(this)"> Cần hoá đơn KiotViet</label>${i<E.steps.length-1?`<label class="row small" style="gap:6px"><input type="checkbox" data-i="${i}" data-k="pick" ${s.pick?'checked':''} onchange="wfSetCh(this)"> Chọn người làm bước sau</label>`:''}</div>`:''}
-      <span></span><div class="wfssr"><button class="btn small" onclick="wfSetMore(${i})" aria-expanded="${!!more}">${more?'Ẩn tuỳ chọn thêm':'Tuỳ chọn thêm'}</button>${E.steps.length>1?`<button class="btn small" onclick="wfSetDel(${i})" style="margin-left:auto">${ic('x')} Xoá bước</button>`:''}</div></div>`};
+      <span></span><div class="wfssr"><button class="btn small" onclick="wfSetMore(${i})" aria-expanded="${!!more}">${more?'Ẩn tuỳ chọn thêm':'Tuỳ chọn thêm'}</button>${i>0?`<button class="btn small" onclick="wfSetMove(${i},-1)">Chuyển lên</button>`:''}${i<E.steps.length-1?`<button class="btn small" onclick="wfSetMove(${i},1)">Chuyển xuống</button>`:''}${E.steps.length>1?`<button class="btn small" onclick="wfSetDel(${i})" style="margin-left:auto">${ic('x')} Xoá bước</button>`:''}</div></div>`};
   // bảng phân công: mỗi bước một hàng, ai làm / ai quản lý / ai được xem; bấm hàng để mở và chọn người
   const gs=g=>wfGrpText(g)?wfGrpShort(g):'',cell=(x,bad)=>`<span class="wfsc${x?'':' none'}${bad?' bad':''}" title="${esc(x)}">${esc(x||'—')}</span>`;
   const whoTxt=s=>{const w=s.who||{},g=wfWhoGrp(w);return w.type==='pick'?(gs(g)?gs(g)+' · bước trước chọn':''):w.type==='people'||w.type==='user'?gs(g):wfWho(s)};
@@ -2257,8 +2532,13 @@ function wfPkSel(path,v){state.wf.edit.pk='';wfGrpAdd(path,v)}
 function wfPkClose(focus){const E=state.wf&&state.wf.edit;if(E)E.pk='';const p=document.querySelector('.wfpkp');if(!p)return;const b=p.previousElementSibling;p.remove();if(b){b.setAttribute('aria-expanded','false');if(focus)b.focus()}}   // gỡ ô chọn, không vẽ lại (giữ lượt bấm)
 document.addEventListener('mousedown',e=>{if(document.querySelector('.wfpkp')&&!e.target.closest('.wfpk'))wfPkClose()});
 function wfSetAdd(){wfSetCfg();const E=state.wf.edit;E.steps.push({name:'Bước mới',mode:'do',who:{type:'people',depts:[],users:[]},hours:4});E.open=E.steps.length-1;wfSetKeep()}
-function wfSetDel(i){wfSetCfg();const E=state.wf.edit;E.steps.splice(i,1);E.open=-1;E.more={};E.pk='';
-  E.steps.forEach((s,j)=>{if((s.who||{}).type==='pick'){if(j)E.steps[j-1].pick=true;else wfWhoType(s,'people')}});wfSetKeep()}   // giữ "bước trước chọn" hợp lệ sau khi xoá
+// Đổi chỗ / xoá bước: "kết quả khác" vẫn trỏ đúng bước cũ (luôn là bước phía trước), "bước trước chọn" luôn đi với bước liền trước
+function wfSetArr(fn){wfSetCfg();const E=state.wf.edit,S=E.steps,isP=s=>s&&(s.who||{}).type==='pick',to=new Map(S.filter(s=>s.alt).map(s=>[s,S[s.alt.to]])),pk=S.filter((s,i)=>s.pick&&isP(S[i+1]));
+  fn(S);pk.forEach(s=>{s.pick=false});E.more={};E.pk='';
+  S.forEach((s,j)=>{if(isP(s)){if(j)S[j-1].pick=true;else wfWhoType(s,'people')}
+    if(s.alt&&to.has(s)){const k=S.indexOf(to.get(s));if(!j)delete s.alt;else s.alt={...s.alt,to:k>=0&&k<j?k:j-1}}})}
+function wfSetMove(i,d){wfSetArr(S=>S.splice(i+d,0,S.splice(i,1)[0]));state.wf.edit.open=i+d;wfSetKeep()}
+function wfSetDel(i){wfSetArr(S=>S.splice(i,1));state.wf.edit.open=-1;wfSetKeep()}
 async function wfSetSave(){wfSetCfg();const W=state.wf;const r=await api('/wf/templates/'+W.tpl,{method:'POST',body:W.edit}).catch(()=>null);if(!r)return;closeModal();workflow()}
 async function wfIngest(){wfSetCfg();const W=state.wf;const s=await api('/wf/templates/'+W.tpl,{method:'POST',body:{cfg:W.edit.cfg},quiet:true}).catch(()=>null);if(!s)return;
   const r=await api('/wf/ingest',{method:'POST',body:{}}).catch(()=>null);if(!r)return;

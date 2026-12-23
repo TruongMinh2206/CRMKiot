@@ -278,6 +278,11 @@ DEFAULT_TEMPLATES = [   # (mã, tên, nhóm, tiền tố mã phiếu, các bư�
         _s("Kế toán theo dõi, thống kê kết quả", "Bước 6", "KT", 0),
         _s("HCNS thông báo và trao thưởng", "Bước 7", "HCNS", 0)]),
 ]
+# ID bước của mẫu dựng sẵn: s1, s2… theo thứ tự ban đầu. Sau này đổi thứ tự / chèn bước trong code thì ghi rõ "id" cho từng bước
+# để góp ý đã gửi vẫn gắn đúng bước.
+for _t in DEFAULT_TEMPLATES:
+    for _i, _st in enumerate(_t[4]):
+        _st.setdefault("id", f"s{_i + 1}")
 
 
 def _now():
@@ -339,8 +344,67 @@ def work_minutes(a, b, hol=None):
 # ---------------------------------------------------------------------------
 # Mẫu quy trình
 # ---------------------------------------------------------------------------
+STEP_ID = re.compile(r"s[1-9]\d{0,5}")
+
+
+def fill_step_ids(steps, prev, known):
+    """Gắn ID ổn định cho từng bước (duy nhất trong một quy trình, không dùng lại ID của bước đã xoá).
+    steps: các bước mới; prev: các bước phiên bản liền trước; known: mọi ID quy trình này từng dùng.
+    Bước đã có ID hợp lệ thì giữ. Bước chưa có ID: khớp với phiên bản trước theo tên; không khớp thì theo cùng vị trí khi
+    số bước, người làm và cách làm không đổi (chỉ đổi tên); còn lại là bước mới."""
+    out, used = [], set()
+    for s in steps:
+        s = dict(s)
+        if s.get("id") not in known or s["id"] in used:
+            s.pop("id", None)
+        else:
+            used.add(s["id"])
+        out.append(s)
+
+    def take(s, p):
+        if "id" not in s and p.get("id") and p["id"] not in used:
+            s["id"] = p["id"]
+            used.add(p["id"])
+
+    for s in out:
+        for p in prev:
+            if p["name"] == s["name"]:
+                take(s, p)
+    if len(prev) == len(out):
+        for s, p in zip(out, prev):
+            if p.get("who") == s.get("who") and p.get("mode") == s.get("mode"):
+                take(s, p)
+    n = max([int(x[1:]) for x in known | used] + [0])
+    for s in out:
+        if "id" not in s:
+            n += 1
+            s["id"] = f"s{n}"
+    return out
+
+
+def _all_ids(tp):
+    return {s["id"] for v in [tp["steps"], *tp["vers"].values()] for s in v if STEP_ID.fullmatch(str(s.get("id") or ""))}
+
+
+def _migrate_step_ids(con):
+    """Quy trình lưu từ trước khi có ID bước: gắn ID cho mọi phiên bản, từ cũ đến mới. Chỉ thêm "id" vào các bước; phiếu, số
+    phiên bản, thứ tự và nội dung bước giữ nguyên. Chạy lại không đổi gì."""
+    for r in con.execute("SELECT code, ver, steps, vers FROM wf_templates").fetchall():
+        tp = {"steps": json.loads(r["steps"] or "[]"), "vers": json.loads(r["vers"] or "{}")}
+        if all(s.get("id") for v in [tp["steps"], *tp["vers"].values()] for s in v):
+            continue
+        known, prev = _all_ids(tp), []
+        for k in sorted(tp["vers"], key=int):
+            prev = tp["vers"][k] = fill_step_ids(tp["vers"][k], prev, known)
+            known |= {s["id"] for s in prev}
+        steps = fill_step_ids(tp["steps"], tp["vers"].get(str(r["ver"]), prev), known)
+        con.execute("UPDATE wf_templates SET steps=?, vers=? WHERE code=?",
+                    (json.dumps(steps, ensure_ascii=False), json.dumps(tp["vers"], ensure_ascii=False), r["code"]))
+
+
 def seed():
     with db.cursor() as con:
+        _migrate_step_ids(con)
         for i, (code, name, grp, prefix, steps) in enumerate(DEFAULT_TEMPLATES):
             js = json.dumps(steps, ensure_ascii=False)
             con.execute("""INSERT OR IGNORE INTO wf_templates(code,name,grp,prefix,ver,steps,vers,cfg,active,position,updated)
@@ -388,9 +452,9 @@ def steps_of(t, tp=None):
     v = tp["vers"].get(str(t["tver"]))
     if not v or t["tver"] == tp["ver"]:
         return tp["steps"]
-    cur = tp["steps"]
+    cur = {s.get("id"): s for s in tp["steps"]}         # ghép theo ID bước: đổi thứ tự không gán nhầm người sang bước khác
     return [{**{k: x for k, x in s.items() if k not in ROLE_KEYS},
-             **({k: cur[i][k] for k in ROLE_KEYS if k in cur[i]} if i < len(cur) else {})} for i, s in enumerate(v)]
+             **{k: x for k, x in cur.get(s.get("id"), s).items() if k in ROLE_KEYS}} for s in v]      # bước nay đã bỏ: giữ người của bản cũ
 
 
 # ---------------------------------------------------------------------------
@@ -716,6 +780,11 @@ def _file_counts(tid=None):
     return {(r["ticket_id"], r["step"]): r["n"] for r in db.rows(q, (EXTRA_FILE, tid) if tid else (EXTRA_FILE,))}
 
 
+def _can_skip_files(user, t, tp=None):
+    """Chuyển bước khi còn thiếu ảnh / chứng từ bắt buộc: chỉ quản trị quy trình và Ban giám đốc (phải xác nhận, ghi lịch sử)."""
+    return _admin_of(user, t, tp) or (user.get("dept") or "").upper() == BOSS
+
+
 def _files_need(t, st, fc):
     """Còn thiếu bao nhiêu file bắt buộc ở bước đang làm."""
     f = (st or {}).get("files") or {}
@@ -744,14 +813,34 @@ def _card(t, st, user, names, ppl, now, hol, fc=None, tp=None):
             "todo": is_todo(user, t, st, ppl), "alert": t.get("alert") if t["status"] == "open" else None,
             "waiting": waiting(t, st), "hold": t["_data"].get("hold"),
             "base": (t["_data"].get("base") or {}).get("id"),    # phiếu lấy từ Base (chạy song song): mã nhiệm vụ Base
-            "files_need": _files_need(t, st, fc)}
+            "files_need": _files_need(t, st, fc), "skip_files": _can_skip_files(user, t, tp)}
+
+
+def nav(user, tps=None):
+    """Mục con của Quy trình ở menu trái: ai thấy Báo cáo, trang mở khi bấm chữ Quy trình, số ý kinh nghiệm chờ chính người này xét.
+    Chỉ để hiển thị — quyền xem dữ liệu vẫn do từng API kiểm."""
+    from . import lessons, lessons_review          # hai mô-đun này dùng lại workflow nên nạp ở đây
+    tps = templates() if tps is None else tps
+    rounds = lessons._scope(user) != set()          # xem được báo cáo đợt góp kinh nghiệm (mọi phòng hoặc phòng mình)
+    ops = any(sees_all(user, tp, public=False) for tp in tps)
+    if user.get("role") == "admin":
+        home = "list"
+    elif (user.get("dept") or "").upper() == BOSS and (ops or rounds):
+        home = "dash"
+    elif can(user, "work_manage"):      # trưởng phòng, kể cả khi kiêm quản trị một quy trình
+        home = "todo"
+    else:
+        home = "list" if any(is_admin(user, tp) for tp in tps) or is_manager(user) else "todo"
+    return {"home": home, "report": ops or rounds, "ops": ops, "rounds": rounds, "ideas": lessons_review.badge(user)}
 
 
 @router.get("")
 def overview(user=Depends(current_user)):
+    from . import lessons
     ppl = people()
     mgr = is_manager(user)
     tps = templates()
+    menu = nav(user, tps)
     cnt, now, me = {}, _now(), user["username"]
     created = approve = 0
     load, jam = {}, {}
@@ -789,6 +878,8 @@ def overview(user=Depends(current_user)):
                "tickets": db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (t["code"],))["n"]}
               for t in db.rows("SELECT code,name,grp,prefix FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
     return {"templates": tps, "hidden": hidden, "manage": mgr, "me": user["username"], "created": created, "approve": approve,
+            "lessons": lessons.pending(me),                             # đợt góp kinh nghiệm mình chưa gửi bài (số trên thẻ Kinh nghiệm)
+            "ideas": menu["ideas"], "nav": menu,                          # số ý kinh nghiệm chờ mình xét; None = không có quyền duyệt
             "modes": MODES, "who": WHO,
             "approvers": APPROVERS, "sources": SOURCES,
             "field_types": FIELD_TYPES,
@@ -955,13 +1046,14 @@ def my(kind: str = "todo", days: int = 30, user=Depends(current_user)):
 
 @router.get("/count")
 def count(user=Depends(current_user)):
-    """Số phiếu đang chờ chính mình xử lý (như "Việc của tôi"), hiện cạnh mục Quy trình ở menu trái."""
-    tps, ppl, n = {t["code"]: t for t in templates()}, people(), 0
+    """Số trên menu trái: phiếu đang chờ chính mình xử lý (như "Việc của tôi"), ý kinh nghiệm chờ mình xét; và mục con nào được hiện."""
+    L = templates()
+    tps, ppl, n = {t["code"]: t for t in L}, people(), 0
     for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):
         tp = tps.get(t["tpl"])
         if tp and is_todo(user, t, _cur(t, steps_of(_load(t), tp)), ppl):
             n += 1
-    return {"todo": n}
+    return {"todo": n, **nav(user, L)}
 
 
 @router.get("/tickets/{tid}")
@@ -999,10 +1091,12 @@ def ticket(tid: int, user=Depends(current_user)):
     rets = c["kv_returns"] = _returns_of(t, inv) if t["tpl"] == "hoankho" else []
     c["related"] = _related(t, user, ppl)
     files = db.rows("SELECT * FROM wf_files WHERE ticket_id=? AND removed IS NULL ORDER BY id", (tid,))
+    from . import lessons_review          # nạp ở đây vì lessons_review dùng lại workflow
+    c["tips"] = lessons_review.for_step(t["tpl"], st) if st else []        # lưu ý đã duyệt cho bước đang làm
     mgr = is_admin(user, tp)
     sb = (t["_data"].get("sent") or {}).get(str(t["step"])) if c["waiting"] else None
     c.update(fields_def=tp.get("fields") or [], fields=t["_data"].get("fields") or {})
-    c.update(steps=steps, log=log, lines=lines, tpl_name=tp["name"], who_done={k: names.get(v, v) for k, v in (t["_data"].get("who") or {}).items()},
+    c.update(steps=steps, tver=t["tver"], log=log, lines=lines, tpl_name=tp["name"], who_done={k: names.get(v, v) for k, v in (t["_data"].get("who") or {}).items()},
              pool=[{"username": u, "name": names.get(u, u)} for u in (pool(t, st, ppl) if st else [])],
              approvers=[names.get(u, u) for u in approvers(st, ppl)] if st and st.get("mode") == "review" else [],
              sent_by=names.get(sb, sb) if sb else None,
@@ -1484,11 +1578,17 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
         if miss:
             raise HTTPException(400, "Bổ sung ô bắt buộc trước khi chuyển bước: " + ", ".join(miss))
         fcfg = {} if sent else (st.get("files") or {})          # đã gửi duyệt: điều kiện đã kiểm khi người làm gửi
+        skipped = ""
         if fcfg.get("min"):                      # ảnh / chứng từ bắt buộc: đếm riêng bước này (ảnh ở bước khác không tính)
             n = _file_counts(tid).get((tid, frm), 0)
             if n < int(fcfg["min"]):
-                raise HTTPException(400, f"Cần tải lên ít nhất {fcfg['min']} file \"{fcfg.get('label') or 'Ảnh / chứng từ'}\" "
-                                         f"ở bước này trước khi chuyển (hiện có {n})")
+                lb = fcfg.get("label") or "Ảnh / chứng từ"
+                if not (body.get("skip_files") and _can_skip_files(user, t)):     # nhân viên: không có ngoại lệ
+                    raise HTTPException(400, f"Cần tải lên ít nhất {fcfg['min']} file \"{lb}\" "
+                                             f"ở bước này trước khi chuyển (hiện có {n})")
+                skipped = f"Chuyển bước khi chưa đủ \"{lb}\" ({n}/{fcfg['min']} file)"
+        if skipped:                              # ghi vào lịch sử phiếu để tra lại ai đã cho qua
+            note = f"{skipped} — {note}" if note else skipped
         if st.get("need_invoice") and not t.get("invoice_code"):
             inv = (body.get("invoice_code") or "").strip().upper()
             if not inv:
@@ -1549,7 +1649,14 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
     if msg is None:
         msg, turn = _step_msg(t, steps[t["step"]]["name"], turn, _watchers(t, ppl), me)
     _set_live(request, msg, None, turn)
-    return {"ok": True, "status": t["status"], "step": t["step"], "assignee": t.get("assignee")}
+    out = {"ok": True, "status": t["status"], "step": t["step"], "assignee": t.get("assignee")}
+    if t["status"] == "open" and t["step"] > frm:            # bước vừa tới có lưu ý và người bấm vẫn xem được phiếu: báo số lưu ý
+        from . import lessons_review          # nạp ở đây vì lessons_review dùng lại workflow
+        now_st = steps[t["step"]]
+        n = len(lessons_review.for_step(t["tpl"], now_st)) if visible(user, t, now_st, ppl) else 0
+        if n:
+            out["next_tips"] = n
+    return out
 
 
 @router.post("/tickets/{tid}/assign")
@@ -1807,7 +1914,8 @@ def _clean_steps(steps):
             hours = 0
         if hours and not 0.25 <= hours <= 200:
             raise HTTPException(400, f"Bước {i + 1}: số giờ xử lý từ 0,25 đến 200 (0 = không đặt hạn)")
-        x = {"name": name, "mode": s.get("mode") if s.get("mode") in MODES else "do",
+        x = {**({"id": s["id"]} if STEP_ID.fullmatch(str(s.get("id") or "")) else {}),      # ID bước: fill_step_ids kiểm và bổ sung
+             "name": name, "mode": s.get("mode") if s.get("mode") in MODES else "do",
              "who": {"type": typ, **({"value": val.upper()} if val and typ in DEPT_WHO else {}),
                      **({k: v for k, v in grp.items() if v} if grp else {})},
              "hours": hours}
@@ -1893,7 +2001,7 @@ def save_template(code: str, body: dict, user=Depends(current_user)):
     ver, vers = tp["ver"], tp["vers"]
     steps = tp["steps"]
     if body.get("steps") is not None:
-        new = _clean_steps(body["steps"])
+        new = fill_step_ids(_clean_steps(body["steps"]), steps, _all_ids(tp))
         if _no_roles(new) != _no_roles(steps):
             ver += 1
             vers[str(ver)] = steps = new
@@ -1937,9 +2045,11 @@ def add_template(body: dict, user=Depends(current_user)):
     src = template(body["copy"]) if body.get("copy") else None
     steps = _clean_steps(body["steps"]) if body.get("steps") else src["steps"] if src else \
         [{"name": "Người đề xuất nhập thông tin", "mode": "do", "who": {"type": "creator"}, "hours": 0}]
+    steps = fill_step_ids(steps, [], set())           # quy trình mới (kể cả sao chép): đánh ID lại từ đầu
     code = base = re.sub(r"[^a-z0-9]", "", prefix.lower()) or "qt"
     n = 1
-    while db.one("SELECT 1 FROM wf_templates WHERE code=?", (code,)):
+    while db.one("""SELECT 1 FROM wf_templates WHERE code=:c UNION SELECT 1 FROM ls_notes WHERE tpl=:c UNION SELECT 1 FROM ls_ideas WHERE tpl=:c
+                    UNION SELECT 1 FROM ls_reviews WHERE tpl=:c""", {"c": code}):      # mã đã xoá mà còn lưu ý / đề xuất cũ: không dùng lại
         n += 1
         code = f"{base}{n}"
     pos = (db.one("SELECT MAX(position) m FROM wf_templates") or {}).get("m") or 0
