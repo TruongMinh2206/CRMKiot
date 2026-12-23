@@ -1318,12 +1318,18 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     churn = config.CHURN_DAYS
     custs = {c["id"]: c for c in db.rows(
         f"SELECT c.id, c.code, c.name, {sale_expr()} sale FROM customers c WHERE c.is_active=1 {sf}", sp)}
-    invs = {}
+    invs, buy = {}, set()
     for r in db.rows(f"""SELECT i.customer_id cid, substr(i.purchase_date,1,10) d, {inv_seller("i")} s, COALESCE(i.net_total, i.total) v
-            FROM invoices i JOIN customers c ON c.id=i.customer_id
-            WHERE {INV_OK} AND COALESCE(i.net_total, i.total) > 0 AND c.is_active=1 {sf}
-            ORDER BY i.customer_id, i.purchase_date""", sp):                     # đơn 0 đồng (quà tặng) không tính là mua / đổi người bán
-        invs.setdefault(r["cid"], []).append(r)
+            FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} AND c.is_active=1 {sf}
+            ORDER BY i.customer_id, i.purchase_date""", sp):
+        if f <= r["d"] <= t:
+            buy.add(r["cid"])                        # KH có mua trong kỳ: đếm như Khách theo sale (cả đơn 0 đồng)
+        if (r["v"] or 0) > 0:                        # đơn 0 đồng (quà tặng) không tính là mua / đổi người bán
+            invs.setdefault(r["cid"], []).append(r)
+    rev_x = {r["s"]: r["v"] or 0 for r in db.rows(   # sale bán cho khách của người khác (khách theo sale khác / chưa gán)
+        f"""SELECT {inv_seller("i")} s, SUM(COALESCE(i.net_total, i.total)) v FROM invoices i JOIN customers c ON c.id=i.customer_id
+            WHERE {INV_OK} AND c.is_active=1 AND substr(i.purchase_date,1,10) BETWEEN ? AND ?
+              AND {inv_seller("i")} <> {sale_expr()} GROUP BY 1""", (f, t))}
     logs = {}
     for r in db.rows("SELECT customer_id cid, old_sale, new_sale, substr(at,1,10) d FROM cust_sale_log ORDER BY at, id"):
         logs.setdefault(r["cid"], []).append(r)
@@ -1336,7 +1342,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     def row(s):
         return agg.setdefault(s, {"sale": s, "team": team.get(s, ""), "lead": s in leads,
                                   "total": 0, "own": 0, "handed": 0, "other": 0, "never": 0,       # khách đang phụ trách ở đâu
-                                  "buyers": 0, "rev_s": 0, "rev_o": 0,                             # trong kỳ: sale bán / người khác bán
+                                  "buyers": 0, "rev_s": 0, "rev_o": 0, "rev_x": rev_x.get(s, 0),  # trong kỳ: sale bán / người khác bán / bán khách khác
                                   "n": 0, "from": {}, "eval": 0, "before_m": 0, "after_m": 0,       # khách được chia trong kỳ
                                   "up": 0, "keep": 0, "down": 0, "stop": 0, "new": 0, "shared": 0,
                                   "pending": 0, "own_new": 0, "own_active": 0, "sellers": {}})
@@ -1349,7 +1355,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
         g["total"] += 1
         L = invs.get(cid, [])
         per = [r for r in L if f <= r["d"] <= t]
-        if per:
+        if cid in buy:
             g["buyers"] += 1
         for r in per:
             g["rev_s" if r["s"] == S else "rev_o"] += r["v"]
@@ -1449,7 +1455,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
         g["change"] = round((g["after_m"] - g["before_m"]) / g["before_m"], 4) if g["before_m"] > 0.5 else None
         rows.append(g)
     rows.sort(key=lambda g: (-g["total"], g["sale"]))
-    keys = ("total", "own", "handed", "other", "never", "buyers", "rev_s", "rev_o", "n", "eval", "before_m", "after_m",
+    keys = ("total", "own", "handed", "other", "never", "buyers", "rev_s", "rev_o", "rev_x", "n", "eval", "before_m", "after_m",
             "up", "keep", "down", "stop", "new", "shared", "pending", "own_new", "own_active")
     tot = {k: sum(g[k] for g in rows) for k in keys}
     tot["change"] = round((tot["after_m"] - tot["before_m"]) / tot["before_m"], 4) if tot["before_m"] > 0.5 else None
