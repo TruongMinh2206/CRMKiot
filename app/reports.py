@@ -216,6 +216,246 @@ def trend_list(ym, kind, sale=None):
 
 
 # ---------------------------------------------------------------------------
+# Biến động khách (bản chi tiết): dòng khách theo tháng / quý, lọc team · nhóm khách · tỉnh · nhóm KiotViet
+TF_KINDS = {"created": "KH tạo mới", "first": "Mua lần đầu", "active": "KH có mua", "returning": "KH quay lại",
+            "regular": "Quay lại đều", "reactivated": "Tái kích hoạt", "lost": "KH ngừng mua", "alive": "KH còn mua đầu kỳ"}
+TF_MAX = 36                                          # tối đa 36 kỳ trên một màn hình
+
+
+def _prov(loc):
+    """Tỉnh / thành từ ô khu vực KiotViet ("Hà Nội - Quận Cầu Giấy")."""
+    return (loc or "").split(" - ")[0].strip()
+
+
+def _cgroups(g):
+    return [x.strip() for x in re.split(r"[|,;]", g or "") if x.strip()]
+
+
+def trend_base(sale=None, boss="", prov="", cgroup=""):
+    """Khách đã lọc + ngày mua của từng khách (hoá đơn hoàn thành) + danh sách lựa chọn cho các ô lọc.
+    Trả về (khách {id: dòng}, mua {id: (ngày[], cộng dồn tiền[])}, lựa chọn)."""
+    sf, sp = _sale_filter(sale)
+    custs, provs, groups = {}, {}, {}
+    for c in db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, {sale_expr()} sale, substr(c.created_date,1,10) created,
+                         COALESCE(c.is_boss,0) is_boss, c.location_name, c.groups, COALESCE(c.debt,0) debt
+                         FROM customers c WHERE 1=1 {sf}""", sp):
+        p, gs = _prov(c["location_name"]), _cgroups(c["groups"])
+        if p:
+            provs[p] = provs.get(p, 0) + 1
+        for g in gs:
+            groups[g] = groups.get(g, 0) + 1
+        if (boss == "boss" and not c["is_boss"]) or (boss == "sale" and c["is_boss"]):
+            continue
+        if (prov and p != prov) or (cgroup and cgroup not in gs):
+            continue
+        c["prov"] = p
+        custs[c["id"]] = c
+    raw = {}
+    if custs:
+        for r in db.rows(f"""SELECT i.customer_id cid, substr(i.purchase_date,1,10) d, {REV} v FROM invoices i
+                             JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} {sf} ORDER BY i.purchase_date""", sp):
+            if r["cid"] in custs:
+                raw.setdefault(r["cid"], []).append((r["d"], r["v"] or 0))
+    buys = {}
+    for cid, L in raw.items():
+        cum = [0]
+        for _, v in L:
+            cum.append(cum[-1] + v)
+        buys[cid] = ([d for d, _ in L], cum)
+    opts = {"provinces": [k for k, _ in sorted(provs.items(), key=lambda x: -x[1])][:60],
+            "groups": [k for k, _ in sorted(groups.items(), key=lambda x: -x[1])][:60]}
+    return custs, buys, opts
+
+
+def _flow(custs, buys, s, e, churn, today, per_cust=False):
+    """Các nhóm khách trong khoảng ngày [s, e]: {nhóm: set id} + doanh số (cả kỳ / mua lần đầu / tái kích hoạt / quay lại đều).
+    * mua lần đầu: hoá đơn đầu tiên của khách nằm trong khoảng; quay lại: có mua trong khoảng và đã từng mua trước đó;
+      tái kích hoạt: quay lại sau hơn `churn` ngày không mua; còn quay lại đều.
+    * còn mua đầu kỳ: có mua trong `churn` ngày ngay trước ngày đầu khoảng.
+    * ngừng mua: lần mua cuối + `churn` ngày rơi vào khoảng và tới hôm nay vẫn chưa mua lại (như trang cũ)."""
+    import bisect
+    out = {k: set() for k in TF_KINDS}
+    rev = {"all": 0, "first": 0, "reactivated": 0, "regular": 0}
+    orders, cust_rev = 0, {}
+    sd, ed = date.fromisoformat(s), date.fromisoformat(e)
+    alive_from = (sd - timedelta(days=churn)).isoformat()
+    lost_hi = (ed - timedelta(days=churn)).isoformat()
+    churned = (today - timedelta(days=churn)).isoformat()
+    for cid, c in custs.items():
+        if c["created"] and s <= c["created"] <= e:
+            out["created"].add(cid)
+        b = buys.get(cid)
+        if not b:
+            continue
+        ds, cum = b
+        i0, i1 = bisect.bisect_left(ds, s), bisect.bisect_right(ds, e)
+        prev = ds[i0 - 1] if i0 else None
+        if prev and prev >= alive_from:
+            out["alive"].add(cid)
+        if alive_from <= ds[-1] <= lost_hi and ds[-1] < churned:
+            out["lost"].add(cid)
+        if i1 <= i0:
+            continue
+        v = cum[i1] - cum[i0]
+        out["active"].add(cid)
+        rev["all"] += v
+        orders += i1 - i0
+        if per_cust:
+            cust_rev[cid] = (v, i1 - i0)
+        if not prev:
+            out["first"].add(cid)
+            rev["first"] += v
+        else:
+            out["returning"].add(cid)
+            if (date.fromisoformat(ds[i0]) - date.fromisoformat(prev)).days > churn:
+                out["reactivated"].add(cid)
+                rev["reactivated"] += v
+            else:
+                out["regular"].add(cid)
+                rev["regular"] += v
+    return out, rev, orders, cust_rev
+
+
+def _tf_buckets(fm, tm, gran, today):
+    y, m = int(fm[:4]), int(fm[5:7])
+    y2, m2 = int(tm[:4]), int(tm[5:7])
+    step = 3 if gran == "quarter" else 1
+    if step == 3:
+        m = (m - 1) // 3 * 3 + 1
+    out = []
+    while (y, m) <= (y2, m2) and len(out) < TF_MAX:
+        s = date(y, m, 1)
+        ny, nm = y + (m + step - 1) // 12, (m + step - 1) % 12 + 1
+        e = date(ny, nm, 1) - timedelta(days=1)
+        q = (m - 1) // 3 + 1
+        out.append({"key": f"{y}-Q{q}" if step == 3 else f"{y}-{m:02d}", "label": f"Q{q}/{y}" if step == 3 else f"{m:02d}/{y}",
+                    "start": s.isoformat(), "end": min(e, today).isoformat(), "partial": e > today})
+        y, m = ny, nm
+    return out
+
+
+def _tf_stats(o, rev, orders):
+    n = {k: len(v) for k, v in o.items()}
+    a = n["active"]
+    return {**n, "revenue": rev["all"], "rev_first": rev["first"], "rev_reactivated": rev["reactivated"], "rev_regular": rev["regular"],
+            "orders": orders, "arpu": round(rev["all"] / a) if a else 0, "freq": round(orders / a, 2) if a else 0,
+            "churn_rate": round(n["lost"] / n["alive"], 4) if n["alive"] else None}
+
+
+def trend_flow(sale=None, fm=None, tm=None, gran="month", boss="", prov="", cgroup=""):
+    """Biến động khách chi tiết theo tháng / quý: từng kỳ, cả khoảng so với khoảng ngay trước, theo sale, giữ chân theo tháng mua đầu."""
+    today = date.today()
+    churn = config.CHURN_DAYS
+    gran = "quarter" if gran == "quarter" else "month"
+    ok = lambda v: bool(v and re.fullmatch(r"\d{4}-\d{2}", v))      # noqa: E731
+    tm = tm if ok(tm) and tm <= today.strftime("%Y-%m") else today.strftime("%Y-%m")
+    if not ok(fm) or fm > tm:
+        d0 = date(int(tm[:4]), int(tm[5:]), 1)
+        for _ in range(11):
+            d0 = (d0 - timedelta(days=1)).replace(day=1)
+        fm = d0.strftime("%Y-%m")
+    custs, buys, opts = trend_base(sale, boss, prov, cgroup)
+    B = _tf_buckets(fm, tm, gran, today)
+    first_s = date.fromisoformat(B[0]["start"])
+    pb = _tf_buckets((first_s - timedelta(days=1)).strftime("%Y-%m"), (first_s - timedelta(days=1)).strftime("%Y-%m"), gran, today)
+    prev_active = _flow(custs, buys, pb[0]["start"], pb[0]["end"], churn, today)[0]["active"] if pb else set()
+    periods = []
+    for b in B:
+        o, rev, orders, _ = _flow(custs, buys, b["start"], b["end"], churn, today)
+        st = _tf_stats(o, rev, orders)
+        st["retention"] = round(len(o["active"] & prev_active) / len(prev_active), 4) if prev_active else None
+        periods.append({**b, **st})
+        prev_active = o["active"]
+    rs, re_ = B[0]["start"], B[-1]["end"]
+    span = (date.fromisoformat(re_) - date.fromisoformat(rs)).days + 1
+    ps, pe = (date.fromisoformat(rs) - timedelta(days=span)).isoformat(), (date.fromisoformat(rs) - timedelta(days=1)).isoformat()
+    oR, revR, ordR, cr = _flow(custs, buys, rs, re_, churn, today, per_cust=True)
+    oP, revP, ordP, _ = _flow(custs, buys, ps, pe, churn, today)
+    R, P = _tf_stats(oR, revR, ordR), _tf_stats(oP, revP, ordP)
+    R["retention"] = round(len(oR["active"] & oP["active"]) / len(oP["active"]), 4) if oP["active"] else None
+    by = {}
+    team = {r["sale"]: (r["team"] or "").strip() for r in db.rows("SELECT sale, team FROM teams")}
+    for cid, c in custs.items():
+        s = c["sale"]
+        g = by.setdefault(s, {"sale": s, "team": team.get(s, ""), "customers": 0, **{k: 0 for k in TF_KINDS},
+                              "revenue": 0, "orders": 0, "prev_active": 0, "kept": 0})
+        g["customers"] += 1
+        for k in TF_KINDS:
+            if cid in oR[k]:
+                g[k] += 1
+        if cid in cr:
+            g["revenue"] += cr[cid][0]
+            g["orders"] += cr[cid][1]
+        if cid in oP["active"]:
+            g["prev_active"] += 1
+            g["kept"] += 1 if cid in oR["active"] else 0
+    by_sale = []
+    for g in by.values():
+        if not (g["active"] or g["lost"] or g["created"] or g["prev_active"]):
+            continue
+        g["arpu"] = round(g["revenue"] / g["active"]) if g["active"] else 0
+        g["churn_rate"] = round(g["lost"] / g["alive"], 4) if g["alive"] else None
+        g["retention"] = round(g["kept"] / g["prev_active"], 4) if g["prev_active"] else None
+        by_sale.append(g)
+    by_sale.sort(key=lambda g: -g["revenue"])
+    # giữ chân theo tháng mua đầu tiên: 12 tháng mua đầu gần nhất (tính tới tháng cuối của khoảng)
+    months = {cid: {d[:7] for d in b[0]} for cid, b in buys.items()}
+    end_m = date(int(tm[:4]), int(tm[5:]), 1)
+    coh_months = []
+    d0 = end_m
+    for _ in range(12):
+        coh_months.append(d0.strftime("%Y-%m"))
+        d0 = (d0 - timedelta(days=1)).replace(day=1)
+    coh_months.reverse()
+
+    def add_m(ym, k):
+        y, m = int(ym[:4]), int(ym[5:]) + k
+        return f"{y + (m - 1) // 12}-{(m - 1) % 12 + 1:02d}"
+    cur_m = today.strftime("%Y-%m")
+    cohorts = []
+    for cm in coh_months:
+        mem = [cid for cid, b in buys.items() if b[0][0][:7] == cm]
+        if not mem:
+            cohorts.append({"cohort": cm, "size": 0, "pct": []})
+            continue
+        pct = []
+        for k in range(12):
+            mk = add_m(cm, k)
+            if mk > cur_m:
+                break
+            pct.append(round(sum(1 for cid in mem if mk in months[cid]) / len(mem), 4))
+        cohorts.append({"cohort": cm, "size": len(mem), "pct": pct})
+    opts["teams"] = sorted({t for t in team.values() if t})
+    return {"from": fm, "to": tm, "gran": gran, "churn": churn, "periods": periods, "range": {**R, "start": rs, "end": re_},
+            "prev": {**P, "start": ps, "end": pe}, "by_sale": by_sale, "cohorts": cohorts, "options": opts,
+            "customers": len(custs)}
+
+
+def trend_flow_list(kind, start, end, sale=None, boss="", prov="", cgroup="", by_sale=None):
+    """Danh sách khách đứng sau một con số của trang Biến động KH (cùng cách đếm với trend_flow)."""
+    if kind not in TF_KINDS:
+        raise ValueError(kind)
+    today = date.today()
+    custs, buys, _ = trend_base(sale, boss, prov, cgroup)
+    o, _, _, cr = _flow(custs, buys, start, end, config.CHURN_DAYS, today, per_cust=True)
+    out = []
+    for cid in o[kind]:
+        c = custs[cid]
+        if by_sale and c["sale"] != by_sale:
+            continue
+        b = buys.get(cid)
+        ds, cum = b if b else ([], [0])
+        v, n = cr.get(cid, (0, 0))
+        out.append({"id": cid, "code": c["code"], "name": c["name"], "contact_number": c["contact_number"], "sale": c["sale"],
+                    "created_date": c["created"], "prov": c["prov"], "revenue": v, "invoices": n,
+                    "first_purchase": ds[0] if ds else None, "last_purchase": ds[-1] if ds else None,
+                    "days_since_last": (today - date.fromisoformat(ds[-1])).days if ds else None,
+                    "lifetime_revenue": cum[-1], "lifetime_invoices": len(ds), "debt": c["debt"]})
+    out.sort(key=lambda r: (-(r["lifetime_revenue"] if kind == "lost" else r["revenue"]), r["name"] or ""))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 3. Doanh số khách hàng (top, giảm, RFM)
 # ---------------------------------------------------------------------------
 def customer_revenue(from_d, to_d, sale=None, limit=4000):

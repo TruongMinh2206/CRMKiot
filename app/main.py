@@ -372,6 +372,33 @@ def r_trend(months: int = 12, sale: str = None, user=Depends(current_user)):
     return reports.customer_trend(months, sale_scope(user, sale))
 
 
+def tf_scope(user, sale, team):
+    """Phạm vi sale cho Biến động KH: như sale_scope, thu hẹp thêm theo team nếu chọn."""
+    s = sale_scope(user, sale)
+    if not (team or "").strip():
+        return s
+    members = [r["sale"] for r in db.rows("SELECT sale FROM teams WHERE TRIM(team)=?", (team.strip(),))]
+    if s is None:
+        return members or ["__none__"]
+    have = [s] if isinstance(s, str) else list(s)
+    return [x for x in have if x in members] or ["__none__"]
+
+
+@app.get("/api/report/trend/flow")
+def r_trend_flow(fm: str = None, tm: str = None, gran: str = "month", sale: str = None, team: str = None, boss: str = "",
+                 prov: str = "", cg: str = "", user=Depends(current_user)):
+    """Biến động khách chi tiết: dòng khách theo tháng / quý, giữ chân, rời bỏ, tái kích hoạt, theo sale, giữ chân theo tháng mua đầu."""
+    return reports.trend_flow(tf_scope(user, sale, team), fm, tm, gran, boss, prov, cg)
+
+
+@app.get("/api/report/trend/flow/list")
+def r_trend_flow_list(kind: str, start: str, end: str, sale: str = None, team: str = None, boss: str = "", prov: str = "",
+                      cg: str = "", by: str = None, user=Depends(current_user)):
+    if kind not in reports.TF_KINDS or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", start or "") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end or ""):
+        raise HTTPException(400, "Tham số không hợp lệ")
+    return reports.trend_flow_list(kind, start, end, tf_scope(user, sale, team), boss, prov, cg, by)
+
+
 @app.get("/api/report/trend/list")
 def r_trend_list(ym: str, kind: str, sale: str = None, user=Depends(current_user)):
     if kind not in reports.TREND_KINDS or not re.fullmatch(r"\d{4}-\d{2}", ym or ""):
@@ -791,7 +818,8 @@ def _cust_rows_xl(f, t, s):
 @app.get("/api/export/{report}")
 def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None,
            months: int = 12, days: int = 30, ym: str = None, kind: str = None, grp: str = None, program: str = None,
-           until: str = None, user=Depends(current_user)):
+           until: str = None, fm: str = None, tm: str = None, gran: str = "month", team: str = None, boss: str = "",
+           prov: str = "", cg: str = "", start: str = None, end: str = None, by: str = None, user=Depends(current_user)):
     # Thưởng chiến dịch: ai xem được trang thì xuất được (quyền trang kiểm ở EXPORT_PAGES), không cần quyền "Xuất Excel"
     if not can(user, "export") and report not in ("campaign", "campaign_detail"):
         raise HTTPException(403, "Tài khoản chưa được cấp quyền xuất Excel")
@@ -805,6 +833,25 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
                         ("customer_growth", "Tăng/giảm KH %", P), ("first_time_buyers", "Mua lần đầu"), ("gained_vs_prev", "KH quay lại/mới"),
                         ("lost_vs_prev", "KH mất so kỳ trước"), ("churned", "KH ngừng mua"), ("returned", "Hàng trả", M), ("revenue", "Doanh số", M),
                         ("revenue_prev", "Doanh số kỳ trước", M), ("revenue_growth", "Tăng/giảm DS %", P), ("invoices", "Số HĐ"), ("avg_invoice", "TB/HĐ", M)], rows))
+    elif report == "trend" and fm:            # trang Biến động KH (bản chi tiết, theo bộ lọc đang chọn)
+        d = reports.trend_flow(tf_scope(user, sale, team), fm, tm, gran, boss, prov, cg)
+        cols = [("label", "Kỳ"), ("created", "KH tạo mới"), ("first", "Mua lần đầu"), ("active", "KH có mua"), ("regular", "Quay lại đều"),
+                ("reactivated", "Tái kích hoạt"), ("lost", "KH ngừng mua"), ("alive", "KH còn mua đầu kỳ"), ("churn_rate", "Tỷ lệ rời bỏ", P),
+                ("retention", "Giữ chân so kỳ trước", P), ("revenue", "Doanh số", M), ("rev_first", "DS khách mua lần đầu", M),
+                ("rev_reactivated", "DS khách tái kích hoạt", M), ("orders", "Số đơn"), ("arpu", "DS / khách", M)]
+        pct = lambda rows: [{**r, **{k: (round(r[k] * 100, 1) if r.get(k) is not None else None) for k in ("churn_rate", "retention")}}
+                            for r in rows]                       # noqa: E731  — cột % (PCT) nhận số phần trăm, không phải tỉ lệ
+        sheets.append(("Bien dong theo ky", cols, pct(d["periods"])))
+        sheets.append(("Theo sale", [("sale", "Sale"), ("team", "Team")] + [c for c in cols[1:] if c[0] not in ("rev_first", "rev_reactivated")],
+                       pct(d["by_sale"])))
+    elif report == "trend_flow_list":
+        if kind not in reports.TF_KINDS or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", start or "") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end or ""):
+            raise HTTPException(400, "Tham số không hợp lệ")
+        sheets.append((reports.TF_KINDS[kind][:28], [("code", "Mã KH"), ("name", "Tên KH"), ("contact_number", "SĐT"), ("sale", "Sale"),
+                        ("prov", "Tỉnh / thành"), ("created_date", "Ngày tạo"), ("revenue", "Doanh số trong kỳ", M), ("invoices", "Số HĐ trong kỳ"),
+                        ("first_purchase", "Mua lần đầu"), ("last_purchase", "Mua gần nhất"), ("days_since_last", "Số ngày chưa mua"),
+                        ("lifetime_revenue", "DS tích luỹ", M), ("lifetime_invoices", "HĐ tích luỹ"), ("debt", "Công nợ", M)],
+                       reports.trend_flow_list(kind, start, end, tf_scope(user, sale, team), boss, prov, cg, by)))
     elif report == "trend":
         sheets.append(("Bien dong KH", [("ym", "Tháng"), ("new_customers", "KH mới"), ("first_buyers", "Mua lần đầu"), ("active_customers", "KH có mua"),
                         ("returning_customers", "KH quay lại"), ("lost_customers", "KH ngừng mua"), ("net_change", "Tăng/giảm ròng"),

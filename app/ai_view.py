@@ -23,6 +23,10 @@ VIEWS = {
     "kpi_sale": ("/api/kpi", "KPI sale theo tháng: chỉ tiêu doanh số / khách mới / khách mua, % đạt, dự báo cuối tháng, xếp hạng", ["ym"]),
     "khach_theo_sale": ("/api/report/sales", "Khách theo sale: tổng khách, khách mới, khách mua, khách rời bỏ, doanh thu, so kỳ trước", ["from", "to"]),
     "bien_dong_khach": ("/api/report/trend", "Biến động khách theo tháng (khách mới, mua lần đầu, có mua, quay lại, ngừng mua)", ["months", "sale"]),
+    "bien_dong_khach_chi_tiet": ("/api/report/trend/flow", "Biến động khách chi tiết theo tháng / quý (gran=month|quarter, fm/tm = YYYY-MM): "
+                                 "KH có mua, mua lần đầu, quay lại đều, tái kích hoạt, ngừng mua, tỷ lệ rời bỏ, giữ chân so kỳ trước, doanh số, "
+                                 "DS/khách; theo sale; giữ chân theo tháng mua đầu. Lọc team, boss=boss|sale, prov (tỉnh), cg (nhóm KiotViet)",
+                                 ["fm", "tm", "gran", "sale", "team", "boss", "prov", "cg"]),
     "bien_dong_khach_ds": ("/api/report/trend/list", "Danh sách khách của một ô biến động: kind = new | first | active | returning | lost", ["ym", "kind", "sale"]),
     "doanh_so_khach": ("/api/report/customers", "Doanh số từng khách trong kỳ, phân nhóm VIP / giảm mua / ngừng mua / mua lần đầu", ["from", "to", "sale"]),
     "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
