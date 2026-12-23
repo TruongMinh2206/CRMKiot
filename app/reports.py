@@ -1138,6 +1138,75 @@ def debt_aging(sale=None, ym=None):
             "prepaid": {"n": pre["n"], "v": -pre["v"]}, "as_of": db.get_meta("last_sync")}
 
 
+def debt_ratio(sale=None, ym=None, n=6):
+    """Tỉ lệ công nợ / doanh số theo sale và team: nợ cuối tháng ÷ doanh số trong tháng, kèm n tháng gần nhất.
+
+    * Chia theo sale phụ trách khách (cùng cách chia với bảng công nợ), cả doanh số lẫn công nợ.
+    * Doanh số = tổng hoá đơn hoàn thành trong tháng (như "Khách theo sale").
+    * Nợ cuối tháng = phần khách còn nợ (khách trả trước không trừ vào), tính lùi từ nợ hiện tại như debt_aging:
+      nợ cuối tháng trước = nợ cuối tháng này − mua + trả hàng + đã thanh toán trong tháng này.
+    """
+    sf, sp = _sale_filter(sale)
+    today = date.today()
+    _, _, ym = _month_range(ym)
+    months = sorted(m for m in debt_months() if m <= ym)[-n:] or [ym]
+    cur_m = today.strftime("%Y-%m")
+    walk, m = [], cur_m                              # mọi tháng từ tháng đầu cần xem tới tháng hiện tại
+    while m >= months[0]:
+        walk.append(m)
+        y, mo = int(m[:4]), int(m[5:])
+        m = f"{y - (mo == 1)}-{12 if mo == 1 else mo - 1:02d}"
+    since = months[0] + "-01"
+    net = {}                                         # (khách, tháng) -> mua − trả hàng − đã thanh toán
+    for sql, sign in ((f"SELECT customer_id cid, substr(purchase_date,1,7) m, SUM(total) v FROM invoices i WHERE {INV_OK} AND purchase_date >= ? GROUP BY 1,2", 1),
+                      ("SELECT customer_id cid, substr(return_date,1,7) m, SUM(total) v FROM returns WHERE return_date >= ? GROUP BY 1,2", -1),
+                      ("SELECT partner_id cid, substr(trans_date,1,7) m, SUM(amount) v FROM cashflow WHERE status=0 AND trans_date >= ? GROUP BY 1,2", -1)):
+        for r in db.rows(sql, (since,)):
+            net[(r["cid"], r["m"])] = net.get((r["cid"], r["m"]), 0) + sign * (r["v"] or 0)
+    debt = {}                                        # (sale, tháng) -> nợ cuối tháng
+    for c in db.rows(f"SELECT c.id, {sale_expr()} sale, COALESCE(c.debt,0) debt FROM customers c WHERE 1=1 {sf}", sp):
+        bal = c["debt"]
+        for m in walk:                               # đi lùi từ tháng hiện tại
+            if m in months and bal > 0.5:
+                debt[(c["sale"], m)] = debt.get((c["sale"], m), 0) + bal
+            bal -= net.get((c["id"], m), 0)
+    rev = {(r["sale"], r["m"]): r["v"] or 0 for r in db.rows(
+        f"""SELECT {sale_expr()} sale, substr(i.purchase_date,1,7) m, SUM(COALESCE(i.net_total, i.total)) v
+            FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} AND i.purchase_date >= ? {sf} GROUP BY 1,2""",
+        (since,) + tuple(sp))}
+    ratio = lambda d, r: round(d / r, 4) if r > 0.5 else None          # noqa: E731
+    prev = months[-2] if len(months) > 1 else None
+    team = {r["sale"]: (r["team"] or "").strip() for r in db.rows("SELECT sale, team FROM teams")}
+    sales = sorted({s for s, m in list(debt) + list(rev) if m in (ym, prev)})
+    rows = []
+    for s in sales:
+        d, r = debt.get((s, ym), 0), rev.get((s, ym), 0)
+        if d <= 0.5 and r <= 0.5:
+            continue
+        pd, pr = (debt.get((s, prev), 0), rev.get((s, prev), 0)) if prev else (0, 0)
+        rows.append({"sale": s, "team": team.get(s, ""), "revenue": r, "debt": d, "ratio": ratio(d, r),
+                     "prev_ratio": ratio(pd, pr) if prev else None})
+    rows.sort(key=lambda x: -x["debt"])
+    teams = {}
+    for x in rows:
+        t = teams.setdefault(x["team"], {"team": x["team"], "revenue": 0, "debt": 0, "prev_revenue": 0, "prev_debt": 0})
+        t["revenue"] += x["revenue"]
+        t["debt"] += x["debt"]
+        if prev:
+            t["prev_revenue"] += rev.get((x["sale"], prev), 0)
+            t["prev_debt"] += debt.get((x["sale"], prev), 0)
+    for t in teams.values():
+        t["ratio"], t["prev_ratio"] = ratio(t["debt"], t["revenue"]), (ratio(t["prev_debt"], t["prev_revenue"]) if prev else None)
+    series = []
+    for m in months:
+        d = sum(v for (s, mm), v in debt.items() if mm == m)
+        r = sum(v for (s, mm), v in rev.items() if mm == m)
+        series.append({"ym": m, "revenue": r, "debt": d, "ratio": ratio(d, r)})
+    return {"ym": ym, "prev": prev, "is_current": ym == cur_m, "rows": rows,
+            "teams": sorted(teams.values(), key=lambda t: (t["team"] == "", -t["debt"])),
+            "series": series, "total": series[-1], "prev_total": series[-2] if len(series) > 1 else None}
+
+
 def debt_detail(cid, ym=None):
     """Diễn biến công nợ của một khách trong tháng: nợ đầu tháng, từng lần mua / trả hàng / thanh toán, nợ còn lại."""
     c = db.one(f"SELECT c.id, c.code, c.name, c.contact_number, {sale_expr()} sale, COALESCE(c.debt,0) debt FROM customers c WHERE id=?", (cid,))

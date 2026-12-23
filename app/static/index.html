@@ -4094,6 +4094,7 @@ async function debts(){
    <div class="card tile"><h3>Trên 90 ngày</h3><div class="v" style="color:var(--bad)">${fmtK(B.b3)}</div><div class="d">${share(B.b3)} tổng nợ · khó đòi nhất</div></div>
    <div class="card tile"><h3>Nợ quá hạn, đã ngừng mua</h3><div class="v" style="color:var(--warn)">${fmt(d.risk_customers)}</div><div class="d">không mua trên 60 ngày</div></div>
    <div class="card tile"><h3>Khách trả trước</h3><div class="v">${fmt(d.prepaid.n)}</div><div class="d">${d.prepaid.n?'đang dư '+fmtK(d.prepaid.v):'không có'}</div></div></div>
+  <div id="dRatio"></div>
   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Tuổi nợ theo sale <span class="x">top 10</span></h3><div class="legend">${BK.map(b=>`<span><i style="background:${css(b[2])}"></i>${b[1]}</span>`).join('')}</div><div class="chart tall"><canvas id="c1"></canvas></div></div>
    <div class="card"><h3>Theo sale <span class="x">tháng ${mm}</span></h3><div class="tablewrap" style="max-height:380px"><table id="ts"><thead><tr><th>Sale</th><th class="r">KH nợ</th><th class="r">Nợ đầu tháng</th><th class="r">Mua</th><th class="r">Đã thanh toán</th><th class="r">Còn nợ</th><th class="r">Quá hạn</th><th class="r">% quá hạn</th></tr></thead><tbody>${d.by_sale.map(g=>`<tr><td><b>${esc(g.sale)}</b></td><td class="r">${g.customers}</td><td class="r">${z(g.opening)}</td><td class="r">${z(g.bought)}</td><td class="r" style="color:var(--good)">${z(g.paid)}</td><td class="r"><b>${fmt(d.is_current?g.debt:g.closing)}</b></td><td class="r" style="color:${g.overdue?'var(--bad)':'var(--muted)'}">${z(g.overdue)}</td><td class="r">${g.debt?Math.round(g.overdue/g.debt*100)+'%':'–'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có khách nợ</td></tr>'}</tbody></table></div></div></div>
   <div class="card" style="margin-top:14px"><h3>Chi tiết từng khách <span class="x">số nợ lấy từ KiotViet lúc ${d.as_of?dmy(d.as_of)+' '+d.as_of.slice(11,16):'chưa đồng bộ'} · bấm tên khách để xem từng lần mua và trả</span></h3><div class="tablewrap"><table id="t"><thead><tr><th>Mã</th><th>Khách hàng</th><th>Sale</th><th class="r">Nợ đầu tháng</th><th class="r">Mua</th><th class="r">Trả hàng</th><th class="r">Đã thanh toán</th><th class="r">${endLab}</th><th>Ngày nợ</th><th class="r">Hạn nợ</th><th class="r" title="Số tiền khách được nợ (kế toán đặt: bấm tên khách hoặc Nhập hạn nợ từ sheet). Chữ đỏ ⚠ = đang nợ vượt hạn mức">Hạn mức</th><th>Đến hạn</th><th class="r">Quá hạn (tiền)</th><th class="r">Quá hạn (ngày)</th><th>Trả gần nhất</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -4109,6 +4110,35 @@ async function debts(){
   const top=d.by_sale.slice(0,10);
   chart('c1',{type:'bar',data:{labels:top.map(g=>g.sale),datasets:BK.map(b=>({label:b[1],data:top.map(g=>g[b[0]]),backgroundColor:css(b[2]),borderRadius:2}))},
     options:{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false}},x:{stacked:true,beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}}},plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}}});
+  debtRatio(d);
+}
+// tỉ lệ công nợ / doanh số: nợ cuối tháng ÷ doanh số trong tháng, theo team / sale, 6 tháng gần nhất
+async function debtRatio(d){let r;
+  try{r=await api('/debts/ratio?sale='+encodeURIComponent(state.user.scope==='own'?'':state.sale)+'&ym='+d.ym,{quiet:true})}catch(e){return}
+  const el=$('#dRatio');if(!el)return;
+  const pc=v=>v==null?'<span class="muted">–</span>':String(Math.round(v*1000)/10).replace('.',',')+'%';
+  const T=r.total,P=r.prev_total,avg=T.ratio,mm=m=>m.slice(5)+'/'+m.slice(0,4);
+  const dv=(a,b)=>{if(a==null||b==null)return '';const x=Math.round((a-b)*1000)/10;return x===0?'<span class="small muted">không đổi</span>':`<span class="small" style="color:${x>0?'var(--bad)':'var(--good)'}">${x>0?'▲':'▼'} ${String(Math.abs(x)).replace('.',',')} điểm</span>`};
+  const bar=v=>v==null?'':`<span class="prog" style="width:64px;display:inline-block;vertical-align:middle;margin-right:6px"><i class="${avg!=null&&v>avg?'low':''}" style="width:${Math.min(100,v*100)}%"></i></span>`;
+  const ov=d.is_current?Object.fromEntries(d.by_sale.map(g=>[g.sale,g.overdue])):null;
+  const multi=r.teams.length>1||!!(r.teams[0]&&r.teams[0].team);
+  const row=(x,team)=>{const o=ov?(team?r.rows.filter(y=>y.team===x.team).reduce((a,y)=>a+(ov[y.sale]||0),0):(ov[x.sale]||0)):0;const hi=!team&&avg!=null&&x.ratio!=null&&x.ratio>avg;
+    return `<tr${team?' style="background:var(--surface-2)"':''}><td>${team?`<b>${esc(x.team||'Chưa xếp team')}</b>`:`<span style="padding-left:${multi?14:0}px">${esc(x.sale)}</span>`}</td><td class="r">${fmtK(x.revenue)}</td><td class="r">${fmtK(x.debt)}</td>${ov?`<td class="r">${o?fmtK(o):'<span class="muted">–</span>'}</td>`:''}<td class="r" style="white-space:nowrap">${bar(x.ratio)}<b style="display:inline-block;min-width:52px;text-align:right;${hi?'color:var(--bad)':''}">${pc(x.ratio)}</b></td><td>${dv(x.ratio,x.prev_ratio)}</td></tr>`};
+  const body=multi?r.teams.map(t=>row(t,true)+r.rows.filter(x=>x.team===t.team).map(x=>row(x)).join('')).join(''):r.rows.map(x=>row(x)).join('');
+  el.innerHTML=`<div class="card" style="margin-top:14px"><h3>Tỉ lệ công nợ / doanh số <span class="x">nợ cuối tháng ÷ doanh số trong tháng · theo sale phụ trách khách · càng thấp càng tốt</span></h3>
+   <div class="grid g3" style="margin:8px 0 12px"><div class="card tile"><h3>Doanh số tháng ${mm(r.ym)}</h3><div class="v">${fmtK(T.revenue)}</div><div class="d">${P?'tháng trước '+fmtK(P.revenue):'&nbsp;'}</div></div>
+    <div class="card tile"><h3>${r.is_current?'Công nợ hiện tại':'Công nợ cuối tháng'}</h3><div class="v">${fmtK(T.debt)}</div><div class="d">${P?'cuối tháng trước '+fmtK(P.debt):'&nbsp;'}</div></div>
+    <div class="card tile"><h3>Tỉ lệ nợ / doanh số</h3><div class="v">${pc(T.ratio)}</div><div class="d">${P?'tháng trước '+pc(P.ratio)+' '+dv(T.ratio,P.ratio):''}${r.is_current?'<br>tháng chưa hết, tỉ lệ còn giảm khi có thêm doanh số':''}</div></div></div>
+   <div class="grid g2"><div><div class="legend"><span><i style="background:${css('--s1')}"></i>Doanh số</span><span><i style="background:${css('--s4')}"></i>Công nợ cuối tháng</span><span><i style="background:${css('--s8')}"></i>Tỉ lệ nợ / doanh số (%)</span></div><div class="chart"><canvas id="cRatio"></canvas></div></div>
+    <div class="tablewrap" style="max-height:380px"><table><thead><tr><th>${multi?'Team / sale':'Sale'}</th><th class="r">Doanh số</th><th class="r">${r.is_current?'Công nợ':'Nợ cuối tháng'}</th>${ov?'<th class="r">Quá hạn</th>':''}<th class="r">Tỉ lệ</th><th>So tháng trước</th></tr></thead><tbody>${body||'<tr><td colspan="6" class="empty">Không có dữ liệu</td></tr>'}</tbody></table></div></div>
+   <p class="small muted">Tỉ lệ cao hơn mức chung (${pc(avg)}) tô đỏ. Công nợ chỉ tính phần khách còn nợ, khách trả trước không trừ vào. Doanh số = tổng hoá đơn hoàn thành trong tháng của các khách do sale phụ trách.</p></div>`;
+  const S=r.series;
+  chart('cRatio',{type:'bar',data:{labels:S.map(s=>'T'+s.ym.slice(5)+'/'+s.ym.slice(2,4)),datasets:[
+    {label:'Doanh số',data:S.map(s=>s.revenue),backgroundColor:css('--s1'),borderRadius:3,yAxisID:'y',order:2},
+    {label:'Công nợ cuối tháng',data:S.map(s=>s.debt),backgroundColor:css('--s4'),borderRadius:3,yAxisID:'y',order:2},
+    {type:'line',label:'Tỉ lệ nợ / doanh số',data:S.map(s=>s.ratio==null?null:Math.round(s.ratio*1000)/10),borderColor:css('--s8'),backgroundColor:css('--s8'),yAxisID:'y1',tension:.3,order:1}]},
+   options:{scales:{y:{beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}},y1:{position:'right',beginAtZero:true,grid:{display:false},ticks:{callback:v=>v+'%'}},x:{grid:{display:false}}},
+    plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+(c.dataset.yAxisID==='y1'?String(c.raw).replace('.',',')+'%':fmt(c.raw)+' đ')}}}}});
 }
 async function debtDetail(id){
   const mb=$('#modalBody');mb.style.width='min(980px,100%)';mb.innerHTML='<div class="empty">Đang tải…</div>';$('#modal').classList.add('open');

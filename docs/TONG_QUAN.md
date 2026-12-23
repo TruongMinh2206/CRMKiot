@@ -112,7 +112,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Biến động KH (`trend`) | reports.py | Khách mới, mua lần đầu, quay lại, ngừng mua theo tháng |
 | | Khách tiềm năng (`leads`) | extras.py, care.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác |
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
-| | Công nợ (`debts`) | reports.debt_aging, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet |
+| | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale + 6 tháng (nợ cuối tháng ÷ doanh số tháng) |
 | | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
 | | Hỗ trợ khách (`pos`) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó |
 | Công việc | Công việc (`tasks`) | extras.py, todo.py, banner.py, camnghi.py | Việc với khách, gợi ý hệ thống, cảm nghĩ video, **To-do list sale** (báo số + ảnh, chấm ĐẠT), **Chiến dịch banner** |
