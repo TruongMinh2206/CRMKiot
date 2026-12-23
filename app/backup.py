@@ -12,7 +12,7 @@ from . import db
 
 log = logging.getLogger("backup")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
-TABLES = ["crm_users", "roles", "tools", "sale_aliases", "notes", "kpi_targets", "tasks", "leads", "teams", "campaign_entries", "campaign_transfers", "user_profiles",
+TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes", "kpi_targets", "tasks", "leads", "teams", "campaign_entries", "campaign_transfers", "user_profiles",
           "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",

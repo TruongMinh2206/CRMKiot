@@ -106,7 +106,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | — | Mục tiêu OKR (`okr`) | okr.py, okr_weekly.py, okr_score.py | OKR công ty → phòng → cá nhân, check-in tuần, review 1-1 (đang chạy thử, chỉ quản trị) |
 | — | Bảng doanh số (`board`) | extras.py, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet |
 | — | KPI sale (`kpi`) | extras.py, kpi_score.py | Chỉ tiêu theo sale/team (trưởng nhóm đặt cho thành viên); KPI chấm điểm: Công nợ · Trả lời KH · Làm việc nhóm · List công việc |
-| Khách hàng | Khách theo sale (`sales`) | reports.py | Doanh số, khách có mua theo từng sale |
+| Khách hàng | Khách theo sale (`sales`) | reports.py (customers_by_sale, handover) | Doanh số, khách có mua theo từng sale; mục con **Chia khách** (`#sales/handover`): khách leader / người khác chia cho sale — DS TB/tháng 90 ngày trước ngày nhận vs sau, tăng / giữ / giảm / ngừng mua, nhận chưa bán, khách tự phát triển (người bán theo hoá đơn + `cust_sale_log`) |
 | | Doanh số KH (`customers`) | reports.py | Doanh số từng khách, phân nhóm VIP / giảm mua / ngừng mua |
 | | Giá riêng (`prices`) | prices.py | Bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP), khách giá riêng, popup giá từng sản phẩm, sửa giá / thêm khách trên CRM |
 | | Biến động KH (`trend`) | reports.py | Khách mới, mua lần đầu, quay lại, ngừng mua theo tháng |
@@ -177,7 +177,7 @@ HCNS, giao việc / nhắc nợ báo người nhận), `files.py` (ảnh / PDF t
 |---|---|
 | Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
-| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*` |
+| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale) |
 | Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
 | Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools` |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |

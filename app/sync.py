@@ -687,8 +687,8 @@ def reapply_sales():
         state["reapply_pending"] = True   # đang đồng bộ -> để cuối kỳ đồng bộ tự làm
         return
     ctx = build_context()
-    rows = db.rows("SELECT id, raw, sale_name FROM customers")
-    todo = []                                   # tính trước, chỉ ghi những khách đổi sale — không giữ khoá ghi lúc tính
+    rows = db.rows("SELECT id, raw, sale_name, sale_manual FROM customers")
+    todo, moves = [], []                        # tính trước, chỉ ghi những khách đổi sale — không giữ khoá ghi lúc tính
     for r in rows:
         try:
             c = json.loads(r["raw"] or "{}")
@@ -697,12 +697,46 @@ def reapply_sales():
         new = resolve_sale(c, ctx)
         if (new or None) != (r["sale_name"] or None):
             todo.append((new, r["id"]))
+            if not (r["sale_manual"] or "").strip():          # khách gán tay trên CRM: sale hiệu lực không đổi
+                moves.append((r["id"], r["sale_name"], new))
     for part in _chunks(todo, 500):
         with db.cursor() as con:
             con.executemany("UPDATE customers SET sale_name=? WHERE id=?", part)
+    try:
+        log_sale_moves(moves, "kiot")
+    except Exception:
+        log.exception("ghi lịch sử đổi sale")
     if sale_source() not in ("name", "group", "manual"):
         fill_sale_from_invoices()
     drop_inactive_sales()
+
+
+SALE_LOG_MAX = 300        # quá số này trong một lần là đổi hàng loạt (đổi bí danh / cách gán sale), không phải chia khách
+
+
+def log_sale_moves(moves, src, by=""):
+    """Ghi khách đổi sale phụ trách [(id khách, sale cũ, sale mới)] vào cust_sale_log (trang Chia khách lấy ngày nhận khách).
+    Bỏ qua khách mới (chưa có sale), khách về "(Chưa gán)" và tên chỉ đổi do gộp tên sale trong Cài đặt."""
+    try:
+        ren = {k.strip(): (v or "").strip() for k, v in json.loads(db.get_meta("sale_map") or "{}").items()}
+    except ValueError:
+        ren = {}
+    def canon(n):                               # tên đã gộp sang tên khác thì tính theo tên mới; tên đã bỏ thành rỗng
+        n = (n or "").strip()
+        return ren[n] if n in ren else n
+    out = []
+    for cid, old, new in moves:
+        o, n = canon(old), canon(new)
+        if o and n and o != n and "(Chưa gán)" not in (o, n):
+            out.append((cid, o, n))
+    if not out or len(out) > SALE_LOG_MAX:
+        return 0
+    from . import work
+    at = work.now().strftime("%Y-%m-%d %H:%M:%S")
+    with db.cursor() as con:
+        con.executemany("INSERT INTO cust_sale_log(customer_id,old_sale,new_sale,at,by,src) VALUES(?,?,?,?,?,?)",
+                        [(cid, o, n, at, by, src) for cid, o, n in out])
+    return len(out)
 
 
 INACTIVE_DAYS = 45

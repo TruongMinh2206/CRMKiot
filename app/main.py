@@ -329,6 +329,12 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
             "tasks_overdue": db.one(f"SELECT COUNT(*) n FROM tasks WHERE status='open' AND due_date<? {tcond}", (today,) + tp)["n"]}
 
 
+@app.get("/api/report/handover")
+def r_handover(months: int = 6, sale: str = None, lead: int = 0, user=Depends(current_user)):
+    """Chia khách: khách người khác (thường là leader) chia cho sale — bán có bằng trước khi chia không; khách tự phát triển."""
+    return reports.handover(sale_scope(user, sale), months if months in (0, 3, 6, 12) else 6, bool(lead))
+
+
 @app.get("/api/report/sales")
 def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
@@ -525,8 +531,15 @@ async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
     body = await request.json()
+    new = (body.get("sale") or "").strip()
+    old = db.one("SELECT COALESCE(NULLIF(sale_manual,''), NULLIF(sale_name,'')) s, sale_name FROM customers WHERE id=?", (cid,))
     with db.cursor() as con:
-        con.execute("UPDATE customers SET sale_manual=? WHERE id=?", ((body.get("sale") or "").strip(), cid))
+        con.execute("UPDATE customers SET sale_manual=? WHERE id=?", (new, cid))
+    if old:
+        try:
+            sync.log_sale_moves([(cid, old["s"], new or old["sale_name"])], "crm", user.get("display_name") or user["username"])
+        except Exception:
+            logging.exception("ghi lịch sử đổi sale")
     return {"ok": True}
 
 

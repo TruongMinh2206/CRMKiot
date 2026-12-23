@@ -193,6 +193,12 @@ CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, lead_id INTEGER, created TEXT, author TEXT, content TEXT
 );
 
+-- lịch sử đổi sale phụ trách khách (đồng bộ KiotViet hoặc gán tay trên CRM): ngày nhận khách cho trang Chia khách
+CREATE TABLE IF NOT EXISTS cust_sale_log (
+  id INTEGER PRIMARY KEY, customer_id INTEGER, old_sale TEXT, new_sale TEXT, at TEXT, by TEXT, src TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cust_sale_log ON cust_sale_log(customer_id, at);
+
 CREATE TABLE IF NOT EXISTS teams (
   sale TEXT PRIMARY KEY, team TEXT, position INTEGER DEFAULT 0
 );
