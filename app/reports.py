@@ -1300,11 +1300,14 @@ HO_LIST_MAX = 1500
 def handover(sale=None, months=6, lead_only=False):
     """Chia khách: khách trước đây do người khác bán (thường là leader), sau đó sale đang phụ trách bắt đầu bán.
 
-    * Người bán theo hoá đơn KiotViet (đã gộp / bỏ tên như Cài đặt). Ngày nhận khách = ngày hoá đơn đầu tiên do sale đang
-      phụ trách bán, sau các hoá đơn do người khác bán; có ngày đổi sale CRM ghi lại (cust_sale_log) thì lấy ngày đó.
-    * Người chia = người bán nhiều nhất trong 3 tháng (90 ngày) ngay trước ngày nhận (không có thì người bán hoá đơn trước đó).
-    * So doanh số trung bình mỗi tháng của khách: 90 ngày ngay trước ngày nhận với tối đa 90 ngày từ ngày nhận.
-      Tăng / giảm: lệch từ 10%; ngừng mua: quá số ngày cài đặt không mua; nhận chưa đủ 30 ngày: "mới nhận", chưa đánh giá.
+    * Người bán theo hoá đơn KiotViet (đã gộp / bỏ tên như Cài đặt). Khách được chia: các hoá đơn đầu do người khác bán,
+      sau đó sale đang phụ trách bắt đầu bán. Ngày nhận = ngày đổi sale CRM ghi lại (cust_sale_log) nếu có, không thì ngày
+      giữa đơn cuối của người cũ và đơn đầu của sale — lấy đúng ngày đơn đầu thì khoảng "sau" luôn mở đầu bằng một đơn, số "sau"
+      bị đẩy lên; lấy điểm giữa thì mỗi bên chứa đúng một đơn sát mốc.
+    * Người chia = người bán nhiều nhất trong khoảng "trước" (không có thì người bán đơn cuối trước đó).
+    * So doanh số trung bình mỗi tháng của khách: 90 ngày ngay trước ngày nhận với 90 ngày từ ngày nhận; nhận chưa đủ 90 ngày
+      thì so cùng số ngày hai bên. Tăng / giảm: lệch từ 10%; ngừng mua: quá số ngày cài đặt không mua; nhận chưa đủ 30 ngày:
+      "mới nhận", chưa đánh giá.
     * Nhận nhưng chưa bán: CRM có ghi ngày đổi sale nhưng sale đó chưa bán đơn nào cho khách.
     * Khách tự phát triển: lần mua đầu tiên của khách đã do chính sale đó bán.
     """
@@ -1366,11 +1369,17 @@ def handover(sale=None, months=6, lead_only=False):
                                 "last": L[-1]["d"], "last_by": L[-1]["s"]})
             continue
         prior, d1 = L[:idx], L[idx]["d"]
-        h = log_d if log_d and prior[-1]["d"] <= log_d <= d1 else d1
+        p_old = prior[-1]["d"]                       # đơn cuối của người cũ
+        if log_d and p_old <= log_d <= d1:           # CRM có ghi ngày đổi sale
+            hd = D(log_d)
+        else:                                        # không thì lấy giữa đơn cuối người cũ và đơn đầu của sale: mỗi bên chứa
+            hd = D(p_old) + (D(d1) - D(p_old)) / 2   # đúng một đơn sát mốc, không bên nào được lợi
+            hd = date(hd.year, hd.month, hd.day)
+        h = hd.isoformat()
         if since and h < since:
             continue
-        hd = D(h)
-        b0, a1 = (hd - timedelta(days=90)).isoformat(), (hd + timedelta(days=90)).isoformat()
+        win_d = max(1, min(90, (today - hd).days))   # chưa đủ 90 ngày thì so cùng số ngày trước / sau
+        b0, a1 = (hd - timedelta(days=win_d)).isoformat(), (hd + timedelta(days=win_d)).isoformat()
         win = [r for r in L if b0 <= r["d"] < h]
         by = {}
         for r in win:
@@ -1380,12 +1389,11 @@ def handover(sale=None, months=6, lead_only=False):
             continue
         aft = [r for r in L if h <= r["d"] < a1]
         before, after = sum(by.values()), sum(r["v"] for r in aft)
-        days = max(1, min(90, (today - hd).days + 1))
-        bm, am = before / 3, after / (days / 30)
+        bm, am = before / win_d * 30, after / win_d * 30
         last = L[-1]
         if (today - D(last["d"])).days > churn:
             st = "stop"
-        elif days < 30:
+        elif win_d < 30:
             st = "new"
         elif bm <= 0.5:
             st = "up"                                # 3 tháng trước không mua, nhận về thì mua lại
@@ -1401,7 +1409,8 @@ def handover(sale=None, months=6, lead_only=False):
             g["before_m"] += bm
             g["after_m"] += am
         handed.append({"id": cid, "code": c["code"], "name": c["name"], "sale": S, "from": prev, "from_lead": prev in leads,
-                       "date": h, "days": (today - hd).days, "from_log": h == log_d, "before": before, "after": after,
+                       "date": h, "days": (today - hd).days, "from_log": h == log_d, "last_old": p_old, "first_new": d1,
+                       "window": win_d, "before": before, "after": after,
                        "before_m": bm, "after_m": am, "change": round((am - bm) / bm, 4) if bm > 0.5 else None,
                        "own_share": round(sum(r["v"] for r in aft if r["s"] == S) / after, 4) if after > 0.5 else None,
                        "orders_before": len(win), "orders_after": len(aft), "last": last["d"], "last_by": last["s"], "status": st})

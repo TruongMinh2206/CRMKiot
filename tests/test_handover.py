@@ -52,10 +52,11 @@ def test_khach_duoc_chia_theo_sale(admin):
     assert b["from"] == [{"name": "Leader A", "n": 4, "lead": True}, {"name": "KT X", "n": 1, "lead": False}]
     assert (b["own_total"], b["own_new"], b["own_active"], b["own_rev90"]) == (1, 1, 1, 8e6)
     h = {x["code"]: x for x in d["handed"]}
-    k1 = h["KH1"]                                   # 9tr trong 90 ngày trước 15/10 → 3tr/tháng; sau: 12tr trong 70 ngày
-    assert (k1["date"], k1["from"], k1["before_m"], k1["status"], k1["orders_before"], k1["orders_after"]) == \
-        ("2026-10-15", "Leader A", 3e6, "up", 3, 3)
-    assert round(k1["after_m"]) == round(12e6 / (70 / 30)) and k1["own_share"] == 1
+    k1 = h["KH1"]            # mốc giữa đơn cuối leader 01/10 và đơn đầu sale 15/10 = 08/10; tới nay 76 ngày: so 76 ngày hai bên
+    assert (k1["date"], k1["last_old"], k1["first_new"], k1["window"], k1["from"], k1["status"]) == \
+        ("2026-10-08", "2026-10-01", "2026-10-15", 76, "Leader A", "up")
+    assert (round(k1["before_m"]), round(k1["after_m"])) == (round(9e6 / 76 * 30), round(12e6 / 76 * 30))
+    assert (k1["orders_before"], k1["orders_after"], k1["own_share"]) == (3, 3, 1)
     assert h["KH2"]["status"] == "down" and h["KH3"]["status"] == "stop" and h["KH5"]["status"] == "new"
     assert h["KH8"]["status"] == "keep" and "KH7" not in h and "KH4" not in h
     assert [x["code"] for x in d["own_new"]] == ["KH4"]
@@ -67,8 +68,8 @@ def test_khach_duoc_chia_theo_sale(admin):
 
 def test_loc_thoi_gian_va_chi_tu_leader(admin):
     _seed()
-    d = admin.get("/api/report/handover?months=3").json()          # nhận từ 24/09: bỏ khách nhận 01/08
-    assert sorted(x["code"] for x in d["handed"]) == ["KH1", "KH2", "KH5", "KH8"]
+    d = admin.get("/api/report/handover?months=3").json()          # nhận từ 24/09: bỏ khách nhận 16/07 và 16/09
+    assert sorted(x["code"] for x in d["handed"]) == ["KH1", "KH2", "KH5"]
     d = admin.get("/api/report/handover?months=6&lead=1").json()   # chỉ khách nhận từ leader
     assert sorted(x["code"] for x in d["handed"]) == ["KH1", "KH2", "KH3", "KH5"]
 
