@@ -85,6 +85,8 @@ app.include_router(lessons_ai.router)
 app.include_router(lessons_review.router)
 app.include_router(lessons_report.router)
 app.include_router(notify.router)
+from . import request as rq  # noqa: E402
+app.include_router(rq.router)
 
 
 def sale_scope(user, sale):
@@ -981,6 +983,7 @@ def startup():
     rooms.seed()
     timesheet.seed()
     workflow.seed()
+    rq.seed()
     events.upgrade()
     try:
         n = care.upgrade()            # khách mới từ sự kiện → chiến dịch đi tương tác (chạy lại không sinh trùng)

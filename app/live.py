@@ -40,7 +40,7 @@ _hooks = []
 
 # khu vực → các trang được báo (người không có trang nào trong đó thì không nhận). None = mọi người.
 AREA_PAGES = {
-    "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": None,
+    "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": None, "rq": None,
     "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"},
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
@@ -49,7 +49,7 @@ AREA_PAGES = {
 PATH_AREA = (("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"),
              ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
              ("/api/debts", "debts"), ("/api/kpi", "kpi"), ("/api/report/birthdays", "birthdays"), ("/api/birthday", "birthdays"),
-             ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"), ("/api/wf", "wf"))
+             ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"), ("/api/wf", "wf"), ("/api/rq", "rq"))
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/notif", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export")
 
 
