@@ -15,7 +15,7 @@ import time
 import httpx
 from urllib.parse import quote
 
-from . import db, sheet_export, sheet_template
+from . import config as app_config, db, sheet_export, sheet_template
 
 log = logging.getLogger("gsheet")
 API = "https://sheets.googleapis.com/v4/spreadsheets"
@@ -97,8 +97,15 @@ def _token(info):
     return r.json()["access_token"]
 
 
+def _no_write(request):
+    if request.method != "GET":
+        raise ConfigError("Bản thử không ghi vào Google Sheet")
+
+
 def _client(tok):
-    return httpx.Client(timeout=90, headers={"Authorization": f"Bearer {tok}"})
+    """Mọi lần đọc / ghi Google Sheet đi qua đây; bản thử chỉ được đọc."""
+    hooks = {"request": [_no_write]} if app_config.TEST_MODE else {}
+    return httpx.Client(timeout=90, headers={"Authorization": f"Bearer {tok}"}, event_hooks=hooks)
 
 
 def _sheets(c, sid):

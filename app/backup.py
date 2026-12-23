@@ -48,6 +48,11 @@ def enabled():
     return bool(DATABASE_URL)
 
 
+def can_write():
+    """Bản thử (config.TEST_MODE) chỉ đọc bản sao lưu, không bao giờ ghi."""
+    return enabled() and not config.TEST_MODE
+
+
 def _pg():
     import psycopg2
     return psycopg2.connect(DATABASE_URL, connect_timeout=15)
@@ -60,7 +65,7 @@ def _ensure(cur):
 
 def save(tables=None, delay=SAVE_DELAY):
     """Hẹn sao lưu các bảng nhập tay sang Postgres sau `delay` giây (lần ghi mới trong lúc chờ thì hẹn lại từ đầu)."""
-    if not enabled():
+    if not can_write():
         return
     with _tlock:
         if _timer[0]:
@@ -73,7 +78,7 @@ def save(tables=None, delay=SAVE_DELAY):
 
 def save_now():
     """Gửi lên Postgres những bảng có nội dung khác lần gửi trước (lần đầu sau khi khởi động thì gửi tất cả)."""
-    if not enabled():
+    if not can_write():
         return 0
     with _lock:
         try:
@@ -220,7 +225,7 @@ def snapshot_info():
 
 def snapshot_db(force=False, background=True):
     """Nén toàn bộ file SQLite và cất lên Postgres (giới hạn tần suất)."""
-    if not enabled():
+    if not can_write():
         return "off"
     last = db.get_meta("db_snapshot_at")
     if not force and last:

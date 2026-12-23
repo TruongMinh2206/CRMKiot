@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
-from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, sync, reports, excel, backup, gsheet
@@ -962,13 +962,24 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
 @app.get("/health")
 def health():
     """Điểm ping để giữ web không ngủ (UptimeRobot / cron-job.org gọi mỗi 5 phút)."""
-    return {"ok": True, "syncing": sync.state["running"], "last_sync": db.get_meta("last_sync")}
+    return {"ok": True, "syncing": sync.state["running"], "last_sync": db.get_meta("last_sync"), "test": config.TEST_MODE}
+
+
+TEST_RIBBON = ('<div id="testRibbon" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:90;background:#f59e0b;'
+               'color:#111;font:600 12px/1.7 system-ui,sans-serif;padding:1px 14px;border-radius:0 0 10px 10px;pointer-events:none;'
+               'box-shadow:0 2px 8px rgba(0,0,0,.2);white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis">'
+               'BẢN THỬ · dữ liệu chép từ bản thật lúc khởi động · sửa gì cũng không vào bản thật, không gửi Zalo / Google Sheet</div>')
 
 
 @app.get("/")
 def index():
     # luôn tải trang mới nhất sau mỗi lần cập nhật CRM, tránh trình duyệt giữ bản cũ
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache, must-revalidate"})
+    headers = {"Cache-Control": "no-cache, must-revalidate"}
+    if config.TEST_MODE:             # bản thử: dải "BẢN THỬ" trên cùng mọi trang, tên tab có [THỬ]
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        html = html.replace("<title>", "<title>[THỬ] ", 1).replace("<body>", "<body>" + TEST_RIBBON, 1)
+        return HTMLResponse(html, headers=headers)
+    return FileResponse(STATIC / "index.html", headers=headers)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -1007,6 +1018,9 @@ def startup():
     cd = db.get_meta("churn_days")
     if cd:
         config.CHURN_DAYS = int(cd)
+    if config.TEST_MODE:             # bản thử: không tự đồng bộ KiotViet, không gửi bản tin sáng (vẫn bấm Đồng bộ tay được)
+        logging.warning("CRM đang chạy BẢN THỬ: không ghi sao lưu, không gửi Zalo / Google Sheet, không tự đồng bộ")
+        return
     sync.start_scheduler()
     ai_brief.start()                 # bản tin sáng của trợ lý: tới giờ thì tạo và gửi Zalo
 

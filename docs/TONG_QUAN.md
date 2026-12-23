@@ -23,7 +23,7 @@ Tài liệu này giúp người mới (hoặc Claude chat) nắm toàn cảnh d�
 | CSDL làm việc | **SQLite** (`data/crm.db`, chế độ WAL). Schema ở hằng `SCHEMA` trong `app/db.py`; thêm cột bằng `ALTER TABLE` ngay dưới `executescript(SCHEMA)` |
 | Sao lưu | **Postgres** (biến `DATABASE_URL`) giữ bản sao các bảng nhập tay + khoá cài đặt, và một bản chụp toàn bộ DB ≤ 1 lần/ngày (`app/backup.py`) |
 | Giao diện | **Một file** `app/static/index.html` (CSS + HTML + JS thuần, không build), định tuyến bằng `location.hash` |
-| Triển khai | Hiện chạy trên **Railway** (build bằng `Dockerfile`, healthcheck `/health`); Render đang tạm dừng; có sẵn script cho máy chủ riêng ở `deploy/` |
+| Triển khai | Bản thật trên **Railway** (nhánh `main`, build bằng `Dockerfile`, healthcheck `/health`); Render đã hết hạn; chế độ thử `config.TEST_MODE` (`CRM_ENV=test` hoặc chạy trên Render): chỉ đọc bản sao lưu, không gửi Zalo / Google Sheet, dải "BẢN THỬ"; có sẵn script cho máy chủ riêng ở `deploy/` |
 | Dịch vụ ngoài | KiotViet Public API, Base Workflow API, Google Sheets API (service account), bot Zalo, Claude API (trợ lý ảo) |
 
 Ngày giờ lưu dạng chuỗi ISO **giờ Việt Nam** (`work.now()`), không lưu UTC.
@@ -196,7 +196,8 @@ python -m pytest -q
 - Không có thông tin KiotViet thì đồng bộ báo lỗi, các phần nội bộ vẫn chạy.
 - Sửa logic quyền / công / lịch / gộp tên sale → thêm bài kiểm tra; sửa giao diện → chạy máy, mở trình duyệt xem luồng vừa sửa.
 - Triển khai: `git push origin main` → Railway: Settings → Check for updates → Update (Railway không tự deploy). Trang tĩnh có
-  tên hàm mới nghĩa là bản mới đã lên. Không chạy CRM ở hai nơi cùng lúc (cùng ghi một bản sao lưu Postgres).
+  tên hàm mới nghĩa là bản mới đã lên. Chỉ bản thật ghi sao lưu Postgres; CRM chạy với `CRM_ENV=test` hoặc trên
+  Render tự ở chế độ thử chỉ đọc.
 - Đổi địa chỉ CRM → mọi người kéo lại nút dấu trang (chấm công, Facebook), sửa Apps Script HCNS, bật lại webhook bot Zalo.
 
 ## 13. Thuật ngữ

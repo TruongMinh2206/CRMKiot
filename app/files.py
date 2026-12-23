@@ -61,7 +61,7 @@ def save_b64(b, owner):
         raise HTTPException(400, "Nội dung file không đúng với loại file")
     fid = secrets.token_urlsafe(18) + "." + TYPES[mime]
     name = re.sub(r"[^\w.\- ]", "_", str(b.get("name") or ""))[:120]
-    if backup.enabled():
+    if backup.can_write():                    # bản thử: chỉ lưu trên ổ đĩa, không ghi Postgres
         import psycopg2
         con = _pg()
         try:
