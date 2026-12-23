@@ -12,7 +12,8 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import config, db
-from .main_auth import can, current_user, slug
+from . import request_pay as pay
+from .main_auth import can, current_user, resolve, slug
 from .workflow import _any, _dt, _holidays, _in, _iso, _now, add_work, people
 
 router = APIRouter(prefix="/api/rq")
@@ -206,6 +207,46 @@ def _role_users(keys, ppl, rmap=None, fallback=True):
     return list(dict.fromkeys(out))
 
 
+# ---------------------------------------------------------------------------
+# Phiên bản mẫu và bản chụp lúc gửi: sửa mẫu không làm đổi cách hiển thị đề xuất đã gửi
+# ---------------------------------------------------------------------------
+SNAP = ("name", "cat", "descr", "fields", "flow", "cfg")
+
+
+def _con_group(con, code):
+    return _group_row(con.execute("SELECT * FROM rq_groups WHERE code=?", (code,)).fetchone())
+
+
+def _version(con, g, who, note=None):
+    """Mã phiên bản ứng với nội dung mẫu hiện tại; nội dung chưa từng ghi thì thêm một phiên bản mới."""
+    snap = json.dumps({k: g.get(k) for k in SNAP}, ensure_ascii=False, sort_keys=True)
+    last = con.execute("SELECT id, no, snap FROM rq_versions WHERE grp=? ORDER BY no DESC LIMIT 1", (g["code"],)).fetchone()
+    if last and last["snap"] == snap:
+        return last["id"]
+    return con.execute("INSERT INTO rq_versions(grp,no,snap,at,by,note) VALUES(?,?,?,?,?,?)",
+                       (g["code"], (last["no"] if last else 0) + 1, snap, _iso(_now()), who, note)).lastrowid
+
+
+def _freeze(con, g, who):
+    """Trước khi đổi mẫu: đề xuất đã gửi mà chưa có bản chụp (gửi trước khi có tính năng này) được gắn với mẫu đang dùng."""
+    old = con.execute("""SELECT * FROM rq_requests r WHERE grp=? AND round>0
+                         AND NOT EXISTS (SELECT 1 FROM rq_rounds x WHERE x.req_id=r.id)""", (g["code"],)).fetchall()
+    if old:
+        vid = _version(con, g, who)
+        for x in old:
+            con.execute("""INSERT INTO rq_rounds(req_id,round,at,version_id,title,amount,data,flow,late) VALUES(?,?,?,?,?,?,?,?,1)""",
+                        (x["id"], x["round"], x["submitted"], vid, x["title"], x["amount"], x["data"], x["flow"]))
+
+
+def _apply_group(con, code, x, user, note=None):
+    """Xuất bản nội dung mẫu mới: giữ phiên bản cũ, chụp đề xuất cũ, ghi mẫu, thêm phiên bản."""
+    g = _con_group(con, code)
+    _freeze(con, g, user["username"])
+    _version(con, g, user["username"], "Bản đang dùng trước khi sửa")
+    _write_group(con, code, x, user)
+    return _version(con, _con_group(con, code), user["username"], note)
+
+
 def _group_row(g):
     g = dict(g)
     g["fields"] = json.loads(g.get("fields") or "[]")
@@ -385,26 +426,46 @@ def _num(v):
     return int(n) if n == int(n) else n
 
 
-def _values(g, given, submit, ppl):
-    """Làm sạch giá trị các ô theo mẫu của nhóm. Bản nháp được thiếu ô bắt buộc; gửi duyệt thì phải đủ."""
+def _main_key(g):
+    """Ô số tiền chính của đề xuất: ô quy tắc nguồn chi chỉ định, không thì "so_tien", không nữa thì ô tiền đầu tiên."""
+    p, money = pay.rule(g), [f["key"] for f in g["fields"] if f["type"] == "money"]
+    return p["amount"] if p else "so_tien" if "so_tien" in money else money[0] if money else None
+
+
+def _values(g, given, submit, ppl, keep=False):
+    """Làm sạch giá trị các ô theo mẫu của nhóm. Bản nháp được thiếu ô bắt buộc; gửi duyệt thì phải đủ.
+    Nguồn chi sai quy tắc: lưu nháp thì bỏ khỏi nháp, trừ khi sắp gửi ngay (keep) — để bước gửi báo lỗi rõ."""
     out, amount, known = {}, None, _known(ppl)
+    p, main = pay.rule(g), _main_key(g)
+    strict = main if p or main == "so_tien" else None      # tiền đề nghị thanh toán / thu chi: đồng nguyên dương, không đoán
     for f in g["fields"]:
         raw = given.get(f["key"]) if isinstance(given, dict) else None
         v = "" if raw is None else str(raw).strip()[:4000]
-        if v and f["type"] in ("money", "number"):
+        if v and f["key"] == strict:
+            v = pay.parse_vnd(raw)
+            if v is None:
+                raise HTTPException(400, f"Ô \"{f['label']}\" phải là số tiền VND nguyên dương, VD 2000000 hoặc 2.000.000")
+            amount = v
+        elif v and f["type"] in ("money", "number"):
             n = _num(v)
             if n is None:
                 raise HTTPException(400, f"Ô \"{f['label']}\" phải là số")
             v = n
-            if f["type"] == "money" and amount is None:
+            if f["key"] == main:
                 amount = n
+        elif v and f["type"] == "account":
+            if not re.fullmatch(r"[1-9][0-9]{0,8}", v):
+                raise HTTPException(400, f"Ô \"{f['label']}\": chọn một tài khoản trong danh sách")
+            v = int(v)
+        elif v and f["type"] == "vat" and v not in pay.VAT:
+            raise HTTPException(400, f"Ô \"{f['label']}\": chọn Có hoặc Không")
         elif v and f["type"] == "date" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
             raise HTTPException(400, f"Ô \"{f['label']}\" phải là ngày")
         elif v and f["type"] == "select" and v not in (f.get("opts") or []):
             raise HTTPException(400, f"Ô \"{f['label']}\": chọn một giá trị trong danh sách")
         elif v and f["type"] == "user" and v not in known:
             raise HTTPException(400, f"Ô \"{f['label']}\": tài khoản không tồn tại")
-        if submit and f.get("req") and v in ("", None):
+        if submit and f.get("req") and v in ("", None) and f["type"] != "account":      # nguồn chi: báo kèm quy tắc ở dưới
             raise HTTPException(400, f"Chưa nhập \"{f['label']}\"")
         if v not in ("", None):
             out[f["key"]] = v
@@ -417,6 +478,9 @@ def _values(g, given, submit, ppl):
         n = _leave_days(out.get("tu_ngay"), out.get("den_ngay"), out.get("buoi"))
         if n:
             out["so_ngay"] = n
+    if p:
+        with db.cursor() as con:
+            pay.apply(p, g["fields"], out, submit, keep, pay.load(con))
     return out, amount
 
 
@@ -513,7 +577,14 @@ def _gap(g, user, ppl):
     """(lý do nhóm chưa gửi được với người này, chuỗi duyệt dự kiến) — báo ngay lúc chọn nhóm, khỏi đợi bấm Gửi.
     Chuỗi duyệt cho người tạo thấy trước tên người duyệt từng bước (bước "người tạo chọn" / "theo ô chọn" ghi pick)."""
     try:
-        return "", _resolve(g, user, {}, ppl, dry=True)
+        flow = _resolve(g, user, {}, ppl, dry=True)
+        p = pay.rule(g)
+        if p:
+            with db.cursor() as con:
+                miss = pay.gaps(p, pay.load(con))
+            if len(miss) == 3:
+                return "Chưa cấu hình tài khoản nguồn chi", flow
+        return "", flow
     except HTTPException as e:
         return e.detail, []
 
@@ -533,7 +604,8 @@ def _submit(con, r, g, user, ppl):
     """Gửi (hoặc gửi lại) đề xuất: kiểm đủ ô bắt buộc và chứng từ, chốt người duyệt, bắt đầu vòng duyệt mới từ bước đầu."""
     if g["active"] != 1:
         raise HTTPException(400, "Nhóm đề xuất đang tạm đóng")
-    _values(g, r["_data"], True, ppl)
+    before, now = dict(r["_data"]), _iso(_now())
+    r["_data"], r["amount"] = _values(g, r["_data"], True, ppl)
     need = int(g["cfg"].get("files_min") or 0)
     if need and _files_count(r["id"]) < need:
         raise HTTPException(400, f"Cần đính kèm ít nhất {need} file {g['cfg'].get('files_label') or 'chứng từ'}")
@@ -541,11 +613,33 @@ def _submit(con, r, g, user, ppl):
     was = r["status"]
     r["round"] = int(r.get("round") or 0) + 1
     r["status"], r["closed"] = "pending", None
-    r["submitted"] = _iso(_now())
+    r["submitted"] = now
     _enter(r, 0)
     _save(con, r)
+    live = _con_group(con, g["code"])          # đã giữ khoá ghi: mẫu không đổi được nữa cho tới khi gửi xong
+    if any(live[k] != g[k] for k in SNAP):
+        raise HTTPException(409, "Mẫu đề xuất vừa được cập nhật — tải lại rồi gửi")
+    accts, p = pay.load(con), pay.rule(g)
+    if p and r["_data"].get(p["src"]) not in pay.options(p, r["_data"].get(p["vat"]), r["_data"].get(p["amount"]), accts)[0]:
+        raise HTTPException(409, "Tài khoản nguồn chi vừa thay đổi — tải lại rồi chọn lại")
+    _changes(con, r, user["username"], g["fields"], before, r["_data"], accts, r["round"] - 1)
+    src = pay.source(p, r["_data"], accts) if p else None
+    con.execute("INSERT INTO rq_rounds(req_id,round,at,version_id,title,amount,data,flow,source) VALUES(?,?,?,?,?,?,?,?,?)",
+                (r["id"], r["round"], now, _version(con, live, user["username"]), r["title"], r["amount"],
+                 json.dumps(r["_data"], ensure_ascii=False), json.dumps(r["_flow"], ensure_ascii=False),
+                 json.dumps(src, ensure_ascii=False) if src else None))
     _log(con, r["id"], user["username"], "resubmit" if was == "returned" else "submit", r["round"], 0)
     return r["_flow"][0]["users"]
+
+
+def _changes(con, r, who, fields, old, new, accts, rnd, titles=None):
+    """Ghi giá trị trước / sau của các ô vừa đổi (không có API sửa hay xoá các dòng này)."""
+    ch = pay.diff(fields, old, new, accts)
+    if titles and titles[0] != titles[1]:
+        ch.insert(0, {"k": "title", "l": "Tiêu đề", "t": "text", "o": titles[0], "n": titles[1]})
+    if ch:
+        con.execute("INSERT INTO rq_changes(req_id,round,at,who,changes) VALUES(?,?,?,?,?)",
+                    (r["id"], rnd, _iso(_now()), who, json.dumps(ch, ensure_ascii=False)))
 
 
 def _followers(g, given, ppl):
@@ -600,6 +694,10 @@ def overview(box: str = "todo", grp: str = "", q: str = "", user=Depends(current
     items = [it for it in items if sel(it) and (not grp or it["grp"] == grp)
              and (not ql or ql in f"{it['code']} {it['title']}".lower())][:500]
     names = _name_of(ppl)
+    with db.cursor() as con:
+        accts = pay.load(con)
+    drafts = {d["grp"]: d for d in db.rows("SELECT * FROM rq_drafts")} if mgr else {}
+    vers = {v["grp"]: v for v in db.rows("SELECT grp, MAX(no) no, MAX(id) id FROM rq_versions GROUP BY grp")} if mgr else {}
     out_groups = []
     for g in gs:
         if g["active"] != 1 and not mgr:
@@ -613,12 +711,19 @@ def overview(box: str = "todo", grp: str = "", q: str = "", user=Depends(current
             flow = [dict(st, who=dict(st["who"], pool=_pick_pool(st["who"], ppl))) if st["who"].get("type") == "pick" and not mgr else st for st in g["flow"]]
             x.update(descr=g["descr"] or "", fields=g["fields"], flow=flow,
                      cfg={k: g["cfg"][k] for k in ("files_min", "files_label")} if not mgr else g["cfg"])
+            if pay.rule(g):
+                x["pay"] = pay.view(pay.rule(g), accts)
         if mgr:
+            dr, vr = drafts.get(g["code"]), vers.get(g["code"])
+            x["ver"] = vr["no"] if vr else 0
+            if dr:
+                x["draft"] = {**json.loads(dr["snap"]), "rev": dr["rev"], "updated": dr["updated"], "by": dr["updated_by"],
+                              "stale": bool(vr) and dr["base"] != vr["id"]}
             x["total"] = db.one("SELECT COUNT(*) n FROM rq_requests WHERE grp=?", (g["code"],))["n"]
         out_groups.append(x)
     return {"items": items, "groups": out_groups, "counts": counts, "manage": mgr, "me": me, "names": names,
             "people": [{"username": p["username"], "name": p["name"], "dept": p["dept"]} for p in ppl],
-            "field_types": FIELD_TYPES, "who": WHO, "rules": RULES, "status": STATUS, "roles": ROLES,
+            "field_types": FIELD_TYPES, "pay_types": pay.PAY_TYPES, "who": WHO, "rules": RULES, "status": STATUS, "roles": ROLES,
             **({"role_map": role_map()} if mgr else {})}
 
 
@@ -630,6 +735,61 @@ def save_roles(body: dict, user=Depends(current_user)):
     out = {k: list(dict.fromkeys(u for u in v if u in known))[:10] for k, v in mp.items() if k in ROLES and isinstance(v, list)}
     db.set_meta("rq_roles", json.dumps({k: v for k, v in out.items() if v}, ensure_ascii=False))
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Tài khoản nguồn chi (quyền Quản lý đề xuất). Danh sách chỉ có số đã che; số đầy đủ chỉ trả khi mở form sửa một tài khoản.
+# ---------------------------------------------------------------------------
+def _acct_used():
+    """{id tài khoản: [tên mẫu đang bật quy tắc có dùng tài khoản đó]}"""
+    out = {}
+    for g in groups(all_=True):
+        p = pay.rule(g)
+        for i in dict.fromkeys([*(p.get("company") or []), p.get("a"), p.get("b")]) if p else []:
+            if i:
+                out.setdefault(i, []).append(g["name"])
+    return out
+
+
+@router.get("/accounts")
+def accounts(user=Depends(current_user)):
+    _need_mgr(user)
+    with db.cursor() as con:
+        accts = pay.load(con)
+    used = _acct_used()
+    return {"items": [{**pay.public(a), "used": used.get(a["id"], [])} for a in accts.values()], "kinds": pay.KINDS}
+
+
+@router.get("/accounts/{aid}")
+def account(aid: int, user=Depends(current_user)):
+    _need_mgr(user)
+    with db.cursor() as con:
+        return pay.full(pay.get(pay.load(con), aid))
+
+
+def _acct_write(fn):
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")          # đọc – sửa – ghi cả danh mục trong một giao dịch: hai người lưu cùng lúc không mất dòng
+        return {"ok": True, **pay.public(fn(con))}
+
+
+@router.post("/accounts")
+def add_account(body: dict, user=Depends(current_user)):
+    _need_mgr(user)
+    return _acct_write(lambda con: pay.save(con, body, user["username"], _iso(_now())))
+
+
+@router.post("/accounts/{aid}")
+def edit_account(aid: int, body: dict, user=Depends(current_user)):
+    _need_mgr(user)
+    return _acct_write(lambda con: pay.save(con, body, user["username"], _iso(_now()), aid))
+
+
+@router.post("/accounts/{aid}/state")
+def account_state(aid: int, body: dict, user=Depends(current_user)):
+    """Ngừng dùng / dùng lại. Không có xoá: đề xuất cũ còn tham chiếu tới tài khoản."""
+    _need_mgr(user)
+    return {**_acct_write(lambda con: pay.set_active(con, aid, body, user["username"], _iso(_now()))), "used": _acct_used().get(aid, [])}
 
 
 # ---------------------------------------------------------------------------
@@ -652,7 +812,7 @@ def _clean_fields(fields):
         label = str(f.get("label") or "").strip()[:120]
         if not label:
             raise HTTPException(400, "Ô nhập chưa có tên")
-        typ = f.get("type") if f.get("type") in FIELD_TYPES else "text"
+        typ = f.get("type") if f.get("type") in FIELD_TYPES or f.get("type") in pay.PAY_TYPES else "text"
         key = re.sub(r"[^a-z0-9_]", "", str(f.get("key") or "")) or slug(label)
         while key in keys:
             key += "_"
@@ -715,6 +875,10 @@ def _clean(body):
     cfg = {"creators": _grp(c.get("creators")), "followers": _grp(c.get("followers")), "files_min": fmin,
            "files_label": str(c.get("files_label") or "Chứng từ").strip()[:60] or "Chứng từ"}
     fields, flow = _clean_fields(body.get("fields")), _clean_flow(body.get("flow"))
+    with db.cursor() as con:
+        rule = pay.clean_rule(c.get("pay"), fields, pay.load(con))
+    if rule:
+        cfg["pay"] = rule
     sel = {f["key"]: f for f in fields if f["type"] == "select"}
     for st in flow:
         w = st["who"]
@@ -727,40 +891,160 @@ def _clean(body):
             "fields": fields, "flow": flow, "cfg": cfg}
 
 
-def _write_group(con, code, x, user, new=False):
+def _write_group(con, code, x, user, new=False, active=1):
     vals = (x["name"], x["cat"], x["descr"], json.dumps(x["fields"], ensure_ascii=False), json.dumps(x["flow"], ensure_ascii=False),
             json.dumps(x["cfg"], ensure_ascii=False), _iso(_now()), user["username"])
     if new:
         pos = (con.execute("SELECT MAX(position) m FROM rq_groups").fetchone()["m"] or 0) + 1
         con.execute("""INSERT INTO rq_groups(name,cat,descr,fields,flow,cfg,updated,updated_by,code,active,position)
-                       VALUES(?,?,?,?,?,?,?,?,?,1,?)""", vals + (code, pos))
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""", vals + (code, active, pos))
     else:
         con.execute("UPDATE rq_groups SET name=?, cat=?, descr=?, fields=?, flow=?, cfg=?, updated=?, updated_by=? WHERE code=?",
                     vals + (code,))
 
 
-@router.post("/groups")
-def add_group(body: dict, user=Depends(current_user)):
-    _need_mgr(user)
-    x = _clean(body)
+def _new_group(x, user, active=1, note=None):
     code = base = slug(x["name"])
     n = 1
     while db.one("SELECT 1 FROM rq_groups WHERE code=?", (code,)):
         n += 1
         code = f"{base}_{n}"
     with db.cursor() as con:
-        _write_group(con, code, x, user, new=True)
-    return {"ok": True, "code": code}
+        _write_group(con, code, x, user, new=True, active=active)
+        _version(con, _con_group(con, code), user["username"], note)
+    return code
+
+
+@router.post("/groups")
+def add_group(body: dict, user=Depends(current_user)):
+    """Thêm mẫu. closed: tạo ở trạng thái tạm đóng (lưu nháp mẫu mới, chưa ai tạo đề xuất được)."""
+    _need_mgr(user)
+    return {"ok": True, "code": _new_group(_clean(body), user, 0 if body.get("closed") else 1)}
 
 
 @router.post("/groups/{code}")
 def save_group(code: str, body: dict, user=Depends(current_user)):
+    """Lưu và xuất bản ngay (không qua nháp)."""
     _need_mgr(user)
     group(code)
     x = _clean(body)
     with db.cursor() as con:
-        _write_group(con, code, x, user)
+        _apply_group(con, code, x, user)
     return {"ok": True}
+
+
+@router.post("/groups/{code}/copy")
+def copy_group(code: str, user=Depends(current_user)):
+    """Sao chép mẫu: bản sao tạm đóng, quản trị sửa rồi tự mở."""
+    _need_mgr(user)
+    g = group(code)
+    x = {**{k: g[k] for k in SNAP}, "descr": g["descr"] or "", "name": (g["name"] or "")[:108] + " (bản sao)"}
+    return {"ok": True, "code": _new_group(x, user, 0, f"Sao chép từ {g['name']}")}
+
+
+def _draft(code):
+    return db.one("SELECT * FROM rq_drafts WHERE grp=?", (code,))
+
+
+def _draft_rev(d, body):
+    if (d["rev"] if d else 0) != (body.get("rev") or 0):
+        raise HTTPException(409, "Nháp vừa được người khác sửa — tải lại để xem bản mới nhất")
+
+
+def _put_draft(con, code, x, user, d):
+    base = d["base"] if d else _version(con, _con_group(con, code), user["username"], "Bản đang dùng")
+    con.execute("""INSERT INTO rq_drafts(grp,snap,base,rev,updated,updated_by) VALUES(?,?,?,1,?,?)
+                   ON CONFLICT(grp) DO UPDATE SET snap=excluded.snap, rev=rq_drafts.rev+1, updated=excluded.updated,
+                   updated_by=excluded.updated_by""", (code, json.dumps(x, ensure_ascii=False), base, _iso(_now()), user["username"]))
+
+
+@router.post("/groups/{code}/draft")
+def save_draft(code: str, body: dict, user=Depends(current_user)):
+    """Lưu nháp cấu hình: mẫu đang dùng không đổi cho tới khi xuất bản. discard: bỏ nháp."""
+    _need_mgr(user)
+    group(code)
+    d = _draft(code)
+    _draft_rev(d, body)
+    x = None if body.get("discard") else _clean(body)
+    with db.cursor() as con:
+        if x is None:
+            con.execute("DELETE FROM rq_drafts WHERE grp=?", (code,))
+        else:
+            _put_draft(con, code, x, user, d)
+    return {"ok": True, "rev": 0 if x is None else (d["rev"] if d else 0) + 1}
+
+
+@router.post("/groups/{code}/publish")
+def publish(code: str, body: dict, user=Depends(current_user)):
+    """Xuất bản nháp thành phiên bản mới. Đề xuất đã gửi vẫn hiển thị và duyệt theo phiên bản cũ."""
+    _need_mgr(user)
+    group(code)
+    d = _draft(code)
+    if not d:
+        raise HTTPException(400, "Mẫu chưa có nháp để xuất bản")
+    _draft_rev(d, body)
+    x = _clean(json.loads(d["snap"]))          # kiểm lại: tài khoản trong nháp có thể đã đổi loại từ lúc lưu
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        if _version(con, _con_group(con, code), user["username"]) != d["base"]:
+            raise HTTPException(409, "Mẫu đã có phiên bản khác xuất bản sau khi tạo nháp này — bỏ nháp rồi sửa lại từ bản đang dùng")
+        vid = _apply_group(con, code, x, user, str(body.get("note") or "").strip()[:300] or None)
+        con.execute("DELETE FROM rq_drafts WHERE grp=?", (code,))
+        no = con.execute("SELECT no FROM rq_versions WHERE id=?", (vid,)).fetchone()["no"]
+    return {"ok": True, "no": no}
+
+
+@router.get("/groups/{code}/versions")
+def versions(code: str, user=Depends(current_user)):
+    _need_mgr(user)
+    group(code)
+    rows = db.rows("SELECT id, no, at, by, note, snap FROM rq_versions WHERE grp=? ORDER BY no DESC LIMIT 100", (code,))
+    used = {x["version_id"]: x["n"] for x in db.rows("""SELECT version_id, COUNT(DISTINCT req_id) n FROM rq_rounds WHERE version_id IN
+            (SELECT id FROM rq_versions WHERE grp=?) GROUP BY version_id""", (code,))}
+    out = []
+    for i, v in enumerate(rows):
+        s = json.loads(v["snap"])
+        out.append({"id": v["id"], "no": v["no"], "at": v["at"], "by": v["by"], "note": v["note"], "current": i == 0, "used": used.get(v["id"], 0),
+                    "fields": len(s["fields"]), "steps": [st["name"] for st in s["flow"]], "pay": bool((s["cfg"].get("pay") or {}).get("on"))})
+    return {"items": out}
+
+
+@router.post("/groups/{code}/versions/{vid}/draft")
+def version_to_draft(code: str, vid: int, body: dict, user=Depends(current_user)):
+    """Lấy lại một phiên bản cũ vào nháp để xem rồi xuất bản lại."""
+    _need_mgr(user)
+    group(code)
+    v = db.one("SELECT snap FROM rq_versions WHERE id=? AND grp=?", (vid, code))
+    if not v:
+        raise HTTPException(404, "Không tìm thấy phiên bản")
+    d = _draft(code)
+    _draft_rev(d, body)
+    x = _clean(json.loads(v["snap"]))
+    with db.cursor() as con:
+        _put_draft(con, code, x, user, d)
+    return {"ok": True}
+
+
+@router.post("/preview")
+def preview(body: dict, user=Depends(current_user)):
+    """Xem trước cấu hình đang sửa (chưa lưu) dưới vai một tài khoản: có tạo được không, ai duyệt, quy tắc nguồn chi ra tài khoản nào."""
+    _need_mgr(user)
+    ppl, name = _people(), str(body.get("as") or "")
+    who = resolve(name) if name in {p["username"] for p in ppl} else user
+    g = {"code": "", "active": 1, **_clean(body)}
+    gap, flow = _gap(g, who, ppl)
+    p, out = pay.rule(g), None
+    if p:
+        with db.cursor() as con:
+            accts = pay.load(con)
+        out = {**pay.view(p, accts), "rows": []}
+        for vat in pay.VAT:
+            for n in (p["limit"] - 1, p["limit"], p["limit"] + 1):
+                ids, why, miss = pay.options(p, vat, n, accts)
+                out["rows"].append({"vat": vat, "amount": n, "why": why, "miss": bool(miss), "src": [pay.text(accts[i]) for i in ids]})
+    return {"as": who["username"], "can_create": can_create(who, g), "gap": gap, "fields": g["fields"], "pay": out,
+            "chain": [{"name": st["name"], "rule": st["rule"], "hours": st["hours"], "users": [] if st.get("pick") else st["users"],
+                       "pick": st.get("pick") or False} for st in flow]}
 
 
 @router.post("/groups/{code}/state")
@@ -790,6 +1074,46 @@ def count(user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # Chi tiết và thao tác
 # ---------------------------------------------------------------------------
+def _file_url(rid, fid):
+    return f"/api/rq/{rid}/files/{fid}/raw"
+
+
+def _snapshots(r, user, g, mgr):
+    """Phần hiển thị lấy từ bản chụp lúc gửi: ô nhập theo đúng phiên bản mẫu, nguồn chi, các vòng trước, lịch sử trước / sau."""
+    rid, own = r["id"], r["created_by"] == user["username"]
+    rounds = db.rows("""SELECT x.*, v.no, v.snap FROM rq_rounds x LEFT JOIN rq_versions v ON v.id=x.version_id
+                        WHERE x.req_id=? ORDER BY x.round""", (rid,))
+    last, live = rounds[-1] if rounds else None, g.get("fields") or []
+    old = json.loads(last["snap"])["fields"] if last and last["snap"] else []
+    if r["status"] in ("draft", "returned"):        # đang sửa: theo mẫu hiện tại, thêm ô của mẫu cũ còn dữ liệu
+        have = {f["key"] for f in live}
+        fields = live + [f for f in old if f["key"] not in have and f["key"] in r["_data"]]
+    else:
+        fields = old or live
+    with db.cursor() as con:
+        accts = pay.load(con)
+    src, f = None, next((f for f in fields if f["type"] == "account"), None)
+    aid = r["_data"].get(f["key"]) if f else None
+    if aid is not None:
+        shot = json.loads(last["source"]) if last and last["source"] else None
+        a = accts.get(aid)
+        src = {"id": aid, "text": shot["text"] if shot and shot["id"] == aid else pay.text(a) if a else "(tài khoản không còn)",
+               "off": not a or a["active"] != 1}
+    hist = []
+    for c in db.rows("SELECT * FROM rq_changes WHERE req_id=? ORDER BY id", (rid,)):
+        if not (own or mgr) and not c["round"]:
+            continue                                # sửa lúc còn nháp, trước lần gửi đầu: chỉ người tạo và quản lý đề xuất xem
+        ch = json.loads(c["changes"])
+        if not (own or mgr):
+            ch = [{**x, "o": pay.hide_numbers(x["o"]), "n": pay.hide_numbers(x["n"])} if x["t"] in ("text", "textarea") else x for x in ch]
+        hist.append({"at": c["at"], "who": c["who"], "round": c["round"], "items": ch})
+    return {"fields": fields, "ver": last["no"] if last else None, "source": src, "changes": hist,
+            "rounds": [{"round": x["round"], "at": x["at"], "ver": x["no"], "amount": x["amount"], "late": x["late"],
+                        "source": (json.loads(x["source"]) or {}).get("text") if x["source"] else None,
+                        "flow": [{k: st.get(k) for k in ("name", "rule", "users")} for st in json.loads(x["flow"] or "[]")]}
+                       for x in rounds if x["round"] < r["round"]]}
+
+
 @router.get("/{rid}")
 def detail(rid: int, user=Depends(current_user)):
     r = _get(rid)
@@ -813,16 +1137,19 @@ def detail(rid: int, user=Depends(current_user)):
                                for u in st.get("users") or []]})
     ok = _approved(rid, r["round"])
     wait = _waiting(r, ok)
+    snap = _snapshots(r, user, g, mgr)
     mine, editable = r["created_by"] == me, r["status"] in ("draft", "returned")
-    files = db.rows("SELECT id, file_id, name, mime, bytes, by, at FROM rq_files WHERE req_id=? AND removed IS NULL ORDER BY id", (rid,))
+    files = db.rows("SELECT id, name, mime, bytes, by, at FROM rq_files WHERE req_id=? AND removed IS NULL ORDER BY id", (rid,))
     return {"id": r["id"], "code": r["code"], "title": r["title"], "status": r["status"], "round": r["round"], "stage": r["stage"],
             "rev": r["rev"], "grp": r["grp"], "grp_name": g.get("name") or r["grp"], "grp_cat": g.get("cat") or "",
-            "descr": g.get("descr") or "", "fields": g.get("fields") or [], "gflow": g.get("flow") or [],
+            "descr": g.get("descr") or "", "fields": snap["fields"], "gflow": g.get("flow") or [],
+            "form": {"fields": g.get("fields") or [], "flow": g.get("flow") or []} if mine and editable else None,
+            "ver": snap["ver"], "source": snap["source"], "rounds": snap["rounds"], "changes": snap["changes"],
             "files_min": int((g.get("cfg") or {}).get("files_min") or 0), "files_label": (g.get("cfg") or {}).get("files_label") or "Chứng từ",
             "data": r["_data"], "picks": r["_picks"], "amount": r.get("amount"), "created_by": r["created_by"], "created": r["created"],
             "submitted": r.get("submitted"), "updated": r.get("updated"), "closed": r.get("closed"), "due": r.get("due") if wait else None,
             "followers": r["_followers"], "followers_fixed": _followers(g, [], ppl), "flow": flow, "waiting": wait, "names": names,
-            "files": [{**f, "url": f"/api/files/{f['file_id']}"} for f in files],
+            "files": [{**f, "url": _file_url(rid, f["id"])} for f in files],
             "log": [{k: x[k] for k in ("id", "at", "who", "action", "round", "stage", "note")} for x in log],
             "can": {"decide": me in wait, "edit": mine and editable, "submit": mine and editable,
                     "cancel": r["status"] in OPEN and (mgr or mine and (editable or not ok)),
@@ -837,7 +1164,7 @@ def create(body: dict, request: Request, user=Depends(current_user)):
         raise HTTPException(403, "Bạn không được tạo đề xuất trong nhóm này" if g["active"] == 1 else "Nhóm đề xuất đang tạm đóng")
     ppl, submit = _people(), bool(body.get("submit"))
     title = _need(body, "Nhập tiêu đề đề xuất", "title")[:200]
-    data, amount = _values(g, body.get("data") or {}, False, ppl)
+    data, amount = _values(g, body.get("data") or {}, False, ppl, keep=submit)
     now = _iso(_now())
     r = {"title": title, "_data": data, "amount": amount, "status": "draft", "round": 0, "stage": 0, "_flow": [],
          "_picks": _clean_picks(body.get("picks")),
@@ -867,10 +1194,11 @@ def edit(rid: int, body: dict, request: Request, user=Depends(current_user)):
     _check_rev(r, body)
     _own_editable(user, r)
     g, ppl = group(r["grp"]), _people()
+    was, title = dict(r["_data"]), r["title"]
     if "title" in body:
         r["title"] = _need(body, "Nhập tiêu đề đề xuất", "title")[:200]
     if "data" in body:
-        r["_data"], r["amount"] = _values(g, body.get("data") or {}, False, ppl)
+        r["_data"], r["amount"] = _values(g, body.get("data") or {}, False, ppl, keep=bool(body.get("submit")))
     if "picks" in body:
         r["_picks"] = _clean_picks(body.get("picks"))
     if "followers" in body:
@@ -878,6 +1206,10 @@ def edit(rid: int, body: dict, request: Request, user=Depends(current_user)):
     with db.cursor() as con:
         _save(con, r)
         _log(con, rid, user["username"], "edit", r["round"], r["stage"])
+        old = con.execute("""SELECT v.snap FROM rq_rounds x JOIN rq_versions v ON v.id=x.version_id WHERE x.req_id=?
+                             ORDER BY x.round DESC LIMIT 1""", (rid,)).fetchone()
+        _changes(con, r, user["username"], (json.loads(old["snap"])["fields"] if old else []) + g["fields"], was, r["_data"],
+                 pay.load(con), r["round"], (title, r["title"]))
         to = _submit(con, r, g, user, ppl) if body.get("submit") else []
     _ask(request, r, to)
     return {"ok": True, "status": r["status"]}
@@ -993,7 +1325,21 @@ def add_file(rid: int, body: dict, user=Depends(current_user)):
         cur = con.execute("INSERT INTO rq_files(req_id,file_id,name,mime,bytes,by,at) VALUES(?,?,?,?,?,?,?)",
                           (rid, f["id"], f["name"], f["mime"], f["bytes"], me, _iso(_now())))
         _log(con, rid, me, "file", r["round"], r["stage"], f["name"] or "file")
-    return {"ok": True, "id": cur.lastrowid, "url": f["url"]}
+    return {"ok": True, "id": cur.lastrowid, "url": _file_url(rid, cur.lastrowid)}
+
+
+@router.get("/{rid}/files/{fid}/raw")
+def raw_file(rid: int, fid: int, user=Depends(current_user)):
+    """Tải chứng từ theo quyền xem đề xuất; file đã gỡ thì không ai tải được. Không để trình duyệt giữ bản đệm."""
+    if not can_see(user, _get(rid)):
+        raise HTTPException(403, "Bạn không có quyền xem đề xuất này")
+    f = db.one("SELECT file_id FROM rq_files WHERE id=? AND req_id=? AND removed IS NULL", (fid, rid))
+    if not f:
+        raise HTTPException(404, "Không tìm thấy file")
+    from . import files as fl
+    res = fl.download(f["file_id"], user)
+    res.headers["Cache-Control"] = "private, no-store"
+    return res
 
 
 @router.post("/{rid}/files/{fid}/remove")
