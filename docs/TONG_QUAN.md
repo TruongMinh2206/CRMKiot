@@ -120,7 +120,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Bảng công (`timesheet`) | timesheet.py | Lịch ca, chấm công, đơn từ, công tháng |
 | | Nhân sự (`hrm`) | hrm.py | Hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ |
 | | Sự kiện (`events`) | events.py | Quy trình sự kiện liên phòng ban, khách sau sự kiện |
-| | Quy trình (`workflow`) | workflow.py, wf_base.py, base.py | Pipeline kéo thả song song Base Workflow (QT Xử lý đơn hàng) |
+| | Quy trình (`workflow`) | workflow.py, wf_base.py, base.py | Pipeline kéo thả song song Base Workflow (QT Xử lý đơn hàng); ngăn chi tiết phiếu, Báo cáo, Kinh nghiệm (`lessons*.py`). Mọi lệnh sửa phiếu phải gửi `rev`, ghi qua `_tx` / `_update`: hai người cùng thao tác thì chỉ một người được nhận |
 | Kho & hàng hoá | Kho (`pack`) | kho.py | Tồn theo kho, quét mã đóng hàng / giao vận chuyển |
 | | Hàng nhanh / chậm (`products`) | reports.py | Bán nhanh/chậm, hàng độc quyền mới/cũ, cận date, tồn lâu |
 | | Hành trình đơn (`journey`) | reports.py | Đặt hàng → hoá đơn → giao hàng, ghép Base |

@@ -10,7 +10,9 @@ Phiếu Xử lý đơn hàng tự tạo từ đơn đặt hàng / hoá đơn Kio
 """
 import json
 import re
+import sqlite3
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -704,10 +706,12 @@ def _ticket(tid):
     return _load(t)
 
 
-def _open_ticket(tid, body):
-    """Phiếu đang chạy để thao tác: kiểm tra chống ghi đè, trả (phiếu, các bước, bước đang làm)."""
+def _open_ticket(tid, body=None):
+    """Phiếu đang chạy để thao tác: kiểm tra chống ghi đè, trả (phiếu, các bước, bước đang làm).
+    body=None: thao tác không đổi phiếu (tải ảnh) nên không cần số phiên bản."""
     t = _ticket(tid)
-    _check_rev(t, body)
+    if body is not None:
+        _check_rev(t, body)
     if t["status"] != "open":
         raise HTTPException(400, "Phiếu đã đóng")
     steps = steps_of(t)
@@ -742,12 +746,35 @@ def _enter(t, step_i, steps, ppl=None, hol=None):
     _restart_clock(t, st, hol)
 
 
+CLASH = "Phiếu vừa được người khác cập nhật — tải lại để xem trạng thái mới nhất"     # giao diện nhận ra xung đột theo câu này
+
+
+@contextmanager
+def _tx():
+    """Giao dịch ghi phiếu. Giữ khoá ghi ngay từ đầu: những gì đọc trong khối này không bị ai đổi cho tới khi ghi xong.
+    Lỗi ở bất kỳ đâu thì bỏ cả giao dịch (phiếu, lịch sử, phiếu liên quan). Không gọi mạng ở trong."""
+    with db.cursor() as con:
+        try:
+            con.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as e:
+            raise HTTPException(503, "Hệ thống đang bận ghi dữ liệu, thao tác chưa được lưu — thử lại sau ít giây") from e
+        yield con
+
+
+def _update(con, t, **cols):
+    """Mọi lệnh sửa phiếu đều qua đây: chỉ ghi khi phiếu còn đúng phiên bản đã đọc (t["rev"]), mỗi lần ghi tăng phiên bản đúng một.
+    Người khác đã ghi trước thì báo xung đột, không tự làm lại."""
+    rev = int(t.get("rev") or 0)
+    cur = con.execute(f"UPDATE wf_tickets SET {', '.join(k + '=?' for k in cols)}, rev=? WHERE id=? AND COALESCE(rev,0)=?",
+                      (*cols.values(), rev + 1, t["id"], rev))
+    if cur.rowcount != 1:
+        raise HTTPException(409, CLASH)
+    t["rev"] = rev + 1
+
+
 def _save(con, t):
-    con.execute("""UPDATE wf_tickets SET step=?, status=?, assignee=?, step_at=?, due=?, closed=?, rev=rev+1, data=?,
-                   invoice_code=?, fail_reason=?, title=?, alert=? WHERE id=?""",
-                (t["step"], t["status"], t.get("assignee"), t.get("step_at"), t.get("due"), t.get("closed"),
-                 json.dumps(t.get("_data") or {}, ensure_ascii=False), t.get("invoice_code"), t.get("fail_reason"),
-                 t.get("title"), t.get("alert"), t["id"]))
+    _update(con, t, **{k: t.get(k) for k in ("step", "status", "assignee", "step_at", "due", "closed", "invoice_code", "fail_reason",
+                                             "title", "alert")}, data=json.dumps(t.get("_data") or {}, ensure_ascii=False))
 
 
 def _insert(con, tp, fields, who, hol=None, data=None):
@@ -927,7 +954,8 @@ def _brief(t, tp):
 @router.get("/report")
 def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
     """Báo cáo một quy trình (như mục Báo cáo của Base): từng bước (đang ở bước, quá hạn, thời gian xử lý trung bình, phiếu chờ
-    lâu nhất), người đang giữ phiếu, kết quả và lý do thất bại trong N ngày. Giờ làm việc; chỉ tính phiếu người xem được xem."""
+    lâu nhất), người đang giữ phiếu, kết quả và lý do thất bại trong N ngày. Giờ làm việc; chỉ tính phiếu người xem được xem.
+    avg_done: trung bình thời gian hoàn thành của avg_done_n phiếu có lịch sử đầy đủ; avg_done_missing phiếu xong bị loại vì thiếu lịch sử."""
     tp = template(tpl)
     if not tp:
         raise HTTPException(404, "Không có quy trình này")
@@ -946,7 +974,7 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
         for x in db.rows(f"SELECT * FROM wf_log WHERE ticket_id IN ({','.join('?' * len(part))}) ORDER BY id", part):
             logs.setdefault(x["ticket_id"], []).append(x)
     S = [{"name": s["name"], "hours": s.get("hours"), "open": 0, "over": 0, "sum": 0, "done_n": 0, "max_wait": None} for s in steps]
-    P, fails, done_min = {}, {}, []
+    P, fails, done_min, lack = {}, {}, [], 0
     tot = {"open": 0, "over": 0, "created": 0, "done": 0, "failed": 0}
     for t in rows:
         sp = _spent(logs.get(t["id"], []), n, t, now, hol) if len(steps_of(t, tp)) == n else [None] * n
@@ -972,7 +1000,11 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
         elif (t.get("closed") or "") >= since:
             tot["done" if t["status"] == "done" else "failed"] += 1
             if t["status"] == "done":
-                done_min.append(sum(m for m in sp if m))
+                m = _done_minutes(logs.get(t["id"], []), t, tp, hol)
+                if m is None:
+                    lack += 1
+                else:
+                    done_min.append(m)
             elif t.get("fail_reason"):
                 k = " ".join(t["fail_reason"].split())[:80]
                 fails[k] = fails.get(k, 0) + 1
@@ -980,7 +1012,8 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
         s["avg"] = round(s["sum"] / s["done_n"]) if s["done_n"] else None
         del s["sum"]
     return {"tpl": {"code": tp["code"], "name": tp["name"]}, "days": days,
-            "totals": {**tot, "avg_done": round(sum(done_min) / len(done_min)) if done_min else None},
+            "totals": {**tot, "avg_done": round(sum(done_min) / len(done_min)) if done_min else None,
+                       "avg_done_n": len(done_min), "avg_done_missing": lack},
             "steps": S, "people": sorted(P.values(), key=lambda p: (-p["over"], -p["open"])),
             "fails": sorted(({"reason": k, "n": v} for k, v in fails.items()), key=lambda x: -x["n"])[:8]}
 
@@ -988,21 +1021,22 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
 @router.post("/bulk")
 def bulk(body: dict, request: Request, user=Depends(current_user)):
     """Chuyển bước / duyệt hoặc giao việc nhiều phiếu một lần (như Tác vụ hàng loạt của Base). Mỗi phiếu kiểm như làm từng phiếu
-    (quyền, ảnh bắt buộc, xác nhận, chọn người bước sau…); phiếu nào chưa được thì trả lý do, các phiếu khác vẫn chạy."""
+    (phiên bản, quyền, ảnh bắt buộc, xác nhận, chọn người bước sau…), ghi riêng từng phiếu; phiếu nào chưa được thì trả lý do, các phiếu khác vẫn chạy."""
     act = body.get("action")
     ids = list(dict.fromkeys(int(i) for i in (body.get("ids") or [])[:200] if str(i).isdigit()))
+    revs = body.get("revs") if isinstance(body.get("revs"), dict) else {}      # {mã số phiếu: phiên bản đang thấy trên bảng}
     if act not in ("next", "assign") or not ids:
         raise HTTPException(400, "Chọn phiếu và thao tác")
     if act == "assign" and not body.get("assignee"):
         raise HTTPException(400, "Chọn người nhận")
     ok, errors, notify = 0, [], set()
     for tid in ids:
-        request.state.live = None
+        request.state.live, rev = None, revs.get(str(tid))
         try:
             if act == "next":
-                move(tid, {"to": "next", "note": (body.get("note") or "").strip(), "checked": bool(body.get("checked"))}, request, user)
+                move(tid, {"to": "next", "rev": rev, "note": (body.get("note") or "").strip(), "checked": bool(body.get("checked"))}, request, user)
             else:
-                assign(tid, {"assignee": body["assignee"]}, request, user)
+                assign(tid, {"assignee": body["assignee"], "rev": rev}, request, user)
             ok += 1
             lv = getattr(request.state, "live", None) or {}
             notify.update(lv.get("notify") or [])
@@ -1161,7 +1195,9 @@ def _spent(log, n, t, now, hol):
             out[cur] = (out[cur] or 0) + work_minutes(since, until, hol)
 
     for x in log:
-        at, a, to = _dt(x["at"]), x["action"], x["to_step"]
+        at, a, to = _when(x["at"]), x["action"], x["to_step"]
+        if not at:                               # một dòng ghi sai giờ không được làm hỏng cả báo cáo
+            continue
         if a == "create":
             cur, since = to or 0, at
             continue
@@ -1183,6 +1219,53 @@ def _spent(log, n, t, now, hol):
     if t["status"] == "open":
         add(now)
     return out
+
+
+def _done_minutes(log, t, tp, hol):
+    """Tổng phút làm việc của một phiếu đã hoàn thành, theo đúng phiên bản quy trình của phiếu. None = lịch sử thiếu hoặc không khớp
+    nên không dùng để tính trung bình; 0 là số thật (làm xong ngay hoặc ngoài giờ làm việc).
+    Khớp nghĩa là: có dòng tạo phiếu, mỗi lần chuyển đi tiếp đúng từ bước đang đứng, thời gian không lùi, kết thúc ở bước cuối
+    đúng lúc phiếu đóng. Cách cộng giờ (tạm dừng, trả bước, mở lại) dùng chung _spent."""
+    steps = tp["vers"].get(str(t["tver"])) or (tp["steps"] if t["tver"] == tp["ver"] else None)
+    if not steps:
+        return None                              # không còn bản quy trình lúc phiếu chạy
+    n, cur, made, done, held, last = len(steps), None, False, False, False, None
+    for x in log:
+        a, frm, to = x["action"], x["from_step"], x["to_step"]
+        path = a == "create" or a in _MOVES or to is None and a in ("done", "fail")
+        if not path and a not in ("hold", "resume"):
+            continue
+        at = _when(x["at"])
+        if not at or last and at < last:
+            return None
+        last = at
+        if not path:
+            held = a == "hold"
+            continue
+        if a == "create":
+            ok, made, cur = not made, True, to or 0
+        elif a == "reopen":
+            ok, cur, done = made and cur is None, to, False
+        elif cur is None or frm != cur or held and a in ("next", "approve", "done") and x["who"] != "kiotviet":
+            return None
+        elif to is None:                         # đóng phiếu: hoàn thành thì phải đang ở bước cuối
+            ok, done, cur = a in ("done", "approve", "fail") and (a == "fail" or cur == n - 1), a != "fail", None
+        else:
+            ok, cur = True, to
+        if not ok or cur is not None and not 0 <= cur < n:
+            return None
+    end = _when(t.get("closed"))
+    if not done or cur is not None or not end or abs((end - last).total_seconds()) > 300:
+        return None
+    return sum(m or 0 for m in _spent(log, n, t, None, hol))
+
+
+def _when(s):
+    """Thời điểm trong lịch sử; ghi sai định dạng thì None."""
+    try:
+        return _dt(s)
+    except (TypeError, ValueError):
+        return None
 
 
 def _checks(t, inv, order, rets=()):
@@ -1404,8 +1487,13 @@ def _field_vals(tp, given, old=None, invoice_code=None):
 
 
 def _check_rev(t, body):
-    if body.get("rev") is not None and int(body["rev"]) != int(t["rev"]):
-        raise HTTPException(409, "Phiếu vừa được người khác cập nhật — tải lại để xem trạng thái mới nhất")
+    """Phiên bản người dùng đang nhìn thấy phải là phiên bản hiện tại. Bắt buộc gửi kèm: thiếu thì không biết họ đang xem bản nào.
+    Lúc ghi còn so lại lần nữa trong cơ sở dữ liệu (_update)."""
+    v = body.get("rev")
+    if isinstance(v, bool) or not re.fullmatch(r"\d{1,9}", str(v)):
+        raise HTTPException(400, "Thiếu số phiên bản của phiếu — tải lại trang rồi làm lại")
+    if int(v) != int(t.get("rev") or 0):
+        raise HTTPException(409, CLASH)
 
 
 def _invoice_exists(code):
@@ -1465,12 +1553,16 @@ def create(body: dict, request: Request, user=Depends(current_user)):
             fields.update({k: src.get(k) for k in ("customer_id", "customer_name", "sale", "amount")})
             fields["title"] = title or src["title"]
         fields["note"] = f"Chuyển tiếp từ {src['code']}" + (f": {fields['note']}" if fields["note"] else "")
-    if code:
+
+    def no_dup():
         one = tp["code"] == HOLD_DST                  # Xử lý đơn: một đơn một phiếu; quy trình khác: chỉ không trùng phiếu đang chạy
-        dup = db.one("SELECT code FROM wf_tickets WHERE tpl=? AND (UPPER(doc_code)=? OR UPPER(invoice_code)=?)"
-                     + ("" if one else " AND status='open'"), (tp["code"], code, code))
+        dup = code and db.one("SELECT code FROM wf_tickets WHERE tpl=? AND (UPPER(doc_code)=? OR UPPER(invoice_code)=?)"
+                              + ("" if one else " AND status='open'"), (tp["code"], code, code))
         if dup:
             raise HTTPException(400, f"Chứng từ {code} đã có phiếu {dup['code']}" + ("" if one else " đang chạy"))
+
+    if code:
+        no_dup()
         if not src:                              # tạo tay theo mã đơn: cùng quy tắc với nút trong phiếu Xử lý đơn
             x = db.one("""SELECT * FROM wf_tickets WHERE tpl=? AND status!='failed' AND (UPPER(doc_code)=? OR UPPER(invoice_code)=?)
                           ORDER BY id DESC""", (HOLD_DST, code, code))
@@ -1490,13 +1582,13 @@ def create(body: dict, request: Request, user=Depends(current_user)):
     if not fields["title"]:
         raise HTTPException(400, "Nhập tên khách / nội dung phiếu hoặc mã đơn KiotViet")
     vals = _field_vals(tp, body.get("fields"), invoice_code=fields.get("invoice_code"))
-    me = user["username"]
-    with db.cursor() as con:
+    me, steps = user["username"], tp["steps"]
+    with _tx() as con:
+        no_dup()                                     # kiểm lại khi đã giữ khoá ghi: hai người cùng tạo cho một chứng từ
         tid, tcode = _insert(con, tp, fields, me, data={"fields": vals} if vals else None)
         if src:
             _log(con, src["id"], me, "forward", src["step"], src["step"], f"{tcode} · {tp['name']}")
-    t, steps = _ticket(tid), tp["steps"]
-    with db.cursor() as con:
+        t = _load(dict(con.execute("SELECT * FROM wf_tickets WHERE id=?", (tid,)).fetchone()))
         # bước 1 là người tạo nhập thông tin: tạo đủ ô bắt buộc = xong bước 1 (như Base). Huỷ đơn: Sale xem lại hoá đơn rồi tự gửi duyệt
         if tp["code"] != HOLD_SRC and _create_is_step1(tp):
             t["_data"].setdefault("who", {})["0"] = me
@@ -1542,6 +1634,12 @@ def _doc_fields(doc, kind):
             "doc_type": kind, "doc_id": doc.get("id"), "doc_code": doc.get("code"), "invoice_code": inv["code"] if inv else None}
 
 
+def _files_still(tid, step, need):
+    """Đếm lại ảnh bắt buộc khi đã giữ khoá ghi: ảnh có thể vừa bị gỡ sau lần đếm đầu."""
+    if need and _file_counts(tid).get((tid, step), 0) < need:
+        raise HTTPException(409, "Phiếu vừa được người khác cập nhật (gỡ ảnh bắt buộc) — tải lại để xem trạng thái mới nhất")
+
+
 @router.post("/tickets/{tid}/move")
 def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
     """to = "next" (chuyển / duyệt), số bước nhỏ hơn bước hiện tại (trả lại, cần lý do) hoặc "fail" (thất bại / huỷ, cần lý do)."""
@@ -1551,7 +1649,7 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
         raise HTTPException(403, "Phiếu đang ở bước của người khác — bạn chưa được chuyển bước này")
     me, note = user["username"], (body.get("note") or "").strip()
     to, frm, data = body.get("to", "next"), t["step"], t["_data"]
-    notify, sent = [], waiting(t, st)
+    notify, sent, need = [], waiting(t, st), 0
     if to == "fail":
         if not _can_close(user, t, st):
             raise HTTPException(403, "Chỉ quản lý được đóng phiếu này — muốn dừng đơn, bấm \"Xin huỷ đơn này\"")
@@ -1587,6 +1685,8 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
                     raise HTTPException(400, f"Cần tải lên ít nhất {fcfg['min']} file \"{lb}\" "
                                              f"ở bước này trước khi chuyển (hiện có {n})")
                 skipped = f"Chuyển bước khi chưa đủ \"{lb}\" ({n}/{fcfg['min']} file)"
+            else:
+                need = int(fcfg["min"])
         if skipped:                              # ghi vào lịch sử phiếu để tra lại ai đã cho qua
             note = f"{skipped} — {note}" if note else skipped
         if st.get("need_invoice") and not t.get("invoice_code"):
@@ -1611,7 +1711,8 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
         if st.get("mode") == "review" and not sent:            # người làm xong: gửi người duyệt, phiếu vẫn ở bước này
             data.setdefault("who", {})[str(frm)] = me
             data.setdefault("sent", {})[str(frm)] = me
-            with db.cursor() as con:
+            with _tx() as con:
+                _files_still(tid, frm, need)
                 _save(con, t)
                 _log(con, tid, me, "submit", frm, frm, note or None)
             _set_live(request, f"{t['code']}: chờ bạn duyệt bước {st['name']}", None, [u for u in approvers(st, ppl) if u != me])
@@ -1641,7 +1742,8 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
         action, msg = "back", f"{t['code']}: bị trả lại bước {steps[to]['name']} — {note}"
     else:
         raise HTTPException(400, "Chỉ chuyển được sang bước kế tiếp hoặc trả lại bước trước")
-    with db.cursor() as con:
+    with _tx() as con:
+        _files_still(tid, frm, need)
         _save(con, t)
         _log(con, tid, me, action, frm, t["step"] if t["status"] == "open" else None, note or None)
         _sync_holds(con, t["tpl"])
@@ -1676,7 +1778,7 @@ def assign(tid: int, body: dict, request: Request, user=Depends(current_user)):
         raise HTTPException(400, "Tài khoản không còn hoạt động")
     old = t.get("assignee")
     t["assignee"] = who
-    with db.cursor() as con:
+    with _tx() as con:
         _save(con, t)
         _log(con, tid, me, "claim" if who == me else "assign", t["step"], t["step"], _names().get(who, who))
     _set_live(request, f"{t['code']}: giao cho bạn", who if who != me else None, [old] if old and old != who else None)
@@ -1696,7 +1798,7 @@ def edit(tid: int, body: dict, user=Depends(current_user)):
         raise HTTPException(400, "Nhập nội dung phiếu")
     old = {k: t.get(k) for k in ("title", "customer_name", "amount")}
     t["title"] = title
-    sets, args = ["title=?"], [title]
+    cols = {"title": title}
     tp = template(t["tpl"])
     fdiff = []
     if isinstance(body.get("fields"), dict):
@@ -1707,8 +1809,7 @@ def edit(tid: int, body: dict, user=Depends(current_user)):
                  for k in sorted(set(was) | set(now_)) if was.get(k) != now_.get(k)]
         if fdiff:
             t["_data"]["fields"] = now_
-            sets.append("data=?")
-            args.append(json.dumps(t["_data"], ensure_ascii=False))
+            cols["data"] = json.dumps(t["_data"], ensure_ascii=False)
     if not t.get("doc_type"):
         cn = str(body.get("customer_name") or "").strip()[:120] or None
         try:
@@ -1717,8 +1818,7 @@ def edit(tid: int, body: dict, user=Depends(current_user)):
             raise HTTPException(400, "Tổng tiền phải là số")
         if amt is not None and amt < 0:
             raise HTTPException(400, "Tổng tiền không âm")
-        sets += ["customer_name=?", "amount=?"]
-        args += [cn, amt]
+        cols.update(customer_name=cn, amount=amt)
         t.update(customer_name=cn, amount=amt)
     new = {k: t.get(k) for k in old}
     if new == old and not fdiff:
@@ -1726,8 +1826,8 @@ def edit(tid: int, body: dict, user=Depends(current_user)):
     label = {"title": "Nội dung", "customer_name": "Khách", "amount": "Tổng tiền"}
     show = lambda k, v: _money(v) if k == "amount" or v in (None, "") else str(v)  # noqa: E731  (_money: "—" khi trống)
     diff = "; ".join([f"{label[k]}: {show(k, old[k])} → {show(k, new[k])}" for k in old if old[k] != new[k]] + fdiff)
-    with db.cursor() as con:
-        con.execute(f"UPDATE wf_tickets SET {', '.join(sets)}, rev=rev+1 WHERE id=?", (*args, tid))
+    with _tx() as con:
+        _update(con, t, **cols)
         _log(con, tid, user["username"], "edit", t["step"], t["step"], diff[:500])
     return {"ok": True}
 
@@ -1750,7 +1850,7 @@ def set_due(tid: int, body: dict, user=Depends(current_user)):
             raise HTTPException(400, "Hạn mới phải sau thời điểm hiện tại")
     old = t.get("due")
     t["due"] = _iso(due) if due else None
-    with db.cursor() as con:
+    with _tx() as con:
         _save(con, t)
         _log(con, tid, user["username"], "due", t["step"], t["step"],
              f"{_fmt_dt(old)} → {_fmt_dt(t['due'])}: {note[:300]}")
@@ -1767,15 +1867,23 @@ MAX_FILES = 60                                   # mỗi phiếu
 @router.post("/tickets/{tid}/files")
 def add_file(tid: int, body: dict, user=Depends(current_user)):
     """Tải ảnh / chứng từ lên bước đang làm của phiếu. Người đang xử lý bước (hoặc quản lý quy trình)."""
-    t, _, st = _open_ticket(tid, {})
+    t, _, st = _open_ticket(tid)
     if not _can_upload(user, t, st):
         raise HTTPException(403, "Chỉ người đang xử lý bước này hoặc người tạo phiếu được tải chứng từ lên")
-    if db.one("SELECT COUNT(*) n FROM wf_files WHERE ticket_id=? AND removed IS NULL", (tid,))["n"] >= MAX_FILES:
-        raise HTTPException(400, f"Mỗi phiếu tối đa {MAX_FILES} file")
+
+    def room():
+        if db.one("SELECT COUNT(*) n FROM wf_files WHERE ticket_id=? AND removed IS NULL", (tid,))["n"] >= MAX_FILES:
+            raise HTTPException(400, f"Mỗi phiếu tối đa {MAX_FILES} file")
+
+    room()
     from . import files as fl
     f = fl.save_b64(body, user["username"])
     label = ((st.get("files") or {}).get("label") or "Tài liệu") if can_act(user, t, st) else EXTRA_FILE
-    with db.cursor() as con:
+    with _tx() as con:
+        now = _ticket(tid)                       # lưu file mất một lúc: phiếu có thể vừa sang bước khác hoặc đóng
+        if (now["status"], now["step"]) != ("open", t["step"]):
+            raise HTTPException(409, "Phiếu vừa được người khác cập nhật (đã rời bước này), file chưa gắn vào phiếu — tải lại để xem trạng thái mới nhất")
+        room()
         cur = con.execute("""INSERT INTO wf_files(ticket_id,step,label,file_id,name,mime,bytes,by,at) VALUES(?,?,?,?,?,?,?,?,?)""",
                           (tid, t["step"], label, f["id"], f["name"], f["mime"], f["bytes"], user["username"], _iso(_now())))
         _log(con, tid, user["username"], "file", t["step"], t["step"], f"{label}: {f['name'] or 'file'}")
@@ -1785,17 +1893,17 @@ def add_file(tid: int, body: dict, user=Depends(current_user)):
 @router.post("/tickets/{tid}/files/{fid}/remove")
 def remove_file(tid: int, fid: int, user=Depends(current_user)):
     """Gỡ file tải nhầm: người tải lên, khi phiếu còn ở đúng bước đó. Đã qua bước thì giữ lại để đối chiếu (trừ quản lý)."""
-    f = db.one("SELECT * FROM wf_files WHERE id=? AND ticket_id=? AND removed IS NULL", (fid, tid))
-    if not f:
-        raise HTTPException(404, "Không tìm thấy file")
-    t = _ticket(tid)
     me = user["username"]
-    if not _admin_of(user, t):
-        if f["by"] != me:
-            raise HTTPException(403, "Chỉ người tải lên được gỡ file")
-        if t["status"] != "open" or f["step"] != t["step"]:
-            raise HTTPException(400, "Phiếu đã qua bước này — chứng từ được giữ lại để đối chiếu")
-    with db.cursor() as con:
+    with _tx() as con:
+        f = db.one("SELECT * FROM wf_files WHERE id=? AND ticket_id=? AND removed IS NULL", (fid, tid))
+        if not f:
+            raise HTTPException(404, "Không tìm thấy file")
+        t = _ticket(tid)
+        if not _admin_of(user, t):
+            if f["by"] != me:
+                raise HTTPException(403, "Chỉ người tải lên được gỡ file")
+            if t["status"] != "open" or f["step"] != t["step"]:
+                raise HTTPException(400, "Phiếu đã qua bước này — chứng từ được giữ lại để đối chiếu")
         con.execute("UPDATE wf_files SET removed=?, removed_by=? WHERE id=?", (_iso(_now()), me, fid))
         _log(con, tid, me, "file_del", t["step"], t["step"], f"{f['label']}: {f['name'] or 'file'}")
     return {"ok": True}
@@ -1816,7 +1924,7 @@ def clear_alert(tid: int, body: dict, user=Depends(current_user)):
     t["_data"].setdefault("alerts_ok", []).append(t["alert"])
     t["_data"]["alerts_ok"] = t["_data"]["alerts_ok"][-20:]
     old, t["alert"] = t["alert"], None
-    with db.cursor() as con:
+    with _tx() as con:
         _save(con, t)
         _log(con, tid, user["username"], "alert_ok", t["step"], t["step"], f"{note[:300]} (cảnh báo: {old[:200]})")
     return {"ok": True}
@@ -1850,7 +1958,7 @@ def reopen(tid: int, body: dict, user=Depends(current_user)):
     step = min(t["step"], len(steps) - 1)
     t.update(status="open", closed=None, fail_reason=None)
     _enter(t, step, steps)
-    with db.cursor() as con:
+    with _tx() as con:
         _save(con, t)
         _log(con, tid, user["username"], "reopen", None, step, (body.get("note") or "").strip() or None)
         _sync_holds(con, t["tpl"])
@@ -2104,7 +2212,7 @@ def _alert(con, t, msg):
     if t.get("alert") == msg or msg in (t["_data"].get("alerts_ok") or []):
         return False
     t["alert"] = msg
-    con.execute("UPDATE wf_tickets SET alert=?, rev=rev+1 WHERE id=?", (msg, t["id"]))
+    _update(con, t, alert=msg)
     _log(con, t["id"], "kiotviet", "alert", t["step"], t["step"], msg)
     return True
 
@@ -2142,7 +2250,7 @@ def _ingest_one(con, t, tp, cfg, ppl, hol, res):
     if kind == "order" and doc and doc.get("total") is not None and t.get("amount") is not None and abs(doc["total"] - t["amount"]) >= 1:
         old = t["amount"]
         t["amount"] = doc["total"]
-        con.execute("UPDATE wf_tickets SET amount=? WHERE id=?", (doc["total"], t["id"]))
+        _update(con, t, amount=doc["total"])
         _log(con, t["id"], "kiotviet", "edit", t["step"], t["step"], f"Tổng tiền trên KiotViet: {_money(old)} → {_money(doc['total'])}")
         if packed and _alert(con, t, f"Đơn sửa trên KiotViet sau khi đã in / đóng hàng: {_money(old)} → {_money(doc['total'])} — "
                                      "kiểm tra lại hàng đã đóng"):
@@ -2159,7 +2267,7 @@ def _ingest_one(con, t, tp, cfg, ppl, hol, res):
             rep = _redo_invoice(old, con)
         if rep:
             t["invoice_code"] = rep["code"]
-            con.execute("UPDATE wf_tickets SET invoice_code=?, rev=rev+1 WHERE id=?", (rep["code"], t["id"]))
+            _update(con, t, invoice_code=rep["code"])
             _log(con, t["id"], "kiotviet", "invoice", t["step"], t["step"], f"Hoá đơn {old} đã huỷ, thay bằng {rep['code']}")
             res["invoice"] += 1
             if packed:
@@ -2259,13 +2367,14 @@ def ingest(force=False):
     """Tạo phiếu Xử lý đơn cho đơn mới (khi đã bật), gắn hoá đơn vào phiếu của đơn đặt; đơn / hoá đơn bị huỷ: phiếu chưa làm gì
     thì đóng, đã làm thì cảnh báo. Luôn ghi nhận KiotViet cho phiếu Huỷ đơn / Hoàn kho. Chạy lại không sinh trùng."""
     res = {"created": 0, "invoice": 0, "cancelled": 0, "auto": 0, "alert": 0, "linked": 0}
-    with db.cursor() as con:
+    with _tx() as con:
         _kiot_links(con, res)
     tp = template("xld")
     run = bool(tp and tp["active"] == 1 and (tp["cfg"].get("auto") or force))
     if run:
-        _ingest_xld(tp, res)
-    with db.cursor() as con:
+        with _tx() as con:
+            _ingest_xld(con, tp, res)
+    with _tx() as con:
         _sync_holds(con)
     turn = res.pop("_turn", set())
     if any(res.values()):
@@ -2278,7 +2387,8 @@ def ingest(force=False):
     return res if run else {**res, "skipped": True}
 
 
-def _ingest_xld(tp, res):
+def _ingest_xld(con, tp, res):
+    """Trong giao dịch ghi của ingest: tìm chứng từ chưa có phiếu rồi tạo, nên hai lượt đồng bộ trùng giờ không sinh phiếu đôi."""
     cfg = tp["cfg"]
     frm = cfg.get("from") or _now().date().isoformat()
     src = cfg.get("source") or "order"
@@ -2308,16 +2418,15 @@ def _ingest_xld(tp, res):
             if not _cancelled(v, "invoice"):
                 new.append(_doc_fields(v, "invoice"))
     ppl, hol = people(), _holidays()
-    with db.cursor() as con:
-        ids = [_insert(con, tp, f, "kiotviet", hol)[0] for f in new]
-        res["created"] += len(ids)
-        for t in [dict(r) for r in con.execute("""SELECT * FROM wf_tickets WHERE tpl='xld' AND status='open'
-                                                  AND doc_type IN ('order','invoice')""").fetchall()]:
-            _ingest_one(con, _load(t), tp, cfg, ppl, hol, res)
-        for tid in ids:                          # phiếu mới còn ở bước 1 (chưa có hoá đơn): báo Sale
-            t = _load(dict(con.execute("SELECT * FROM wf_tickets WHERE id=?", (tid,)).fetchone()))
-            if t["status"] == "open" and t["step"] == 0:
-                res.setdefault("_turn", set()).update(_turn(t, ppl, tp))
+    ids = [_insert(con, tp, f, "kiotviet", hol)[0] for f in new]
+    res["created"] += len(ids)
+    for t in [dict(r) for r in con.execute("""SELECT * FROM wf_tickets WHERE tpl='xld' AND status='open'
+                                              AND doc_type IN ('order','invoice')""").fetchall()]:
+        _ingest_one(con, _load(t), tp, cfg, ppl, hol, res)
+    for tid in ids:                          # phiếu mới còn ở bước 1 (chưa có hoá đơn): báo Sale
+        t = _load(dict(con.execute("SELECT * FROM wf_tickets WHERE id=?", (tid,)).fetchone()))
+        if t["status"] == "open" and t["step"] == 0:
+            res.setdefault("_turn", set()).update(_turn(t, ppl, tp))
 
 
 @router.post("/ingest")
