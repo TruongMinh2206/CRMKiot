@@ -200,6 +200,14 @@ CREATE TABLE IF NOT EXISTS campaign_entries (
   carry_note TEXT, registered TEXT, reward TEXT, owner TEXT, note TEXT, paid TEXT,
   sheet_value REAL, sheet_last TEXT
 );
+-- Hồ sơ cá nhân do mỗi tài khoản tự sửa (ảnh đại diện, liên hệ…) và thông báo trong CRM (chuông)
+CREATE TABLE IF NOT EXISTS user_profiles (
+  username TEXT PRIMARY KEY, avatar TEXT, phone TEXT, email TEXT, birth TEXT, address TEXT, bio TEXT, updated TEXT
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, at TEXT, area TEXT, text TEXT, link TEXT, by TEXT, by_name TEXT, read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_notif_user ON notifications(username, id);
 -- Thưởng chiến dịch: chia doanh số / số lượng một chương trình từ khách (team) này sang khách khác
 CREATE TABLE IF NOT EXISTS campaign_transfers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, program TEXT, from_grp TEXT, to_grp TEXT,

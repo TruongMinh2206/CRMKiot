@@ -18,7 +18,7 @@ STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for, cash_scope)
-from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, prices
+from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, prices, notify
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +84,7 @@ app.include_router(lessons.router)
 app.include_router(lessons_ai.router)
 app.include_router(lessons_review.router)
 app.include_router(lessons_report.router)
+app.include_router(notify.router)
 
 
 def sale_scope(user, sale):
@@ -125,7 +126,7 @@ async def login(request: Request):
         _fails[key] = (n, datetime.now() + timedelta(minutes=5) if n >= 5 else None)
         raise HTTPException(401, "Sai tài khoản hoặc mật khẩu")
     _fails.pop(key, None)
-    return _login_cookie(JSONResponse(user), user)
+    return _login_cookie(JSONResponse({**user, "avatar": notify.profile(user["username"]).get("avatar") or ""}), user)
 
 
 @app.post("/api/logout")
@@ -137,7 +138,7 @@ def logout():
 
 @app.get("/api/me")
 def me(user=Depends(current_user)):
-    return {**user, "ai": ai.allowed(user)}
+    return {**user, "ai": ai.allowed(user), "avatar": notify.profile(user["username"]).get("avatar") or ""}
 
 
 @app.post("/api/me/password")
@@ -972,6 +973,10 @@ def startup():
         logging.exception('fill_stt')
     live.on_emit(lambda ev: _RC.clear() if ev['area'] in ('kiot', 'settings', 'customers', 'debts', 'kpi') else None)
     tools.seed()
+    try:
+        notify.cleanup()                 # thông báo cũ hơn 30 ngày
+    except Exception:
+        logging.exception("notify.cleanup")
     work.seed()
     rooms.seed()
     timesheet.seed()

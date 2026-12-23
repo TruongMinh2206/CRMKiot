@@ -174,10 +174,14 @@ async def tasks_save(request: Request, user=Depends(current_user)):
         debt_ok = b.get("type") == "debt" and _is_mgr(user)
         if names is not None and assigned not in names and not debt_ok:
             raise HTTPException(403, "Không giao việc cho người ngoài phạm vi của bạn")
+        title = b.get("title") or TASK_TYPES.get(b.get("type"), "Việc")
         cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,lead_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,priority)
             VALUES(?,?,?,?,?,?,'open',?,?,?,?)""",
-                          (b.get("customer_id"), b.get("lead_id"), b.get("title") or TASK_TYPES.get(b.get("type"), "Việc"), b.get("type", "call"),
+                          (b.get("customer_id"), b.get("lead_id"), title, b.get("type", "call"),
                            b.get("due_date") or date.today().isoformat(), assigned, _now(), user["display_name"], b.get("auto_key"), int(b.get("priority") or 0)))
+        if cur.rowcount and assigned not in (task_key(user), user.get("display_name")):     # giao cho người khác → báo người nhận
+            from . import notify
+            request.state.live = {"text": f"{user['display_name']} giao việc cho bạn: {title}", "notify": notify.users_of(assigned)}
         return {"ok": True, "id": cur.lastrowid}
 
 

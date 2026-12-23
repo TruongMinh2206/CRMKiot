@@ -127,7 +127,9 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | Hệ thống | Công cụ ngoại vi (`tools`) | tools.py, rooms.py | Công cụ nhỏ nhúng vào CRM, đặt phòng họp |
 | | Cài đặt (`settings`) | main.py, main_auth.py | Người dùng, vai trò, gộp tên sale, ánh xạ nhãn hàng, Google Sheet, trợ lý ảo… |
 
-Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `files.py` (ảnh / PDF tải lên, lưu Postgres),
+Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `notify.py` (hồ sơ cá nhân — ảnh đại diện, liên hệ — và
+chuông thông báo ở góc trên bên phải: mọi sự kiện `live.emit` có người nhận cụ thể được ghi vào bảng `notifications`; đặt phòng họp báo
+HCNS, giao việc / nhắc nợ báo người nhận), `files.py` (ảnh / PDF tải lên, lưu Postgres),
 `excel.py` (xuất Excel), `ai*.py` (trợ lý ảo, mục 10).
 
 ## 8. Quy tắc tính số quan trọng
