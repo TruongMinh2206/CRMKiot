@@ -52,3 +52,13 @@ def test_sale_khong_doi_duoc(client):
     login(client, "sale.mai")
     assert client.get("/api/campaign/owners").status_code == 403
     assert client.post("/api/campaign/owners", json={"map": {"MAI": "Mai Bé"}}).status_code == 403
+
+
+def test_tu_do_sheet_bao_xong_khong_bao_loi(admin, monkeypatch):
+    """File xuất trả về số tab (số nguyên): trước đây gọi len() trên số → báo lỗi dù file đã cập nhật xong."""
+    import json
+    from app import campaign_export
+    monkeypatch.setattr(campaign_export, "run", lambda *a, **k: {"url": "x", "tabs": 57})
+    campaign._run_export()
+    st = json.loads(db.get_meta("campaign_auto"))
+    assert st["state"] == "ok" and st["tabs"] == 57

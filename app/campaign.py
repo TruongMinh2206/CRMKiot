@@ -584,7 +584,7 @@ def _run_export():
     by = _auto["by"]
     try:
         r = campaign_export.run(None, True, by=by)
-        st = {"state": "ok", "tabs": len(r.get("tabs") or []) if isinstance(r, dict) else None}
+        st = {"state": "ok", "tabs": r.get("tabs") if isinstance(r, dict) else None}
     except Exception as e:  # noqa
         log.exception("tự đổ thưởng chiến dịch thất bại")
         st = {"state": "error", "error": str(e)[:300]}
