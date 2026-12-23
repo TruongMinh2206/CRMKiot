@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db
+from . import config, db
 from .main_auth import current_user, is_mgr, is_admin, team_names
 
 log = logging.getLogger(__name__)
@@ -565,6 +565,8 @@ _auto = {"timer": None, "by": "", "lock": threading.Lock()}
 
 def schedule_export(by=""):
     from . import campaign_export
+    if config.TEST_MODE:                      # bản thử không ghi file Google Sheet thưởng chiến dịch
+        return False
     if not campaign_export.sheet_id():
         return False
     with _auto["lock"]:

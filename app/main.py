@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
-from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, sync, reports, excel, backup, gsheet
@@ -329,6 +329,12 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
             "tasks_overdue": db.one(f"SELECT COUNT(*) n FROM tasks WHERE status='open' AND due_date<? {tcond}", (today,) + tp)["n"]}
 
 
+@app.get("/api/report/handover")
+def r_handover(months: int = 6, sale: str = None, lead: int = 0, user=Depends(current_user)):
+    """Chia khách: khách người khác (thường là leader) chia cho sale — bán có bằng trước khi chia không; khách tự phát triển."""
+    return reports.handover(sale_scope(user, sale), months if months in (0, 3, 6, 12) else 6, bool(lead))
+
+
 @app.get("/api/report/sales")
 def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
@@ -525,8 +531,15 @@ async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
     body = await request.json()
+    new = (body.get("sale") or "").strip()
+    old = db.one("SELECT COALESCE(NULLIF(sale_manual,''), NULLIF(sale_name,'')) s, sale_name FROM customers WHERE id=?", (cid,))
     with db.cursor() as con:
-        con.execute("UPDATE customers SET sale_manual=? WHERE id=?", ((body.get("sale") or "").strip(), cid))
+        con.execute("UPDATE customers SET sale_manual=? WHERE id=?", (new, cid))
+    if old:
+        try:
+            sync.log_sale_moves([(cid, old["s"], new or old["sale_name"])], "crm", user.get("display_name") or user["username"])
+        except Exception:
+            logging.exception("ghi lịch sử đổi sale")
     return {"ok": True}
 
 
@@ -949,13 +962,24 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
 @app.get("/health")
 def health():
     """Điểm ping để giữ web không ngủ (UptimeRobot / cron-job.org gọi mỗi 5 phút)."""
-    return {"ok": True, "syncing": sync.state["running"], "last_sync": db.get_meta("last_sync")}
+    return {"ok": True, "syncing": sync.state["running"], "last_sync": db.get_meta("last_sync"), "test": config.TEST_MODE}
+
+
+TEST_RIBBON = ('<div id="testRibbon" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:90;background:#f59e0b;'
+               'color:#111;font:600 12px/1.7 system-ui,sans-serif;padding:1px 14px;border-radius:0 0 10px 10px;pointer-events:none;'
+               'box-shadow:0 2px 8px rgba(0,0,0,.2);white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis">'
+               'BẢN THỬ · dữ liệu chép từ bản thật lúc khởi động · sửa gì cũng không vào bản thật, không gửi Zalo / Google Sheet</div>')
 
 
 @app.get("/")
 def index():
     # luôn tải trang mới nhất sau mỗi lần cập nhật CRM, tránh trình duyệt giữ bản cũ
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache, must-revalidate"})
+    headers = {"Cache-Control": "no-cache, must-revalidate"}
+    if config.TEST_MODE:             # bản thử: dải "BẢN THỬ" trên cùng mọi trang, tên tab có [THỬ]
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        html = html.replace("<title>", "<title>[THỬ] ", 1).replace("<body>", "<body>" + TEST_RIBBON, 1)
+        return HTMLResponse(html, headers=headers)
+    return FileResponse(STATIC / "index.html", headers=headers)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -994,6 +1018,9 @@ def startup():
     cd = db.get_meta("churn_days")
     if cd:
         config.CHURN_DAYS = int(cd)
+    if config.TEST_MODE:             # bản thử: không tự đồng bộ KiotViet, không gửi bản tin sáng (vẫn bấm Đồng bộ tay được)
+        logging.warning("CRM đang chạy BẢN THỬ: không ghi sao lưu, không gửi Zalo / Google Sheet, không tự đồng bộ")
+        return
     sync.start_scheduler()
     ai_brief.start()                 # bản tin sáng của trợ lý: tới giờ thì tạo và gửi Zalo
 

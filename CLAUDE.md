@@ -5,8 +5,8 @@ Toàn cảnh hệ thống (module, trang, quyền, luồng dữ liệu, cách t�
 
 ## Đọc trước
 1. Repo **công khai**. Bản thật **hiện chạy tạm trên Railway**: https://crmkiot-production.up.railway.app (gói dùng thử, hết ~12/01/2027).
-   Render (https://kiotviet-crm.onrender.com) đang bị tạm dừng vì hết băng thông miễn phí tháng 12/2026 — **không để CRM chạy ở 2 nơi cùng lúc**
-   (cùng ghi bản sao lưu Postgres). Chi tiết hạ tầng, việc còn tồn: `HANDOFF.md` §8.
+   Render (https://kiotviet-crm.onrender.com) đã hết hạn, không dùng. Chỉ bản thật ghi sao lưu Postgres: CRM chạy với `CRM_ENV=test`
+   hoặc trên Render tự ở chế độ thử chỉ đọc (`config.TEST_MODE`). Chi tiết hạ tầng, việc còn tồn: `HANDOFF.md` §8.
 2. **Không commit** dữ liệu khách, tên/thông tin nhân viên, khoá API, token, mật khẩu, ID sheet nội bộ.
 3. Ổ đĩa Render Free bị xoá mỗi lần khởi động lại → dữ liệu nhập tay sống nhờ sao lưu Postgres (`app/backup.py`).
    - Thêm **bảng nhập tay mới** → khai báo trong `backup.TABLES`.
@@ -50,11 +50,15 @@ python -m pytest -q          # bộ kiểm tra trong tests/ – mỗi bài chạ
 - Code phải chạy được trên Python 3.11 (máy chạy thử) lẫn 3.12 (Render).
 
 ## Deploy
-- `git push origin main`, rồi:
-  - **Railway** (đang dùng): không tự deploy → Railway → service CRMKiot → Settings → **Check for updates** → **Update**.
+- Người dùng nói "đẩy lên" → `git push origin main`, rồi:
+  - **Railway** (bản thật): không tự deploy → Railway → service CRMKiot → Settings → **Check for updates** → **Update**.
     Lệnh khởi động và healthcheck `/health` đặt trong Settings của Railway (Railway bỏ qua `railway.json`); build bằng `Dockerfile`.
-  - **Render**: tự deploy khi đang chạy.
   - **Máy chủ riêng** (Oracle / VPS, nếu chuyển): `deploy/setup.sh` cài lần đầu, `deploy/update.sh` cập nhật.
+- **Chế độ thử** (`config.TEST_MODE`, `detect_test_mode`): bật khi `CRM_ENV=test`, hoặc khi chạy trên Render mà không đặt `CRM_ENV=prod`
+  (không đoán theo nhánh: bản thật nhận nhầm là bản thử thì ngừng ghi sao lưu). Lúc khởi động nạp dữ liệu thật từ bản sao lưu (chỉ đọc); **không** ghi sao lưu Postgres (`backup.can_write`),
+  không gửi / đổi webhook bot Zalo (`camnghi._zalo`), không ghi Google Sheet (`gsheet._client`), ảnh tải lên chỉ lưu ổ đĩa,
+  không tự đồng bộ KiotViet / gửi bản tin sáng; trang có dải "BẢN THỬ". Dùng khi chạy thử trên máy với dữ liệu thật
+  (`CRM_ENV=test` + `DATABASE_URL`). **Thêm chỗ gửi dữ liệu ra ngoài mới → chặn khi TEST_MODE.**
 - Máy chủ khởi động lại ~1 phút: nạp bản chụp từ Postgres rồi đồng bộ bù KiotViet. `/health` trả `last_sync`, `syncing`.
 - Trang tĩnh có chứa tên hàm mới nghĩa là bản deploy đã lên.
 - Băng thông: mọi dữ liệu gửi sang Postgres (nằm ngoài nhà cung cấp) đều tính phí / hạn mức — giữ sao lưu chỉ gửi bảng thay đổi, bản chụp toàn bộ ≤ 1 lần/ngày.

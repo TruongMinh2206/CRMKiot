@@ -28,6 +28,23 @@ SYNC_HISTORY_DAYS = env("SYNC_HISTORY_DAYS", 730, int)
 CHURN_DAYS = env("CHURN_DAYS", 90, int)
 SALE_SOURCE = env("SALE_SOURCE", "auto")
 DB_PATH = str(BASE_DIR / env("DB_PATH", "data/crm.db"))
+
+
+def detect_test_mode(environ=None):
+    """Bản thử: nạp dữ liệu thật từ bản sao lưu lúc khởi động nhưng KHÔNG ghi sao lưu Postgres, không gửi Zalo,
+    không ghi Google Sheet, không tự đồng bộ KiotViet / gửi bản tin sáng.
+    Bật khi CRM_ENV=test, hoặc khi chạy trên Render mà không đặt CRM_ENV=prod (bản thật đang ở Railway — Render tự mở lại cũng
+    không thành bản thật thứ hai). Không đoán theo tên nhánh: bản thật nhận nhầm là bản thử thì ngừng ghi sao lưu, mất dữ liệu."""
+    e = os.environ if environ is None else environ
+    mode = (e.get("CRM_ENV") or "").strip().lower()
+    if mode in ("test", "staging"):
+        return True
+    if mode == "prod":
+        return False
+    return bool(e.get("RENDER"))
+
+
+TEST_MODE = detect_test_mode()
 Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
 MONEY_UNIT = env("MONEY_UNIT", 1, float)  # 1000 nếu KiotViet nhập giá theo đơn vị nghìn đồng
 # Base Workflow (base.vn): mã truy cập lấy ở account.base.vn/tokens (Owner); BASE_WF_ID = id quy trình xử lý đơn hàng

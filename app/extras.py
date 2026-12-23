@@ -544,6 +544,20 @@ def debts_get(sale: str = None, ym: str = None, user=Depends(current_user)):
     return d
 
 
+@router.get("/debts/ratio")
+def debts_ratio(sale: str = None, ym: str = None, user=Depends(current_user)):
+    """Tỉ lệ công nợ / doanh số theo sale + team và 6 tháng gần nhất (khối trên trang Công nợ)."""
+    return reports.debt_ratio(scope(user, sale), ym)
+
+
+@router.get("/debts/ratio/customers")
+def debts_ratio_customers(sale: str = None, ym: str = None, user=Depends(current_user)):
+    """Từng khách của một sale (bấm vào sale trong khối tỉ lệ công nợ / doanh số)."""
+    if not sale:
+        raise HTTPException(400, "Chọn sale")
+    return reports.debt_ratio_customers(scope(user, sale), ym)
+
+
 @router.get("/debts/customer/{cid}")
 def debts_customer(cid: int, ym: str = None, user=Depends(current_user)):
     d = reports.debt_detail(cid, ym)
