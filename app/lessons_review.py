@@ -87,27 +87,34 @@ class Access:
 
     def __init__(self, user, tpls=None):
         self.user, self.tpls = user, tpls or _all_tpls()
-        self.adm = {c for c, t in self.tpls.items() if workflow.is_admin(user, t)}
-        self.scope, self.mgr = lessons._scope(user), workflow.is_manager(user)
+        self.own = {c for c, t in self.tpls.items() if workflow.is_admin(user, t)}      # quản trị quy trình: đọc và xét được góp ý từ phiếu
+        self.adm = {c for c, t in self.tpls.items() if c in self.own or workflow.can_design(user, t)}      # phụ trách nội dung quy trình: gồm cả BA
+        self.scope, self.rsc, self.mgr, self.new = lessons._scope(user), lessons._rev_scope(user), workflow.is_manager(user), workflow.can_add(user)
+        self.any = bool(self.adm) or self.new or self.rsc != set()       # có việc gì để xử lý không
 
     def source(self, post):
-        return lessons.can_manage_post(self.user, post, self.scope, self.adm)
+        """Đọc được bài nguồn. BA không vì phụ trách quy trình mà đọc được bài."""
+        return lessons.can_manage_post(self.user, post, self.scope, self.own)
+
+    def manage(self, post):
+        """Xét được bài nguồn."""
+        return lessons.can_manage_post(self.user, post, self.rsc, self.own)
 
     def edit(self, post, cur):
         """Được chọn đích và duyệt (đích mới còn được kiểm riêng)."""
-        return self.source(post) and (cur in self.adm if cur else bool(self.adm))
+        return self.manage(post) and (cur in self.adm if cur else bool(self.adm))
 
     def close(self, post, cur):
         """Được từ chối / chuyển chờ xây dựng / mở lại / ngừng áp dụng."""
-        return self.source(post) and (cur in self.adm if cur else self.mgr)
+        return self.manage(post) and (cur in self.adm if cur else self.mgr)
 
     def triage(self, post, cur):
-        """Được xử lý ban đầu: quản lý bài nguồn, và ý không gắn vào quy trình mà người này không được xem."""
-        return self.source(post) and (cur not in self.tpls or workflow.can_view(self.user, self.tpls[cur]))
+        """Được xử lý ban đầu: xét được bài nguồn, và ý không gắn vào quy trình mà người này không được xem."""
+        return self.manage(post) and (cur not in self.tpls or workflow.can_view(self.user, self.tpls[cur]))
 
     def ba(self, prop):
         """Được đọc và xử lý đề nghị này với vai BA. Không cần xem được bài nguồn."""
-        return prop["tpl"] in self.adm if prop["kind"] == "edit" and prop["tpl"] in self.tpls else self.mgr
+        return prop["tpl"] in self.adm if prop["kind"] == "edit" and prop["tpl"] in self.tpls else self.new if prop["kind"] == "new" else self.mgr
 
     def ba_acts(self, prop):
         """Thao tác BA người này làm được lúc này. Đã có người phụ trách thì người khác phải nhận thay trước."""
@@ -236,18 +243,19 @@ def cards(rows, posts, ac):
         if not ac.source(post):                                 # BA không quản lý bài nguồn: chỉ có nội dung đề nghị
             out.append(_ba_card(ac, r, rv, prop, names, logs.get(r["id"], [])))
             continue
-        x = lessons_ai._idea(r, ac.tpls, ac.user)
+        x, mine = lessons_ai._idea(r, ac.tpls, ac.user), ac.manage(post)
         x.update(post_id=r["post_id"], rev=rv["rev"] if rv else 0, can_edit=ac.edit(post, cur), can_close=ac.close(post, cur), hidden=False,
-                 draft=None, applied=None, reason_out=None, history=[], thread=[], prop=None, dup=None, acts=[])
+                 draft=None, applied=None, reason_out=None, history=[], thread=[], prop=None, dup=None, acts=[],
+                 ok_at=next((a["at"] for a in reversed(logs.get(r["id"], [])) if a["action"] in ("approve", "verify")), None))
         tp = ac.tpls.get(cur)
         if not x["can_edit"]:                                  # đọc được bài nhưng không duyệt được: nói rõ thiếu gì
-            x["why_ro"] = "Chỉ xem: bạn chưa là người quản trị của " + (f"quy trình “{tp['name']}”" if tp and workflow.can_view(ac.user, tp) else
+            x["why_ro"] = "Chỉ xem: bạn chưa được phân quyền xét bài này" if not mine else "Chỉ xem: bạn chưa là người quản trị của " + (f"quy trình “{tp['name']}”" if tp and workflow.can_view(ac.user, tp) else
                                                                        "quy trình này" if tp else "quy trình nào")
         if tp and not workflow.can_view(ac.user, tp):           # đích là quy trình người này không được xem: chỉ biết trạng thái
             x["hidden"] = True
             out.append(_ba_card(ac, r, rv, prop, names, logs.get(r["id"], [])) if prop and r["state"] in BA_STATES and ac.ba(prop) else x)
             continue
-        if rv:
+        if rv and mine:                                         # lưu ý chưa duyệt và ghi chú nội bộ: chỉ người xét bài
             x["draft"] = {"note": rv["note"], "target": _target(ac.tpls, rv) if rv["step_id"] else None}
             x["reason_out"] = rv["reason"]
         x["thread"], x["prop"] = thread.get(r["id"], []), _prop(ac, prop, names) if prop else None
@@ -264,7 +272,8 @@ def cards(rows, posts, ac):
             x["applied"] = {"note": note["body"], "active": bool(note["active"]), "target": _target(ac.tpls, note),
                             "stop_reason": note["stop_reason"]}
         x["history"] = [{"at": a["at"], "by": names.get(a["by"], a["by"]), "action": a["action"], "reason": a["reason"],
-                         "before": _shown(ac, a["before"]), "after": _shown(ac, a["after"])} for a in logs.get(r["id"], [])]
+                         "before": _shown(ac, a["before"]), "after": _shown(ac, a["after"])} for a in logs.get(r["id"], [])] if mine else \
+            _ba_log(logs.get(r["id"], []), names) if prop and r["state"] in BA_STATES and ac.ba(prop) else []
         out.append(x)
     return out
 
@@ -336,7 +345,7 @@ def _by_all(table):
 def _queue(ac, view=False):
     """Các ý người này xử lý được (view: gồm cả ý chỉ được biết trạng thái) và đề nghị chờ người này với vai BA, mới nhất trước:
     [(ý, bài, nhóm trạng thái, quy trình đích)]."""
-    if not ac.adm and ac.scope == set():
+    if not ac.any and ac.scope == set():
         return [], {}
     rows = db.rows("SELECT * FROM ls_ideas ORDER BY post_id DESC, no")
     posts = {p["id"]: p for p in db.rows(lessons.POST_SQL + " WHERE p.id IN (SELECT post_id FROM ls_ideas)")}
@@ -355,13 +364,13 @@ def badge(user):
     ac, props = Access(user), _by_all("ls_proposals")
     return sum(b == "pending" or b == "stale" and c in ac.adm or b == "build" and r["id"] in props and ac.ba(props[r["id"]]) and
                ((props[r["id"]]["status"] or "wait") == "wait" or props[r["id"]]["owner"] == user["username"] and props[r["id"]]["status"] != "hold")
-               for r, _, b, c in _queue(ac)[0]) if ac.adm or ac.scope != set() else None
+               for r, _, b, c in _queue(ac)[0]) if ac.any else None
 
 
 def _raw(ac):
     """Bài cũ và góp ý từ phiếu chưa tách thành ý nào (LB AI chưa chạy hoặc lỗi): người quản lý đưa cả bài vào xử lý được."""
     return [p for p in db.rows(lessons.POST_SQL + """ WHERE NOT EXISTS(SELECT 1 FROM ls_ideas i WHERE i.post_id=p.id)
-                AND NOT EXISTS(SELECT 1 FROM ls_ai a WHERE a.post_id=p.id AND a.status='done') ORDER BY p.id DESC""") if ac.source(p)]
+                AND NOT EXISTS(SELECT 1 FROM ls_ai a WHERE a.post_id=p.id AND a.status='done') ORDER BY p.id DESC""") if ac.manage(p)]
 
 
 @router.get("/ideas")
@@ -370,7 +379,7 @@ def queue(state: str = "pending", tpl: str = "", view: int = 0, show: str = "", 
     ba: bước BA đang làm (chỉ với state=build). show: 'free' | 'improve' | số của đợt. view=1: gồm cả ý thuộc quy trình không được xem (chỉ biết trạng thái)."""
     ac = Access(user)
     view = bool(view) and ac.scope != set()
-    if not ac.adm and ac.scope == set():
+    if not ac.any and ac.scope == set():
         raise HTTPException(403, "Bạn chưa được phân quyền xử lý bài học")
     if state not in STATES or ba and ba not in BA or show not in ("", "free", "improve") and not show.isdecimal():
         raise HTTPException(400, "Bộ lọc không hợp lệ")
@@ -427,7 +436,7 @@ def viewable(ac):
 @router.post("/posts/{pid}/take")
 def take(pid: int, user=Depends(current_user)):
     """Đưa cả một bài cũ / góp ý chưa tách ý vào xử lý như một ý, không cần LB AI. Bấm hai lần vẫn chỉ có một ý."""
-    p = lessons_ai._post(pid, user)
+    p = lessons_ai._post(pid, user, act=True)
     src = lessons_ai._source(p, _all_tpls())         # góp ý từ phiếu: gợi ý đúng bước nguồn nếu bước còn
     tp, s = (_all_tpls()[src[0]], src[1]) if src else (None, None)
     row = {"post_id": pid, "no": 1, "quote": p["body"], "issue": lessons_form.title(p["body"]), "kind": "own", "new_name": "", "reason": "", "note": "", "state": "pending",
@@ -455,7 +464,7 @@ def dup_list(iid: int, q: str = "", user=Depends(current_user)):
     """Các ý khác người này xử lý được, giống ý này nhất trước, để chọn ý gốc khi đánh dấu trùng. q: tìm theo chữ."""
     ac = Access(user)
     Q, _ = _queue(ac)
-    me = next((x for x in Q if x[0]["id"] == iid and ac.source(x[1])), None)
+    me = next((x for x in Q if x[0]["id"] == iid and ac.manage(x[1])), None)
     if not me:
         raise HTTPException(403, "Bạn không có quyền xử lý ý này")
     mine, find = _words(me[0]["quote"]), q.strip().casefold()
@@ -501,7 +510,7 @@ def _pick(ac, body):
     if not isinstance(code, str) or not isinstance(sid, str) or not code or not sid:
         raise HTTPException(400, "Chọn quy trình và bước")
     if code not in ac.adm:
-        raise HTTPException(403, "Bạn không phải quản trị của quy trình này")
+        raise HTTPException(403, "Bạn không phải quản trị hay người thiết kế của quy trình này")
     tp = ac.tpls[code]
     if tp["active"] != 1:
         raise HTTPException(409, "Quy trình này đã đóng")
@@ -614,9 +623,11 @@ def _put_prop(con, iid, pr, now, who):
 
 
 def _bas(ac, prop):
-    """Tài khoản nhận đề nghị: người Quản lý quy trình, và quản trị riêng của quy trình cần sửa."""
+    """Tài khoản nhận đề nghị, đúng như Access.ba: quản lý quy trình, BA (với quy trình được giao hoặc quy trình mới), quản trị riêng của quy trình cần sửa."""
     tp = ac.tpls.get(prop["tpl"]) if prop["tpl"] else None
-    return [p for p in workflow.people() if p["manage"] or tp and workflow._in(p, (tp.get("cfg") or {}).get("admins"))]
+    cfg = (tp or {}).get("cfg") or {}
+    return [p for p in workflow.people() if p["page"] and (p["manage"] or p["ba_all"] or p["ba"] and (not prop["tpl"] or workflow._in(p, cfg.get("designers")))
+                                                           or workflow._in(p, cfg.get("admins")))]
 
 
 def _same_note(con, iid, tg, note):

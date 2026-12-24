@@ -213,7 +213,7 @@ def test_quan_tri_quy_trinh_chi_xem_gop_y_quy_trinh_do(team):
     _send(team, "sale1", "Bài tự nguyện")
     with db.cursor() as con:
         con.execute("UPDATE wf_templates SET cfg=json_set(cfg,'$.admins',json('{\"depts\":[],\"users\":[\"kho1\"]}')) WHERE code='hoankho'")
-    assert login(team, "kho1").get(L).json()["can"] == {"create": False, "all": False, "summary": True, "dept": "KHO", "review": 0}
+    assert login(team, "kho1").get(L).json()["can"] == {"create": False, "all": False, "summary": True, "queue": True, "dept": "KHO", "review": 0}
     s = _sum(team, "kho1").json()
     assert [p["body"] for p in s["posts"]] == ["Ý hoàn kho"] and s["improve_only"] and s["rounds"] == []
 

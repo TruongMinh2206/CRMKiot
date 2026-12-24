@@ -13,8 +13,11 @@
 Bài gửi giữ nguyên văn: không có API sửa / xoá, không cắt bớt chữ. Gửi trùng (cùng người, cùng chỗ, cùng nội dung) chỉ giữ một bài.
 Góp ý chỉ được lưu lại; không tự đưa vào hướng dẫn của bước. Không dùng chung với events.lessons (bài học chung của sự kiện).
 
-Quyền xem (kiểm ở máy chủ): ai cũng xem được bài của mình; lesson_manage xem phòng mình; lesson_all xem mọi phòng;
-người quản trị một quy trình xem góp ý của quy trình đó.
+Quyền (kiểm ở máy chủ), xem và thao tác tách riêng; ai cũng gửi được bài và xem được bài của mình:
+  - Xem bài (_scope): lesson_view_team / _dept / _all.      - Xét từng ý (_rev_scope): lesson_review, trong phạm vi được xem.
+  - Tạo đợt (_round_scope): lesson_round_dept / _all; người tạo thấy ai đã gửi, không vì thế mà đọc được bài.
+  - Trọn gói cả ba (có từ trước): lesson_manage = phòng mình, lesson_all = mọi phòng.
+Người quản trị một quy trình xem và xét góp ý của quy trình đó.
 """
 import hashlib
 import json
@@ -41,19 +44,38 @@ def _dept(user):
     return (user.get("dept") or "").strip().upper()
 
 
+def _by_dept(user, *perms):
+    return {_dept(user)} if _dept(user) and any(can(user, p) for p in perms) else set()
+
+
 def _scope(user):
-    """Phòng được xem bài gửi: None = mọi phòng, tập rỗng = không phòng nào."""
+    """Phạm vi được XEM bài gửi: None = mọi phòng, tập rỗng = không có. Phần tử là mã phòng, hoặc "@tài khoản" (team; chưa xếp team thì rỗng)."""
+    if can(user, "lesson_all") or can(user, "lesson_view_all"):
+        return None
+    out = _by_dept(user, "lesson_manage", "lesson_view_dept")
+    return out | {"@" + u for u in workflow.team_users(user)} if can(user, "lesson_view_team") else out
+
+
+def _rev_scope(user):
+    """Phạm vi được XÉT bài (không bao giờ rộng hơn phạm vi xem)."""
     if can(user, "lesson_all"):
         return None
-    return {_dept(user)} if can(user, "lesson_manage") and _dept(user) else set()
+    return _scope(user) if can(user, "lesson_review") else _by_dept(user, "lesson_manage")
+
+
+def _round_scope(user):
+    """Phạm vi được mời vào đợt do mình tạo."""
+    if can(user, "lesson_all") or can(user, "lesson_round_all"):
+        return None
+    return _by_dept(user, "lesson_manage", "lesson_round_dept")
 
 
 def _can_create(user):
-    return _scope(user) != set()
+    return _round_scope(user) != set()
 
 
-def _in_scope(scope, dept):
-    return scope is None or dept in scope
+def _in_scope(scope, dept, username=None):
+    return scope is None or bool(dept) and dept in scope or "@" + str(username) in scope
 
 
 def _admin_tpls(user):
@@ -62,9 +84,10 @@ def _admin_tpls(user):
 
 
 def can_manage_post(user, p, scope=..., adm=None):
-    """Người quản lý đọc được bài này: đúng phạm vi phòng, hoặc quản trị quy trình của góp ý. (Bài của chính mình không tính là quản lý.)"""
+    """Đọc được bài này (scope = _scope) hoặc xét được bài này (scope = _rev_scope): đúng phạm vi, hoặc quản trị quy trình của góp ý.
+    (Bài của chính mình không tính là quản lý.)"""
     scope = _scope(user) if scope is ... else scope
-    return scope is None or bool(p["dept"]) and p["dept"] in scope or \
+    return _in_scope(scope, p["dept"], p["username"]) or \
         p["kind"] == "improve" and p["tpl"] in (_admin_tpls(user) if adm is None else adm)
 
 
@@ -240,15 +263,16 @@ def mine(user=Depends(current_user)):
     from . import lessons_report, lessons_review     # hai mô-đun này dùng lại lessons nên nạp ở đây
     me = user["username"]
     rounds = _my_rounds(me)
-    scope, create = _scope(user), _can_create(user)
+    scope, create, badge = _scope(user), _can_create(user), lessons_review.badge(user)
+    read = scope != set() or bool(_admin_tpls(user))
     events = db.rows("SELECT id, name, date FROM events ORDER BY COALESCE(NULLIF(date,''),'9999') DESC, id DESC LIMIT 100") \
         if create and "events" in (user.get("pages") or []) else []
     drafts = [_draft_out(d) for d in db.rows("SELECT * FROM ls_drafts WHERE username=? ORDER BY at DESC", (me,))]
     ask = db.rows("""SELECT i.id, i.no, i.quote, i.post_id, (SELECT body FROM ls_replies r WHERE r.idea_id=i.id AND r.kind='ask' ORDER BY r.id DESC LIMIT 1) ask
                      FROM ls_ideas i JOIN ls_posts p ON p.id=i.post_id WHERE i.state='ask' AND p.username=? ORDER BY i.id""", (me,))
     return {"rounds": rounds, "drafts": drafts, "asks": ask, "stats": lessons_report.stats(me), "posts": _posts(db.rows(POST_SQL + " WHERE p.username=? ORDER BY p.id DESC LIMIT ?", (me, MAX_ROWS)), user=user),
-            "can": {"create": create, "all": scope is None, "summary": create or bool(_admin_tpls(user)), "dept": _dept(user),
-                    "review": lessons_review.badge(user)},            # số ý chờ người này duyệt; None = không có quyền duyệt
+            "can": {"create": create, "all": _round_scope(user) is None, "summary": create or read, "dept": _dept(user), "queue": read or badge is not None,
+                    "review": badge},            # số ý chờ người này duyệt; None = không có quyền duyệt
             "track": True,                                            # máy chủ có GET /mine/{bài}: giao diện hiện nút Xem bài
             "events": events}
 
@@ -339,12 +363,12 @@ def improve(tid: int, body: dict, user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 @router.post("/rounds")
 def create_round(body: dict, request: Request, user=Depends(current_user)):
-    scope = _scope(user)
+    scope = _round_scope(user)
     if scope == set():
         raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt góp bài học")
     title, note, deadline = _title(body), _note(body), _deadline(body)
     lst = lambda k: {str(x) for x in body[k]} if isinstance(body.get(k), list) else set()  # noqa: E731
-    ppl = workflow.people()
+    ppl = [p for p in workflow.people() if p["page"]]                 # người không vào được Quy trình thì không gửi được bài
     users, depts = lst("users"), {d.strip().upper() for d in lst("depts") if d.strip()}
     if scope is not None and depts - scope or users - {p["username"] for p in ppl if _in_scope(scope, p["dept"])}:
         raise HTTPException(403 if scope is not None else 400, "Có phòng / người ngoài phạm vi bạn được chọn")
@@ -396,25 +420,27 @@ def collect(show, dept, user, tpl="", event="", state=""):
     from . import lessons_review     # lessons_review dùng lại lessons nên nạp ở đây
     if state and state != "none" and state not in lessons_review.STATES:
         raise HTTPException(400, "Bộ lọc không hợp lệ")
-    scope, adm, me = _scope(user), _admin_tpls(user), user["username"]
-    if scope == set() and not adm:
+    scope, adm, me, rsc = _scope(user), _admin_tpls(user), user["username"], _round_scope(user)
+    if scope == set() and not adm and rsc == set():
         raise HTTPException(403, "Bạn chưa được phân quyền xem tổng hợp")
     dept = dept.strip().upper()
     if show not in ("", "free", "improve") and not show.isdecimal():
         raise HTTPException(400, "Bộ lọc không hợp lệ")
+    made = {r["id"] for r in db.rows("SELECT id FROM ls_rounds WHERE created_by=?", (me,))} if rsc != set() else set()
+    # đợt mình tạo: thấy tiến độ gửi của người mình mời được, kể cả khi không được đọc bài
     mem = [m for m in db.rows("""SELECT m.*, (SELECT MIN(at) FROM ls_posts p WHERE p.round_id=m.round_id AND p.username=m.username) sent_at,
                                  (SELECT COUNT(*) FROM ls_posts p WHERE p.round_id=m.round_id AND p.username=m.username) posts
-                                 FROM ls_members m ORDER BY m.name""") if _in_scope(scope, m["dept"])]
+                                 FROM ls_members m ORDER BY m.name""") if _in_scope(scope, m["dept"], m["username"]) or m["round_id"] in made and _in_scope(rsc, m["dept"])]
     by = {}
     for m in mem:
         by.setdefault(m["round_id"], []).append(m)
     today, rounds = workflow._now().date().isoformat(), []
     for r in db.rows("SELECT * FROM ls_rounds ORDER BY closed IS NOT NULL, id DESC"):
-        own = scope != set() and r["created_by"] == me
+        own = r["id"] in made
         if scope is None or own or r["id"] in by:
             ms = [m for m in by.get(r["id"], []) if not dept or m["dept"] == dept]
             rounds.append({**{k: r[k] for k in ("id", "title", "note", "event_name", "deadline", "closed")}, "total": len(ms),
-                           "sent": sum(1 for m in ms if m["posts"]), "edit": scope is None or own, "over": not r["closed"] and today > r["deadline"]})
+                           "sent": sum(1 for m in ms if m["posts"]), "edit": can(user, "lesson_all") or own, "over": not r["closed"] and today > r["deadline"]})
     cur, members = None, []
     if show.isdecimal():
         cur = next((r for r in rounds if r["id"] == int(show)), None)
@@ -433,8 +459,8 @@ def collect(show, dept, user, tpl="", event="", state=""):
     rows = [p for p in db.rows(POST_SQL + q + " ORDER BY p.id DESC", a)
             if can_manage_post(user, p, scope, adm)]
     # phòng để lọc: chỉ những phòng có trong phần được xem
-    depts = sorted(scope) if scope else sorted({p["dept"] for p in workflow.people()} | {m["dept"] for m in mem} - {""}) if scope is None else \
-        sorted({p["dept"] for p in rows if p["dept"]})
+    depts = sorted({p["dept"] for p in workflow.people()} | {m["dept"] for m in mem} - {""}) if scope is None else \
+        sorted({d for d in scope if d[0] != "@"} | {x["dept"] for x in (*rows, *mem) if x["dept"]})
     tpls = lessons_review._all_tpls()
     see, idx = lessons_link.Viewer(user, tpls), lessons_review.index(tpls)
     seen_t, seen_e, keep, n_ideas, cnt, got = {}, {}, [], {}, {}, []
@@ -461,4 +487,5 @@ def collect(show, dept, user, tpl="", event="", state=""):
         p["states"] = n_ideas[p["id"]]               # số ý theo trạng thái, chỉ tính ý khớp bộ lọc
     return {"rounds": rounds, "round": cur, "members": members, "posts": posts, "total": len(rows), "ideas_n": sum(cnt.values()), "res": lessons_review.results(tpls, got),
             "states": [{"key": k, "name": n, "n": cnt.get(k, 0)} for k, n in lessons_review.STATES.items()], "tpls": _opts(seen_t), "events": _opts(seen_e),
-            "depts": [d for d in depts if d], "improve_only": scope == set()}
+            "depts": [d for d in depts if d], "improve_only": scope == set() and rsc == set(),
+            "read": scope != set() or bool(adm)}          # False: chỉ tạo đợt, thấy tiến độ gửi nhưng không đọc bài

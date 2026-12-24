@@ -320,12 +320,15 @@ def _fail(run, pid, msg):
         con.execute("UPDATE ls_ai SET status='error', error=?, done=? WHERE post_id=? AND run=?", (msg[:400], lessons._now(), pid, run))
 
 
-def _post(pid, user):
+def _post(pid, user, act=False):
+    """Bài người này đọc được; act = phải xét được bài (phân tích, đưa vào xử lý)."""
     p = db.one(lessons.POST_SQL + " WHERE p.id=?", (pid,))
     if not p:
         raise HTTPException(404, "Không tìm thấy bài")
     if not lessons.can_manage_post(user, p):
         raise HTTPException(403, "Bạn không có quyền quản lý bài này")
+    if act and not lessons.can_manage_post(user, p, lessons._rev_scope(user)):
+        raise HTTPException(403, "Bạn chỉ được xem bài này, chưa được phân quyền xét bài")
     return p
 
 
@@ -372,7 +375,7 @@ def detail(pid: int, user=Depends(current_user)):
     a, ac = _state(pid), lessons_review.Access(user)
     rows = db.rows("SELECT * FROM ls_ideas WHERE post_id=? ORDER BY no", (pid,))
     ideas = lessons_review.cards(rows, {pid: p}, ac)
-    return {"post": lessons._posts([p], ac.tpls, user)[0], "targets": ac.targets(), "viewable": lessons_review.viewable(ac), "mode": mode(), "admin": is_admin(user),
+    return {"post": lessons._posts([p], ac.tpls, user)[0], "targets": ac.targets(), "viewable": lessons_review.viewable(ac), "mode": mode(), "admin": is_admin(user), "review": ac.manage(p),
             "ai": a and {**{k: a[k] for k in ("status", "at", "done", "error", "dropped")}, "mock": bool(a["mock"])},
             "ideas": ideas, "todo": sum(i["status"] != "linked" and i["state"] == "pending" for i in ideas)}
 
@@ -380,7 +383,7 @@ def detail(pid: int, user=Depends(current_user)):
 @router.post("/posts/{pid}/analyze")
 def analyze(pid: int, bg: BackgroundTasks, user=Depends(current_user)):
     """Bắt đầu phân tích ở nền. Đang chạy hoặc đã có kết quả thì trả trạng thái hiện tại, không gọi AI thêm lần nào."""
-    p = _post(pid, user)
+    p = _post(pid, user, act=True)
     with _lock:
         a = _state(pid)
         if a and a["status"] in ("running", "done"):

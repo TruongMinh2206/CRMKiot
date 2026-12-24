@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname
 app = FastAPI(title="KiotViet CRM", docs_url=None, redoc_url=None)
 STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
-                        PAGES, PERMS, SCOPES, ROLE_DEPT, hash_pw, check_pw, resolve, session_cookie, seed_roles,
+                        PAGES, PERMS, PERM_LEVELS, SCOPES, ROLE_DEPT, wf_strict, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for, cash_scope)
 from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, prices, notify
 
@@ -681,7 +681,8 @@ def users_list(user=Depends(current_user)):
     _admin_only(user)
     return {"users": db.rows("""SELECT username, display_name, role, dept, sale_name, COALESCE(active,1) active, created, last_login
                                 FROM crm_users ORDER BY role, username"""),
-            "roles": roles_list(), "pages": [p for p in PAGES if p != "settings"], "perms": PERMS, "scopes": SCOPES,
+            "roles": roles_list(), "pages": [p for p in PAGES if p != "settings"], "perms": PERMS, "scopes": SCOPES, "wf_access": wf_strict(),
+            "levels": [{"name": n, "hint": h, "opts": [{"code": c, "name": x} for c, x in o]} for n, h, o in PERM_LEVELS],
             "depts": events.DEPTS, "role_dept": ROLE_DEPT, "admin_user": config.ADMIN_USER, "me": user["username"]}
 
 
@@ -771,6 +772,7 @@ async def roles_save(request: Request, user=Depends(current_user)):
                 while con.execute("SELECT 1 FROM roles WHERE code=?", (code,)).fetchone():
                     code, i = f"{base}_{i}", i + 1
                 con.execute("INSERT INTO roles(name,pages,scope,perms,code,builtin,position) VALUES(?,?,?,?,?,0,99)", vals + (code,))
+    workflow._pcache.clear()               # quyền mới có hiệu lực ngay ở Quy trình
     return {"ok": True, "roles": roles_list()}
 
 
