@@ -17,5 +17,5 @@ def test_ke_toan_nhac_no_cho_sale(client):
     t = db.one("SELECT assigned_to, type, created_by FROM tasks WHERE auto_key='debt:1:2026-12'")
     assert t["assigned_to"] == "Sale A" and t["type"] == "debt"
     assert c.post("/api/tasks", json=task).json()["id"] in (0, None)                     # tháng này đã có: không tạo trùng
-    assert c.post("/api/tasks", json=dict(task, type="call", auto_key=None)).status_code == 403   # việc khác: như cũ
+    assert c.post("/api/tasks", json=dict(task, type="call", auto_key=None)).status_code == 200   # kế toán nhắc việc khác cho sale cũng được
     assert login(client, "sale.nhacno").post("/api/tasks", json=dict(task, auto_key="debt:1:x")).status_code == 403

@@ -97,6 +97,9 @@ VIEWS = {
                                  ["sale", "win"]),
     "pheu_lead": ("/api/leads", "Phễu lead cũ: khách tiềm năng theo trạng thái", ["status", "sale", "q"]),
     "pheu_lead_thong_ke": ("/api/leads/stats", "Thống kê phễu lead theo nguồn, sale, tỉ lệ chốt", ["from_d", "to_d", "sale"]),
+    "viec_can_lam_hom_nay": ("/api/tasks/today", "Việc cần làm hôm nay của chính người hỏi: việc được giao / nhắc (quá hạn, hôm nay, sắp tới), "
+                             "to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới), Hỗ trợ khách (lịch hôm nay, sắp hết hạn chưa đạt doanh số), "
+                             "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
     "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
     # --- Nội bộ

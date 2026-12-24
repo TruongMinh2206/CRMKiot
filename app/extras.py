@@ -306,9 +306,9 @@ async def tasks_save(request: Request, user=Depends(current_user)):
                             (b.get("title"), b.get("type", "call"), b.get("due_date"), b.get("assigned_to"), int(b.get("priority") or 0), b["id"]))
             return {"ok": True, "id": b["id"]}
         assigned = b.get("assigned_to") or task_key(user)
-        # kế toán / quản lý dữ liệu bấm "Nhắc nợ" ở trang Công nợ: giao việc nhắc công nợ cho sale phụ trách khách
-        debt_ok = b.get("type") == "debt" and _is_mgr(user)
-        if names is not None and assigned not in names and not debt_ok:
+        # kế toán / quản lý dữ liệu nhắc việc cho sale (nhắc công nợ ở trang Công nợ, hoặc "Nhắc việc" ở trang Công việc)
+        mgr_ok = _is_mgr(user)
+        if names is not None and assigned not in names and not mgr_ok:
             raise HTTPException(403, "Không giao việc cho người ngoài phạm vi của bạn")
         title = b.get("title") or TASK_TYPES.get(b.get("type"), "Việc")
         cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,lead_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,priority)
@@ -347,7 +347,7 @@ def tasks_people(user=Depends(current_user)):
     label = {}
     for u in db.rows("SELECT display_name, username, sale_name FROM crm_users WHERE active IS NOT 0"):
         label[u["sale_name"] or u["display_name"] or u["username"]] = u["display_name"] or u["username"]
-    if names is None:
+    if names is None or _is_mgr(user):                       # quản lý / kế toán nhắc việc được cho mọi người
         for r in db.rows("SELECT DISTINCT assigned_to a FROM tasks WHERE assigned_to<>''"):
             label.setdefault(r["a"], r["a"])
         for s in reports.sales_list():
@@ -360,6 +360,97 @@ def tasks_people(user=Depends(current_user)):
     vals = [me] + [v for v in vals if v != me]
     return {"me": me, "all": names is None, "default": "" if names is None or user.get("scope") == "team" else me,
             "people": [{"value": v, "label": label.get(v) or v} for v in vals]}
+
+
+# ---------------------------------------------------------------------------
+# Việc cần làm hôm nay: gom việc của chính người đang đăng nhập từ các nơi — việc được giao / nhắc (kế toán, trưởng nhóm,
+# hồ sơ khách, trợ lý ảo), to-do list chưa báo, sinh nhật khách, Hỗ trợ khách (lịch hôm nay + lần sắp hết hạn chưa đạt),
+# đề xuất chờ mình duyệt / bị trả lại; quản lý thấy thêm việc mình đã nhắc người khác mà chưa xong.
+# ---------------------------------------------------------------------------
+BD_AHEAD = 2                 # sinh nhật hôm nay, ngày mai, ngày kia
+POS_SOON = 7                 # lần hỗ trợ còn ≤ 7 ngày là hết hạn mà chưa đạt doanh số
+
+
+def _fold(s):
+    return " ".join(str(s or "").casefold().split())
+
+
+def inbox(user):
+    from . import pos, request as rq, todo
+    today = date.today()
+    t = today.isoformat()
+    me = task_key(user)
+    mine = {me, user.get("display_name") or ""} - {""}
+    rows = db.rows(f"""SELECT t.*, c.name customer_name, c.contact_number, c.code customer_code, l.name lead_name, l.phone lead_phone
+        FROM tasks t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN leads l ON l.id=t.lead_id
+        WHERE t.status='open' AND t.assigned_to IN ({','.join('?' * len(mine))}) ORDER BY t.due_date, t.priority DESC, t.id""", tuple(mine))
+    for r in rows:
+        r["overdue"] = bool(r["due_date"] and r["due_date"] < t)
+        r["today"] = r["due_date"] == t
+        r["type_label"] = TASK_TYPES.get(r["type"], r["type"])
+    sent = []
+    if _is_mgr(user) or user.get("scope") == "team":          # việc mình đã nhắc / giao cho người khác, chưa xong
+        sent = db.rows("""SELECT t.id, t.title, t.type, t.due_date, t.assigned_to, c.name customer_name FROM tasks t
+                          LEFT JOIN customers c ON c.id=t.customer_id WHERE t.status='open' AND t.created_by=? AND t.assigned_to NOT IN (?, ?)
+                          ORDER BY t.due_date, t.id LIMIT 100""", (user.get("display_name") or "", me, user.get("display_name") or ""))
+        for r in sent:
+            r["overdue"] = bool(r["due_date"] and r["due_date"] < t)
+    sale = (user.get("sale_name") or "").strip()
+    todo_box, bds, pos_today, pos_soon = None, [], [], []
+    if sale:
+        if today.weekday() != 6 and sale in {s["sale"] for s in todo._sales(None)} and sale not in todo.auto_sales():
+            items = todo.items()
+            done = {r["item"] for r in db.rows("SELECT item FROM todo_checks WHERE d=? AND sale=? AND status IN ('sent','pass','fail')", (t, sale))}
+            left = [i for i in items if i["k"] not in done]
+            todo_box = {"total": len(items), "left": len(left), "names": [i["name"] for i in left[:8]]}
+        wished = {r["auto_key"] for r in db.rows("SELECT auto_key FROM tasks WHERE auto_key LIKE 'bd:%' AND status='done'")}
+        for b in reports.birthdays(BD_AHEAD, sale):
+            key = f"bd:{b['id']}:{b['next_birthday']}"
+            if key not in wished:
+                bds.append({"id": b["id"], "code": b["code"], "name": b["name"], "phone": b["contact_number"], "days": b["days_until"],
+                            "age": b["age"], "key": key, "last": b["last_purchase"]})
+        names = {_fold(sale), _fold(user.get("display_name"))} - {""}
+        soon = (today + timedelta(days=POS_SOON)).isoformat()
+        cand = [r for r in db.rows("""SELECT * FROM pos_support WHERE COALESCE(stopped,0)=0 AND (day=? OR (COALESCE(end_day,'')<>'' AND end_day BETWEEN ? AND ?))""",
+                                   (t, t, soon)) if _fold(r["owner"]) in names]
+        for r in pos.compute(cand) if cand else []:
+            row = {"id": r["id"], "kind": r["kind"], "kind_vn": r["kind_vn"], "customers": [c.get("name") or c.get("code") for c in r["customers"]],
+                   "title": r.get("title") or "", "end_day": r.get("end_day") or "", "target": r["target"], "revenue": r["revenue"],
+                   "missing": r["missing"], "pct": r["pct"]}
+            if r["day"] == t:
+                pos_today.append(row)
+            elif r["status"] == "run" and r["target"]:
+                row["days_left"] = (date.fromisoformat(r["end_day"]) - today).days
+                pos_soon.append(row)
+    wait = rq.count(user)["todo"]
+    back = db.rows("SELECT id, code, title, updated FROM rq_requests WHERE created_by=? AND status='returned' ORDER BY updated DESC LIMIT 50",
+                   (user["username"],))
+    due = sum(1 for r in rows if r["overdue"] or r["today"])
+    count = due + (1 if todo_box and todo_box["left"] else 0) + sum(1 for b in bds if b["days"] == 0) + len(pos_today) + len(pos_soon) + wait + len(back)
+    return {"today": t, "me": me, "count": count, "tasks": rows, "sent": sent, "todo": todo_box, "birthdays": bds,
+            "pos_today": pos_today, "pos_soon": pos_soon, "rq_wait": wait, "rq_back": back,
+            "can_assign": _is_mgr(user) or user.get("scope") == "team" or task_names(user) is None}
+
+
+@router.get("/tasks/today")
+def tasks_today(user=Depends(current_user)):
+    return inbox(user)
+
+
+@router.post("/tasks/auto_done")
+async def tasks_auto_done(request: Request, user=Depends(current_user)):
+    """Đánh dấu xong một việc tự sinh (VD đã chúc sinh nhật khách): ghi một dòng việc đã xong theo khoá để khỏi hiện lại."""
+    b = await request.json()
+    key = str(b.get("key") or "")
+    if not re.fullmatch(r"bd:\d+:\d{4}-\d{2}-\d{2}", key):
+        raise HTTPException(400, "Khoá việc không hợp lệ")
+    cid = int(key.split(":")[1])
+    with db.cursor() as con:
+        con.execute("""INSERT OR IGNORE INTO tasks(customer_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,done_at,result)
+                       VALUES(?,?,'birthday',?,?,'done',?,?,?,?,?)""",
+                    (cid, str(b.get("title") or "Chúc sinh nhật khách")[:200], key.split(":")[2], task_key(user), _now(),
+                     user["display_name"], key, _now(), str(b.get("result") or "")[:500]))
+    return {"ok": True}
 
 
 @router.get("/tasks/suggest")
