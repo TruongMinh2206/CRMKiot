@@ -730,7 +730,7 @@ def stock_watch():
     late = [b for b in batches if b["wont_sell"]]
     return {"batches": batches, "stale": stale, "no_batch": no_batch, "bands": bands, "stale_days": STALE_DAYS,
             "stale_value": sum(r["value"] for r in stale), "wont_sell": len(late), "wont_sell_value": sum(b.get("unsold_value", 0) for b in late),
-            "as_of": db.get_meta("last_sync"), "has_batches": bool(db.one("SELECT 1 x FROM product_batches LIMIT 1"))}
+            "as_of": db.get_meta("stock_at") or db.get_meta("last_sync"), "has_batches": bool(db.one("SELECT 1 x FROM product_batches LIMIT 1"))}
 
 
 BIRTHDAY_PLAN_DAY = 20

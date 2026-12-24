@@ -21,6 +21,8 @@ Toàn cảnh hệ thống (module, trang, quyền, luồng dữ liệu, cách t�
 - Giao diện là **một file** `app/static/index.html` (CSS + HTML + JS thuần, không build, định tuyến bằng `location.hash`).
   - Mỗi trang một hàm cùng tên khoá trang (`timesheet()`, `hrm()`…); hàm con có tiền tố riêng (`ts…`, `wk…`, `hm…`, `fbk…`, `tsReg…`).
   - Mọi hàm đều toàn cục → **kiểm tra trùng tên trước khi thêm** (`hm…` = Nhân sự, `hr…` = Báo cáo nhân sự ngày).
+  - **Không tự tải lại / vẽ lại cả trang** khi có bản mới hay đồng bộ xong (người dùng phàn nàn bị reload): chỉ hiện nút nhỏ (`liveChip`,
+    `verChip`); bản mới nạp ở lần chuyển trang; chỉ trang xem số `LIVE_AUTO` tự áp dụng khi để yên ≥ 10 phút (`liveTick`). Kiểm tra: `tests/test_noreload.py`.
 - Quyền: `app/main_auth.py` (`PAGES`, `PERMS`, `DEFAULT_ROLES`, `API_PAGES`, `can`, `is_admin`, `is_mgr`, `scope`). Mọi API ghi phải kiểm quyền phía máy chủ; không làm yếu kiểm tra quyền.
 - Đồng bộ KiotViet (`app/sync.py`): gom dữ liệu vào bộ nhớ rồi mới mở giao dịch ghi – **không giữ khoá ghi SQLite khi đang gọi mạng**.
 - API báo cáo có bộ nhớ đệm `_RC` 120 giây – khi kiểm tra sau khi ghi, thêm `?_=timestamp`.

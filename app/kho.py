@@ -77,7 +77,7 @@ def stock(branch: int = None, q: str = "", only: int = 1, user=Depends(current_u
             r["value"] = r["qty"] * (s.get("cost") or cost)
             r["expire"] = exp.get(p["id"])
         rows.append(r)
-    return {"branches": branches, "rows": rows, "more": more, "synced": db.get_meta("last_sync")}
+    return {"branches": branches, "rows": rows, "more": more, "synced": db.get_meta("stock_at") or db.get_meta("last_sync")}
 
 
 @router.get("/stock/export")
@@ -159,7 +159,7 @@ async def pack_scan(request: Request, user=Depends(current_user)):
         con.execute("INSERT INTO pack_scans(code,step,username,at,note) VALUES(?,?,?,?,?)",
                     (code, step, user["username"], at, (b.get("note") or "").strip()[:200]))
     inv = _inv([code]).get(code)
-    return {"ok": True, "code": code, "step_vn": STEPS[step], "at": at, "inv": inv, "warn": warn or ("" if inv else "Chưa thấy hoá đơn này trên CRM (có thể chưa đồng bộ, tối đa 30 phút) — vẫn đã ghi nhận")}
+    return {"ok": True, "code": code, "step_vn": STEPS[step], "at": at, "inv": inv, "warn": warn or ("" if inv else "Chưa thấy hoá đơn này trên CRM (có thể chưa đồng bộ — chờ lượt đồng bộ KiotViet tiếp theo) — vẫn đã ghi nhận")}
 
 
 @router.post("/pack/{sid}/void")

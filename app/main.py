@@ -23,7 +23,7 @@ from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, t
 
 # ---------------------------------------------------------------------------
 # Nhớ tạm kết quả báo cáo 2 phút theo từng tài khoản: các báo cáo tính lại trên toàn bộ hoá đơn nên mất 1–5 giây mỗi lần,
-# trong khi dữ liệu chỉ đổi khi đồng bộ KiotViet (30 phút/lần) hoặc khi có người lưu / sửa. Mọi thao tác ghi đều xoá bộ nhớ tạm.
+# trong khi dữ liệu chỉ đổi khi đồng bộ KiotViet (theo chu kỳ ở Cài đặt) hoặc khi có người lưu / sửa. Mọi thao tác ghi đều xoá bộ nhớ tạm.
 # ---------------------------------------------------------------------------
 import time as _time  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
@@ -166,13 +166,16 @@ async def me_password(request: Request, user=Depends(current_user)):
 # Sync & meta
 # ---------------------------------------------------------------------------
 @app.get("/api/status")
-def status(user=Depends(current_user)):
+def status(lite: int = 0, user=Depends(current_user)):
+    if lite:                 # thanh đồng bộ ở mọi trang hỏi mỗi 3 giây lúc đang đồng bộ: chỉ trả trạng thái, không đếm bảng
+        return {"sync": sync.state, "last_sync": db.get_meta("last_sync")}
     last = db.rows("SELECT * FROM sync_log ORDER BY id DESC LIMIT 5")
     counts = {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("customers", "products", "invoices", "orders")}
     return {"sync": sync.state, "last_sync": db.get_meta("last_sync"), "log": last, "counts": counts,
             "snapshot": backup.snapshot_info(), "last_verify": db.get_meta("last_verify"),
             "retailer": config.KIOT_RETAILER, "configured": bool(config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET),
-            "sale_source": sync.sale_source(), "backup": backup.enabled(), "churn_days": config.CHURN_DAYS, "interval": config.SYNC_INTERVAL_MIN}
+            "sale_source": sync.sale_source(), "backup": backup.enabled(), "churn_days": config.CHURN_DAYS, "interval": sync.interval(),
+            "interval_choices": list(sync.SYNC_CHOICES), "heavy_every": sync.HEAVY_EVERY_MIN}
 
 
 @app.post("/api/verify")
@@ -180,7 +183,7 @@ def verify_now(user=Depends(current_user)):
     """Đối chiếu số bản ghi với KiotViet và tải lại tháng nào thiếu."""
     if not can(user, "sync"):
         raise HTTPException(403)
-    if sync.state["running"]:
+    if sync.state["running"] or not sync._lock.acquire(blocking=False):   # không chạy chồng lên lượt đồng bộ (5 phút / lần thì hay trùng)
         return {"ok": False, "message": "Đang đồng bộ"}
 
     def run():
@@ -188,14 +191,19 @@ def verify_now(user=Depends(current_user)):
         try:
             r = sync.verify_and_repair()
             db.set_meta("last_verify_report", json.dumps(r, ensure_ascii=False))
+            sync.state["_in_sync"] = True       # đang giữ khoá đồng bộ: tính lại sale ngay, không để chờ
             sync.reapply_sales()
         except Exception:
             logging.exception("verify")
         finally:
-            sync.state["running"] = False
-            sync.state["progress"] = ""
+            sync.state.update(running=False, progress="", _in_sync=False)
+            sync._lock.release()
 
-    threading.Thread(target=run, daemon=True).start()
+    try:
+        threading.Thread(target=run, daemon=True).start()
+    except Exception:
+        sync._lock.release()
+        raise
     return {"ok": True, "message": "Đang kiểm tra & vá dữ liệu"}
 
 
@@ -223,6 +231,22 @@ def sales(user=Depends(current_user)):
     if mine is not None:
         return [x for x in allnames if x in mine] or mine
     return allnames
+
+
+@app.post("/api/settings/sync_interval")
+async def sync_interval_save(request: Request, user=Depends(current_user)):
+    """Quản trị chọn chu kỳ tự đồng bộ KiotViet (5 / 10 / 15 / 30 / 60 phút), có hiệu lực ngay, không cần deploy lại."""
+    if not is_admin(user):
+        raise HTTPException(403)
+    b = await request.json()
+    try:
+        m = int(b.get("minutes"))
+    except (AttributeError, TypeError, ValueError):
+        m = 0
+    if m not in sync.SYNC_CHOICES:
+        raise HTTPException(400, "Chọn chu kỳ 5, 10, 15, 30 hoặc 60 phút")
+    db.set_meta("sync_minutes", str(m))
+    return {"ok": True, "interval": sync.interval()}
 
 
 @app.post("/api/settings")

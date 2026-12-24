@@ -32,7 +32,7 @@ Bấm vào tên khách để xem hồ sơ: lịch sử hoá đơn, hàng hay mua
    - `MONEY_UNIT=1000` nếu cửa hàng nhập giá theo nghìn đồng (như hiện tại)
 3. Chạy `run.bat`. Trình duyệt sẽ mở http://localhost:8000 — đăng nhập bằng tài khoản quản trị.
 4. Lần đầu CRM tự tải toàn bộ dữ liệu (khoảng 10–15 phút với ~30.000 hoá đơn), sau đó tự đồng bộ
-   phần thay đổi mỗi `SYNC_INTERVAL_MIN` phút. Có thể bấm "Đồng bộ ngay" ở trang Cài đặt.
+   phần thay đổi theo chu kỳ chọn ở trang Cài đặt (5–60 phút, mặc định `SYNC_INTERVAL_MIN` = 30). Có thể bấm "Đồng bộ ngay" ở trang Cài đặt.
 
 Để nhiều người cùng dùng, chạy trên 1 máy luôn bật (hoặc VPS) rồi mọi người vào `http://<ip-máy-đó>:8000`.
 

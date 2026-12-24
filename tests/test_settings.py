@@ -50,7 +50,7 @@ def test_khoa_cai_dat_dung_trong_code_deu_duoc_sao_luu():
     NOT_SETTINGS = {"last_sync", "last_verify", "last_verify_report", "db_snapshot_at", "db_snapshot_bytes", "db_restored_at",
                     # trạng thái đồng bộ KiotViet / Base: đi cùng dữ liệu KiotViet trong bản chụp 6 giờ, không phải cài đặt
                     "base_synced_at", "base_synced_n", "base_wf_name", "cashflow_filled", "cashbook_filled", "cashbook_at", "returns_filled", "trade_mark_filled",
-                    "verified_v1", "cust_full_day", "cn_last_hook", "wf_fast_from"}
+                    "verified_v1", "cust_full_day", "cn_last_hook", "wf_fast_from", "stock_at"}
     missing = sorted(k for k in used if k not in backup.SETTING_KEYS and k not in NOT_SETTINGS)
     assert not missing, f"Khoá meta chưa sao lưu (thêm vào backup.SETTING_KEYS hoặc NOT_SETTINGS): {missing}"
 

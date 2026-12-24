@@ -51,7 +51,7 @@ Dockerfile, requirements*.txt
 ## 4. Luồng dữ liệu
 
 ```
-KiotViet API ──(sync.py, mỗi 30 phút + đồng bộ nhanh)──► SQLite (customers, products, invoices, invoice_details,
+KiotViet API ──(sync.py, chu kỳ chọn ở Cài đặt + đồng bộ nhanh)──► SQLite (customers, products, invoices, invoice_details,
                                                           returns, orders, cashbook, cashflow, product_stock, product_batches…)
 Base Workflow ──(base.py / wf_base.py, chỉ đọc)──────────► base_jobs → phiếu ở trang Quy trình
 Người dùng ──(giao diện)──► API FastAPI ──► SQLite (bảng nhập tay) ──(backup.py)──► Postgres
@@ -75,7 +75,10 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - Thứ tự khởi động (`main.startup`): khôi phục DB từ bản chụp nếu ổ trống → `db.init()` → khôi phục bảng nhập tay →
   `seed_roles()` (vai trò + các bước nâng cấp "một lần" đánh dấu bằng khoá meta `*_v1`) → seed các module → bật vòng nền.
 - Vòng nền (`sync.start_scheduler`):
-  - vòng chính: đồng bộ KiotViet mỗi `SYNC_INTERVAL_MIN` (30) phút, sinh việc định kỳ, lấy việc từ sheet giao việc;
+  - vòng chính: đồng bộ KiotViet theo chu kỳ quản trị chọn ở Cài đặt (5 / 10 / 15 / 30 / 60 phút, meta `sync_minutes`; chưa chọn thì
+    `SYNC_INTERVAL_MIN` = 30). Chu kỳ < 30 phút: lượt ngắn chỉ lấy khách / hoá đơn / đơn / trả hàng thay đổi; phần nặng (toàn bộ hàng hoá +
+    tồn kho, sổ quỹ 40 ngày, Base, gán lại sale gán tay từ bản sao Postgres) vẫn tối đa 30 phút / lần (`HEAVY_EVERY_MIN`). Sinh việc định kỳ,
+    lấy việc từ sheet giao việc giữ nhịp `SYNC_INTERVAL_MIN`;
   - vòng nhanh: nhắc check-in OKR, chốt số công nợ cho KPI chấm điểm (mỗi giờ), lấy hoá đơn mới cho trang Quy trình.
 - `/health` trả `last_sync`, `syncing`. Máy chủ khởi động lại mất ~1 phút.
 - Khoá bí mật (Claude API, bot Zalo, service account Google) nằm trong bảng `meta`, do quản trị dán trên giao diện.
@@ -135,7 +138,12 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | Hệ thống | Công cụ ngoại vi (`tools`) | tools.py, rooms.py | Công cụ nhỏ nhúng vào CRM, đặt phòng họp |
 | | Cài đặt (`settings`) | main.py, main_auth.py | Người dùng, vai trò, gộp tên sale, ánh xạ nhãn hàng, Google Sheet, trợ lý ảo… |
 
-Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `notify.py` (hồ sơ cá nhân — ảnh đại diện, liên hệ — và
+Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events — giao diện **không bao giờ tự tải lại / vẽ lại cả trang** khi
+người dùng đang làm: có bản mới (deploy) hay đồng bộ KiotViet xong thì chỉ hiện nút nhỏ ở góc — `verChip` "CRM có bản mới", `kvFresh`
+"Có số liệu KiotViet mới"; bấm là cập nhật tại chỗ giữ vị trí cuộn. Bản mới tự nạp ở lần chuyển sang trang khác (giữ bộ lọc ngày / sale);
+chỉ trang xem số `LIVE_AUTO` (Tổng quan, Bảng doanh số — hay để trên màn hình treo tường) tự áp dụng khi không ai đụng tới ≥ 10 phút;
+không bao giờ tự áp dụng khi đang mở bảng nhập, đã gõ / tích gì trong trang, còn ghi chú phiếu chưa gửi / ảnh đang tải — `liveTick`.
+"Có số liệu KiotViet mới" chỉ hiện khi số thật sự đổi: `sync._fingerprint` so dấu hoá đơn / đơn / trả hàng / công nợ / phiếu thu), `notify.py` (hồ sơ cá nhân — ảnh đại diện, liên hệ — và
 chuông thông báo ở góc trên bên phải: mọi sự kiện `live.emit` có người nhận cụ thể được ghi vào bảng `notifications`; đặt phòng họp báo
 HCNS, giao việc / nhắc nợ báo người nhận), `push.py` (thông báo đẩy Web Push ra máy tính / điện thoại kể cả khi không mở CRM: mọi
 thông báo ghi vào chuông được đẩy tới thiết bị đã bật của người nhận — bảng `push_subs`, khoá VAPID tự sinh ở meta `push_vapid`,

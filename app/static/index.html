@@ -840,7 +840,8 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 #liveChip{position:fixed;top:66px;right:16px;z-index:71;display:inline-flex;gap:7px;align-items:center;padding:7px 12px;border-radius:999px;border:1px solid var(--brand);background:var(--brand-2);color:var(--brand);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(16,24,40,.12);animation:chipIn .25s ease}
 #liveChip .ic{width:15px;height:15px;transform:rotate(-90deg)}#liveChip:hover{background:var(--brand);color:#fff}
 @keyframes chipIn{from{opacity:0;transform:translateY(-6px)}}@media (max-width:760px){#liveChip{top:auto;bottom:84px;right:12px}}
-@media print{#liveBox,#liveChip{display:none}}
+@media print{#liveBox,#liveChip{display:none}}body:has(#modal.open) #liveChip,body:has(#nav.open) #liveChip{display:none}
+@media(max-width:760px){body:has(#aiP:not([hidden])) #liveChip{display:none}}
 /* Bảng công */
 .tsmnav{gap:8px;align-items:center}.tsmnav b{min-width:120px;text-align:center}
 .tstiles .tile.tswarn .v{color:var(--warn-ink)}.tstiles .tile.tsbad .d{color:var(--bad-ink)}
@@ -1200,6 +1201,10 @@ async function api(path,opt={}){
 }
 const today=new Date();const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const state={user:null,page:'overview',from:iso(new Date(today.getFullYear(),today.getMonth(),1)),to:iso(today),sale:'',sales:[],charts:{}};
+const KEEP_DEF=state.from+'|'+state.to;
+// Vừa tự nạp bản mới (appReload): giữ khoảng ngày tự chọn / sale đang lọc và vị trí cuộn như trước khi tải lại
+(()=>{try{const k=JSON.parse(sessionStorage.getItem('crm-keep')||'null');sessionStorage.removeItem('crm-keep');
+  if(k&&Date.now()-k.t<3e5){if(k.custom&&k.from&&k.to){state.from=k.from;state.to=k.to}state.sale=k.sale||'';if(k.y&&k.h===location.hash)state._keepY=k.y}}catch(e){}})();
 Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;Chart.defaults.font.size=13;
 Chart.defaults.color=css('--text-2');Chart.defaults.borderColor=css('--border');
 function chart(id,cfg){if(cfg.options&&cfg.options.indexAxis==='y'){cfg.options.scales.y.ticks=Object.assign({callback:function(v){const l=this.getLabelForValue(v);return l.length>28?l.slice(0,27)+'…':l}},cfg.options.scales.y.ticks||{})}if(state.charts[id])state.charts[id].destroy();const el=document.getElementById(id);if(!el)return;
@@ -1298,14 +1303,17 @@ function bindTopbar(exportKey,xp={}){
   if(exportKey&&$('#btnExport'))$('#btnExport').onclick=()=>{window.location=`/api/export/${exportKey}?${qs(typeof xp==='function'?xp():xp)}`};
 }
 const qs=(o={})=>new URLSearchParams(Object.assign({from:state.from,to:state.to,sale:state.sale},o)).toString();
-async function refreshSync(){try{const s=await api('/status');const el=$('#syncbar');if(!el)return;
+async function refreshSync(){try{const s=await api('/status?lite=1');const el=$('#syncbar');if(!el)return;
   const busy=s.sync.running||s.sync.reapplying;
-  if(state._busy&&!busy){state._busy=false;try{state.sales=await api('/sales')}catch{};loadPage()}
-  state._busy=busy;
+  // xong: không vẽ lại cả trang. Đồng bộ KiotViet xong đã có sự kiện 'kiot' kèm số (kvFresh); ở đây chỉ báo khi vừa tính lại sale.
+  // Trang Cài đặt (quản trị vừa bấm) thì cập nhật tại chỗ nếu không có gì đang sửa dở
+  if(state._busy&&!busy){const re=state._busyR;state._busy=state._busyR=false;try{state.sales=await api('/sales')}catch{};
+    if(state.page==='settings'&&liveSafe())liveRefresh();else if(re)kvFresh()}
+  if(busy){state._busy=true;if(s.sync.reapplying&&!s.sync.running)state._busyR=true}
   el.innerHTML=`<span class="dot ${busy?'busy':''}"></span>${busy?esc(s.sync.progress||'Đang xử lý'):'Đồng bộ: '+(s.last_sync?dmy(s.last_sync)+' '+s.last_sync.slice(11,16):'chưa')}`;
   if(busy)setTimeout(refreshSync,3000)}catch{}}
 const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu) · #workflow/trang-con (wfRoute)
-window.addEventListener('hashchange',()=>{pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
+window.addEventListener('hashchange',()=>{if(LIVE.newVer&&hashPage()!==state.page&&appCanReload(true))return appReload();state._keepY=0;pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
 // Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) để không lẫn sang người sau
 async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.lsTd=[];API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),canPage('workflow')?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
 
@@ -1317,8 +1325,9 @@ let _warmed='';
 function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!state.user)return;_warmed=key;
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg));
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
-async function loadPage(){setTimeout(warm,1500);if(!state._soft)liveChip(false);const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+async function loadPage(){setTimeout(warm,1500);if(!state._soft){liveChip(false);LIVE.typed=0}const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
+  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
+  if(state._keepY&&!state._soft){const y=state._keepY;state._keepY=0;requestAnimationFrame(()=>scrollTo(0,y))}}
 
 async function overview(){
   const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
@@ -2066,8 +2075,9 @@ async function request(){if(!state.rq)state.rq={box:'',grp:'',st:'all',q:'',sq:'
 // Số đề xuất chờ mình duyệt, cạnh mục Đề xuất ở menu trái
 function rqBadge(n){const b=$('#navRq');if(!b)return;b.hidden=!n;b.textContent=n||'';b.title=n?n+' đề xuất chờ bạn duyệt':''}
 async function rqCount(){if(!state.user)return;try{const r=await api('/rq/count?_='+Date.now(),{quiet:true});rqBadge(r.todo)}catch(e){}}
-function rqLive(){if(state.page!=='request')return;const a=document.activeElement;
-  if(liveBusy()||a&&a.closest&&a.closest('#main')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value){clearTimeout(LIVE.t);LIVE.t=setTimeout(rqLive,2500);return}request().catch(()=>{})}
+function rqLive(){if(state.page!=='request')return;const a=document.activeElement,dr=['#rqCmt','#rqWhy'].some(s=>{const e=$(s);return e&&e.value.trim()});
+  if(liveBusy()||dr||a&&a.closest&&a.closest('#main')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value){clearTimeout(LIVE.t);LIVE.t=setTimeout(rqLive,2500);return}
+  const y=scrollY,R=state.rq;if(R)R._live=true;request().catch(()=>{}).finally(()=>{if(R)R._live=false;requestAnimationFrame(()=>scrollTo(0,y))})}
 function rqDraw(){const R=state.rq,m=$('#main');
   m.innerHTML=topbar('Đề xuất',{dates:false,sale:false,extra:`<button class="btn primary" onclick="rqNew()">${ic('plus')} Tạo đề xuất</button>`})+rqNav()
     +(R.view==='manage'?rqManage():`<div class="rqwrap${R.cur?' det':''}" id="rqWrap"><section class="rqlist" aria-label="Danh sách đề xuất"><div class="rqtools"><input class="f" id="rqQ" placeholder="Tìm theo mã, tiêu đề, người tạo" value="${esc(R.q)}" oninput="rqQ(this.value)" aria-label="Tìm đề xuất"><div id="rqSegs">${rqSegs()}</div></div><div class="rqitems" id="rqItems">${rqItems()}</div></section><section class="rqdet" id="rqDet" aria-label="Chi tiết đề xuất">${R.cur?'<div class="empty">Đang tải…</div>':rqEmpty()}</section></div>`)}
@@ -2112,7 +2122,7 @@ function rqItems(){const R=state.rq,L=rqBase().filter(x=>(R.st||'all')==='all'||
     <span class="m"><span>${esc(x.code)} · ${esc(rqName(x.created_by))} · ${esc(x.grp_name)}</span>${x.status==='pending'?`<span>Bước ${x.stage+1}/${x.stages}: ${esc(x.stage_name)}</span>`:''}<span class="d">${wfTime(x.updated||x.created)}</span></span></button>`).join('')}
 async function rqOpen(id){const R=state.rq;R.cur=id;document.querySelectorAll('.rqit').forEach(b=>{const on=+b.dataset.id===id;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
   let d;try{d=await api('/rq/'+id+'?_='+Date.now())}catch(e){if(R.cur!==id)return;R.cur=null;const el=$('#rqDet');if(el)el.innerHTML=rqEmpty();return}
-  if(R.cur!==id)return;R.det=d;const el=$('#rqDet');if(!el)return;el.innerHTML=rqDetail(d);const w=$('#rqWrap');if(w)w.classList.add('det');if(innerWidth<=900)scrollTo(0,0)}
+  if(R.cur!==id)return;R.det=d;const el=$('#rqDet');if(!el)return;el.innerHTML=rqDetail(d);const w=$('#rqWrap');if(w)w.classList.add('det');if(innerWidth<=900&&!R._live)scrollTo(0,0)}
 function rqBack(){const R=state.rq;R.cur=null;R.det=null;const w=$('#rqWrap');if(w)w.classList.remove('det');const el=$('#rqDet');if(el)el.innerHTML=rqEmpty();document.querySelectorAll('.rqit.on').forEach(b=>{b.classList.remove('on');b.removeAttribute('aria-current')})}
 const RQ_LOG={create:'tạo đề xuất',submit:'gửi duyệt',resubmit:'sửa và gửi lại',approve:'chấp thuận',reject:'từ chối',return:'trả lại',cancel:'rút lại đề xuất',comment:'',file:'đính kèm',file_del:'gỡ file',follow:'đổi người theo dõi',edit:'sửa nội dung'};
 function rqDetail(d){const nm=u=>d.names[u]||u,c=d.can,me=state.rq.d.me;
@@ -6331,11 +6341,14 @@ async function rmRoomSave(btn,del){const w=btn.closest('.rmroom'),g=k=>w.querySe
   const b=del?{id,delete:true}:{id,name:g('name').value.trim(),capacity:g('capacity').value,color:g('color').value,active:g('active').checked};
   if(!del&&!b.name)return toast('Nhập tên phòng');await api('/rooms',{method:'POST',body:b});toast(del?'Đã xoá phòng':'Đã lưu phòng');await rmLoad();rmRooms()}
 
+function syncIv(s){const IV=[...new Set([...(s.interval_choices||[]),s.interval])].sort((a,b)=>a-b),h=s.heavy_every||30;
+  return `<select class="f" id="sIntv" style="width:auto" aria-label="Chu kỳ tự đồng bộ KiotViet">${IV.map(m=>`<option value="${m}" ${m===s.interval?'selected':''}>mỗi ${m} phút</option>`).join('')}</select>
+    <div class="small muted" style="margin-top:4px">${s.interval<h?`Mỗi lượt lấy hoá đơn, đơn, trả hàng, khách và phiếu thu mới / vừa sửa; hàng hoá – tồn kho, sổ quỹ, hành trình đơn (Base) vẫn ${h} phút / lần. `:''}Trang đang mở không tự tải lại: có số mới thì hiện nút nhỏ “bấm để xem”.</div>`}
 async function settings(){
   const s=await api('/status');const m=$('#main');
   m.innerHTML=topbar('Cài đặt & đồng bộ',{dates:false,sale:false})+`<div id="acct"><div class="empty">Đang tải tài khoản…</div></div><div class="grid">
     <div class="card"><h3>Kết nối KiotViet</h3><div class="kv"><b>Cửa hàng</b><span>${esc(s.retailer)}</span><b>Trạng thái</b><span>${s.configured?'<span class="tag good">Đã cấu hình</span>':'<span class="tag bad">Chưa có Client ID/Secret trong .env</span>'}</span>
-      <b>Đồng bộ gần nhất</b><span>${s.last_sync?s.last_sync.replace('T',' '):'chưa'}</span><b>Chu kỳ</b><span>mỗi ${s.interval} phút</span><b>Nguồn gán sale</b><span><select class="f" id="sSrc"><option value="name" ${s.sale_source==='name'?'selected':''}>Chỉ theo đuôi tên khách (chặt chẽ)</option><option value="auto" ${s.sale_source==='auto'?'selected':''}>Đuôi tên, thiếu thì lấy người bán trên HĐ</option><option value="group" ${s.sale_source==='group'?'selected':''}>Theo nhóm khách hàng</option><option value="manual" ${s.sale_source==='manual'?'selected':''}>Chỉ gán tay trong CRM</option></select></span><b>Ngừng mua</b><span><input class="f" type="number" id="sChurn" value="${s.churn_days}" style="width:80px"> ngày <button class="btn small" id="bSet">Lưu & tính lại</button></span><b>Sao lưu dữ liệu nhập tay</b><span>${s.backup?'<span class="tag good">Postgres (DATABASE_URL)</span>':'<span class="tag warn">Chưa bật — sẽ mất khi deploy lại</span>'}</span><b>Kiểm tra gần nhất</b><span>${s.last_verify?s.last_verify.replace('T',' '):'<span class="tag warn">chưa kiểm tra</span>'}</span><b>Bản sao toàn bộ DB</b><span>${s.snapshot?`${s.snapshot.at?dmy(s.snapshot.at)+' '+s.snapshot.at.slice(11,16)+' · '+(s.snapshot.bytes/1e6).toFixed(1)+' MB':'<span class="tag warn">chưa có</span>'} <span class="muted small">(tự động mỗi ${s.snapshot.every_hours}h)</span> <button class="btn small" id="bSnap">Sao lưu ngay</button>`:'<span class="tag warn">cần DATABASE_URL</span>'}</span></div>
+      <b>Đồng bộ gần nhất</b><span>${s.last_sync?s.last_sync.replace('T',' '):'chưa'}</span><b>Chu kỳ</b><span>${syncIv(s)}</span><b>Nguồn gán sale</b><span><select class="f" id="sSrc"><option value="name" ${s.sale_source==='name'?'selected':''}>Chỉ theo đuôi tên khách (chặt chẽ)</option><option value="auto" ${s.sale_source==='auto'?'selected':''}>Đuôi tên, thiếu thì lấy người bán trên HĐ</option><option value="group" ${s.sale_source==='group'?'selected':''}>Theo nhóm khách hàng</option><option value="manual" ${s.sale_source==='manual'?'selected':''}>Chỉ gán tay trong CRM</option></select></span><b>Ngừng mua</b><span><input class="f" type="number" id="sChurn" value="${s.churn_days}" style="width:80px"> ngày <button class="btn small" id="bSet">Lưu & tính lại</button></span><b>Sao lưu dữ liệu nhập tay</b><span>${s.backup?'<span class="tag good">Postgres (DATABASE_URL)</span>':'<span class="tag warn">Chưa bật — sẽ mất khi deploy lại</span>'}</span><b>Kiểm tra gần nhất</b><span>${s.last_verify?s.last_verify.replace('T',' '):'<span class="tag warn">chưa kiểm tra</span>'}</span><b>Bản sao toàn bộ DB</b><span>${s.snapshot?`${s.snapshot.at?dmy(s.snapshot.at)+' '+s.snapshot.at.slice(11,16)+' · '+(s.snapshot.bytes/1e6).toFixed(1)+' MB':'<span class="tag warn">chưa có</span>'} <span class="muted small">(tự động mỗi ${s.snapshot.every_hours}h)</span> <button class="btn small" id="bSnap">Sao lưu ngay</button>`:'<span class="tag warn">cần DATABASE_URL</span>'}</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="bSync">Đồng bộ ngay</button><button class="btn" id="bFull">Đồng bộ lại toàn bộ</button><button class="btn" id="bVerify">Kiểm tra & vá dữ liệu</button></div>
       <h3 style="margin-top:16px">Dữ liệu hiện có</h3><div class="kv"><b>Khách hàng</b><span>${fmt(s.counts.customers)}</span><b>Hàng hoá</b><span>${fmt(s.counts.products)}</span><b>Hoá đơn</b><span>${fmt(s.counts.invoices)}</span><b>Đơn hàng</b><span>${fmt(s.counts.orders)}</span></div>
       <h3 style="margin-top:16px">Lịch sử đồng bộ</h3><table>${s.log.map(l=>`<tr><td>${l.started.replace('T',' ')}</td><td>${l.ok?'<span class="tag good">OK</span>':'<span class="tag bad">Lỗi</span>'}</td><td class="small muted">${esc(l.message)} · KH ${l.customers} · HH ${l.products} · HĐ ${l.invoices} · ĐH ${l.orders}</td></tr>`).join('')}</table></div></div>`;
@@ -6413,9 +6426,10 @@ async function settings(){
       $('#gMsg').innerHTML=`Đã tạo tab <b>${esc(r.title)}</b> — <a href="${r.url}" target="_blank">mở sheet</a>`;toast('Đã xuất sang Google Sheet')}
     catch(e){$('#gMsg').innerHTML='<span class="tag bad">'+esc(String(e.message||e))+'</span>'}
     finally{b.disabled=false;b.textContent='Xuất sang Google Sheet'}};
-  const bs=$('#bSnap');if(bs)bs.onclick=async()=>{bs.textContent='Đang lưu…';bs.disabled=true;await api('/snapshot',{method:'POST'});setTimeout(async()=>{toast('Đã sao lưu');loadPage()},6000)};
+  const bs=$('#bSnap');if(bs)bs.onclick=async()=>{bs.textContent='Đang lưu…';bs.disabled=true;await api('/snapshot',{method:'POST'});setTimeout(async()=>{toast('Đã sao lưu');if(state.page==='settings')liveRefresh(true)},6000)};
   $('#bSet').onclick=async()=>{const b=$('#bSet');b.textContent='Đang tính lại…';b.disabled=true;const r=await api('/settings',{method:'POST',body:{sale_source:$('#sSrc').value,churn_days:$('#sChurn').value}});toast(r.pending?'Đã lưu — sẽ áp dụng khi đồng bộ xong':'Đang tính lại ở chế độ nền…');refreshSync();b.textContent='Lưu & tính lại';b.disabled=false};
   $('#bSync').onclick=async()=>{await api('/sync',{method:'POST'});toast('Đã bắt đầu đồng bộ');refreshSync()};
+  const iv=$('#sIntv');if(iv)iv.onchange=()=>evRun(iv,async()=>{const r=await api('/settings/sync_interval',{method:'POST',body:{minutes:+iv.value}});toast(`Đã đổi: tự đồng bộ KiotViet mỗi ${r.interval} phút`);settings()});
   $('#bVerify').onclick=async()=>{await api('/verify',{method:'POST'});toast('Đang đối chiếu với KiotViet…');refreshSync()};
   $('#bFull').onclick=async()=>{if(confirm('Tải lại toàn bộ dữ liệu từ KiotViet? Có thể mất vài phút.')){await api('/sync?full=true',{method:'POST'});toast('Đã bắt đầu đồng bộ toàn bộ');refreshSync()}};
 }
@@ -7309,7 +7323,7 @@ async function aiAct(i,j,ok,btn){const a=((AI.msgs[i]||{}).actions||[])[j];if(!a
   try{const r=await fetch('/api/ai/action/'+a.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ok})});const d=await r.json().catch(()=>({}));
     if(r.ok){a.status=d.status;a.message=d.message}else{a.status='error';a.message=d.detail||'Lỗi'}}
   catch(e){a.status='error';a.message='Không kết nối được máy chủ'}
-  if(ok&&a.status!=='error'){API_CACHE.clear();try{WKT.clear()}catch(e){}if(['work','tasks','leads','tools','customers'].includes(state.page))setTimeout(loadPage,300)}
+  if(ok&&a.status!=='error'){API_CACHE.clear();try{WKT.clear()}catch(e){}if(['work','tasks','leads','tools','customers'].includes(state.page))setTimeout(()=>liveRefresh(true),300)}
   aiDraw()}
 function aiFb(x,i){if(x.rated===1)return '<div class="aifb small muted">👍 Cảm ơn, đã ghi nhận</div>';
   if(x.rated===-1&&x.sent)return '<div class="aifb small muted">👎 Đã gửi góp ý cho quản trị</div>';
@@ -7970,7 +7984,7 @@ function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)retu
   if(!mine&&ev.text&&(ev.target===me||(ev.notify||[]).includes(me))){uxBeep();setTimeout(uxCount,400)}   // thông báo cho mình: tiếng "ting" + số ở chuông
   liveApply(ev,!mine)}
 function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC.clear()}catch(e){}
-  if(ev.area==='kiot'&&typeof refreshSync==='function')refreshSync();
+  if(ev.area==='kiot'){if(typeof refreshSync==='function')refreshSync();if(ev.data)kvFresh(ev.data);return}   // đồng bộ KiotViet: không vẽ lại trang (kvFresh)
   if(ev.area==='rq'&&state.page!=='request')rqCount();
   if(ev.area==='wf')wfCount();
   // Không tự vẽ lại trang khi người khác thao tác: chỉ hiện nút nhỏ "Có cập nhật mới", người dùng bấm khi muốn xem
@@ -7985,14 +7999,47 @@ async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return
   if(JSON.stringify(d)===JSON.stringify(state.rmData))return;state.rmData=d;await morphRender('main',()=>rmDraw(D))}
 async function wkCheck(){const L=state._wkLast;if(!L||state.page!=='work')return;const r=await api(L.path).catch(()=>null);
   if(r&&JSON.stringify(r)!==WKC.get(L.path)&&state.page==='work'&&state.wk.tab===L.tab)liveChip(true)}
-// Máy chủ vừa triển khai bản mới: máy đang mở bản cũ tự tải lại khi rảnh (không đang mở bảng nhập / đang gõ), để không chạy code cũ
-function appVer(v){if(!v)return;if(!LIVE.ver){LIVE.ver=v;return}if(v===LIVE.ver)return;
-  const go=()=>{const a=document.activeElement,busy=document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select'))||document.querySelector('.dragging');
-    if(!busy)return location.reload();let c=document.getElementById('liveChip');if(!c){liveChip(true);c=document.getElementById('liveChip')}
-    c.querySelector('span').textContent='CRM có bản mới · bấm để tải lại';c.onclick=()=>location.reload();setTimeout(go,20000)};go()}
-function liveChip(on){let c=document.getElementById('liveChip');if(!on){if(c)c.remove();return}
-  if(!c){c=document.createElement('button');c.id='liveChip';c.type='button';c.innerHTML=`${ic('arrow')}<span>Có cập nhật mới · bấm để xem</span>`;
-    c.onclick=async()=>{liveChip(false);await liveRefresh(true)};document.body.appendChild(c)}}
+// Máy chủ vừa triển khai bản mới: KHÔNG tự tải lại trang đang xem (trước đây mọi tài khoản bị tải lại cùng lúc). Chỉ hiện nút nhỏ
+// "CRM có bản mới"; bản mới tự nạp lúc không làm phiền ai: lần chuyển sang trang khác, hoặc không ai đụng tới trang ≥ 10 phút (liveTick)
+function appVer(v){if(!v)return;if(!LIVE.ver){LIVE.ver=v;return}if(v===LIVE.ver)return;LIVE.newVer=v;verChip()}
+function verChip(){liveChip(true);const c=document.getElementById('liveChip');c.dataset.ver='1';c.querySelector('span').textContent='CRM có bản mới · bấm để tải lại';
+  c.onclick=()=>appCanReload(true)?appReload(LIVE_AUTO.includes(state.page)):toast('Lưu hoặc đóng phần đang nhập dở rồi bấm lại','err')}
+function appReload(keepY){try{sessionStorage.setItem('crm-keep',JSON.stringify({t:Date.now(),custom:state.from+'|'+state.to!==KEEP_DEF,from:state.from,to:state.to,sale:state.sale,
+  y:keepY?scrollY:0,h:location.hash}))}catch(e){}location.reload()}
+// Tự cập nhật lúc này có làm mất gì không: không mở bảng nhập / ngăn kéo OKR / kéo thả / camera quét mã, không đang gõ;
+// đã gõ / tích gì trong trang thì chờ tới lúc chuyển trang (nav: đang chuyển sang trang khác thì nội dung trang cũ đằng nào cũng thay)
+function liveSafe(nav){const a=document.activeElement;if(document.querySelector('#modal.open,#okrDrw.open,.dragging')||state.pkCam)return false;if(nav)return true;
+  return !(a&&a.matches&&a.matches('input,textarea,select,[contenteditable],iframe')&&!a.closest('#aiP'))&&!LIVE.typed}
+// Tải lại cả trang: thêm điều kiện không đang hỏi trợ lý, không còn ghi chú phiếu chưa gửi / ảnh đang tải lên (Quy trình), không đang dùng công cụ nhúng
+function appCanReload(nav){const ai=document.getElementById('aiP'),W=state.wf;if(!liveSafe(nav)||(ai&&!ai.hidden))return false;
+  if(W&&((W.upN||0)>0||Object.keys(W.tkDr||{}).some(id=>wfTkTxt(id))))return false;
+  return nav||!document.querySelector('#main iframe')}
+function liveChip(on,txt){let c=document.getElementById('liveChip');if(!on){if(c&&!c.dataset.ver)c.remove();return}
+  if(c&&c.dataset.ver){LIVE.pend=1;return}   // đang báo "CRM có bản mới": giữ nút đó (bấm là nạp bản mới, số liệu cũng mới luôn)
+  if(!c){c=document.createElement('button');c.id='liveChip';c.type='button';c.innerHTML=`${ic('arrow')}<span></span>`;
+    c.onclick=async()=>{liveChip(false);await liveRefresh(true)};document.body.appendChild(c)}
+  c.querySelector('span').textContent=txt||'Có cập nhật mới · bấm để xem'}
+// Đồng bộ KiotViet / tính lại sale xong: KHÔNG tự vẽ lại trang (đồng bộ 5 phút / lần cũng không giật trang). Trang đang xem có số từ KiotViet
+// và lượt vừa rồi có dữ liệu mới → nút nhỏ "Có số liệu KiotViet mới · bấm để xem" (bấm: cập nhật tại chỗ, giữ vị trí cuộn)
+function kvFresh(d){const p=state.page;if(!state.user||!(LIVE_PAGES.kiot.includes(p)||p==='settings'))return;
+  if(d&&p!=='settings'&&!(d.fresh||(p==='products'&&d.products)))return;   // lượt đồng bộ không có số nào đổi: để yên
+  liveChip(true,'Có số liệu KiotViet mới · bấm để xem')}
+// Trang chỉ xem số (hay để trên màn hình treo tường): không ai đụng tới ≥ 10 phút thì tự áp dụng cập nhật đang chờ (nạp bản mới / số mới,
+// giữ bộ lọc + vị trí cuộn). Trang khác chỉ hiện nút, không bao giờ tự vẽ lại / tải lại — áp dụng khi người dùng bấm hoặc chuyển trang.
+const LIVE_AUTO=['overview','board'];
+function liveTick(){if(!state.user)return;const idle=Date.now()-(LIVE.act||Date.now());if(idle<6e5)return;liveDay();
+  if(!document.getElementById('liveChip')||!LIVE_AUTO.includes(state.page))return;
+  if(LIVE.newVer){if(appCanReload())return appReload(true);if(!LIVE.pend||!liveSafe())return;LIVE.pend=0;return liveRefresh()}
+  if(liveSafe()){liveChip(false);liveRefresh()}}
+// Mở qua đêm: khoảng ngày đang tính "tới hôm nay" thì sang ngày mới cũng tính tới hôm nay (sang tháng mới thì từ đầu tháng mới)
+function liveDay(){const d=iso(new Date());if(!LIVE.day){LIVE.day=d;return}if(d===LIVE.day)return;const o=LIVE.day;LIVE.day=d;if(state.to!==o)return;
+  if(state.from===o.slice(0,8)+'01'&&d.slice(0,7)!==o.slice(0,7))state.from=d.slice(0,8)+'01';state.to=d;
+  if(LIVE_PAGES.kiot.includes(state.page))liveChip(true,'Đã sang ngày mới · bấm để xem số hôm nay')}
+LIVE.act=Date.now();LIVE.day=iso(new Date());
+['pointerdown','pointermove','keydown','wheel','touchstart','scroll'].forEach(t=>addEventListener(t,()=>{LIVE.act=Date.now()},{capture:true,passive:true}));
+addEventListener('pageshow',()=>{LIVE.act=Date.now()});
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.closest&&!t.closest('#aiP'))LIVE.typed=Date.now()},true);   // gõ ở đâu cũng tính (trừ ô hỏi trợ lý)
+setInterval(liveTick,30000);
 async function liveRefresh(force){const a=document.activeElement,busy=!force&&(document.querySelector('#modal.open')||(a&&a.matches&&a.matches('input,textarea,select')&&!a.closest('#aiP'))||document.querySelector('.dragging'));
   if(busy){clearTimeout(LIVE.t);LIVE.t=setTimeout(liveRefresh,4000);return}
   if(state.page==='tools'&&document.querySelector('#main iframe'))return;const y=scrollY;try{if(state.page==='tools'&&state._rmOn===state._nav){await rmLoad()}
@@ -8002,7 +8049,7 @@ function liveToast(ev){let box=document.getElementById('liveBox');if(!box){box=d
   const el=document.createElement('div');el.className='livet';el.innerHTML=`${ev.name?uxAva('',ev.name,30):'<span class="livedot"></span>'}<div>${esc(ev.text)}<small>${esc((ev.at||'').slice(11,16))}</small></div><button aria-label="Đóng">×</button>`;
   el.querySelector('button').onclick=e=>{e.stopPropagation();el.remove()};
   const link=UX_LINK[ev.area];if(link){el.style.cursor='pointer';el.title='Bấm để mở';el.onclick=()=>{el.remove();if(location.hash!==link)location.hash=link}}box.prepend(el);while(box.children.length>4)box.lastChild.remove();setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),400)},9000)}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state.user&&!LIVE.es&&!LIVE.poll){LIVE.who='';liveStart()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)LIVE.act=Date.now();if(document.visibilityState==='visible'&&state.user&&!LIVE.es&&!LIVE.poll){LIVE.who='';liveStart()}});
 </script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from . import config, db
 from .kiot import KiotClient
@@ -10,6 +11,32 @@ from .kiot import KiotClient
 log = logging.getLogger("sync")
 _lock = threading.Lock()
 state = {"running": False, "reapplying": False, "progress": "", "last_error": None}
+
+SYNC_CHOICES = (5, 10, 15, 30, 60)      # chu kỳ tự đồng bộ quản trị chọn được ở Cài đặt (phút)
+HEAVY_EVERY_MIN = 30                    # phần nặng (toàn bộ hàng hoá + tồn kho, sổ quỹ 40 ngày, Base) tối đa 1 lần / 30 phút
+_heavy_at = [0.0]                       # lúc bắt đầu lượt đủ phần nặng gần nhất đã xong (time.monotonic); 0 = chưa có từ lúc khởi động
+_last_fp = [None]                       # dấu số liệu lúc báo "kiot" lần trước: giao diện chỉ hiện "Có số liệu mới" khi số thật sự đổi
+WORK_EVERY_SEC = 300                    # việc định kỳ + việc giao từ Google Sheet: hỏi mỗi 5 phút (tự giới hạn), không theo chu kỳ KiotViet
+
+
+def interval():
+    """Chu kỳ tự đồng bộ KiotViet (phút): quản trị chọn ở Cài đặt (meta sync_minutes), chưa chọn thì theo SYNC_INTERVAL_MIN."""
+    try:
+        v = int(db.get_meta("sync_minutes") or 0)
+    except Exception:                   # gọi trong vòng hẹn giờ: lỗi đọc DB không được làm dừng việc tự đồng bộ
+        v = 0
+    return max(5, v or config.SYNC_INTERVAL_MIN)
+
+
+def _fingerprint():
+    """Dấu nhanh của số liệu KiotViet trên CRM: đổi khi có hoá đơn / đơn / trả hàng / khách / công nợ / phiếu thu mới hay vừa sửa.
+    (Số dòng tải về mỗi lượt không dùng được: lượt nào cũng tải lại 10 phút chồng lên lượt trước.)"""
+    r = db.one("""SELECT (SELECT COUNT(*) || '/' || IFNULL(MAX(modified_date), '') FROM invoices) || '|' ||
+                        (SELECT COUNT(*) || '/' || IFNULL(MAX(modified_date), '') FROM orders) || '|' ||
+                        (SELECT COUNT(*) || '/' || IFNULL(MAX(created_date), '') FROM returns) || '|' ||
+                        (SELECT COUNT(*) || '/' || TOTAL(debt) FROM customers) || '|' ||
+                        (SELECT COUNT(*) || '/' || TOTAL(amount) FROM cashflow) fp""")
+    return r["fp"] if r else ""
 
 
 U = config.MONEY_UNIT
@@ -174,12 +201,17 @@ def resolve_sale(c, ctx):
 
 
 # ---------------------------------------------------------------------------
-def sync_all(full=False):
+def sync_all(full=False, light=False):
+    """light: lượt tự động ngắn (chu kỳ < 30 phút) — chỉ lấy khách / hoá đơn / đơn / trả hàng thay đổi; toàn bộ hàng hoá + tồn kho,
+    sổ quỹ 40 ngày, Base và gán lại sale gán tay từ bản sao vẫn tối đa 30 phút / lần như trước (đỡ tải KiotViet, không thêm băng thông)."""
     if not _lock.acquire(blocking=False):
         return {"ok": False, "message": "Đang đồng bộ, vui lòng chờ"}
     state.update(running=True, progress="Bắt đầu", last_error=None)
     started = datetime.now()
     counts = {"customers": 0, "products": 0, "invoices": 0, "orders": 0}
+    t_start = time.monotonic()
+    # tính từ lúc BẮT ĐẦU lượt nặng trước, chừa 1 phút: chu kỳ 5 / 10 / 15 phút thì đúng lượt phút thứ 30 là lượt nặng
+    heavy = full or not light or not _heavy_at[0] or t_start - _heavy_at[0] >= HEAVY_EVERY_MIN * 60 - 60
     try:
         db.init()
         k = KiotClient()
@@ -243,7 +275,7 @@ def sync_all(full=False):
         # ngày sửa của mã hàng, tải theo ngày sửa thì tồn kho trong CRM bị cũ
         prod_from = None
         batches, stock = [], []
-        items = list(k.products(prod_from))     # tải xong rồi mới ghi, để không giữ khoá ghi của DB suốt lúc tải
+        items = list(k.products(prod_from)) if heavy else []    # tải xong rồi mới ghi, để không giữ khoá ghi của DB suốt lúc tải
         for part in _chunks(items):
           with db.cursor() as con:
             for p in part:
@@ -266,6 +298,8 @@ def sync_all(full=False):
                 con.executemany("INSERT INTO product_batches(batch_id,product_id,batch_name,expire_date,on_hand,branch_id) VALUES(?,?,?,?,?,?)", batches)
                 con.execute("DELETE FROM product_stock")
                 con.executemany("INSERT OR REPLACE INTO product_stock(product_id,branch_id,branch_name,on_hand,reserved,cost) VALUES(?,?,?,?,?,?)", stock)
+        if counts["products"]:                           # tồn kho / lô tính tới lúc này (lượt nhanh không tải hàng hoá) — ghi sau khi nhả khoá ghi
+            db.set_meta("stock_at", started.isoformat(timespec="seconds"))
 
         db.set_meta("trade_mark_filled", "1")
 
@@ -299,19 +333,20 @@ def sync_all(full=False):
                     db.set_meta(key, "1")
 
         state["progress"] = "Phiếu thu công nợ"
-        try:
-            _sync_cashflow(k)
+        try:                           # lượt nhanh: phiếu thu 2 ngày gần nhất, để khớp công nợ khách vừa tải
+            _sync_cashflow(k, days=40 if heavy else 2)
         except Exception:
             log.exception("cashflow sync failed (bỏ qua)")
-        state["progress"] = "Sổ quỹ"
-        try:
-            _sync_cashbook(k)
-        except Exception:
-            log.exception("cashbook sync failed (bỏ qua)")
+        if heavy:
+            state["progress"] = "Sổ quỹ"
+            try:
+                _sync_cashbook(k)
+            except Exception:
+                log.exception("cashbook sync failed (bỏ qua)")
 
         try:
             from . import base as base_wf
-            if base_wf.enabled():
+            if heavy and base_wf.enabled():
                 state["progress"] = "Hành trình đơn từ Base"
                 base_wf.sync_jobs()
                 from . import wf_base
@@ -335,7 +370,8 @@ def sync_all(full=False):
             state["_in_sync"] = False
             state["reapply_pending"] = False
         from . import backup
-        backup.restore_customer_manual()
+        if heavy:                      # đọc bản sao trên Postgres: không làm ở lượt ngắn (tính băng thông)
+            backup.restore_customer_manual()
         try:
             from . import workflow
             workflow.ingest()          # đơn mới → phiếu Xử lý đơn hàng (chỉ khi quản lý đã bật tự tạo phiếu)
@@ -343,8 +379,10 @@ def sync_all(full=False):
             log.exception("workflow ingest failed")
 
         db.set_meta("last_sync", started.isoformat(timespec="seconds"))
-        msg = "OK"
+        msg = "OK" if heavy else "OK · lượt nhanh (hàng hoá – tồn kho, sổ quỹ, Base 30 phút / lần)"
         ok = 1
+        if heavy:
+            _heavy_at[0] = t_start
         try:
             from . import backup
             backup.snapshot_db(force=bool(full))
@@ -360,11 +398,18 @@ def sync_all(full=False):
             con.execute("INSERT INTO sync_log(started,finished,ok,message,customers,products,invoices,orders) VALUES(?,?,?,?,?,?,?,?)",
                         (started.isoformat(timespec="seconds"), datetime.now().isoformat(timespec="seconds"), ok, msg,
                          counts["customers"], counts["products"], counts["invoices"], counts["orders"]))
+            con.execute("DELETE FROM sync_log WHERE id <= (SELECT MAX(id) FROM sync_log) - 3000")   # đồng bộ 5 phút / lần: giữ ~10 ngày gần nhất
         state.update(running=False, progress="")
         _lock.release()
     try:
+        fp = _fingerprint()
+    except Exception:
+        fp = None
+    fresh = fp is None or fp != _last_fp[0]
+    _last_fp[0] = fp
+    try:
         from . import live
-        live.emit("kiot", data=counts)
+        live.emit("kiot", data=dict(counts, fresh=fresh))
     except Exception:
         pass
     return {"ok": bool(ok), "message": msg, **counts}
@@ -466,11 +511,11 @@ def _sync_invoices(k, **kw):
     return n
 
 
-def _sync_cashflow(k):
-    """Phiếu thu / chi của khách hàng trên sổ quỹ. Lần đầu tải 120 ngày, sau đó mỗi lần tải lại 40 ngày gần nhất
-    (phiếu có thể bị sửa / huỷ sau khi lập) và thay toàn bộ phiếu trong khoảng đó."""
+def _sync_cashflow(k, days=40):
+    """Phiếu thu / chi của khách hàng trên sổ quỹ. Lần đầu tải 120 ngày, sau đó mỗi lần tải lại `days` ngày gần nhất (lượt đủ 40 ngày:
+    phiếu có thể bị sửa / huỷ sau khi lập; lượt nhanh 2 ngày) và thay toàn bộ phiếu trong khoảng đó."""
     first = db.get_meta("cashflow_filled") != "1"
-    start = (datetime.now() - timedelta(days=120 if first else 40)).strftime("%Y-%m-%d")
+    start = (datetime.now() - timedelta(days=120 if first else days)).strftime("%Y-%m-%d")
     end = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
     rows = [(v["id"], v.get("code"), _d(v.get("transDate")), _m(v.get("amount")), v.get("partnerId"), v.get("method"),
              v.get("cashGroup"), v.get("status"), v.get("statusValue"))
@@ -804,23 +849,34 @@ def drop_inactive_sales():
 
 # ---------------------------------------------------------------------------
 def start_scheduler():
-    import time
+    def do_work():
+        try:                                        # việc từ Google Sheet giao việc: tự lấy về dù không ai mở trang
+            from . import work
+            work.gen_recurring()                    # việc định kỳ: đến ngày là tự giao, không cần ai mở trang
+            work.autosync()                         # tự giới hạn 30 phút / phòng
+        except Exception:
+            log.exception("work sheet sync failed")
 
     def loop():
         time.sleep(5)
+        last_work = None
         while True:
+            t0 = time.monotonic()
             try:
                 if config.KIOT_CLIENT_ID and config.KIOT_CLIENT_SECRET:
-                    sync_all()
+                    sync_all(light=interval() < HEAVY_EVERY_MIN)
             except Exception:
                 log.exception("scheduled sync failed")
-            try:                                    # việc từ Google Sheet giao việc: tự lấy về dù không ai mở trang
-                from . import work
-                work.gen_recurring()                # việc định kỳ: đến ngày là tự giao, không cần ai mở trang
-                work.autosync()
-            except Exception:
-                log.exception("work sheet sync failed")
-            time.sleep(max(5, config.SYNC_INTERVAL_MIN) * 60)
+            end = time.monotonic()
+            # chờ tới lượt sau: đọc lại chu kỳ mỗi 20 giây (đổi ở Cài đặt là có hiệu lực ngay), lượt sau cách lượt trước xong ít nhất 1 phút;
+            # việc định kỳ / việc giao từ sheet chạy riêng mỗi 5 phút, không phụ thuộc chu kỳ KiotViet
+            while True:
+                if last_work is None or time.monotonic() - last_work >= WORK_EVERY_SEC:
+                    last_work = time.monotonic()
+                    do_work()
+                if time.monotonic() - t0 >= interval() * 60 and time.monotonic() - end >= 60:
+                    break
+                time.sleep(20)
 
     def fast():
         time.sleep(90)
