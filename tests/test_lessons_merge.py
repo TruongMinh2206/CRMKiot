@@ -187,7 +187,7 @@ def test_nguoi_gui_xem_trang_thai_tung_y(gop):
     assert mine(gop, gop.p[3], "sale2").json()["ideas"][0]["status"] == "pending"
     assert login(gop, *ADMIN).post(f"{L}/ideas/{gop.h}", json={"action": "build", "rev": 0, "reason": "Ghi chú BA"}).status_code == 200
     h = mine(gop, gop.p[3], "sale2")
-    assert h.json()["ideas"][0]["label"] == "Chờ xây dựng" and "Ghi chú BA" not in h.text
+    assert h.json()["ideas"][0]["label"] == "Chờ BA xử lý" and "Ghi chú BA" not in h.text
     assert mine(gop, gop.todo, "sale2").json() == {"status": "sent", "label": "Đã gửi", "ideas": []}
     assert login(gop, "sale1").get(L).json()["track"] is True
 

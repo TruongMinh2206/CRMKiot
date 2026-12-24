@@ -1,4 +1,4 @@
-"""Sprint 5.4: giao diện Kinh nghiệm. Chạy đúng các hàm ls… lấy từ index.html bằng Node, dữ liệu giả, không gọi mạng."""
+"""Sprint 5.4: giao diện Bài Học. Chạy đúng các hàm ls… lấy từ index.html bằng Node, dữ liệu giả, không gọi mạng."""
 import re
 import shutil
 
@@ -87,13 +87,13 @@ def test_kho_va_bao_cao(tmp_path):
     chay(r"""
 L().tab='lib';L().d=D({summary:false});const n=(i,o)=>({note:'Đếm hàng '+i,tpl:'sk',tpl_name:'Sự kiện',step_id:'s'+i,step_no:i,step_name:'Bước '+i,at:'2026-12-22',...o});L().lib=[n(1),n(2,{post_id:5}),n(3,{note:'<img> '+'dài '.repeat(100)})];
 dung('đếm và đường dẫn bước',lsLibList().includes('3 lưu ý đang áp dụng')&&lsLibList().includes('Bước 2.'));dung('nguồn chỉ khi máy chủ cho',lsLibList().split('Xem nguồn').length===2);dung('không chèn HTML',!lsLibList().includes('<img>'));
-L().lq='dem hang 2';dung('tìm không dấu',lsLibList().includes('1/3 lưu ý'));L().lq='zzz';dung('tìm rỗng',lsLibList().includes('Xoá tìm và lọc'));L().lib=[];dung('kho rỗng',lsLibList().includes('Chưa có kinh nghiệm'));
+L().lq='dem hang 2';dung('tìm không dấu',lsLibList().includes('1/3 lưu ý'));L().lq='zzz';dung('tìm rỗng',lsLibList().includes('Xoá tìm và lọc'));L().lib=[];dung('kho rỗng',lsLibList().includes('Chưa có bài học'));
 const m=(u,p)=>({username:u,name:'Người '+u,dept:'SALE',posts:p,sent_at:p?'x':null});L().show='1';L().s={rounds:[{id:1,title:'Đ'}],round:{id:1,title:'Đ',deadline:'2099-01-01',sent:1,total:2},depts:['SALE'],members:[m('a',3),m('b',0)],total:3,posts:[]};
 const h=lsSumHTML();dung('đếm người, không đếm lượt',h.includes('<b>1/2</b> người đã gửi')&&h.includes('Chưa gửi (1)')&&h.includes('3 bài'));dung('chưa gửi đứng trước',h.indexOf('Người b')<h.indexOf('Người a'));""", tmp_path)
 
 
 def test_css_chi_trong_duc_rut():
-    css = khoi("/* Kinh nghiệm 5.4", ".wfnf{")
+    css = khoi("/* Bài Học 5.4", ".wfnf{")
     css = re.sub(r"/\*.*?\*/", "", css)
     chon = [s.strip() for s in re.findall(r"([^{}]+)\{(?!\s*#)[^{}]*\}", re.sub(r"@media[^{]*\{", "", css))]
     assert len(chon) > 30

@@ -905,7 +905,7 @@ def overview(user=Depends(current_user)):
                "tickets": db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (t["code"],))["n"]}
               for t in db.rows("SELECT code,name,grp,prefix FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
     return {"templates": tps, "hidden": hidden, "manage": mgr, "me": user["username"], "created": created, "approve": approve,
-            "lessons": lessons.pending(me),                             # đợt góp kinh nghiệm mình chưa gửi bài (số trên thẻ Kinh nghiệm)
+            "lessons": lessons.pending(me) + lessons.asks(me),                             # đợt góp kinh nghiệm mình chưa gửi bài (số trên thẻ Kinh nghiệm)
             "ideas": menu["ideas"], "nav": menu,                          # số ý kinh nghiệm chờ mình xét; None = không có quyền duyệt
             "modes": MODES, "who": WHO,
             "approvers": APPROVERS, "sources": SOURCES,
@@ -1127,6 +1127,7 @@ def ticket(tid: int, user=Depends(current_user)):
     files = db.rows("SELECT * FROM wf_files WHERE ticket_id=? AND removed IS NULL ORDER BY id", (tid,))
     from . import lessons_review          # nạp ở đây vì lessons_review dùng lại workflow
     c["tips"] = lessons_review.for_step(t["tpl"], st) if st else []        # lưu ý đã duyệt cho bước đang làm
+    c["tip_src"] = lessons_review.tip_src(user, t["tpl"], st) if c["tips"] else []     # số bài nguồn, chỉ cho người quản lý được bài đó
     mgr = is_admin(user, tp)
     sb = (t["_data"].get("sent") or {}).get(str(t["step"])) if c["waiting"] else None
     c.update(fields_def=tp.get("fields") or [], fields=t["_data"].get("fields") or {})

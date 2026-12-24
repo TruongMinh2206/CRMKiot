@@ -1,4 +1,4 @@
-"""Sprint 4.2: thẻ Cần gửi kinh nghiệm ở Tổng quan và số ý chờ xét trên thẻ Kinh nghiệm. Dữ liệu giả, không gọi mạng."""
+"""Sprint 4.2: thẻ Cần gửi bài học ở Tổng quan và số ý chờ xét trên mục Bài Học. Dữ liệu giả, không gọi mạng."""
 from datetime import timedelta
 
 from app import db, workflow

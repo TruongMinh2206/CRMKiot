@@ -1,9 +1,14 @@
-"""Kinh nghiệm (tab trong trang Quy trình).
+"""Bài Học (tab trong trang Quy trình; tên cũ: Kinh nghiệm, Đúc rút).
 
-  - Đợt góp kinh nghiệm (ls_rounds): người có quyền tạo, chọn phòng / người tham gia, hạn gửi, có thể gắn với một sự kiện.
+  - Đợt góp bài học (ls_rounds): người có quyền tạo, chọn phòng / người tham gia, hạn gửi, có thể gắn với một sự kiện.
     Danh sách người tham gia chốt lúc tạo (ls_members) để biết ai đã gửi / chưa gửi.
   - Bài gửi (ls_posts): "lesson" = gửi theo đợt hoặc tự nguyện (round_id trống); "improve" = góp ý cải tiến từ một phiếu,
     gắn phiếu, quy trình, phiên bản và ID bước (không đổi khi bước đổi thứ tự — xem workflow.fill_step_ids).
+
+    Bài theo ba nhóm ý lưu thêm `parts` (xem app/lessons_form.py); bài cũ chỉ có `body`.
+  - Nháp (ls_drafts): mỗi người một nháp cho mỗi đợt và một nháp ngoài đợt, chỉ chính người viết đọc được. `rev` đổi sau mỗi lần lưu:
+    lưu hoặc gửi bằng rev cũ thì máy chủ không ghi đè mà trả bản đang có (conflict) để người viết chọn.
+  - Liên kết (cột `link`, app/lessons_link.py): bài liên quan quy trình / bước, sự kiện, công việc chung nào; không bắt buộc.
 
 Bài gửi giữ nguyên văn: không có API sửa / xoá, không cắt bớt chữ. Gửi trùng (cùng người, cùng chỗ, cùng nội dung) chỉ giữ một bài.
 Góp ý chỉ được lưu lại; không tự đưa vào hướng dẫn của bước. Không dùng chung với events.lessons (bài học chung của sự kiện).
@@ -12,12 +17,14 @@ Quyền xem (kiểm ở máy chủ): ai cũng xem được bài của mình; les
 người quản trị một quy trình xem góp ý của quy trình đó.
 """
 import hashlib
+import json
+import secrets
 import unicodedata
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db, workflow
+from . import backup, db, lessons_form, lessons_link, workflow
 from .main_auth import can, current_user
 
 router = APIRouter(prefix="/api/wf/lessons")
@@ -71,23 +78,61 @@ def _text(body):
     return v
 
 
-def _insert(user, kind, text, scope_key, **kw):
+def _insert(user, kind, text, scope_key, draft=None, mark="", **kw):
     """Lưu bài. Trùng (cùng người, cùng đợt / bước, cùng nội dung) thì trả lại bài đã có — chặn ở chỉ mục UNIQUE nên bấm hai lần
-    liền nhau cũng chỉ ra một bài."""
-    h = hashlib.sha256(" ".join(unicodedata.normalize("NFC", text).split()).encode()).hexdigest()
+    liền nhau cũng chỉ ra một bài. draft = (khoá, rev): bài viết từ nháp; gửi xong thì xoá đúng nháp đó trong cùng giao dịch,
+    nháp đã đổi ở nơi khác thì không gửi mà báo lại. mark: phần ngoài nội dung cũng tính khi so trùng (liên kết)."""
+    h = hashlib.sha256(" ".join(unicodedata.normalize("NFC", text).split()).encode() + mark.encode()).hexdigest()
     row = {"kind": kind, "username": user["username"], "name": user.get("display_name") or user["username"], "dept": _dept(user),
            "at": _now(), "body": text, "scope_key": scope_key, "hash": h, **kw}
+    find = "SELECT id FROM ls_posts WHERE username=? AND scope_key=? AND hash=?", (user["username"], scope_key, h)
     with db.cursor() as con:
+        if draft:
+            con.execute("BEGIN IMMEDIATE")                       # so rev của nháp và ghi bài phải liền một mạch
+            cur = con.execute("SELECT * FROM ls_drafts WHERE username=? AND key=?", (user["username"], draft[0])).fetchone()
+            if not con.execute(*find).fetchone() and (cur["rev"] if cur else "") != draft[1]:
+                return {"ok": False, "conflict": True, "draft": _draft_out(cur)}
         cur = con.execute(f"INSERT OR IGNORE INTO ls_posts({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
         dup = cur.rowcount == 0
-        pid = con.execute("SELECT id FROM ls_posts WHERE username=? AND scope_key=? AND hash=?", (user["username"], scope_key, h)).fetchone()["id"]
+        pid = con.execute(*find).fetchone()["id"]
+        if not dup and kw.get("parts"):
+            lessons_form.add_ideas(con, pid, json.loads(kw["parts"]))
+        if draft:
+            con.execute("DELETE FROM ls_drafts WHERE username=? AND key=? AND rev=?", (user["username"], *draft))
     return {"ok": True, "id": pid, "dup": dup}
 
 
+# ---------------------------------------------------------------------------
+# Nháp
+# ---------------------------------------------------------------------------
+def _draft_key(rid):
+    return f"round:{rid}" if rid else "free"
+
+
+def _draft_out(d):
+    return {"rev": d["rev"], "at": d["at"], "round_id": d["round_id"], **json.loads(d["data"])} if d else None
+
+
+def _member(rid, user):
+    r = _round(rid)
+    if not db.one("SELECT 1 FROM ls_members WHERE round_id=? AND username=?", (r["id"], user["username"])):
+        raise HTTPException(403, "Bạn không có trong danh sách tham gia đợt này")
+    return r
+
+
+def _draft_sent(body):
+    """Nháp mà bài này được viết từ đó: {"round_id", "rev"}; không gửi kèm = bài không có nháp."""
+    d = body.get("draft")
+    if not isinstance(d, dict):
+        return None
+    rid = d.get("round_id")
+    return _draft_key(int(rid) if str(rid or "").isdecimal() else None), str(d.get("rev") or "")
+
+
 def _round(rid):
-    r = db.one("SELECT * FROM ls_rounds WHERE id=?", (rid,))
+    r = db.one("SELECT * FROM ls_rounds WHERE id=?", (rid,)) if isinstance(rid, (int, str)) else None
     if not r:
-        raise HTTPException(404, "Không tìm thấy đợt góp kinh nghiệm")
+        raise HTTPException(404, "Không tìm thấy đợt góp bài học")
     return r
 
 
@@ -119,13 +164,16 @@ def _late(at, deadline):
     return bool(at and deadline and at[:10] > deadline)
 
 
-def _posts(rows, tpls=None):
-    """Bài gửi để hiển thị; góp ý kèm vị trí hiện nay của bước (tìm theo ID bước trong phiên bản mới nhất)."""
+def _posts(rows, tpls=None, user=None):
+    """Bài gửi để hiển thị; góp ý kèm vị trí hiện nay của bước (tìm theo ID bước trong phiên bản mới nhất).
+    user = người đang xem, để che tên quy trình / sự kiện liên kết mà họ không có quyền (không truyền = che hết)."""
     tpls = tpls if tpls is not None else {t["code"]: workflow._tpl_row(t) for t in db.rows("SELECT * FROM wf_templates")}
-    out = []
+    out, see = [], lessons_link.Viewer(user, tpls)
     for p in rows:
         x = {k: p[k] for k in ("id", "kind", "username", "name", "dept", "at", "body", "round_id")}
         x["round_title"], x["late"] = p.get("round_title"), _late(p["at"], p.get("deadline"))
+        x["parts"] = lessons_form.load(p.get("parts"))              # các ý theo nhóm; None = bài cũ, đọc theo body
+        x["link"] = see.link(lessons_form.load(p.get("link")), p.get("event_id"))
         if p["kind"] == "improve":
             tp = tpls.get(p["tpl"]) or {}
             now = next((i for i, s in enumerate(tp.get("steps") or []) if s.get("id") == p["step_id"]), None)
@@ -135,12 +183,35 @@ def _posts(rows, tpls=None):
     return out
 
 
-POST_SQL = "SELECT p.*, r.title round_title, r.deadline FROM ls_posts p LEFT JOIN ls_rounds r ON r.id=p.round_id"
+POST_SQL = "SELECT p.*, r.title round_title, r.deadline, r.event_id, r.event_name FROM ls_posts p LEFT JOIN ls_rounds r ON r.id=p.round_id"
+
+
+def refs(see, p, cur=None):
+    """Quy trình và sự kiện của một bài (thêm cur = quy trình đang gắn của một ý) mà người xem được biết tên: ({mã: tên}, {id: tên}).
+    Dùng cho bộ lọc; phần bị che không có ở đây nên không dò ra được qua bộ lọc."""
+    link = see.link(lessons_form.load(p.get("link")), p.get("event_id")) or {}
+    tp = {x["tpl"]: x["name"] for x in link.get("procs") or [] if not x.get("hidden")}
+    ev = {e["id"]: e["name"] for e in [link.get("event") or {"hidden": True}] if not e.get("hidden")}
+    for c in {cur, p["tpl"] if p["kind"] == "improve" else None, *tp} - {None}:
+        if c in see.tpls and see.tpl(c):
+            tp[c] = see.tpls[c]["name"]
+    if p.get("event_id"):
+        ev[p["event_id"]] = p["event_name"]
+    return tp, ev
+
+
+def _opts(d):
+    return [{"code": str(k), "name": v} for k, v in sorted(d.items(), key=lambda kv: str(kv[1]).casefold())]
 
 
 # ---------------------------------------------------------------------------
 # Của tôi
 # ---------------------------------------------------------------------------
+def asks(username):
+    """Số ý đang chờ chính người này bổ sung."""
+    return db.one("SELECT COUNT(*) n FROM ls_ideas i JOIN ls_posts p ON p.id=i.post_id WHERE i.state='ask' AND p.username=?", (username,))["n"]
+
+
 def pending(username):
     """Số đợt đang mở mà người này chưa gửi bài nào."""
     return db.one("""SELECT COUNT(*) n FROM ls_members m JOIN ls_rounds r ON r.id=m.round_id WHERE m.username=? AND r.closed IS NULL
@@ -160,37 +231,89 @@ def _my_rounds(me, extra="", order="r.closed IS NOT NULL, r.deadline, r.id"):
 
 @router.get("/todo")
 def todo(user=Depends(current_user)):
-    """Đợt đang mở mà người hỏi được mời và chưa gửi, hạn gần nhất trước (thẻ Cần gửi kinh nghiệm ở Tổng quan). Không tính bài tự do."""
+    """Đợt đang mở mà người hỏi được mời và chưa gửi, hạn gần nhất trước (thẻ Cần gửi bài học ở Tổng quan). Không tính bài tự do."""
     return {"items": _my_rounds(user["username"], "WHERE r.closed IS NULL AND r.sent=0", "r.deadline, r.id")}
 
 
 @router.get("")
 def mine(user=Depends(current_user)):
-    from . import lessons_review     # lessons_review dùng lại lessons nên nạp ở đây
+    from . import lessons_report, lessons_review     # hai mô-đun này dùng lại lessons nên nạp ở đây
     me = user["username"]
     rounds = _my_rounds(me)
     scope, create = _scope(user), _can_create(user)
     events = db.rows("SELECT id, name, date FROM events ORDER BY COALESCE(NULLIF(date,''),'9999') DESC, id DESC LIMIT 100") \
         if create and "events" in (user.get("pages") or []) else []
-    return {"rounds": rounds, "posts": _posts(db.rows(POST_SQL + " WHERE p.username=? ORDER BY p.id DESC LIMIT ?", (me, MAX_ROWS))),
+    drafts = [_draft_out(d) for d in db.rows("SELECT * FROM ls_drafts WHERE username=? ORDER BY at DESC", (me,))]
+    ask = db.rows("""SELECT i.id, i.no, i.quote, i.post_id, (SELECT body FROM ls_replies r WHERE r.idea_id=i.id AND r.kind='ask' ORDER BY r.id DESC LIMIT 1) ask
+                     FROM ls_ideas i JOIN ls_posts p ON p.id=i.post_id WHERE i.state='ask' AND p.username=? ORDER BY i.id""", (me,))
+    return {"rounds": rounds, "drafts": drafts, "asks": ask, "stats": lessons_report.stats(me), "posts": _posts(db.rows(POST_SQL + " WHERE p.username=? ORDER BY p.id DESC LIMIT ?", (me, MAX_ROWS)), user=user),
             "can": {"create": create, "all": scope is None, "summary": create or bool(_admin_tpls(user)), "dept": _dept(user),
                     "review": lessons_review.badge(user)},            # số ý chờ người này duyệt; None = không có quyền duyệt
             "track": True,                                            # máy chủ có GET /mine/{bài}: giao diện hiện nút Xem bài
             "events": events}
 
 
+@router.get("/draft")
+def draft_get(round_id: int = 0, user=Depends(current_user)):
+    """Nháp của chính người hỏi cho một đợt (0 = ngoài đợt)."""
+    if round_id:
+        _member(round_id, user)
+    return {"draft": _draft_out(db.one("SELECT * FROM ls_drafts WHERE username=? AND key=?", (user["username"], _draft_key(round_id))))}
+
+
+@router.get("/links")
+def links(round_id: int = 0, user=Depends(current_user)):
+    """Quy trình và bước, sự kiện, phòng ban mà người hỏi được chọn cho bài; kèm phần điền sẵn khi viết từ một đợt."""
+    return lessons_link.options(user, _member(round_id, user) if round_id else None)
+
+
+@router.put("/draft")
+def draft_save(body: dict, user=Depends(current_user)):
+    """Lưu nháp. rev = bản người viết đang mở ("" = chưa có nháp). Khác bản trên máy chủ thì không ghi, trả bản đang có để chọn.
+    Hết chữ và hết liên kết thì bỏ nháp. Dùng PUT để mỗi lần tự lưu không báo "có thay đổi" cho mọi người đang mở trang Quy trình (app/live.py)."""
+    rid = body.get("round_id") or None
+    if rid:
+        rid = _member(rid, user)["id"]                        # đợt vừa đóng vẫn lưu được nháp, để không mất phần đang viết
+    data = {"ideas": lessons_form.ideas(body.get("ideas"), MAX_LEN), "link": lessons_link.shape(body.get("link")) or {}}
+    me, key, old, rev, at = user["username"], _draft_key(rid), str(body.get("rev") or ""), secrets.token_hex(8), _now()
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        cur = con.execute("SELECT * FROM ls_drafts WHERE username=? AND key=?", (me, key)).fetchone()
+        if (cur["rev"] if cur else "") != old:
+            return {"ok": False, "conflict": True, "draft": _draft_out(cur)}
+        if not lessons_form.filled(data["ideas"]) and not data["link"]:
+            rev = ""
+            con.execute("DELETE FROM ls_drafts WHERE username=? AND key=?", (me, key))
+        else:
+            con.execute("INSERT OR REPLACE INTO ls_drafts(username,key,round_id,rev,data,at) VALUES(?,?,?,?,?,?)",
+                        (me, key, rid, rev, json.dumps(data, ensure_ascii=False), at))
+    if not (backup._timer[0] and backup._timer[0].is_alive()):       # đã hẹn sao lưu thì không hẹn lại: nhiều người cùng viết vẫn sao lưu đúng nhịp
+        backup.save()
+    return {"ok": True, "rev": rev, "at": at}
+
+
 @router.post("")
 def send(body: dict, user=Depends(current_user)):
-    """Gửi bài theo đợt (round_id) hoặc tự nguyện (không có round_id). Chỉ nội dung là bắt buộc; người gửi, phòng, giờ lấy từ hệ thống."""
-    text, rid = _text(body), body.get("round_id")
+    """Gửi bài theo đợt (round_id) hoặc tự nguyện (không có round_id). Chỉ nội dung là bắt buộc; người gửi, phòng, giờ lấy từ hệ thống.
+    Nội dung: `ideas` (ý theo nhóm, cần ít nhất một ý) hoặc `body` (chữ thường, như trước).
+    `link`: bài liên quan đến đâu (app/lessons_link.py), không bắt buộc."""
+    kw, rid = {"draft": _draft_sent(body)}, body.get("round_id")
+    if "ideas" in body:
+        parts = lessons_form.filled(lessons_form.ideas(body["ideas"], MAX_LEN))
+        if not parts:
+            raise HTTPException(400, "Viết ít nhất một ý rồi gửi")
+        text, kw["parts"] = lessons_form.compose(parts), json.dumps(parts, ensure_ascii=False)
+    else:
+        text = _text(body)
+    link = lessons_link.resolve(user, body.get("link"))
+    if link:
+        kw["link"], kw["mark"] = json.dumps(link, ensure_ascii=False), lessons_link.key(link)
     if rid in (None, ""):
-        return _insert(user, "lesson", text, "free")
-    r = _round(rid)
-    if not db.one("SELECT 1 FROM ls_members WHERE round_id=? AND username=?", (r["id"], user["username"])):
-        raise HTTPException(403, "Bạn không có trong danh sách tham gia đợt này")
+        return _insert(user, "lesson", text, "free", **kw)
+    r = _member(rid, user)
     if r["closed"]:
-        raise HTTPException(400, "Đợt này đã đóng — bạn vẫn gửi được bài tự nguyện")
-    return _insert(user, "lesson", text, f"round:{r['id']}", round_id=r["id"])
+        raise HTTPException(400, "Đợt này đã đóng — bạn vẫn gửi được bài ngoài đợt")
+    return _insert(user, "lesson", text, f"round:{r['id']}", round_id=r["id"], **kw)
 
 
 @router.post("/tickets/{tid}")
@@ -212,13 +335,13 @@ def improve(tid: int, body: dict, user=Depends(current_user)):
 
 
 # ---------------------------------------------------------------------------
-# Đợt góp kinh nghiệm (người có quyền)
+# Đợt góp bài học (người có quyền)
 # ---------------------------------------------------------------------------
 @router.post("/rounds")
 def create_round(body: dict, request: Request, user=Depends(current_user)):
     scope = _scope(user)
     if scope == set():
-        raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt góp kinh nghiệm")
+        raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt góp bài học")
     title, note, deadline = _title(body), _note(body), _deadline(body)
     lst = lambda k: {str(x) for x in body[k]} if isinstance(body.get(k), list) else set()  # noqa: E731
     ppl = workflow.people()
@@ -238,7 +361,7 @@ def create_round(body: dict, request: Request, user=Depends(current_user)):
                           (title, note, ev and ev["id"], ev and ev["name"], deadline, _now(), user["username"])).lastrowid
         con.executemany("INSERT INTO ls_members(round_id,username,name,dept) VALUES(?,?,?,?)",
                         [(rid, p["username"], p["name"], p["dept"]) for p in who])
-    workflow._set_live(request, "Có đợt góp kinh nghiệm mới cần bạn gửi", None, [p["username"] for p in who if p["username"] != user["username"]])
+    workflow._set_live(request, "Có đợt góp bài học mới cần bạn gửi", None, [p["username"] for p in who if p["username"] != user["username"]])
     return {"ok": True, "id": rid, "members": len(who)}
 
 
@@ -247,7 +370,7 @@ def edit_round(rid: int, body: dict, user=Depends(current_user)):
     """Sửa tên, gợi ý, hạn; đóng / mở lại đợt. Người tham gia giữ nguyên như lúc tạo."""
     r = _round(rid)
     if not (can(user, "lesson_all") or _can_create(user) and r["created_by"] == user["username"]):
-        raise HTTPException(403, "Chỉ người tạo đợt hoặc người quản lý kinh nghiệm toàn công ty được sửa")
+        raise HTTPException(403, "Chỉ người tạo đợt hoặc người quản lý bài học toàn công ty được sửa")
     if "title" in body:
         r["title"] = _title(body)
     if "note" in body:
@@ -262,13 +385,17 @@ def edit_round(rid: int, body: dict, user=Depends(current_user)):
 
 
 @router.get("/summary")
-def summary(show: str = "", dept: str = "", user=Depends(current_user)):
-    r = collect(show, dept, user)
+def summary(show: str = "", dept: str = "", tpl: str = "", event: str = "", state: str = "", user=Depends(current_user)):
+    r = collect(show, dept, user, tpl, event, state)
     return {**r, "posts": r["posts"][:MAX_ROWS]}
 
 
-def collect(show, dept, user):
-    """Tổng hợp trong phạm vi được xem. show: '' = tất cả, 'free' = tự nguyện, 'improve' = góp ý cải tiến, hoặc số của một đợt."""
+def collect(show, dept, user, tpl="", event="", state=""):
+    """Tổng hợp trong phạm vi được xem. show: '' = tất cả, 'free' = tự nguyện, 'improve' = góp ý cải tiến, hoặc số của một đợt.
+    tpl / event / state lọc thêm bài và ý: `total` đếm BÀI, `ideas_n` đếm Ý, mỗi bài và mỗi ý tính một lần dù gắn nhiều quy trình."""
+    from . import lessons_review     # lessons_review dùng lại lessons nên nạp ở đây
+    if state and state != "none" and state not in lessons_review.STATES:
+        raise HTTPException(400, "Bộ lọc không hợp lệ")
     scope, adm, me = _scope(user), _admin_tpls(user), user["username"]
     if scope == set() and not adm:
         raise HTTPException(403, "Bạn chưa được phân quyền xem tổng hợp")
@@ -292,7 +419,7 @@ def collect(show, dept, user):
     if show.isdecimal():
         cur = next((r for r in rounds if r["id"] == int(show)), None)
         if not cur:
-            raise HTTPException(404, "Không tìm thấy đợt góp kinh nghiệm")
+            raise HTTPException(404, "Không tìm thấy đợt góp bài học")
         live = {p["username"] for p in workflow.people()}
         members = [{"username": m["username"], "name": m["name"], "dept": m["dept"], "sent_at": m["sent_at"], "posts": m["posts"],
                     "late": _late(m["sent_at"], cur["deadline"]), "off": m["username"] not in live}
@@ -308,9 +435,30 @@ def collect(show, dept, user):
     # phòng để lọc: chỉ những phòng có trong phần được xem
     depts = sorted(scope) if scope else sorted({p["dept"] for p in workflow.people()} | {m["dept"] for m in mem} - {""}) if scope is None else \
         sorted({p["dept"] for p in rows if p["dept"]})
-    posts = _posts(rows)
+    tpls = lessons_review._all_tpls()
+    see, idx = lessons_link.Viewer(user, tpls), lessons_review.index(tpls)
+    seen_t, seen_e, keep, n_ideas, cnt, got = {}, {}, [], {}, {}, []
+    for p in rows:
+        t0, ev = refs(see, p)
+        mine_ = [(b, refs(see, p, c)[0], r) for r, b, c in idx.get(p["id"], [])]
+        seen_e.update(ev)
+        for t in (t0, *(t for _, t, _ in mine_)):
+            seen_t.update(t)
+        hit = [(b, r) for b, t, r in mine_ if (not tpl or tpl in t) and (not state or b == state)]
+        L = [b for b, _ in hit]
+        if event and event not in {str(k) for k in ev} or not L and (tpl and tpl not in t0 or state == "none" and mine_ or state not in ("", "none")):
+            continue
+        keep.append(p)
+        got += [r for _, r in hit]
+        n_ideas[p["id"]] = {b: L.count(b) for b in lessons_review.STATES if b in L}
+        for b in L:
+            cnt[b] = cnt.get(b, 0) + 1
+    rows = keep
+    posts = _posts(rows, tpls, user)
     done = {r["post_id"]: r["n"] for r in db.rows("SELECT post_id, (SELECT COUNT(*) FROM ls_ideas i WHERE i.post_id=a.post_id) n FROM ls_ai a WHERE status='done'")}
     for p in posts:
-        p["ideas"] = done.get(p["id"])               # số ý LB AI đã tách; None = chưa phân tích
-    return {"rounds": rounds, "round": cur, "members": members, "posts": posts, "total": len(rows),
+        p["ideas"] = len(idx[p["id"]]) if p["id"] in idx else done.get(p["id"])       # số ý của bài; None = bài cũ chưa tách thành ý
+        p["states"] = n_ideas[p["id"]]               # số ý theo trạng thái, chỉ tính ý khớp bộ lọc
+    return {"rounds": rounds, "round": cur, "members": members, "posts": posts, "total": len(rows), "ideas_n": sum(cnt.values()), "res": lessons_review.results(tpls, got),
+            "states": [{"key": k, "name": n, "n": cnt.get(k, 0)} for k, n in lessons_review.STATES.items()], "tpls": _opts(seen_t), "events": _opts(seen_e),
             "depts": [d for d in depts if d], "improve_only": scope == set()}

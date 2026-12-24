@@ -982,6 +982,7 @@ def startup():
     timesheet.seed()
     workflow.seed()
     events.upgrade()
+    lessons_review.fill()
     try:
         n = care.upgrade()            # khách mới từ sự kiện → chiến dịch đi tương tác (chạy lại không sinh trùng)
         if n:

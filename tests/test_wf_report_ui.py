@@ -33,7 +33,7 @@ dung('không lộ quy trình ngoài phạm vi',!h.includes('QT kín'));dung('tr�
 dung('không còn phiếu vẫn có đường vào',t.includes('1 quy trình không có phiếu mở')&&h.includes('wfRepGo(&quot;e&quot;)'));dung('không gọi API từng quy trình',goi.length===0);
 dung('thanh có chữ',h.includes('9 phiếu đang mở: 4 trễ, 5 chưa trễ'));dung('phần trăm không làm tròn sai',wfDxP(1,300)==='dưới 1%'&&wfDxP(299,300)==='99%'&&wfDxP(0,5)==='0%'&&wfDxP(5,5)==='100%'&&wfDxP(0,0)==='');
 M.templates=[Q('a',0,0)];dung('rỗng',chu(wfDashHTML()).includes('Không có phiếu nào đang mở'));
-M.nav={ops:false,rounds:true};M.templates=[Q('a',5,2,{all:false})];const x=wfDashHTML();dung('chỉ có quyền đợt: không có số vận hành',!x.includes('Tổng quan vận hành')&&!x.includes('QT a')&&x.includes('Kinh nghiệm'));""", tmp_path)
+M.nav={ops:false,rounds:true};M.templates=[Q('a',5,2,{all:false})];const x=wfDashHTML();dung('chỉ có quyền đợt: không có số vận hành',!x.includes('Tổng quan vận hành')&&!x.includes('QT a')&&x.includes('Bài Học'));""", tmp_path)
 
 
 @node
