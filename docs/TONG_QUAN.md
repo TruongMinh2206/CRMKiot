@@ -137,7 +137,10 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 
 Các module nền khác: `live.py` (cập nhật tức thì qua Server-Sent Events), `notify.py` (hồ sơ cá nhân — ảnh đại diện, liên hệ — và
 chuông thông báo ở góc trên bên phải: mọi sự kiện `live.emit` có người nhận cụ thể được ghi vào bảng `notifications`; đặt phòng họp báo
-HCNS, giao việc / nhắc nợ báo người nhận), `files.py` (ảnh / PDF tải lên, lưu Postgres),
+HCNS, giao việc / nhắc nợ báo người nhận), `push.py` (thông báo đẩy Web Push ra máy tính / điện thoại kể cả khi không mở CRM: mọi
+thông báo ghi vào chuông được đẩy tới thiết bị đã bật của người nhận — bảng `push_subs`, khoá VAPID tự sinh ở meta `push_vapid`,
+service worker `/sw.js`, manifest `/manifest.webmanifest` để thêm vào màn hình chính (iPhone cần); bật ở menu ảnh đại diện → "Thông báo
+trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nhận một thông báo tóm tắt; bản thử không gửi), `files.py` (ảnh / PDF tải lên, lưu Postgres),
 `excel.py` (xuất Excel), `ai*.py` (trợ lý ảo, mục 10).
 
 ## 8. Quy tắc tính số quan trọng

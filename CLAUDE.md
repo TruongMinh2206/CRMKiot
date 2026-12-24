@@ -56,8 +56,8 @@ python -m pytest -q          # bộ kiểm tra trong tests/ – mỗi bài chạ
   - **Máy chủ riêng** (Oracle / VPS, nếu chuyển): `deploy/setup.sh` cài lần đầu, `deploy/update.sh` cập nhật.
 - **Chế độ thử** (`config.TEST_MODE`, `detect_test_mode`): bật khi `CRM_ENV=test`, hoặc khi chạy trên Render mà không đặt `CRM_ENV=prod`
   (không đoán theo nhánh: bản thật nhận nhầm là bản thử thì ngừng ghi sao lưu). Lúc khởi động nạp dữ liệu thật từ bản sao lưu (chỉ đọc); **không** ghi sao lưu Postgres (`backup.can_write`),
-  không gửi / đổi webhook bot Zalo (`camnghi._zalo`), không ghi Google Sheet (`gsheet._client`), ảnh tải lên chỉ lưu ổ đĩa,
-  không tự đồng bộ KiotViet / gửi bản tin sáng; trang có dải "BẢN THỬ". Dùng khi chạy thử trên máy với dữ liệu thật
+  không gửi / đổi webhook bot Zalo (`camnghi._zalo`), không ghi Google Sheet (`gsheet._client`), không gửi thông báo đẩy (`push.send`),
+  ảnh tải lên chỉ lưu ổ đĩa, không tự đồng bộ KiotViet / gửi bản tin sáng / bản tin việc cần làm 8h; trang có dải "BẢN THỬ". Dùng khi chạy thử trên máy với dữ liệu thật
   (`CRM_ENV=test` + `DATABASE_URL`). **Thêm chỗ gửi dữ liệu ra ngoài mới → chặn khi TEST_MODE.**
 - Máy chủ khởi động lại ~1 phút: nạp bản chụp từ Postgres rồi đồng bộ bù KiotViet. `/health` trả `last_sync`, `syncing`.
 - Trang tĩnh có chứa tên hàm mới nghĩa là bản deploy đã lên.

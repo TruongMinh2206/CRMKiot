@@ -19,7 +19,7 @@ FIELDS = ("phone", "email", "birth", "address", "bio")
 KEEP_DAYS = 30                       # thông báo giữ 30 ngày (không sao lưu từng lần ghi — chỉ nằm trong bản chụp hằng ngày)
 AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "rq": "#request", "ts": "#timesheet",
              "events": "#events", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#tasks",
-             "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi"}
+             "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#tasks"}
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +81,11 @@ def _record(ev):
                 con.execute("INSERT INTO notifications(username,at,area,text,link,by,by_name) VALUES(?,?,?,?,?,?,?)",
                             (u, ev.get("at") or work._iso(work.now()), ev.get("area") or "", str(ev["text"])[:500],
                              AREA_LINK.get(ev.get("area"), ""), ev.get("who") or "", ev.get("name") or ""))
+    except Exception:
+        return
+    try:                                 # đẩy ra máy tính / điện thoại của người nhận (luồng nền; bản thử không gửi)
+        from . import push
+        push.send(sorted(to), str(ev["text"]), AREA_LINK.get(ev.get("area"), ""))
     except Exception:
         pass
 

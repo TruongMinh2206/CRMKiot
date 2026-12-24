@@ -7,3 +7,4 @@ itsdangerous==2.2.0
 psycopg2-binary==2.9.10
 google-auth==2.38.0
 anthropic==2.20.0
+pywebpush==2.0.3
