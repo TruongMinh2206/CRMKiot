@@ -92,15 +92,15 @@ def collect(from_d, to_d, basis="accounting"):
             cat_week.setdefault(sn, {}).setdefault(k, {}).setdefault(w["week"], 0)
             cat_week[sn][k][w["week"]] += r["v"] or 0
 
-    # ---- doanh số bán cho khách mới (mua lần đầu trong tháng) × tuần ----
+    # ---- doanh số bán cho khách mới × tuần: khách mua lần đầu trong tháng nào thì mọi đơn trong cả tháng đó đều tính ----
     for w in weeks:
         a, b = w["from"], w["to"] + " 23:59:59"
-        for r in q(f"""WITH fb AS (SELECT customer_id, MIN(purchase_date) d FROM invoices WHERE status=1 GROUP BY 1)
+        for r in q(f"""WITH fb AS (SELECT customer_id, substr(MIN(purchase_date),1,7) m FROM invoices WHERE status=1 GROUP BY 1)
                 SELECT i.sold_by_name s, SUM(COALESCE(i.net_total,i.total)) v FROM invoices i
                 JOIN customers c ON c.id=i.customer_id JOIN fb ON fb.customer_id=i.customer_id
                 WHERE i.status=1 AND COALESCE(c.is_boss,0)=0 AND i.sold_by_name IN ({ph})
-                  AND i.purchase_date BETWEEN ? AND ? AND fb.d BETWEEN ? AND ? GROUP BY 1""",
-                    tuple(src) + (a, b, f, t + " 23:59:59")):
+                  AND i.purchase_date BETWEEN ? AND ? AND substr(i.purchase_date,1,7) = fb.m GROUP BY 1""",
+                    tuple(src) + (a, b)):
             sn = mg(r["s"])
             cat_week.setdefault(sn, {}).setdefault("new_customer", {}).setdefault(w["week"], 0)
             cat_week[sn]["new_customer"][w["week"]] += r["v"] or 0

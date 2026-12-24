@@ -1055,6 +1055,20 @@ def cancelled_invoices(from_d, to_d, limit=500):
         ORDER BY total DESC LIMIT ?""", (f, t, limit))
 
 
+NEW_CUST_SQL = f"""WITH fb AS (SELECT customer_id, substr(MIN(purchase_date),1,7) m FROM invoices i WHERE {INV_OK} GROUP BY 1)"""
+
+
+def new_customer_rev(sx, f, t):
+    """Doanh số bán cho khách mới theo người chịu trách nhiệm `sx`: khách mua lần đầu trong tháng nào thì MỌI hoá đơn của khách
+    trong cả tháng đó là doanh số khách mới (xem tuần / vài ngày vẫn tính, xem cả quý chỉ tính đơn trong tháng mua đầu).
+    Chỉ khách sale (khách sếp tính riêng), như cột "HÀNG HÓA BÁN CHO KHÁCH MỚI" của file kế toán."""
+    return {r["s"]: r["rev"] or 0 for r in db.rows(f"""{NEW_CUST_SQL}
+        SELECT {sx} s, SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i
+        LEFT JOIN customers c ON c.id=i.customer_id JOIN fb ON fb.customer_id=i.customer_id
+        WHERE {INV_OK} AND COALESCE(c.is_boss,0)=0 AND i.purchase_date BETWEEN ? AND ?
+          AND substr(i.purchase_date,1,7) = fb.m GROUP BY 1""", (f, t))}
+
+
 def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
     """Bảng doanh số: theo sale/team, tách khách sếp, tách nhóm hàng, so chỉ tiêu.
 
@@ -1143,11 +1157,7 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
         LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
         WHERE {INV_OK} AND COALESCE(c.is_boss,0)=0 AND i.purchase_date BETWEEN ? AND ? GROUP BY 1,2""", (f, t)):
         addcat(r["s"], r["tm"], r["rev"] or 0)
-    newc = {r["s"]: r["rev"] for r in db.rows(f"""
-        WITH firstbuy AS (SELECT customer_id, MIN(purchase_date) d FROM invoices i WHERE {INV_OK} GROUP BY 1)
-        SELECT {sx} s, SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i
-        LEFT JOIN customers c ON c.id=i.customer_id JOIN firstbuy fb ON fb.customer_id=i.customer_id
-        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND fb.d BETWEEN ? AND ? GROUP BY 1""", (f, t, f, t))}
+    newc = new_customer_rev(sx, f, t)
 
     targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
     team_of = {r["sale"]: r["team"] for r in db.rows("SELECT sale, team FROM teams")}
