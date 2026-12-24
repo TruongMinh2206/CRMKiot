@@ -42,6 +42,7 @@ KEYS = [i[0] for i in ITEMS]
 KIND = {i[0]: i[4] for i in ITEMS}
 TARGET_FIELD = {"rev": "revenue", "new": "new_customers", "buy": "buying_customers"}
 DEF_CFG = {"cap": 100.0, "lead": 50.0}
+NO_TEAM = "(Chưa xếp team)"
 
 
 def cfg():
@@ -130,7 +131,10 @@ def report(ym):
     c, P = cfg(), plan(ym)
     cap = c["cap"] / 100
     ex = set(kpi_score.cfg()["exclude"])                     # sale chưa lên chính thức: không chấm KPI (Cài đặt KPI chấm điểm)
-    people = [p for p in todo._sales(None) if p["sale"] not in ex]
+    only = set(extras.kpi_sales())                           # tài khoản Sale / Trưởng nhóm sale đang mở (như xếp hạng KPI)
+    in_team = {r["s"] for r in db.rows("SELECT TRIM(sale) s FROM teams WHERE COALESCE(sale,'')<>''")}
+    people = [p for p in todo._sales(None) if p["sale"] not in ex and (not only or p["sale"] in only)]
+    people += [{"sale": s, "team": NO_TEAM} for s in sorted(only - in_team - ex)]
     leads = todo.auto_sales()
     kr = extras.kpi_report(ym)
     kt = {r["sale"]: r for r in kr["rows"]}
