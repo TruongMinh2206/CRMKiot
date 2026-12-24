@@ -284,7 +284,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho team; KPI trưởng nhóm =
   50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
 - Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
-- Hỗ trợ khách (tab trong trang Công việc): mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
+- Hỗ trợ khách (tab trong trang Công việc): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
+  sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
 - Thưởng chiến dịch: CRM tự tính tiến độ thưởng từng khách theo hoá đơn KiotViet cho các chương trình của nhãn hàng; chương trình Nạ Krlab tính theo

@@ -3793,6 +3793,9 @@ const posCustRev=(n,v)=>`<div><span>${esc(n)}</span><b>${fmt(v||0)}</b></div>`; 
 const posCustTxt=c=>c.linked?`<b>${esc(c.name)}</b>`:(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">(ghép từ tên "${esc(g.part)}")</span>${posDup(g)}`).join('<br>'):`${esc(c.name)} <span class="small muted">(chưa thấy trên KiotViet)</span>`;
 const POS_KC={store:'--s1',gift:'--s5',office:'--s2'};     // màu từng loại Hỗ trợ khách: đi điểm bán · tặng quà · lên VP ký HĐ
 const posKTag=(k,l)=>`<span class="poskd" style="--kc:var(${POS_KC[k]||'--muted'})">${esc(l)}</span>`;
+// đề xuất duyệt chi phí của lần hỗ trợ (Kế toán bán hàng → sếp): bấm để mở đề xuất
+const POS_RQ={pending:['warn','Chờ duyệt'],approved:['good','Đã duyệt chi phí'],returned:['warn','Bị trả lại'],rejected:['bad','Từ chối chi phí'],draft:['','Nháp'],cancelled:['','Đã rút đề xuất']};
+const posRqTag=q=>q?`<a class="tag ${(POS_RQ[q.status]||[''])[0]}" href="#request?r=${q.id}" onclick="event.stopPropagation();closeModal()" title="Đề xuất ${esc(q.code)} — bấm để mở">${(POS_RQ[q.status]||['',esc(q.status_vn)])[1]}${q.status==='pending'&&q.step?': '+esc(q.step.replace(/ duyệt$/,'')):''}</a>`:'';
 async function pos(){   // Hỗ trợ khách: tab trong trang Công việc
   if(!$('#posWrap'))return posGo();
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const m=$('#posWrap');if(!m)return;
@@ -3827,12 +3830,12 @@ function posDraw(){const d=state.posD,F=state.posF,q=evNoAcc(F.q);
       <td class="poscust">${r.customers.map(posCustTxt).join('<br>')}${r.title?`<div class="small muted">${esc(r.title)}</div>`:''}</td>
       <td class="small poswrap" style="max-width:160px">${esc(r.owner||'')}${r.sales.length?`<div class="muted">khách của ${esc(r.sales.join(', '))}</div>`:''}</td>
       <td class="r">${fmt(r.total)}</td><td class="r">${fmt(r.target)}</td><td class="r"><b>${fmt(r.revenue)}</b></td>
-      <td>${bar(r)}<div style="margin-top:4px"><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?` <span class="small muted">ngày ${dmy(r.reached_at)}</span>`:''}</div></td></tr>`).join('')}</tbody></table></div>`
+      <td>${bar(r)}<div style="margin-top:4px"><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span>${r.reached_at?` <span class="small muted">ngày ${dmy(r.reached_at)}</span>`:''}${r.rq?` ${posRqTag(r.rq)}`:''}</div></td></tr>`).join('')}</tbody></table></div>`
     :'<div class="empty">Chưa có lần hỗ trợ nào. Bấm <b>Thêm lần hỗ trợ</b> để ghi.</div>'}
 async function posOpen(id){const r=await api('/pos/'+id);
   const tb=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:320px"><table><thead><tr>${cols.map(([h,c])=>`<th class="${c||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
   const grp=[...r.brands,...(r.dqm?['Hàng độc quyền mới']:[])];
-  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${posKTag(r.kind,r.kind_vn)} ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${posKTag(r.kind,r.kind_vn)} ${dmy(r.day)}${r.rq?` <span style="font-size:13px">${posRqTag(r.rq)}</span>`:''}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <div class="poshero"><div class="posstat"><span>Cần bán</span><b>${fmt(r.target)}</b><small>${fmt(r.total)} × ${hv(r.factor)}${r.end_day?` · hạn ${dmy(r.end_day)}`:''}</small></div>
       <div class="posstat ${r.reached_at?'ok':''}"><span>Đã bán</span><b>${fmt(r.revenue)}</b><small>từ ${dmy(r.day)} đến nay</small></div>
       <div class="posstat ${r.reached_at?'ok':r.missing?'bad':''}"><span>${r.reached_at?'Đạt ngày':'Còn thiếu'}</span><b>${r.reached_at?dmy(r.reached_at):fmt(r.missing)}</b><small><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span></small></div>
@@ -3869,7 +3872,9 @@ async function posEdit(id){const r=id?await api('/pos/'+id):null,today=new Date(
   state.posE=r?{id:r.id,kind:r.kind,day:r.day,end_day:r.end_day||'',owner:r.owner||'',title:r.title||'',customers:r.customers.map(c=>({code:c.code,name:c.name})),gifts:r.gifts,costs:r.costs,factor:r.factor,brands:r.brands.join(', '),dqm:!!r.dqm,stopped:!!r.stopped,_bt:1}
     :{kind:'store',day:today,end_day:'',owner:state.user.sale_name||state.user.display_name||'',title:'',customers:[],gifts:[],costs:[],factor:(state.posD||{}).factor||100,brands:'',dqm:false,stopped:false,_bt:0};
   const E=state.posE,K=(state.posD||{}).kinds||{store:'Đi điểm bán',gift:'Tặng quà trải nghiệm',office:'Khách lên VP ký HĐ'};
+  const lock=r&&r.rq&&['pending','approved'].includes(r.rq.status);
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${id?'Sửa lần hỗ trợ':'Thêm lần hỗ trợ'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <p class="small ${lock?'':'muted'}" style="margin:6px 0 0">${lock?`${posRqTag(r.rq)} Chi phí ${r.rq.status==='pending'?'đang chờ duyệt':'đã được duyệt'} nên không sửa được số tiền (sửa nội dung khác vẫn được).`:r&&r.rq&&r.rq.status==='returned'?`${posRqTag(r.rq)} Sửa xong bấm Lưu là đề xuất được gửi lại cho kế toán duyệt.`:'Có chi phí (quà tặng hoặc chi phí phát sinh) thì khi lưu sẽ tự gửi đề xuất: kế toán bán hàng duyệt lần 1, sếp duyệt lần 2.'}</p>
     <div class="evgrid" style="margin-top:12px"><label class="lb">Loại<select class="f" id="pe_kind">${Object.entries(K).map(([k,l])=>`<option value="${k}" ${E.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
       <label class="lb">Ngày hỗ trợ<input class="f" type="date" id="pe_day" value="${E.day}"></label>
       <label class="lb">Người phụ trách<input class="f" id="pe_owner" value="${esc(E.owner)}" list="pe_owl" title="Chọn đúng tên sale để tính KPI Hỗ trợ khách"><datalist id="pe_owl">${(state.sales||[]).map(x=>x.name||x).filter(x=>x&&x!=='(Chưa gán)').map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>
@@ -3917,7 +3922,9 @@ function posRowTot(i){const g=state.posE.gifts[i];$('#pe_gt'+i).textContent=fmt(
 function posSum(){const E=state.posE,gt=E.gifts.reduce((a,g)=>a+g.qty*g.price,0),ct=E.costs.reduce((a,c)=>a+(+c.amount||0),0),f=+E.factor||0;
   $('#pe_sum').innerHTML=`<div class="kv"><b>Tổng chi phí</b><span>quà ${fmt(gt)} + chi phí ${fmt(ct)} = <b>${fmt(gt+ct)}</b></span><b>Doanh thu cần bán</b><span>${fmt(gt+ct)} × ${hv(f)} = <b>${fmt((gt+ct)*f)}</b></span></div>`}
 async function posSave(){const E=state.posE;if(!E.customers.length)return evErr('pe_cq','Chọn ít nhất một khách');
-  const r=await api('/pos',{method:'POST',body:E});closeModal();toast('Đã lưu');await pos();posOpen(r.id)}
+  const r=await api('/pos',{method:'POST',body:E});closeModal();
+  const q=r.rq;toast(q&&q.error?'Đã lưu, nhưng chưa gửi được đề xuất duyệt chi phí: '+q.error:q&&q.created?`Đã lưu · đã gửi đề xuất ${q.code} để kế toán bán hàng duyệt chi phí`:q&&q.status==='pending'?`Đã lưu · đề xuất ${q.code} đang chờ duyệt`:'Đã lưu',q&&q.error?'err':undefined);
+  await pos();posOpen(r.id)}
 
 async function products(){
   if(state.prodTab==='excl')return exclusive();

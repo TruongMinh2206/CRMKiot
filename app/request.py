@@ -168,6 +168,10 @@ DEFAULT_GROUPS = [   # (mã, tên, khối, ô nhập, chuỗi duyệt, cài đ�
     ("phat_sinh", "Đề xuất phát sinh", "Chung", [_f("noi_dung", "Nội dung đề xuất", "textarea")], [_s("Ban giám đốc duyệt", "mgr")], {}),
     ("xoa_sua_phieu", "Xoá – sửa phiếu", "Kế toán quỹ",
      [_f("phieu", "Mã phiếu quỹ"), _f("noi_dung", "Nội dung xoá / sửa", "textarea")], _BOTH_GD, _fol("kt_quy")),
+    ("ho_tro_khach", "Chi phí hỗ trợ khách", "Bộ phận NVKD",          # tự tạo khi lưu lần Hỗ trợ khách có chi phí (pos.py)
+     [_f("loai", "Loại hỗ trợ"), _f("khach", "Khách hàng", "textarea"), _f("ngay", "Ngày hỗ trợ", "date"), _f("so_tien", "Tổng chi phí", "money"),
+      _f("noi_dung", "Quà tặng / chi phí", "textarea", False), _f("ma_ho_tro", "Mã lần hỗ trợ", "text", False)],
+     [_r("Kế toán bán hàng duyệt", "kt_bh"), _r("Sếp duyệt", "gd_kd")], _SALE_ONLY),
     ("tt_san", "Thanh toán tài khoản quảng cáo sàn", "Vận hành sàn",
      [_f("tai_khoan", "Sàn / tài khoản quảng cáo"), _f("so_tien", "Số tiền", "money"), _f("noi_dung", "Nội dung", "textarea")],
      _PAY_FLOW, {}),
@@ -1179,6 +1183,62 @@ def create(body: dict, request: Request, user=Depends(current_user)):
         to = _submit(con, r, g, user, ppl) if submit else []
     _ask(request, r, to)
     return {"ok": True, "id": r["id"], "code": r["code"], "status": r["status"]}
+
+
+def auto_submit(user, grp, title, data, request=None, rid=None):
+    """Tạo và gửi duyệt một đề xuất từ trang khác (VD lần Hỗ trợ khách có chi phí → nhóm ho_tro_khach). Đã có đề xuất (rid):
+    bị trả lại / nháp thì sửa theo dữ liệu mới rồi gửi lại (chỉ người tạo); đang chờ duyệt / đã duyệt thì giữ nguyên; bị từ chối /
+    đã rút thì tạo đề xuất mới. Trả {id, code, status, created} hoặc None khi nhóm đang tạm đóng."""
+    g, ppl = group(grp), _people()
+    if g["active"] != 1:
+        return None
+    if rid:
+        r = db.one("SELECT id FROM rq_requests WHERE id=?", (rid,)) and _get(rid)
+        if r and r["status"] in ("pending", "approved"):
+            return {"id": r["id"], "code": r["code"], "status": r["status"], "created": False}
+        if r and r["status"] in ("draft", "returned") and r["created_by"] == user["username"]:
+            r["title"] = title[:200]
+            r["_data"], r["amount"] = _values(g, data, False, ppl, keep=True)
+            with db.cursor() as con:
+                _save(con, r)
+                _log(con, rid, user["username"], "edit", r["round"], r["stage"])
+                to = _submit(con, r, g, user, ppl)
+            if request is not None:
+                _ask(request, r, to)
+            return {"id": r["id"], "code": r["code"], "status": r["status"], "created": False}
+        if r and r["status"] in ("draft", "returned"):
+            return {"id": r["id"], "code": r["code"], "status": r["status"], "created": False}
+    now = _iso(_now())
+    vals, amount = _values(g, data, False, ppl, keep=True)
+    r = {"title": title[:200], "_data": vals, "amount": amount, "status": "draft", "round": 0, "stage": 0, "_flow": [], "_picks": {},
+         "_followers": _followers(g, None, ppl), "rev": 0}
+    with db.cursor() as con:
+        cur = con.execute("INSERT INTO rq_requests(grp,title,status,created_by,created,updated,rev) VALUES(?,?,?,?,?,?,0)",
+                          (g["code"], r["title"], "draft", user["username"], now, now))
+        r.update(id=cur.lastrowid, code=f"DX-{cur.lastrowid:05d}")
+        con.execute("UPDATE rq_requests SET code=? WHERE id=?", (r["code"], r["id"]))
+        _save(con, r)
+        _log(con, r["id"], user["username"], "create", 0, 0)
+        to = _submit(con, r, g, user, ppl)
+    if request is not None:
+        _ask(request, r, to)
+    return {"id": r["id"], "code": r["code"], "status": r["status"], "created": True}
+
+
+def brief(ids):
+    """{id: {id, code, status, status_vn, step}} cho các trang hiện trạng thái đề xuất gắn kèm (VD Hỗ trợ khách)."""
+    ids = [int(i) for i in ids if i]
+    if not ids:
+        return {}
+    out = {}
+    for r in db.rows(f"SELECT id, code, status, stage, flow FROM rq_requests WHERE id IN ({','.join('?' * len(ids))})", tuple(ids)):
+        try:
+            flow = json.loads(r["flow"] or "[]")
+        except ValueError:
+            flow = []
+        step = flow[r["stage"]]["name"] if r["status"] == "pending" and 0 <= (r["stage"] or 0) < len(flow) else ""
+        out[r["id"]] = {"id": r["id"], "code": r["code"], "status": r["status"], "status_vn": STATUS.get(r["status"], r["status"]), "step": step}
+    return out
 
 
 def _own_editable(user, r):

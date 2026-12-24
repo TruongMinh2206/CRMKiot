@@ -62,7 +62,7 @@ def test_nhom_mac_dinh(admin):
     d = admin.get("/api/rq").json()
     codes = {g["code"] for g in d["groups"]}
     assert {"truc_tiep", "duyet_gia", "tt_noi_bo", "chi_tap_the", "quy_dinh"} <= codes
-    assert len(codes) == 29 and d["manage"] is True
+    assert len(codes) == 30 and d["manage"] is True and "ho_tro_khach" in codes
 
 
 def test_duyet_lan_luot_hai_buoc(client):

@@ -587,6 +587,8 @@ def init():
                 con.execute(f"ALTER TABLE ts_people ADD COLUMN {c} TEXT")
         if "limit_amount" not in [r[1] for r in con.execute("PRAGMA table_info(debt_terms)")]:
             con.execute("ALTER TABLE debt_terms ADD COLUMN limit_amount REAL")      # hạn mức tiền được nợ của khách (KPI công nợ)
+        if "rq_id" not in [r[1] for r in con.execute("PRAGMA table_info(pos_support)")]:
+            con.execute("ALTER TABLE pos_support ADD COLUMN rq_id INTEGER")     # đề xuất duyệt chi phí: Kế toán bán hàng → sếp (pos.py)
         cols = [r[1] for r in con.execute("PRAGMA table_info(notes)")]
         if "lead_id" not in cols:
             con.execute("ALTER TABLE notes ADD COLUMN lead_id INTEGER")

@@ -209,6 +209,15 @@ def _can_edit(user, r):
     return is_mgr(user) or r.get("created_by") == user["username"]
 
 
+def _attach_rq(rows):
+    """Trạng thái đề xuất duyệt chi phí của từng lần hỗ trợ (rq: {code, status, status_vn, step} hoặc None)."""
+    from . import request as rq
+    m = rq.brief([r.get("rq_id") for r in rows])
+    for r in rows:
+        r["rq"] = m.get(r.get("rq_id"))
+    return rows
+
+
 def _list(user, sale=None):
     sc = scope(user, sale)
     rows = compute(db.rows("SELECT * FROM pos_support ORDER BY day DESC, id DESC"))
@@ -217,7 +226,7 @@ def _list(user, sale=None):
         if _visible(user, r, sc):
             r["can_edit"] = _can_edit(user, r)
             out.append(r)
-    return out
+    return _attach_rq(out)
 
 
 @router.get("")
@@ -275,7 +284,7 @@ def pos_detail(pid: int, user=Depends(current_user)):
     if not _visible(user, r, scope(user)):
         raise HTTPException(403, "Không có quyền xem lần hỗ trợ này")
     r["can_edit"] = _can_edit(user, r)
-    return r
+    return _attach_rq([r])[0]
 
 
 def _clean(b):
@@ -342,18 +351,49 @@ async def pos_save(request: Request, user=Depends(current_user)):
     v = _clean(b)
     now = datetime.now().isoformat(timespec="seconds")
     pid = b.get("id")
+    new = _load(dict(v))
+    old, rq_old = None, None
+    if pid:
+        old = db.one("SELECT * FROM pos_support WHERE id=?", (pid,))
+        if not old:
+            raise HTTPException(404, "Không thấy lần hỗ trợ này")
+        if not _can_edit(user, dict(old)):
+            raise HTTPException(403, "Chỉ người tạo hoặc quản lý được sửa")
+        rq_old = old.get("rq_id")
+        st = (db.one("SELECT status FROM rq_requests WHERE id=?", (rq_old,)) or {}).get("status") if rq_old else None
+        if st in ("pending", "approved") and _load(dict(old))["total"] != new["total"]:
+            raise HTTPException(400, "Chi phí " + ("đang chờ duyệt" if st == "pending" else "đã được duyệt") +
+                                " nên không sửa được số tiền — muốn đổi thì rút đề xuất ở trang Đề xuất (đang chờ duyệt) hoặc tạo lần hỗ trợ mới")
     with db.cursor() as con:
         if pid:
-            old = con.execute("SELECT * FROM pos_support WHERE id=?", (pid,)).fetchone()
-            if not old:
-                raise HTTPException(404, "Không thấy lần hỗ trợ này")
-            if not _can_edit(user, dict(old)):
-                raise HTTPException(403, "Chỉ người tạo hoặc quản lý được sửa")
             con.execute(f"UPDATE pos_support SET {','.join(k + '=?' for k in v)}, updated=? WHERE id=?", tuple(v.values()) + (now, pid))
         else:
             v.update(created_by=user["username"], created=now, updated=now)
             pid = con.execute(f"INSERT INTO pos_support({','.join(v)}) VALUES({','.join('?' * len(v))})", tuple(v.values())).lastrowid
-    return {"ok": True, "id": pid}
+    out = {"ok": True, "id": pid}
+    if new["total"] > 0 and (not old or rq_old):     # lần hỗ trợ mới có chi phí (lần cũ trước khi có duyệt thì giữ như cũ)
+        out["rq"] = _ask_approval(request, user, pid, new, rq_old)
+    return out
+
+
+def _ask_approval(request, user, pid, r, rq_old):
+    """Gửi (hoặc gửi lại) đề xuất duyệt chi phí: Kế toán bán hàng duyệt lần 1, sếp duyệt lần 2 (nhóm Đề xuất "Chi phí hỗ trợ khách",
+    quản trị đổi người duyệt ở trang Đề xuất). Người duyệt nhận thông báo; lỗi gửi thì lần hỗ trợ vẫn lưu, báo lại cho người lưu."""
+    from . import request as rq
+    names = [c.get("name") or c.get("code") for c in r["customers"]]
+    lines = [f"{g.get('name') or g.get('code')} × {g.get('qty')} ({round((g.get('qty') or 0) * (g.get('price') or 0)):,}đ)" for g in r["gifts"]]
+    lines += [f"{c.get('name')}: {round(c.get('amount') or 0):,}đ" for c in r["costs"]]
+    data = {"loai": r["kind_vn"], "khach": "; ".join(n for n in names if n) or "(chưa ghi)", "ngay": r["day"], "so_tien": int(r["total"]),
+            "noi_dung": "\n".join(lines).replace(",", "."), "ma_ho_tro": f"HT-{pid}"}
+    title = f"Chi phí hỗ trợ khách · {r['kind_vn']} · {(names[0] if names else '')}{' +' + str(len(names) - 1) if len(names) > 1 else ''}"
+    try:
+        x = rq.auto_submit(user, "ho_tro_khach", title, data, request, rid=rq_old)
+    except HTTPException as e:
+        return {"error": str(e.detail)}
+    if x and x["id"] != rq_old:
+        with db.cursor() as con:
+            con.execute("UPDATE pos_support SET rq_id=? WHERE id=?", (x["id"], pid))
+    return x
 
 
 @router.post("/{pid}/delete")
