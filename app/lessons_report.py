@@ -86,6 +86,8 @@ def _count(L, keys):
 @router.get("/rounds/{rid}/report")
 def report(rid: int, dept: str = "", user=Depends(current_user)):
     """Đợt, phòng và bài gửi trong phạm vi được xem lấy đúng như trang Tổng hợp; bài tự do ngoài đợt không tính."""
+    if lessons._scope(user) == set():             # người chỉ tạo đợt: xem tiến độ gửi ở Tổng hợp, không có số liệu từ nội dung bài
+        raise HTTPException(403, "Bạn chưa được phân quyền xem bài của đợt này")
     S = lessons.collect(str(rid), dept, user)
     posts = {p["id"]: p for p in S["posts"]}
     runs = {r["post_id"]: r for r in db.rows("SELECT post_id, status, mock FROM ls_ai") if r["post_id"] in posts}
@@ -102,7 +104,7 @@ def report(rid: int, dept: str = "", user=Depends(current_user)):
                   "st": _state(x), "hidden": hidden, "target": None if hidden else (ap or mg or {}).get("target") or x["link"], "kind": x["status"],
                   "new_name": x["new_name"], "ba": ((x["prop"] or {}).get("body") or x["reason_out"]) if x["state"] == "build" else None, "note": (ap or mg or {}).get("note"),
                   "merged_off": bool(mg) and not mg["active"], "real": r["state"] == "done" and lessons_review.real(ac.tpls, props.get(r["id"])),
-                  "at": x["history"] and next((h["at"] for h in reversed(x["history"]) if h["action"] in ("approve", "verify")), None) or None,
+                  "at": x.get("ok_at"),
                   "key": (r["tpl"], r["step_id"]) if r["step_id"] else None})
     themes = []
     for g in _join(_themes([(x["key"], x["issue"], x) for x in L]), {m["idea_id"]: m["into_id"] for m in db.rows("SELECT * FROM ls_merges")}):

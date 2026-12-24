@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import config, db, work
-from .main_auth import can, current_user, resolve
+from .main_auth import WF_ACCESS, can, current_user, is_admin as is_root, resolve, roles_list
 
 router = APIRouter(prefix="/api/wf")
 
@@ -28,7 +28,7 @@ WHO = {"people": "Chỉ định người cụ thể", "sale": "Sale của đơn"
 # "people" / "pick" giữ danh sách {depts, users} trong who (như "Người thực thi giai đoạn" của Base);
 # "user" (một tài khoản) là kiểu cũ: vẫn đọc được, lưu lại thành "people"
 APPROVERS = {"mgr": "BGĐ / quản lý quy trình", "lead": "Trưởng phòng", "user": "Một tài khoản cụ thể"}   # người duyệt bước "gửi duyệt"
-BOSS = "BGD"            # Ban giám đốc: luôn xem được toàn bộ phiếu, cùng người có quyền Quản lý quy trình
+BOSS = "BGD"            # Ban giám đốc: người duyệt của bước "BGĐ / quản lý quy trình". Cách cũ: tự xem mọi phiếu; đã bật phân quyền thì cần quyền wf_view_all
 SOURCES = {"all": "Mọi hoá đơn (như Base)", "order": "Đơn đặt hàng", "invoice": "Hoá đơn bán trực tiếp (không qua đơn đặt)",
            "both": "Đơn đặt hàng + hoá đơn bán trực tiếp"}
 DEFAULT_CFG = {"auto": False, "source": "all", "from": "", "auto_step1": True,
@@ -475,7 +475,13 @@ def people():
         r = resolve(u["username"])
         if r:
             out.append({"username": r["username"], "name": r["display_name"], "dept": (r.get("dept") or "").upper(),
-                        "sale_name": r.get("sale_name") or "", "manage": can(r, "wf_manage"), "lead": can(r, "work_manage")})
+                        "sale_name": r.get("sale_name") or "", "manage": can(r, "wf_manage"), "lead": can(r, "work_manage"),
+                        "page": "workflow" in r["pages"], "ba": can(r, "wf_ba"), "ba_all": can(r, "wf_ba_all"), "lim": view_level(r) == "team"})
+    if any(p["lim"] for p in out):
+        teams = {x["sale"]: (x["team"] or "").strip() for x in db.rows("SELECT sale, team FROM teams")}
+        for p in out:
+            if p["lim"]:
+                p["area"] = _mates(p["sale_name"], out, teams)
     _pcache["p"] = (time.time(), out)
     return out
 
@@ -499,6 +505,64 @@ def _load(t):
 
 def is_manager(user):
     return can(user, "wf_manage")
+
+
+# ---- Phạm vi xem (quyền wf_view_*): chỉ để xem, không cho thao tác gì trên phiếu ----
+def view_level(user):
+    """Mức rộng nhất được cấp: all | dept | team | '' (chỉ phiếu của mình)."""
+    return next((k for k in ("all", "dept", "team") if can(user, "wf_view_" + k)), "")
+
+
+def _mates(sale, ppl, teams):
+    """(tài khoản, tên sale) cùng team với sale này. Chưa có tên sale hoặc chưa xếp team: rỗng, không tự mở rộng ra phòng."""
+    team = teams.get(sale) if sale else ""
+    sales = {s for s, t in teams.items() if t == team} if team else set()
+    return {p["username"] for p in ppl if p["sale_name"] in sales}, sales
+
+
+def team_users(user):
+    """Tài khoản cùng team với người này (kể cả chính họ); chưa xếp team thì rỗng."""
+    teams = {x["sale"]: (x["team"] or "").strip() for x in db.rows("SELECT sale, team FROM teams")}
+    return _mates(user.get("sale_name") or "", people(), teams)[0]
+
+
+def area(user):
+    """Phạm vi phòng / team được xem phiếu: (tài khoản, tên sale, phòng); None = không có. Mức toàn công ty tính ở sees_all."""
+    if "_wf_area" not in user:
+        lv, d, a = view_level(user), (user.get("dept") or "").upper(), None
+        if lv == "dept" and d:
+            L = [p for p in people() if p["dept"] == d]
+            a = {p["username"] for p in L}, {p["sale_name"] for p in L} - {""}, d
+        elif lv == "team":
+            teams = {x["sale"]: (x["team"] or "").strip() for x in db.rows("SELECT sale, team FROM teams")}
+            us, sales = _mates(user.get("sale_name") or "", people(), teams)
+            a = (us, sales, "") if us else None
+        user["_wf_area"] = a
+    return user["_wf_area"]
+
+
+def _covers(a, t):
+    """Phiếu do người trong nhóm giữ, tạo, hoặc bán."""
+    return bool(a) and (t.get("assignee") in a[0] or t.get("created_by") in a[0] or bool(t.get("sale")) and t["sale"] in a[1])
+
+
+def _in_area(user, t, st):
+    a = area(user)
+    return _covers(a, t) or bool(a and a[2] and st) and _step_dept(st) == a[2]
+
+
+def _team_ok(user, t):
+    """Quyền trưởng phòng của người được đặt phạm vi Team chỉ tới phiếu của team; các mức khác không giới hạn thêm."""
+    return view_level(user) != "team" or _covers(area(user), t)
+
+
+# ---- Thiết kế (BA): sửa các bước, tạo quy trình mới, xử lý đề nghị. Không kèm điều phối phiếu. ----
+def can_design(user, tp):
+    return is_admin(user, tp) or can(user, "wf_ba_all") or can(user, "wf_ba") and bool(tp) and _in(user, (tp.get("cfg") or {}).get("designers"))
+
+
+def can_add(user):
+    return is_manager(user) or can(user, "wf_ba") or can(user, "wf_ba_all")
 
 
 def _any(grp):
@@ -525,7 +589,7 @@ def _admin_of(user, t, tp=None):
 def can_view(user, tp):
     """Thấy quy trình trong danh sách: chưa giới hạn nhóm được xem, hoặc thuộc nhóm đó / người theo dõi toàn bộ."""
     v = (tp.get("cfg") or {}).get("viewers")
-    return not _any(v) or _in(user, v) or sees_all(user, tp)
+    return not _any(v) or _in(user, v) or sees_all(user, tp) or can_design(user, tp)
 
 
 def can_create(user, tp):
@@ -583,21 +647,22 @@ def pool(t, st, ppl=None):
         return [p["username"] for p in ppl if p["dept"] == val.upper()]
     if typ == "lead":                        # trưởng phòng (quyền Quản lý giao việc); phòng chưa có trưởng phòng: cả phòng
         dept = [p for p in ppl if p["dept"] == val.upper()]
-        return [p["username"] for p in dept if p["lead"]] or [p["username"] for p in dept]
+        leads = [p for p in dept if p["lead"]]
+        return [p["username"] for p in (leads or dept) if not leads or not p.get("lim") or _covers(p.get("area"), t)]
     if typ == "mgr":
         return _boss_list(ppl)
     return []
 
 
-def approvers(st, ppl=None):
-    """Người duyệt bước "thực hiện rồi gửi duyệt" (mặc định: BGĐ / quản lý quy trình)."""
+def approvers(st, ppl=None, t=None):
+    """Người duyệt bước "thực hiện rồi gửi duyệt" (mặc định: BGĐ / quản lý quy trình). Người có phạm vi Team chỉ duyệt phiếu của team."""
     ppl = people() if ppl is None else ppl
     a = st.get("approver") or {}
     typ, val = a.get("type") or "mgr", (a.get("value") or "")
     if typ == "user":
         return [val] if val else []
     if typ == "lead":
-        return [p["username"] for p in ppl if p["lead"] and p["dept"] == val.upper()]
+        return [p["username"] for p in ppl if p["lead"] and p["dept"] == val.upper() and (not p.get("lim") or t and _covers(p.get("area"), t))]
     return _boss_list(ppl)
 
 
@@ -607,10 +672,10 @@ def waiting(t, st):
         bool(((t.get("_data") or {}).get("sent") or {}).get(str(t["step"])))
 
 
-def _lead_of(user, st):
+def _lead_of(user, st, t):
     """Quản trị bước: trưởng phòng của phòng làm bước, hoặc người được cài làm quản trị giai đoạn."""
     d = _step_dept(st)
-    return bool(d) and can(user, "work_manage") and (user.get("dept") or "").upper() == d or _in(user, st.get("admins"))
+    return bool(d) and can(user, "work_manage") and (user.get("dept") or "").upper() == d and _team_ok(user, t) or _in(user, st.get("admins"))
 
 
 def _picker_of(user, t, st):
@@ -625,8 +690,8 @@ def can_act(user, t, st, ppl=None, tp=None):
         return False
     me = user["username"]
     if waiting(t, st):                           # đã gửi duyệt: chỉ người duyệt (và quản trị quy trình) thao tác
-        return me in approvers(st, ppl) or _admin_of(user, t, tp)
-    if _lead_of(user, st) or _picker_of(user, t, st) or t.get("assignee") == me:
+        return me in approvers(st, ppl, t) or _admin_of(user, t, tp)
+    if _lead_of(user, st, t) or _picker_of(user, t, st) or t.get("assignee") == me:
         return True
     return not t.get("assignee") and me in pool(t, st, ppl) or _admin_of(user, t, tp)
 
@@ -648,25 +713,31 @@ def is_todo(user, t, st, ppl=None):
         return False
     me = user["username"]
     if waiting(t, st):
-        return me in approvers(st, ppl)
+        return me in approvers(st, ppl, t)
     if t.get("assignee"):
         return t["assignee"] == me
-    return me in pool(t, st, ppl) or _lead_of(user, st)
+    return me in pool(t, st, ppl) or _lead_of(user, st, t)
 
 
 def sees_all(user, tp, public=True):
-    """Theo dõi toàn bộ phiếu của quy trình: BGĐ, quản lý quy trình, phòng / tài khoản cài thêm, hoặc quy trình mở cho mọi người
+    """Theo dõi toàn bộ phiếu của quy trình: người có quyền xem toàn công ty, quản lý quy trình, phòng / tài khoản cài thêm, hoặc quy trình mở cho mọi người
     (public=False: không tính quy trình mở cho mọi người — VD ai được xem Báo cáo / Tổng quan)."""
     if is_admin(user, tp) or public and tp.get("public"):
         return True
-    return (user.get("dept") or "").upper() == BOSS or _in(user, tp.get("watch"))
+    boss = (user.get("dept") or "").upper() == BOSS and not user.get("wf_strict")       # cách cũ: phòng BGĐ tự xem tất cả
+    return can(user, "wf_view_all") or boss or _in(user, tp.get("watch"))
+
+
+def can_report(user, tp):
+    """Xem báo cáo của quy trình; số liệu vẫn chỉ tính phiếu người này được xem."""
+    return sees_all(user, tp, public=False) or bool(area(user))
 
 
 def visible(user, t, st, ppl=None, tp=None):
     """Nhân viên chỉ thấy phiếu đang đến lượt mình (làm / nhận / duyệt) và phiếu mình tạo; người theo dõi toàn bộ thấy mọi phiếu.
     Sale của đơn xem được phiếu đơn mình bán (để trả lời khách "hàng đi chưa"), trừ khi quản lý tắt ở quy trình đó."""
     tp = tp or template(t["tpl"])
-    if sees_all(user, tp):
+    if sees_all(user, tp) or _in_area(user, t, st):
         return True
     if t.get("created_by") == user["username"]:
         return True
@@ -848,16 +919,16 @@ def nav(user, tps=None):
     Chỉ để hiển thị — quyền xem dữ liệu vẫn do từng API kiểm."""
     from . import lessons, lessons_review          # hai mô-đun này dùng lại workflow nên nạp ở đây
     tps = templates() if tps is None else tps
-    rounds = lessons._scope(user) != set()          # xem được báo cáo đợt góp kinh nghiệm (mọi phòng hoặc phòng mình)
-    ops = any(sees_all(user, tp, public=False) for tp in tps)
+    rounds = lessons._scope(user) != set()          # xem được báo cáo đợt góp kinh nghiệm (theo phạm vi xem bài)
+    ops = any(can_report(user, tp) for tp in tps)
     if user.get("role") == "admin":
         home = "list"
-    elif (user.get("dept") or "").upper() == BOSS and (ops or rounds):
+    elif ((user.get("dept") or "").upper() == BOSS or can(user, "wf_view_all")) and (ops or rounds):
         home = "dash"
     elif can(user, "work_manage"):      # trưởng phòng, kể cả khi kiêm quản trị một quy trình
         home = "todo"
     else:
-        home = "list" if any(is_admin(user, tp) for tp in tps) or is_manager(user) else "todo"
+        home = "list" if any(can_design(user, tp) for tp in tps) or can_add(user) else "todo"
     return {"home": home, "report": ops or rounds, "ops": ops, "rounds": rounds, "ideas": lessons_review.badge(user)}
 
 
@@ -890,21 +961,21 @@ def overview(user=Depends(current_user)):
             j[1] += 1
     for tp in tps:
         tp["open"], tp["mine"], tp["over"] = cnt.get(tp["code"], [0, 0, 0])
-        tp["admin"], tp["can_create"] = is_admin(user, tp), can_create(user, tp)
-        tp["auto"], tp["all"] = bool((tp.get("cfg") or {}).get("auto")), sees_all(user, tp, public=False)  # Tổng quan: BGĐ / quản trị / người theo dõi
+        tp["admin"], tp["design"], tp["can_create"] = is_admin(user, tp), can_design(user, tp), can_create(user, tp)
+        tp["auto"], tp["all"] = bool((tp.get("cfg") or {}).get("auto")), can_report(user, tp)  # Tổng quan: người được xem báo cáo của quy trình
         js = jam.get(tp["code"])
         if js:
             i, (o, n) = max(js.items(), key=lambda kv: (kv[1][0], kv[1][1]))
             tp["jam"] = {"step": i, "name": tp["steps"][i]["name"] if 0 <= i < len(tp["steps"]) else "", "open": n, "over": o}
         tp["_show"] = can_view(user, tp) or tp["open"] > 0          # ngoài nhóm được xem: vẫn thấy khi có phiếu đến lượt / mình tạo
         tp.pop("vers", None)
-        if not tp["admin"]:
+        if not tp["design"]:
             tp.pop("cfg", None)
     tps = [tp for tp in tps if tp.pop("_show")]
     hidden = [{"code": t["code"], "name": t["name"], "grp": t["grp"], "prefix": t["prefix"],
                "tickets": db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (t["code"],))["n"]}
               for t in db.rows("SELECT code,name,grp,prefix FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
-    return {"templates": tps, "hidden": hidden, "manage": mgr, "me": user["username"], "created": created, "approve": approve,
+    return {"templates": tps, "hidden": hidden, "manage": mgr, "add": can_add(user), "me": user["username"], "created": created, "approve": approve,
             "lessons": lessons.pending(me) + lessons.asks(me),                             # đợt góp kinh nghiệm mình chưa gửi bài (số trên thẻ Kinh nghiệm)
             "ideas": menu["ideas"], "nav": menu,                          # số ý kinh nghiệm chờ mình xét; None = không có quyền duyệt
             "modes": MODES, "who": WHO,
@@ -912,6 +983,57 @@ def overview(user=Depends(current_user)):
             "field_types": FIELD_TYPES,
             "people": [{**{k: p[k] for k in ("username", "name", "dept", "sale_name", "lead")}, "load": load.get(p["username"], 0)}
                        for p in ppl]}
+
+
+# ---- Bật / tắt hiệu lực của ô Quy trình ở Phân quyền ----
+def _access_view():
+    """Nếu ô Quy trình có hiệu lực thì ai bị ảnh hưởng: nhóm chưa tích, người đang có phiếu chờ, người mất quyền xem toàn bộ, phạm vi thiếu dữ liệu."""
+    ppl, tps = people(), {t["code"]: t for t in templates()}
+    us = [u for u in (resolve(p["username"]) for p in ppl) if u]
+    roles = roles_list()
+    ticked = {r["code"] for r in roles if r["code"] == "admin" or "workflow" in r["pages"]}
+    out = [u for u in us if u["role"] not in ticked]
+    busy = {}
+    if out:
+        for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):
+            st = _cur(_load(t), steps_of(t, tps[t["tpl"]])) if t["tpl"] in tps else None
+            for u in out:
+                if is_todo(u, t, st, ppl):
+                    busy[u["username"]] = busy.get(u["username"], 0) + 1
+    groups = []
+    for r in roles:
+        L = [u for u in out if u["role"] == r["code"]]
+        if r["code"] not in ticked:
+            groups.append({"code": r["code"], "name": r["name"], "users": len(L),
+                           "busy": [{"name": u["display_name"], "n": busy[u["username"]]} for u in L if u["username"] in busy]})
+    boss = [u["display_name"] for u in us if u["role"] in ticked and (u["dept"] or "").upper() == BOSS and not can(u, "wf_view_all") and not is_manager(u)]
+    lack = [{"name": u["display_name"], "need": "team"} for u in us if not team_users(u) and (view_level(u) == "team" or can(u, "lesson_view_team") and not is_root(u))] + \
+           [{"name": u["display_name"], "need": "phòng"} for u in us if not u["dept"] and not is_root(u) and
+            (view_level(u) == "dept" or any(can(u, k) for k in ("lesson_view_dept", "lesson_round_dept", "lesson_manage")))]
+    return {"on": db.get_meta(WF_ACCESS) == "on", "groups": groups, "blocked": len(out), "boss": boss, "lack": lack}
+
+
+@router.get("/access")
+def access(user=Depends(current_user)):
+    if not is_root(user):
+        raise HTTPException(403, "Chỉ quản trị xem được phần này")
+    return _access_view()
+
+
+@router.post("/access")
+def access_set(body: dict, user=Depends(current_user)):
+    """Bật (on=true) hoặc quay lại cách cũ (on=false). Không đổi ô tích hay quyền của nhóm nào nên quay lại là đúng như trước."""
+    if not is_root(user):
+        raise HTTPException(403, "Chỉ quản trị đổi được phần này")
+    on = body.get("on")
+    if not isinstance(on, bool):
+        raise HTTPException(400, "Chọn bật hoặc tắt")
+    v = _access_view()
+    if on and v["blocked"] and body.get("confirm") is not True:
+        raise HTTPException(409, f"Còn {v['blocked']} tài khoản thuộc nhóm chưa tích Quy trình, bật lên thì họ không vào được. Tích ô cho nhóm đó hoặc xác nhận")
+    db.set_meta(WF_ACCESS, "on" if on else "")
+    _pcache.clear()
+    return {"ok": True, "on": on}
 
 
 @router.get("/board")
@@ -937,8 +1059,8 @@ def board(tpl: str = "xld", mine: int = 0, q: str = "", days: int = 7, user=Depe
         out.append(c)
     op = [c for c in out if c["status"] == "open"]
     return {"tpl": {k: tp[k] for k in ("code", "name", "grp", "prefix", "ver")}, "steps": tp["steps"], "tickets": out,
-            "now": _iso(now), "manage": is_admin(user, tp), "can_create": can_create(user, tp),
-            "all": sees_all(user, tp, public=False),
+            "now": _iso(now), "manage": is_admin(user, tp), "design": can_design(user, tp), "can_create": can_create(user, tp),
+            "all": can_report(user, tp),
             "counts": {"open": len(op), "over": sum(c["over"] for c in op), "unassigned": sum(1 for c in op if not c["assignee"] and not c["hold"]),
                        "mine": sum(1 for c in op if c["todo"]), "alert": sum(1 for c in op if c["alert"]),
                        "done": sum(1 for c in out if c["status"] == "done"), "failed": sum(1 for c in out if c["status"] == "failed")}}
@@ -959,6 +1081,8 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
     tp = template(tpl)
     if not tp:
         raise HTTPException(404, "Không có quy trình này")
+    if user.get("wf_strict") and not can_report(user, tp):      # cách cũ: ai cũng gọi được, số liệu chỉ gồm phiếu của mình
+        raise HTTPException(403, "Bạn chưa được phân quyền xem báo cáo của quy trình này")
     days = max(1, min(int(days or 30), 365))
     now, hol, ppl, names = _now(), _holidays(), people(), _names()
     since = _iso(now - timedelta(days=days))
@@ -1133,9 +1257,9 @@ def ticket(tid: int, user=Depends(current_user)):
     c.update(fields_def=tp.get("fields") or [], fields=t["_data"].get("fields") or {})
     c.update(steps=steps, tver=t["tver"], log=log, lines=lines, tpl_name=tp["name"], who_done={k: names.get(v, v) for k, v in (t["_data"].get("who") or {}).items()},
              pool=[{"username": u, "name": names.get(u, u)} for u in (pool(t, st, ppl) if st else [])],
-             approvers=[names.get(u, u) for u in approvers(st, ppl)] if st and st.get("mode") == "review" else [],
+             approvers=[names.get(u, u) for u in approvers(st, ppl, t)] if st and st.get("mode") == "review" else [],
              sent_by=names.get(sb, sb) if sb else None,
-             manage=mgr, lead=bool(st) and _lead_of(user, st), created_by=t.get("created_by"), tpl=t["tpl"],
+             manage=mgr, lead=bool(st) and _lead_of(user, st, t), created_by=t.get("created_by"), tpl=t["tpl"],
              files=[{"id": f["id"], "step": f["step"], "label": f["label"], "name": f["name"], "mime": f["mime"],
                      "url": f"/api/files/{f['file_id']}", "by_name": names.get(f["by"], f["by"]), "at": f["at"],
                      "can_del": mgr or (t["status"] == "open" and f["step"] == t["step"] and f["by"] == me)} for f in files],
@@ -1382,7 +1506,7 @@ def _can_close(user, t, st, ppl=None, tp=None):
     """Đóng phiếu (thất bại / huỷ). Xử lý đơn: chỉ quản trị quy trình và trưởng phòng / quản trị của bước đang làm —
     Sale muốn dừng đơn thì "Xin huỷ đơn này". Quy trình khác: ai đang làm bước được đóng."""
     if t["tpl"] == HOLD_DST:
-        return t["status"] == "open" and (_admin_of(user, t, tp) or bool(st) and _lead_of(user, st))
+        return t["status"] == "open" and (_admin_of(user, t, tp) or bool(st) and _lead_of(user, st, t))
     return bool(st) and can_act(user, t, st, ppl, tp)
 
 
@@ -1502,6 +1626,8 @@ def _invoice_exists(code):
 
 
 def _set_live(request, text, target=None, notify=None):
+    off = {p["username"] for p in people() if not p["page"]}           # không vào được Quy trình thì không báo
+    target, notify = None if target in off else target, [n for n in (notify or []) if n not in off]
     request.state.live = {"text": text, "target": target, "notify": [n for n in (notify or []) if n]}
 
 
@@ -1511,7 +1637,7 @@ def _turn(t, ppl=None, tp=None):
         return []
     st = steps_of(t, tp)[t["step"]]
     if waiting(t, st):
-        return approvers(st, ppl)
+        return approvers(st, ppl, t)
     return [t["assignee"]] if t.get("assignee") else pool(t, st, ppl)
 
 
@@ -1716,7 +1842,7 @@ def move(tid: int, body: dict, request: Request, user=Depends(current_user)):
                 _files_still(tid, frm, need)
                 _save(con, t)
                 _log(con, tid, me, "submit", frm, frm, note or None)
-            _set_live(request, f"{t['code']}: chờ bạn duyệt bước {st['name']}", None, [u for u in approvers(st, ppl) if u != me])
+            _set_live(request, f"{t['code']}: chờ bạn duyệt bước {st['name']}", None, [u for u in approvers(st, ppl, t) if u != me])
             return {"ok": True, "status": t["status"], "step": t["step"], "assignee": t.get("assignee"), "waiting": True}
         if not sent:
             data.setdefault("who", {})[str(frm)] = me
@@ -1771,7 +1897,7 @@ def assign(tid: int, body: dict, request: Request, user=Depends(current_user)):
     pl = pool(t, st, ppl)
     self_claim = who == me and not t.get("assignee") and me in pl
     adm = _admin_of(user, t)
-    if not self_claim and not (adm or _lead_of(user, st) or _picker_of(user, t, st)):
+    if not self_claim and not (adm or _lead_of(user, st, t) or _picker_of(user, t, st)):
         raise HTTPException(403, "Chỉ quản trị quy trình hoặc quản trị / trưởng phòng của bước này được giao việc")
     if not self_claim and who not in pl and not adm:
         raise HTTPException(400, "Người được giao không thuộc danh sách làm bước này")
@@ -1837,7 +1963,7 @@ def edit(tid: int, body: dict, user=Depends(current_user)):
 def set_due(tid: int, body: dict, user=Depends(current_user)):
     """Sửa hạn bước đang làm (gia hạn / rút ngắn / bỏ hạn). Quản lý quy trình hoặc trưởng phòng của bước. Bắt buộc lý do."""
     t, _, st = _open_ticket(tid, body)
-    if not (_lead_of(user, st) or _admin_of(user, t)):
+    if not (_lead_of(user, st, t) or _admin_of(user, t)):
         raise HTTPException(403, "Chỉ quản trị quy trình hoặc quản trị / trưởng phòng của bước này được sửa hạn")
     note = _need(body, "Nhập lý do sửa hạn")
     raw = str(body.get("due") or "").strip()
@@ -2076,6 +2202,16 @@ def _clean_grp(w):
             "users": sorted({str(u) for u in lst(w.get("users"))[:100] if str(u) in users})}
 
 
+def _keep_roles(new, old):
+    """BA không đổi được người quản lý / người xem của bước (đó là quyền trên phiếu đang chạy): bước cũ giữ như cũ, bước mới để trống."""
+    was = {s.get("id"): s for s in old}
+    for s in new:
+        for k in ROLE_KEYS:
+            s.pop(k, None)
+            if (was.get(s["id"]) or {}).get(k):
+                s[k] = was[s["id"]][k]
+
+
 def _no_roles(steps):
     return [{k: v for k, v in s.items() if k not in ROLE_KEYS} for s in steps]
 
@@ -2085,17 +2221,20 @@ def save_template(code: str, body: dict, user=Depends(current_user)):
     tp = template(code)
     if not tp or tp["active"] < 0:
         raise HTTPException(404, "Không có quy trình này")
-    if not is_admin(user, tp):
-        raise HTTPException(403, "Chỉ quản trị quy trình được sửa cài đặt")
+    if not can_design(user, tp):
+        raise HTTPException(403, "Chỉ quản trị hoặc người thiết kế quy trình này được sửa cài đặt")
+    full = is_admin(user, tp)
     name, grp, prefix = _clean_meta(body, tp)
     cfg = dict(tp["cfg"])
     c = body.get("cfg") or {}
+    if not full:                 # BA chỉ sửa bước và ô nhập: ai được xem / quản trị / tự lấy đơn giữ nguyên như đang có
+        c = {k: v for k, v in c.items() if k == "fields"}
     for k in ("auto", "auto_step1", "public", "sale_view"):
         if k in c:
             cfg[k] = bool(c[k])
     if c.get("source") in SOURCES:
         cfg["source"] = c["source"]
-    for k in ("watch", "viewers", "creators") + (("admins",) if is_manager(user) else ()):   # quản trị riêng chỉ quản lý chung cài
+    for k in ("watch", "viewers", "creators") + (("admins", "designers") if is_manager(user) else ()):   # quản trị riêng và BA chỉ quản lý chung cài
         if k in c:
             cfg[k] = _clean_grp(c.get(k))
     if "fields" in c:
@@ -2111,6 +2250,8 @@ def save_template(code: str, body: dict, user=Depends(current_user)):
     steps = tp["steps"]
     if body.get("steps") is not None:
         new = fill_step_ids(_clean_steps(body["steps"]), steps, _all_ids(tp))
+        if not full:
+            _keep_roles(new, steps)
         if _no_roles(new) != _no_roles(steps):
             ver += 1
             vers[str(ver)] = steps = new
@@ -2148,12 +2289,16 @@ def _clean_meta(body, tp=None):
 @router.post("/templates")
 def add_template(body: dict, user=Depends(current_user)):
     """Thêm quy trình mới: bắt đầu bằng một bước trống, hoặc sao chép các bước của một quy trình có sẵn."""
-    if not is_manager(user):
-        raise HTTPException(403, "Chỉ quản lý quy trình được thêm quy trình")
+    if not can_add(user):
+        raise HTTPException(403, "Chỉ quản lý quy trình hoặc BA được thêm quy trình")
     name, grp, prefix = _clean_meta(body)
     src = template(body["copy"]) if body.get("copy") else None
+    if src and not can_view(user, src):
+        raise HTTPException(403, "Bạn không được xem quy trình muốn sao chép")
     steps = _clean_steps(body["steps"]) if body.get("steps") else src["steps"] if src else \
         [{"name": "Người đề xuất nhập thông tin", "mode": "do", "who": {"type": "creator"}, "hours": 0}]
+    if not is_manager(user):
+        _keep_roles(steps := fill_step_ids(steps, [], set()), [])
     steps = fill_step_ids(steps, [], set())           # quy trình mới (kể cả sao chép): đánh ID lại từ đầu
     code = base = re.sub(r"[^a-z0-9]", "", prefix.lower()) or "qt"
     n = 1
@@ -2166,7 +2311,7 @@ def add_template(body: dict, user=Depends(current_user)):
         con.execute("""INSERT INTO wf_templates(code,name,grp,prefix,ver,steps,vers,cfg,active,position,updated,updated_by)
                        VALUES(?,?,?,?,1,?,?,?,1,?,?,?)""",
                     (code, name, grp, prefix, json.dumps(steps, ensure_ascii=False), json.dumps({"1": steps}, ensure_ascii=False),
-                     json.dumps(DEFAULT_CFG), pos + 1, _iso(_now()), user["username"]))
+                     json.dumps(DEFAULT_CFG if is_manager(user) else {**DEFAULT_CFG, "designers": {"depts": [], "users": [user["username"]]}}), pos + 1, _iso(_now()), user["username"]))
     return {"ok": True, "code": code}
 
 
@@ -2382,6 +2527,7 @@ def ingest(force=False):
         try:
             from . import backup, live
             backup.save()
+            turn -= {p["username"] for p in people() if not p["page"]}
             live.emit("wf", text="Có phiếu mới từ KiotViet đến lượt bạn xử lý" if turn else None, notify=sorted(turn))
         except Exception:
             pass

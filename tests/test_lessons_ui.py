@@ -13,7 +13,7 @@ let innerHeight=850,scrollY=0,ve=0;const $=()=>null,ic=()=>'',dmy=d=>d.slice(0,1
 const toast=()=>{},evModal=()=>{},closeModal=()=>{},location={hash:''},history={};
 let tra={};const goi=[];async function api(u,o){goi.push(u);const k=Object.keys(tra).find(k=>u.startsWith(k));if(!k)throw new Error('404 '+u);const v=typeof tra[k]==='function'?await tra[k](u):tra[k];return JSON.parse(JSON.stringify(v))}
 const state={page:'workflow',user:{username:'a'},wf:{view:'lessons',ls:{tab:'mine',show:null,dept:''}}};
-const D=(can={})=>({rounds:[],posts:[],track:true,can:{summary:true,review:0,create:true,...can}});
+const D=(can={})=>({rounds:[],posts:[],track:true,can:{summary:true,queue:can.summary!==false,review:0,create:true,...can}});
 const T=[{code:'sk',name:'Sự kiện',ver:1,steps:[{id:'s1',name:'Một',guide:'HD1'},{id:'s2',name:'Hai',guide:'HD2'}]}];
 const Y=(id,o)=>({id,no:1,quote:'câu gốc '+id,issue:'Vấn đề '+id,reason:'vì trùng chữ',note:'Lưu ý '+id,new_name:'',state:'pending',status:'linked',why:[],link:{tpl:'sk',tpl_name:'Sự kiện',step_id:'s2',step_no:2,step_name:'Hai'},
   post_id:id,post_name:'Người '+id,rev:0,can_edit:true,can_close:true,can_merge:false,draft:null,applied:null,history:[],mock:true,...o});

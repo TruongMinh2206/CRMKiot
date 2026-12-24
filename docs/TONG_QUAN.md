@@ -82,11 +82,18 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 
 ## 6. Phân quyền (`app/main_auth.py`)
 
-- **Trang** (`PAGES`): mỗi vai trò có danh sách trang được xem. Một số trang ai cũng có (Giao việc, Bảng công, Quy trình,
+- **Trang** (`PAGES`): mỗi vai trò có danh sách trang được xem. Một số trang ai cũng có (Giao việc, Bảng công,
   Công cụ ngoại vi); trang Nhân sự theo phòng HCNS; trang OKR hiện chỉ quản trị.
 - **Quyền thao tác** (`PERMS`): `manage` (quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, bảng giá…), `event_edit`,
   `task_all` (xem việc mọi người — BGĐ), `work_assign`, `work_manage` (quản lý giao việc của phòng), `cashbook_all`,
   `wf_manage`, `export`, `sync`.
+- **Quy trình và Bài Học**: ô Quy trình (`workflow`) chỉ có hiệu lực khi quản trị bật ở Cài đặt → Phân quyền (khoá meta `wf_access` = `on`,
+  API `/api/wf/access`: xem trước ai bị ảnh hưởng, bật, quay lại cách cũ). Chưa bật: mọi tài khoản vào được, phòng BGD tự xem mọi phiếu như trước.
+  Xem tách khỏi thao tác, quyền có mức khai ở `PERM_LEVELS`: xem phiếu + báo cáo `wf_view_team|dept|all` (không cho làm / duyệt / điều phối);
+  xem bài `lesson_view_team|dept|all`; tạo đợt `lesson_round_dept|all` (thấy tiến độ gửi, không đọc bài); xét bài `lesson_review` (trong phạm vi được xem).
+  BA `wf_ba` (quy trình có tên ở `cfg.designers`) / `wf_ba_all`: sửa bước và ô nhập, tạo quy trình, xử lý đề nghị; không điều phối phiếu, không đọc bài gốc,
+  không đổi được phân quyền. Trọn gói có từ trước: `wf_manage`, `lesson_manage` (phòng mình), `lesson_all`. Áp dụng lưu ý cần quyền xét bài nguồn **và**
+  quản trị / thiết kế quy trình đích. Mức team tính theo bảng Xếp team; chưa có tên sale hoặc chưa xếp team thì không thấy thêm gì.
 - **Phạm vi dữ liệu** (`scope`): `all` | `team` (trưởng nhóm sale: cả team theo bảng Xếp team) | `own` (sale: chỉ khách
   của mình). Hàm `scope(user, sale)` trả bộ lọc sale cho mọi báo cáo.
 - **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,

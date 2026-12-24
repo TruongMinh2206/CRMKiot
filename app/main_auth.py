@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
-         "debts", "products", "pack", "journey", "birthdays", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "pack", "journey", "birthdays", "workflow", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -25,10 +25,32 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
          "rq_manage": "Quản lý đề xuất: xem mọi đề xuất, rút lại hộ, cài nhóm đề xuất (ô nhập, người duyệt)",
-         "lesson_manage": "Bài Học: tạo đợt, xem bài gửi và ai đã gửi / chưa gửi của phòng mình",
-         "lesson_all": "Bài Học: tạo đợt và xem bài gửi của mọi phòng",
+         "wf_view_team": "Quy trình: xem phiếu và báo cáo của team mình",
+         "wf_view_dept": "Quy trình: xem phiếu và báo cáo của phòng mình",
+         "wf_view_all": "Quy trình: xem phiếu và báo cáo toàn công ty",
+         "wf_ba": "Quy trình: thiết kế quy trình được giao, tạo quy trình mới, xử lý đề nghị (BA)",
+         "wf_ba_all": "Quy trình: thiết kế mọi quy trình, tạo quy trình mới, xử lý đề nghị (BA)",
+         "lesson_view_team": "Bài Học: xem bài gửi của team mình",
+         "lesson_view_dept": "Bài Học: xem bài gửi của phòng mình",
+         "lesson_view_all": "Bài Học: xem bài gửi toàn công ty",
+         "lesson_round_dept": "Bài Học: tạo đợt cho phòng mình",
+         "lesson_round_all": "Bài Học: tạo đợt cho mọi phòng",
+         "lesson_review": "Bài Học: xét từng ý của những bài được xem",
+         "lesson_manage": "Bài Học, trọn gói phòng mình: xem bài, tạo đợt và xét bài",
+         "lesson_all": "Bài Học, trọn gói mọi phòng: xem bài, tạo đợt và xét bài",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
+# Quyền có mức: giao diện hiện thành một ô chọn cho mỗi nhóm, mức sau rộng hơn mức trước. (tên, ghi chú, [(mã quyền, chữ hiện)])
+PERM_LEVELS = [
+    ("Quy trình: phạm vi xem phiếu", "chỉ xem, gồm cả báo cáo; ai cũng thấy phiếu mình tạo hoặc được giao",
+     [("wf_view_team", "Team của mình"), ("wf_view_dept", "Phòng mình"), ("wf_view_all", "Toàn công ty")]),
+    ("Quy trình: thiết kế (BA)", "sửa bước, tạo quy trình mới, xử lý đề nghị; không điều phối phiếu, không đọc bài gốc",
+     [("wf_ba", "Quy trình được giao"), ("wf_ba_all", "Mọi quy trình")]),
+    ("Bài Học: phạm vi xem bài", "ai cũng gửi được bài và xem bài của mình",
+     [("lesson_view_team", "Team của mình"), ("lesson_view_dept", "Phòng mình"), ("lesson_view_all", "Toàn công ty")]),
+    ("Bài Học: tạo đợt cho", "thấy ai đã gửi; muốn đọc bài thì cấp thêm phạm vi xem bài",
+     [("lesson_round_dept", "Phòng mình"), ("lesson_round_all", "Mọi phòng")])]
+WF_ACCESS = "wf_access"     # khoá meta: "on" = ô Quy trình ở Phân quyền có hiệu lực; khác = cách cũ, tài khoản nào cũng vào được Quy trình
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
 _ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
@@ -37,11 +59,11 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events", "banner"], "all", ["export"]),
-    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey"], "all", ["export"]),
-    ("hcns", "Hành chính – Nhân sự", ["events"], "all", ["export"]),
-    ("head", "Trưởng phòng", ["events"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
-    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
+    ("mkt", "Marketing", ["events", "banner", "workflow"], "all", ["export"]),
+    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow"], "all", ["export"]),
+    ("hcns", "Hành chính – Nhân sự", ["events", "workflow"], "all", ["export"]),
+    ("head", "Trưởng phòng", ["events", "workflow"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
+    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
@@ -50,7 +72,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/prices", "prices"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/prices", "prices"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"), ("/api/wf", "workflow"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
@@ -114,7 +136,9 @@ def seed_roles():
             codes |= {r["role"] for r in con.execute("""SELECT DISTINCT role FROM crm_users WHERE UPPER(COALESCE(dept,'')) IN ('HCNS','MKT')
                                                         AND role NOT IN ('admin','bgd','accountant','lead','sale','kho')""")}
             for c in codes:
-                con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(["events"]), c))
+                r = con.execute("SELECT pages FROM roles WHERE code=?", (c,)).fetchone()
+                keep = ["workflow"] if r and "workflow" in json.loads(r["pages"] or "[]") else []      # ô Quy trình quản trị đã tích thì giữ
+                con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(["events"] + keep), c))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('work_roles_v2','1')")
         # Một lần: trang Công việc (việc chăm sóc khách) chỉ cho sale, trưởng nhóm sale và kế toán; các nhóm khác bỏ trang này.
         if not con.execute("SELECT 1 FROM meta WHERE key='tasks_page_v1'").fetchone():
@@ -200,6 +224,12 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "_", s).strip("_")[:30] or "nhom"
 
 
+def wf_strict():
+    """Ô Quy trình ở Phân quyền đã có hiệu lực chưa (quản trị bật trong Cài đặt)."""
+    from . import db
+    return db.get_meta(WF_ACCESS) == "on"
+
+
 def resolve(username, env=False):
     """Người dùng kèm quyền hiện hành, hoặc None nếu tài khoản không còn / đã khoá."""
     from . import db
@@ -210,10 +240,13 @@ def resolve(username, env=False):
     if not u or u.get("active") == 0:
         return None
     r = db.one("SELECT * FROM roles WHERE code=?", (u["role"],)) or {}
-    admin = u["role"] == "admin"
+    admin, strict = u["role"] == "admin", wf_strict()
+    pages = PAGES if admin else [p for p in json.loads(r.get("pages") or "[]") if p in PAGES and p != "settings"]
+    if not strict and "workflow" not in pages:         # cách cũ: tài khoản nào cũng vào được Quy trình
+        pages = pages + ["workflow"]
     return {"username": u["username"], "display_name": u["display_name"] or u["username"], "role": u["role"],
             "role_name": r.get("name") or u["role"], "sale_name": u["sale_name"], "dept": u.get("dept") or "",
-            "pages": PAGES if admin else [p for p in json.loads(r.get("pages") or "[]") if p in PAGES and p != "settings"],
+            "pages": pages, "wf_strict": strict,
             "scope": "all" if admin else (r.get("scope") if r.get("scope") in SCOPES else "own"),
             "perms": list(PERMS) if admin else [p for p in json.loads(r.get("perms") or "[]") if p in PERMS],
             "env": False, "ver": u.get("ver") or 0}
@@ -248,8 +281,8 @@ def pages_for(path):
     """Các trang được phép gọi API này (None = API dùng chung, không chặn theo trang)."""
     if path.startswith("/api/export/"):
         return {EXPORT_PAGES.get(path[len("/api/export/"):].split("/")[0], "settings")}
-    if path in ("/api/tasks", "/api/work", "/api/rooms", "/api/ts", "/api/wf", "/api/rq") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/", "/api/ts/", "/api/wf/", "/api/rq/")):
-        return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, workflow.visible, request.can_see)
+    if path in ("/api/tasks", "/api/work", "/api/rooms", "/api/ts", "/api/rq") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/", "/api/ts/", "/api/rq/")):
+        return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, request.can_see)
     if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
         return set(CUSTOMER_PAGES)
     for prefix, pages in API_PAGES:
