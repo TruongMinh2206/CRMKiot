@@ -92,14 +92,16 @@ def collect(from_d, to_d, basis="accounting"):
             cat_week.setdefault(sn, {}).setdefault(k, {}).setdefault(w["week"], 0)
             cat_week[sn][k][w["week"]] += r["v"] or 0
 
-    # ---- doanh số bán cho khách mới × tuần: khách mua lần đầu trong tháng nào thì mọi đơn trong cả tháng đó đều tính ----
+    # ---- doanh số bán cho khách mới × tuần: tháng khách được tính là khách mới (mua lần đầu, hoặc nghỉ quá 6 tháng rồi sale
+    # mới bán lại) thì mọi đơn của khách trong cả tháng đó đều tính (reports.new_months_cte) ----
+    nm = reports.new_months_cte()
     for w in weeks:
         a, b = w["from"], w["to"] + " 23:59:59"
-        for r in q(f"""WITH fb AS (SELECT customer_id, substr(MIN(purchase_date),1,7) m FROM invoices WHERE status=1 GROUP BY 1)
+        for r in q(f"""{nm}
                 SELECT i.sold_by_name s, SUM(COALESCE(i.net_total,i.total)) v FROM invoices i
-                JOIN customers c ON c.id=i.customer_id JOIN fb ON fb.customer_id=i.customer_id
+                JOIN customers c ON c.id=i.customer_id JOIN fb ON fb.customer_id=i.customer_id AND fb.m = substr(i.purchase_date,1,7)
                 WHERE i.status=1 AND COALESCE(c.is_boss,0)=0 AND i.sold_by_name IN ({ph})
-                  AND i.purchase_date BETWEEN ? AND ? AND substr(i.purchase_date,1,7) = fb.m GROUP BY 1""",
+                  AND i.purchase_date BETWEEN ? AND ? GROUP BY 1""",
                     tuple(src) + (a, b)):
             sn = mg(r["s"])
             cat_week.setdefault(sn, {}).setdefault("new_customer", {}).setdefault(w["week"], 0)

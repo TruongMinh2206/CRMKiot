@@ -835,14 +835,15 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
                         ("revenue_prev", "Doanh số kỳ trước", M), ("revenue_growth", "Tăng/giảm DS %", P), ("invoices", "Số HĐ"), ("avg_invoice", "TB/HĐ", M)], rows))
     elif report == "trend" and fm:            # trang Biến động KH (bản chi tiết, theo bộ lọc đang chọn)
         d = reports.trend_flow(tf_scope(user, sale, team), fm, tm, gran, boss, prov, cg)
-        cols = [("label", "Kỳ"), ("created", "KH tạo mới"), ("first", "Mua lần đầu"), ("active", "KH có mua"), ("regular", "Quay lại đều"),
+        cols = [("label", "Kỳ"), ("created", "KH tạo mới"), ("new", "Khách mới"), ("first", "Mua lần đầu"), ("newh", "Khách cũ giao lại"),
+                ("active", "KH có mua"), ("regular", "Quay lại đều"),
                 ("reactivated", "Tái kích hoạt"), ("lost", "KH ngừng mua"), ("alive", "KH còn mua đầu kỳ"), ("churn_rate", "Tỷ lệ rời bỏ", P),
-                ("retention", "Giữ chân so kỳ trước", P), ("revenue", "Doanh số", M), ("rev_first", "DS khách mua lần đầu", M),
+                ("retention", "Giữ chân so kỳ trước", P), ("revenue", "Doanh số", M), ("rev_new", "DS khách mới", M),
                 ("rev_reactivated", "DS khách tái kích hoạt", M), ("orders", "Số đơn"), ("arpu", "DS / khách", M)]
         pct = lambda rows: [{**r, **{k: (round(r[k] * 100, 1) if r.get(k) is not None else None) for k in ("churn_rate", "retention")}}
                             for r in rows]                       # noqa: E731  — cột % (PCT) nhận số phần trăm, không phải tỉ lệ
         sheets.append(("Bien dong theo ky", cols, pct(d["periods"])))
-        sheets.append(("Theo sale", [("sale", "Sale"), ("team", "Team")] + [c for c in cols[1:] if c[0] not in ("rev_first", "rev_reactivated")],
+        sheets.append(("Theo sale", [("sale", "Sale"), ("team", "Team")] + [c for c in cols[1:] if c[0] not in ("rev_new", "rev_reactivated")],
                        pct(d["by_sale"])))
     elif report == "trend_flow_list":
         if kind not in reports.TF_KINDS or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", start or "") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end or ""):

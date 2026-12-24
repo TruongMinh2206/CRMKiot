@@ -217,8 +217,9 @@ def trend_list(ym, kind, sale=None):
 
 # ---------------------------------------------------------------------------
 # Biến động khách (bản chi tiết): dòng khách theo tháng / quý, lọc team · nhóm khách · tỉnh · nhóm KiotViet
-TF_KINDS = {"created": "KH tạo mới", "first": "Mua lần đầu", "active": "KH có mua", "returning": "KH quay lại",
-            "regular": "Quay lại đều", "reactivated": "Tái kích hoạt", "lost": "KH ngừng mua", "alive": "KH còn mua đầu kỳ"}
+TF_KINDS = {"created": "KH tạo mới", "new": "Khách mới", "first": "Mua lần đầu", "newh": "Khách cũ giao lại (nghỉ trên 6 tháng)",
+            "active": "KH có mua", "returning": "KH quay lại", "regular": "Quay lại đều", "reactivated": "Tái kích hoạt",
+            "lost": "KH ngừng mua", "alive": "KH còn mua đầu kỳ"}
 TF_MAX = 36                                          # tối đa 36 kỳ trên một màn hình
 
 
@@ -252,16 +253,16 @@ def trend_base(sale=None, boss="", prov="", cgroup=""):
         custs[c["id"]] = c
     raw = {}
     if custs:
-        for r in db.rows(f"""SELECT i.customer_id cid, substr(i.purchase_date,1,10) d, {REV} v FROM invoices i
-                             JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} {sf} ORDER BY i.purchase_date""", sp):
+        for r in db.rows(f"""SELECT i.customer_id cid, substr(i.purchase_date,1,10) d, {REV} v, {inv_seller("i")} sl FROM invoices i
+                             JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} {sf} ORDER BY i.purchase_date, i.id""", sp):
             if r["cid"] in custs:
-                raw.setdefault(r["cid"], []).append((r["d"], r["v"] or 0))
+                raw.setdefault(r["cid"], []).append((r["d"], r["v"] or 0, r["sl"]))
     buys = {}
     for cid, L in raw.items():
         cum = [0]
-        for _, v in L:
-            cum.append(cum[-1] + v)
-        buys[cid] = ([d for d, _ in L], cum)
+        for x in L:
+            cum.append(cum[-1] + x[1])
+        buys[cid] = ([x[0] for x in L], cum, [x[2] for x in L])
     opts = {"provinces": [k for k, _ in sorted(provs.items(), key=lambda x: -x[1])][:60],
             "groups": [k for k, _ in sorted(groups.items(), key=lambda x: -x[1])][:60]}
     return custs, buys, opts
@@ -269,13 +270,14 @@ def trend_base(sale=None, boss="", prov="", cgroup=""):
 
 def _flow(custs, buys, s, e, churn, today, per_cust=False):
     """Các nhóm khách trong khoảng ngày [s, e]: {nhóm: set id} + doanh số (cả kỳ / mua lần đầu / tái kích hoạt / quay lại đều).
-    * mua lần đầu: hoá đơn đầu tiên của khách nằm trong khoảng; quay lại: có mua trong khoảng và đã từng mua trước đó;
+    * mua lần đầu: hoá đơn đầu tiên của khách nằm trong khoảng; khách cũ giao lại (newh): nghỉ quá NEW_IDLE_DAYS ngày rồi người
+      bán khác bán lại — cùng mua lần đầu tính là KHÁCH MỚI (new); quay lại: còn lại có mua trong khoảng và đã từng mua trước đó;
       tái kích hoạt: quay lại sau hơn `churn` ngày không mua; còn quay lại đều.
     * còn mua đầu kỳ: có mua trong `churn` ngày ngay trước ngày đầu khoảng.
     * ngừng mua: lần mua cuối + `churn` ngày rơi vào khoảng và tới hôm nay vẫn chưa mua lại (như trang cũ)."""
     import bisect
     out = {k: set() for k in TF_KINDS}
-    rev = {"all": 0, "first": 0, "reactivated": 0, "regular": 0}
+    rev = {"all": 0, "first": 0, "newh": 0, "reactivated": 0, "regular": 0}
     orders, cust_rev = 0, {}
     sd, ed = date.fromisoformat(s), date.fromisoformat(e)
     alive_from = (sd - timedelta(days=churn)).isoformat()
@@ -287,7 +289,7 @@ def _flow(custs, buys, s, e, churn, today, per_cust=False):
         b = buys.get(cid)
         if not b:
             continue
-        ds, cum = b
+        ds, cum, sl = b
         i0, i1 = bisect.bisect_left(ds, s), bisect.bisect_right(ds, e)
         prev = ds[i0 - 1] if i0 else None
         if prev and prev >= alive_from:
@@ -302,17 +304,27 @@ def _flow(custs, buys, s, e, churn, today, per_cust=False):
         orders += i1 - i0
         if per_cust:
             cust_rev[cid] = (v, i1 - i0)
-        if not prev:
+        # doanh số khách mới chỉ tính trong tháng khách là khách mới (như Bảng doanh số); phần còn lại tính vào quay lại đều
+        in_months = lambda ms: sum(cum[k + 1] - cum[k] for k in range(i0, i1) if ds[k][:7] in ms)      # noqa: E731
+        D = date.fromisoformat
+        hand = {ds[k][:7] for k in range(max(i0, 1), i1)                  # nghỉ quá 6 tháng, người bán khác bán lại
+                if (D(ds[k]) - D(ds[k - 1])).days > NEW_IDLE_DAYS and sl[k] != sl[k - 1]}
+        rev["newh"] += in_months(hand)
+        if not prev:                                                      # mua lần đầu trong khoảng (đếm vào mua lần đầu)
             out["first"].add(cid)
-            rev["first"] += v
+            rev["first"] += in_months({ds[0][:7]})
+            continue
+        if hand:
+            out["newh"].add(cid)
+        elif (D(ds[i0]) - D(prev)).days > churn:
+            out["returning"].add(cid)
+            out["reactivated"].add(cid)
+            rev["reactivated"] += v
         else:
             out["returning"].add(cid)
-            if (date.fromisoformat(ds[i0]) - date.fromisoformat(prev)).days > churn:
-                out["reactivated"].add(cid)
-                rev["reactivated"] += v
-            else:
-                out["regular"].add(cid)
-                rev["regular"] += v
+            out["regular"].add(cid)
+    out["new"] = out["first"] | out["newh"]
+    rev["regular"] = rev["all"] - rev["first"] - rev["newh"] - rev["reactivated"]
     return out, rev, orders, cust_rev
 
 
@@ -337,7 +349,8 @@ def _tf_buckets(fm, tm, gran, today):
 def _tf_stats(o, rev, orders):
     n = {k: len(v) for k, v in o.items()}
     a = n["active"]
-    return {**n, "revenue": rev["all"], "rev_first": rev["first"], "rev_reactivated": rev["reactivated"], "rev_regular": rev["regular"],
+    return {**n, "revenue": rev["all"], "rev_first": rev["first"], "rev_newh": rev["newh"], "rev_new": rev["first"] + rev["newh"],
+            "rev_reactivated": rev["reactivated"], "rev_regular": rev["regular"],
             "orders": orders, "arpu": round(rev["all"] / a) if a else 0, "freq": round(orders / a, 2) if a else 0,
             "churn_rate": round(n["lost"] / n["alive"], 4) if n["alive"] else None}
 
@@ -399,7 +412,7 @@ def trend_flow(sale=None, fm=None, tm=None, gran="month", boss="", prov="", cgro
         by_sale.append(g)
     by_sale.sort(key=lambda g: -g["revenue"])
     # giữ chân theo tháng mua đầu tiên: 12 tháng mua đầu gần nhất (tính tới tháng cuối của khoảng)
-    months = {cid: {d[:7] for d in b[0]} for cid, b in buys.items()}
+    months = {cid: {d[:7] for d in b[0]} for cid, b in buys.items()}       # b = (ngày, cộng dồn tiền, người bán)
     end_m = date(int(tm[:4]), int(tm[5:]), 1)
     coh_months = []
     d0 = end_m
@@ -444,7 +457,7 @@ def trend_flow_list(kind, start, end, sale=None, boss="", prov="", cgroup="", by
         if by_sale and c["sale"] != by_sale:
             continue
         b = buys.get(cid)
-        ds, cum = b if b else ([], [0])
+        ds, cum = (b[0], b[1]) if b else ([], [0])
         v, n = cr.get(cid, (0, 0))
         out.append({"id": cid, "code": c["code"], "name": c["name"], "contact_number": c["contact_number"], "sale": c["sale"],
                     "created_date": c["created"], "prov": c["prov"], "revenue": v, "invoices": n,
@@ -1055,18 +1068,28 @@ def cancelled_invoices(from_d, to_d, limit=500):
         ORDER BY total DESC LIMIT ?""", (f, t, limit))
 
 
-NEW_CUST_SQL = f"""WITH fb AS (SELECT customer_id, substr(MIN(purchase_date),1,7) m FROM invoices i WHERE {INV_OK} GROUP BY 1)"""
+NEW_IDLE_DAYS = 180       # khách nghỉ quá 6 tháng, giao cho sale mới và sale đó bán được → tính là khách mới của sale đó
+
+
+def new_months_cte():
+    """CTE `fb(customer_id, m)`: các tháng khách được tính là KHÁCH MỚI — tháng mua lần đầu, hoặc tháng khách quay lại sau hơn
+    NEW_IDLE_DAYS ngày không mua và người bán khác người bán đơn trước (giao cho sale mới). Người bán theo hoá đơn (đã gộp / bỏ tên)."""
+    sl = inv_seller("i")
+    return f"""WITH seq AS (SELECT i.customer_id cid, i.purchase_date d, {sl} s,
+            LAG(i.purchase_date) OVER w pd, LAG({sl}) OVER w ps
+            FROM invoices i WHERE {INV_OK} WINDOW w AS (PARTITION BY i.customer_id ORDER BY i.purchase_date, i.id)),
+        fb AS (SELECT DISTINCT cid customer_id, substr(d,1,7) m FROM seq WHERE pd IS NULL
+            OR (julianday(substr(d,1,10)) - julianday(substr(pd,1,10)) > {NEW_IDLE_DAYS} AND s <> ps))"""
 
 
 def new_customer_rev(sx, f, t):
-    """Doanh số bán cho khách mới theo người chịu trách nhiệm `sx`: khách mua lần đầu trong tháng nào thì MỌI hoá đơn của khách
-    trong cả tháng đó là doanh số khách mới (xem tuần / vài ngày vẫn tính, xem cả quý chỉ tính đơn trong tháng mua đầu).
-    Chỉ khách sale (khách sếp tính riêng), như cột "HÀNG HÓA BÁN CHO KHÁCH MỚI" của file kế toán."""
-    return {r["s"]: r["rev"] or 0 for r in db.rows(f"""{NEW_CUST_SQL}
+    """Doanh số bán cho khách mới theo người chịu trách nhiệm `sx`: trong tháng khách được tính là khách mới (mua lần đầu, hoặc
+    nghỉ quá 6 tháng rồi sale mới bán lại) thì MỌI hoá đơn của khách trong cả tháng đó là doanh số khách mới — xét theo tháng của
+    từng hoá đơn nên xem tuần / vài ngày / cả quý đều đúng. Chỉ khách sale (khách sếp tính riêng), như cột "HÀNG HÓA BÁN CHO KHÁCH MỚI"."""
+    return {r["s"]: r["rev"] or 0 for r in db.rows(f"""{new_months_cte()}
         SELECT {sx} s, SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i
-        LEFT JOIN customers c ON c.id=i.customer_id JOIN fb ON fb.customer_id=i.customer_id
-        WHERE {INV_OK} AND COALESCE(c.is_boss,0)=0 AND i.purchase_date BETWEEN ? AND ?
-          AND substr(i.purchase_date,1,7) = fb.m GROUP BY 1""", (f, t))}
+        LEFT JOIN customers c ON c.id=i.customer_id JOIN fb ON fb.customer_id=i.customer_id AND fb.m = substr(i.purchase_date,1,7)
+        WHERE {INV_OK} AND COALESCE(c.is_boss,0)=0 AND i.purchase_date BETWEEN ? AND ? GROUP BY 1""", (f, t))}
 
 
 def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
