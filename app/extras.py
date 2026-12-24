@@ -174,6 +174,11 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
         AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=c.id AND {reports.INV_OK} AND i.purchase_date >= ? AND i.purchase_date < ?)
         GROUP BY 1""", ((ref - timedelta(days=180)).isoformat(), ref.isoformat()))}
     targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
+    # sale mới chưa có doanh số 3 tháng trọn: lấy tốc độ bán của tháng đang chạy (khi đặt chỉ tiêu cho tháng sau, đã qua ≥ 7 ngày)
+    pace, today = {}, date.today()
+    if target > cur and (today - cur).days + 1 >= 7:
+        passed, total = (today - cur).days + 1, (_m_add(cur, 1) - timedelta(days=1)).day
+        pace = {s: (r["revenue"] or 0) / passed * total for s, r in get(cur.isoformat(), today.isoformat()).items()}
     w = (0.5, 0.3, 0.2)
     sales = kpi_sales()
     base = {}
@@ -187,7 +192,7 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
                    "wnew": sum(a * b for a, b in zip(w, nw)), "total": max([m.get(s, {}).get("total_customers", 0) or 0 for m in mon] + [0])}
     acts = [b["wbuy"] / b["warm"] for b in base.values() if b["warm"] >= 20]
     bench = _median(acts)
-    arpus = [sum(b["rev"]) / sum(b["buy"]) for b in base.values() if sum(b["buy"]) >= 10]
+    arpus = [sum(b["rev"]) / sum(b["buy"]) for b in base.values() if sum(b["buy"]) >= 10 and sum(b["rev"]) > 0]
     arpu_mid = _median(arpus) or 0
     mlab = lambda d: f"{d.month:02d}/{d.year}"                       # noqa: E731
     money = lambda v: f"{v / 1e6:,.1f} tr".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
@@ -195,6 +200,9 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
     for s in sales:
         b = base[s]
         hist_rev = max(b["wrev"], b["rev6"])
+        by_pace = hist_rev <= 0 and pace.get(s, 0) > 0
+        if by_pace:
+            hist_rev = pace[s]
         if hist_rev <= 0 and not b["warm"] and not sum(b["buy"]):
             rows.append({"sale": s, "enough": False, "warm": b["warm"], "total": b["total"], "hist": b,
                          "current": {k: (targets.get(s) or {}).get(k) or 0 for k in ("revenue_target", "new_customers_target", "buying_customers_target")},
@@ -204,14 +212,17 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
         buy_hist = b["wbuy"] * (1 + growth)
         pot = bench * b["warm"] if bench and b["warm"] else 0
         buy_t = math.ceil(max(buy_hist, min(pot, b["wbuy"] * (1 + cap))))
-        arpu = sum(b["rev"]) / sum(b["buy"]) if sum(b["buy"]) else arpu_mid
+        own_arpu = sum(b["rev"]) > 0 and sum(b["buy"]) > 0
+        arpu = sum(b["rev"]) / sum(b["buy"]) if own_arpu else arpu_mid
         rev_hist = hist_rev * season * (1 + growth)
         rev_cust = buy_t * arpu * season
         rev_t = math.ceil(max(rev_hist, rev_cust) / 1e6) * 1e6
         new_t = math.ceil(max(b["wnew"], b["new6"]) * (1 + growth)) if max(b["wnew"], b["new6"]) > 0 else 0
         cur_t = {k: (targets.get(s) or {}).get(k) or 0 for k in ("revenue_target", "new_customers_target", "buying_customers_target")}
         why = [f"Doanh số {mlab(hs[2])} · {mlab(hs[1])} · {mlab(hs[0])}: {money(b['rev'][2])} · {money(b['rev'][1])} · {money(b['rev'][0])}"
-               f" (bình quân có trọng số {money(b['wrev'])}, trung bình 6 tháng {money(b['rev6'])}) → lấy {money(hist_rev)}."]
+               f" (bình quân có trọng số {money(b['wrev'])}, trung bình 6 tháng {money(b['rev6'])})"
+               + (f" — chưa có doanh số 3 tháng trọn, lấy tốc độ bán tháng {mlab(cur)} quy ra cả tháng: {money(hist_rev)}." if by_pace
+                  else f" → lấy {money(hist_rev)}.")]
         if season != 1:
             why.append(f"Mùa vụ: tháng {target.month:02d} năm ngoái doanh số toàn công ty bằng {season * 100:.0f}% so với 3 tháng trước đó → nhân {season:.2f}.".replace(".", ",", 1))
         why.append(f"Tăng trưởng mong muốn {growth * 100:.0f}% → theo lịch sử: {money(rev_hist)}.")
@@ -221,7 +232,8 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
                 line += f", mức chung {bench * 100:.0f}%"
                 line += " → đang thấp hơn mức chung, nâng KH có mua" if pot > buy_hist else ""
             why.append(line + f" → đề xuất {buy_t} khách có mua.")
-        why.append(f"Doanh số / khách mua {money(arpu)} → theo số khách: {buy_t} × {money(arpu)}" + (" × mùa vụ" if season != 1 else "") + f" = {money(rev_cust)}.")
+        why.append(f"Doanh số / khách mua {money(arpu)}" + ("" if own_arpu else " (mức chung công ty — sale chưa có doanh số đứng tên 3 tháng)")
+                   + f" → theo số khách: {buy_t} × {money(arpu)}" + (" × mùa vụ" if season != 1 else "") + f" = {money(rev_cust)}.")
         why.append(f"Khách mới: trung bình gần đây {max(b['wnew'], b['new6']):.1f} khách/tháng × tăng trưởng → {new_t}.")
         gap = {k: (round((cur_t[k] - v) / v, 4) if v and cur_t[k] else None)
                for k, v in (("revenue_target", rev_t), ("new_customers_target", new_t), ("buying_customers_target", buy_t))}

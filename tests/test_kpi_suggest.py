@@ -87,3 +87,28 @@ def test_sale_chi_thay_cua_minh_va_luu_qua_kpi(client):
     assert [r["sale"] for r in d["rows"]] == ["Sale Y"] and d["edit_sales"] == []
     r = client.post("/api/kpi", json={"rows": [{"sale": "Sale Y", "ym": "2027-01", "revenue_target": 40e6}]})
     assert r.status_code == 403                                          # sale không tự đặt chỉ tiêu (như cũ)
+
+
+def test_sale_moi_lay_toc_do_thang_nay(admin):
+    """Doanh số tính theo người bán trên hoá đơn: sale mới nhận khách tháng 12 nên 3 tháng 9–11 chưa có doanh số đứng tên —
+    lấy tốc độ bán tháng 12 (10tr trong 24 ngày → 12,9tr cả tháng) thay vì đề xuất 0."""
+    _seed()
+    add_user("sale.kq", role="sale", dept="SALE", sale_name="Sale Q")
+    with db.cursor() as con:
+        for cid in range(401, 406):
+            con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,created_date) VALUES(?,?,?,1,'Sale Q','2025-01-01 09:00:00')",
+                        (cid, f"KH{cid}", f"Khách {cid}"))
+        n = 9000
+        for cid in range(401, 406):
+            for m in ("2026-09", "2026-10", "2026-11"):
+                n += 1
+                con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,sold_by_name) VALUES(?,?,?,?,1,1e6,'Sale Y')",
+                            (n, f"HD{n}", cid, m + "-05 10:00:00"))
+            n += 1
+            con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,sold_by_name) VALUES(?,?,?,'2026-12-10 10:00:00',1,2e6,'Sale Q')",
+                        (n, f"HD{n}", cid))
+    db.set_meta("report_basis", "invoice")
+    r = {x["sale"]: x for x in admin.get("/api/kpi/suggest?ym=2027-01").json()["rows"]}["Sale Q"]
+    assert r["enough"] and r["hist_rev"] == round(10e6 / 24 * 31)
+    assert r["suggest"]["revenue_target"] == 18e6                       # 12,9tr × mùa vụ 1,2 × tăng trưởng 1,1 = 17,05tr → làm tròn lên
+    assert any("tốc độ bán tháng 12/2026" in x for x in r["reasons"])
