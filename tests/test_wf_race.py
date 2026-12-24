@@ -33,6 +33,7 @@ class San:
         for u in ("a", "b"):
             add_user(u, role="kho", dept="KHO", display_name=f"Người {u.upper()}")
         workflow._pcache.clear()
+        live._events.clear()                         # hàng đợi tối đa 300: chạy cả bộ kiểm tra thì đã đầy, đếm "thêm 1 tin" không tăng
         kho = {"type": "dept", "value": "KHO"}
         buoc = [{"name": "Soạn", "who": kho, "hours": 4, "mode": "do"}, {"name": "Duyệt", "who": kho, "hours": 4, "mode": "approve"},
                 {"name": "Chụp ảnh", "who": kho, "hours": 4, "mode": "do", "files": {"label": "Ảnh", "min": 1}},
