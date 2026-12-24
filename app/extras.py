@@ -1,4 +1,6 @@
 """KPI theo sale · Công việc & nhắc việc · Khách tiềm năng."""
+import math
+import re
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from . import db, reports, config
@@ -123,6 +125,128 @@ async def kpi_copy(request: Request, user=Depends(current_user)):
         con.execute(f"""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
                        SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?{lim}""", (dst, src) + lp)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Đề xuất KPI theo số liệu: doanh số, khách mới, khách có mua của từng sale cho một tháng
+def _m_add(d, k):
+    """Ngày đầu tháng cách d k tháng."""
+    m = d.month - 1 + k
+    return date(d.year + m // 12, m % 12 + 1, 1)
+
+
+def _m_range(d):
+    return d.isoformat(), (_m_add(d, 1) - timedelta(days=1)).isoformat()
+
+
+def _median(xs):
+    xs = sorted(xs)
+    if not xs:
+        return None
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def kpi_suggest(ym, growth=0.10, cap=0.50):
+    """Đề xuất chỉ tiêu tháng `ym` cho từng sale / trưởng nhóm, cùng cách tính số thực đạt với trang KPI (customers_by_sale).
+
+    * Theo lịch sử: doanh số 3 tháng trọn gần nhất (trọng số 0,5 · 0,3 · 0,2, tháng gần nhất nặng nhất), không thấp hơn trung bình
+      6 tháng; nhân hệ số mùa vụ (tháng này năm ngoái so với 3 tháng trước đó năm ngoái, toàn công ty, giới hạn 0,7 – 1,5) và tăng
+      trưởng mong muốn.
+    * Theo số khách: khách còn mua trong 6 tháng × tỉ lệ khách có mua mỗi tháng của mức chung công ty (trung vị các sale); nếu sale
+      đang thấp hơn mức chung thì nâng KH có mua lên, nhiều nhất `cap` so với hiện tại. Doanh số theo số khách = KH có mua đề xuất ×
+      doanh số / khách mua của chính sale × mùa vụ.
+    * Đề xuất doanh số = số lớn hơn của hai cách; khách mới = trung bình gần đây × tăng trưởng.
+    """
+    target = date.fromisoformat(ym + "-01")
+    cur = date.today().replace(day=1)
+    h1 = _m_add(min(target, cur), -1)                   # tháng trọn gần nhất trước tháng đặt chỉ tiêu
+    hs = [h1, _m_add(h1, -1), _m_add(h1, -2)]
+    get = lambda f, t: {r["sale"]: r for r in reports.customers_by_sale(f, t)}   # noqa: E731
+    mon = [get(*_m_range(m)) for m in hs]
+    six = get(_m_add(h1, -5).isoformat(), _m_range(h1)[1])
+    ly = get(*_m_range(_m_add(target, -12)))
+    ly3 = get(_m_add(h1, -14).isoformat(), _m_range(_m_add(h1, -12))[1])
+    rev_ly, rev_ly3 = sum(r["revenue"] for r in ly.values()), sum(r["revenue"] for r in ly3.values()) / 3
+    season = round(min(1.5, max(0.7, rev_ly / rev_ly3)), 2) if rev_ly > 0 and rev_ly3 > 0 else 1.0
+    ref = min(target, cur)
+    warm = {r["s"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} s, COUNT(*) n FROM customers c WHERE c.is_active=1
+        AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=c.id AND {reports.INV_OK} AND i.purchase_date >= ? AND i.purchase_date < ?)
+        GROUP BY 1""", ((ref - timedelta(days=180)).isoformat(), ref.isoformat()))}
+    targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
+    w = (0.5, 0.3, 0.2)
+    sales = kpi_sales()
+    base = {}
+    for s in sales:
+        rv = [m.get(s, {}).get("revenue", 0) or 0 for m in mon]
+        bu = [m.get(s, {}).get("buying_customers", 0) or 0 for m in mon]
+        nw = [m.get(s, {}).get("new_customers", 0) or 0 for m in mon]
+        base[s] = {"rev": rv, "buy": bu, "new": nw, "warm": warm.get(s, 0),
+                   "rev6": (six.get(s, {}).get("revenue", 0) or 0) / 6, "new6": (six.get(s, {}).get("new_customers", 0) or 0) / 6,
+                   "wrev": sum(a * b for a, b in zip(w, rv)), "wbuy": sum(a * b for a, b in zip(w, bu)),
+                   "wnew": sum(a * b for a, b in zip(w, nw)), "total": max([m.get(s, {}).get("total_customers", 0) or 0 for m in mon] + [0])}
+    acts = [b["wbuy"] / b["warm"] for b in base.values() if b["warm"] >= 20]
+    bench = _median(acts)
+    arpus = [sum(b["rev"]) / sum(b["buy"]) for b in base.values() if sum(b["buy"]) >= 10]
+    arpu_mid = _median(arpus) or 0
+    mlab = lambda d: f"{d.month:02d}/{d.year}"                       # noqa: E731
+    money = lambda v: f"{v / 1e6:,.1f} tr".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
+    rows = []
+    for s in sales:
+        b = base[s]
+        hist_rev = max(b["wrev"], b["rev6"])
+        if hist_rev <= 0 and not b["warm"] and not sum(b["buy"]):
+            rows.append({"sale": s, "enough": False, "warm": b["warm"], "total": b["total"], "hist": b,
+                         "current": {k: (targets.get(s) or {}).get(k) or 0 for k in ("revenue_target", "new_customers_target", "buying_customers_target")},
+                         "reasons": ["Chưa có doanh số / khách mua 6 tháng gần đây — chưa đủ dữ liệu để đề xuất, đặt theo kế hoạch riêng."]})
+            continue
+        act = b["wbuy"] / b["warm"] if b["warm"] else None
+        buy_hist = b["wbuy"] * (1 + growth)
+        pot = bench * b["warm"] if bench and b["warm"] else 0
+        buy_t = math.ceil(max(buy_hist, min(pot, b["wbuy"] * (1 + cap))))
+        arpu = sum(b["rev"]) / sum(b["buy"]) if sum(b["buy"]) else arpu_mid
+        rev_hist = hist_rev * season * (1 + growth)
+        rev_cust = buy_t * arpu * season
+        rev_t = math.ceil(max(rev_hist, rev_cust) / 1e6) * 1e6
+        new_t = math.ceil(max(b["wnew"], b["new6"]) * (1 + growth)) if max(b["wnew"], b["new6"]) > 0 else 0
+        cur_t = {k: (targets.get(s) or {}).get(k) or 0 for k in ("revenue_target", "new_customers_target", "buying_customers_target")}
+        why = [f"Doanh số {mlab(hs[2])} · {mlab(hs[1])} · {mlab(hs[0])}: {money(b['rev'][2])} · {money(b['rev'][1])} · {money(b['rev'][0])}"
+               f" (bình quân có trọng số {money(b['wrev'])}, trung bình 6 tháng {money(b['rev6'])}) → lấy {money(hist_rev)}."]
+        if season != 1:
+            why.append(f"Mùa vụ: tháng {target.month:02d} năm ngoái doanh số toàn công ty bằng {season * 100:.0f}% so với 3 tháng trước đó → nhân {season:.2f}.".replace(".", ",", 1))
+        why.append(f"Tăng trưởng mong muốn {growth * 100:.0f}% → theo lịch sử: {money(rev_hist)}.")
+        if b["warm"]:
+            line = f"{b['warm']} khách còn mua trong 6 tháng, mỗi tháng khoảng {b['wbuy']:.0f} khách mua ({(act or 0) * 100:.0f}%)"
+            if bench:
+                line += f", mức chung {bench * 100:.0f}%"
+                line += " → đang thấp hơn mức chung, nâng KH có mua" if pot > buy_hist else ""
+            why.append(line + f" → đề xuất {buy_t} khách có mua.")
+        why.append(f"Doanh số / khách mua {money(arpu)} → theo số khách: {buy_t} × {money(arpu)}" + (" × mùa vụ" if season != 1 else "") + f" = {money(rev_cust)}.")
+        why.append(f"Khách mới: trung bình gần đây {max(b['wnew'], b['new6']):.1f} khách/tháng × tăng trưởng → {new_t}.")
+        gap = {k: (round((cur_t[k] - v) / v, 4) if v and cur_t[k] else None)
+               for k, v in (("revenue_target", rev_t), ("new_customers_target", new_t), ("buying_customers_target", buy_t))}
+        if cur_t["revenue_target"] and gap["revenue_target"] is not None and gap["revenue_target"] <= -0.2:
+            why.append(f"KPI doanh số đang đặt {money(cur_t['revenue_target'])} — thấp hơn đề xuất {-gap['revenue_target'] * 100:.0f}%.")
+        rows.append({"sale": s, "enough": True, "warm": b["warm"], "total": b["total"], "activation": round(act, 4) if act else None,
+                     "arpu": round(arpu), "hist_rev": round(hist_rev), "rev_hist": round(rev_hist), "rev_cust": round(rev_cust),
+                     "revenue_ly": (ly.get(s) or {}).get("revenue", 0) or 0, "hist": b,
+                     "suggest": {"revenue_target": rev_t, "new_customers_target": new_t, "buying_customers_target": buy_t},
+                     "current": cur_t, "gap": gap, "reasons": why})
+    rows.sort(key=lambda r: -((r.get("suggest") or {}).get("revenue_target") or 0))
+    return {"ym": ym, "growth": growth, "cap": cap, "season": season, "bench": round(bench, 4) if bench else None,
+            "months": [m.strftime("%Y-%m") for m in hs], "rows": rows}
+
+
+@router.get("/kpi/suggest")
+def kpi_suggest_get(ym: str = None, growth: float = 10, cap: float = 50, user=Depends(current_user)):
+    """Đề xuất KPI theo số liệu cho tháng ym (growth, cap tính bằng %). Ai xem được trang KPI thì xem được đề xuất của người mình xem
+    được; lưu chỉ tiêu vẫn qua POST /kpi (kiểm quyền đặt chỉ tiêu ở đó)."""
+    ym = ym if ym and re.fullmatch(r"\d{4}-\d{2}", ym) else date.today().strftime("%Y-%m")
+    d = kpi_suggest(ym, max(0.0, min(1.0, growth / 100)), max(0.0, min(2.0, cap / 100)))
+    d["rows"] = [r for r in d["rows"] if allowed(user, r["sale"])]
+    ed = kpi_editable(user)
+    d["edit_sales"] = None if ed is None else sorted(ed)
+    return d
 
 
 # ===========================================================================

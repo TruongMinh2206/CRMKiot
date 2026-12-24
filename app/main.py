@@ -28,7 +28,7 @@ from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, t
 import time as _time  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 _RC, RC_TTL = {}, 120
-RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board")
+RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board", "/api/kpi/suggest")
 
 
 @app.middleware("http")
