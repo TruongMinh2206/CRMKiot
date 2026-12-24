@@ -33,7 +33,7 @@ def test_bao_cao_chi_hien_khi_co_quyen(dot):  # noqa: F811
     assert (n["report"], n["ops"], n["rounds"], n["ideas"]) == (False, False, False, None)
     assert dot.get(f"{L}/summary").status_code == 403                             # ẩn mục không thay cho kiểm quyền ở API
     b = nav(dot, "sep")
-    assert b["report"] and b["ops"] and b["rounds"] and b["ideas"] is None        # BGĐ xem, không duyệt
+    assert b["report"] and b["ops"] and b["rounds"] and b["ideas"] == 5           # BGĐ xử lý ban đầu mọi ý; duyệt lưu ý vẫn cần quản trị quy trình
     add_user("tpkho51", role="head", dept="KHO")
     workflow._pcache.clear()
     k = nav(dot, "tpkho51")

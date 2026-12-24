@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS wf_files (
   bytes INTEGER, by TEXT, at TEXT, removed TEXT, removed_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_wf_files ON wf_files(ticket_id, step);
--- Kinh nghiệm (app/lessons.py): đợt, người tham gia (chốt lúc tạo đợt), bài gửi nguyên văn (kind: lesson | improve)
+-- Bài Học (app/lessons.py): đợt, người tham gia (chốt lúc tạo đợt), bài gửi nguyên văn (kind: lesson | improve)
 CREATE TABLE IF NOT EXISTS ls_rounds (
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, event_id INTEGER, event_name TEXT, deadline TEXT,
   created TEXT, created_by TEXT, closed TEXT
@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS ls_posts (
   scope_key TEXT, hash TEXT, UNIQUE(username, scope_key, hash)
 );
 CREATE INDEX IF NOT EXISTS ix_ls_posts ON ls_posts(round_id, username);
+-- Bài đang viết dở, mỗi người một bản cho mỗi đợt (key: round:<id> | free); rev đổi sau mỗi lần lưu để không ghi đè nhau
+CREATE TABLE IF NOT EXISTS ls_drafts (username TEXT, key TEXT, round_id INTEGER, rev TEXT, data TEXT, at TEXT, PRIMARY KEY(username, key));
 -- LB AI phân tích bài chia sẻ (app/lessons_ai.py): lượt chạy của mỗi bài, và từng ý đề xuất chờ xét (state: pending; không tự ghi vào quy trình)
 CREATE TABLE IF NOT EXISTS ls_ai (
   post_id INTEGER PRIMARY KEY, status TEXT, run TEXT, at TEXT, by TEXT, done TEXT, error TEXT, model TEXT, mock INTEGER DEFAULT 0,
@@ -130,6 +132,12 @@ CREATE TABLE IF NOT EXISTS ls_audit (
 CREATE INDEX IF NOT EXISTS ix_ls_audit ON ls_audit(idea_id);
 -- Ý trùng đã gộp vào lưu ý của ý khác (into_id): không có lưu ý riêng, bài gốc và đề xuất gốc giữ nguyên
 CREATE TABLE IF NOT EXISTS ls_merges (idea_id INTEGER PRIMARY KEY, into_id INTEGER, at TEXT, by TEXT);
+-- Hỏi thêm người gửi về một ý (kind: ask | reply), và đề nghị sửa / tạo quy trình đang chờ BA (kind: edit | new; không tự sửa quy trình)
+CREATE TABLE IF NOT EXISTS ls_replies (id INTEGER PRIMARY KEY AUTOINCREMENT, idea_id INTEGER, kind TEXT, body TEXT, at TEXT, by TEXT);
+CREATE INDEX IF NOT EXISTS ix_ls_replies ON ls_replies(idea_id);
+CREATE TABLE IF NOT EXISTS ls_proposals (
+  idea_id INTEGER PRIMARY KEY, kind TEXT, tpl TEXT, tver INTEGER, step_id TEXT, step_name TEXT, title TEXT, body TEXT, at TEXT, by TEXT
+);
 
 -- Đề xuất (app/request.py): nhóm đề xuất (mẫu ô nhập + chuỗi duyệt), đề xuất, nhật ký / ý kiến duyệt, tệp đính kèm
 CREATE TABLE IF NOT EXISTS rq_groups (
@@ -618,6 +626,12 @@ def init():
                         ("campaign_entries", ("year_end TEXT",)),
                         ("campaign_transfers", ("lines TEXT",)),
                         ("pos_support", ("src TEXT",)),
+                        ("ls_posts", ("parts TEXT", "link TEXT")),             # các ý theo nhóm, liên kết quy trình / sự kiện (JSON); bài cũ để trống
+                        ("ls_ideas", ("src TEXT", "grp TEXT")),                # src: form = người gửi viết theo nhóm grp, body = cả bài cũ; trống = LB AI tách
+                        # BA xử lý đề nghị: status trống = chờ tiếp nhận; back = bước quay lại khi hết hoãn; reply = lý do người góp ý đọc được;
+                        # r… = quy trình / bước của kết quả; applied = đã áp dụng thực tế (khác với chỉ đóng đề nghị)
+                        ("ls_proposals", ("status TEXT", "owner TEXT", "back TEXT", "reply TEXT", "result TEXT", "rtpl TEXT", "rver INTEGER", "rstep_id TEXT",
+                                          "rstep_name TEXT", "applied INTEGER", "got_at TEXT", "start_at TEXT", "end_at TEXT", "applied_at TEXT")),
                         ("care_members", ("src TEXT",)),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),

@@ -178,9 +178,9 @@ def test_xem_phieu_theo_quyen_va_huy(client, admin):
     assert r.status_code == 400                                            # huỷ phải có lý do
     assert client.post(f"/api/wf/tickets/{tid}/move", json={"to": "fail", "rev": _t(tid)["rev"], "note": "Khách huỷ"}).status_code == 200
     login(client, "sale1")
-    assert client.post(f"/api/wf/tickets/{tid}/reopen", json={}).status_code == 403   # chỉ quản lý quy trình mở lại
+    assert client.post(f"/api/wf/tickets/{tid}/reopen", json={"rev": _t(tid)["rev"]}).status_code == 403   # chỉ quản lý quy trình mở lại
     login(client, "admin", "admin-test")
-    assert client.post(f"/api/wf/tickets/{tid}/reopen", json={}).status_code == 200
+    assert client.post(f"/api/wf/tickets/{tid}/reopen", json={"rev": _t(tid)["rev"]}).status_code == 200
     assert _t(tid)["status"] == "open"
 
 
@@ -193,11 +193,11 @@ def test_nhan_viec_va_giao_viec(client, admin):
     workflow.ingest()
     tid = db.one("SELECT id FROM wf_tickets")["id"]
     login(client, "kho1")
-    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"assignee": "kho2"}).status_code == 403
-    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"assignee": "kho1"}).status_code == 200
+    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"rev": _t(tid)["rev"], "assignee": "kho2"}).status_code == 403
+    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"rev": _t(tid)["rev"], "assignee": "kho1"}).status_code == 200
     assert _t(tid)["assignee"] == "kho1"
     login(client, "kho2")
-    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"assignee": "kho2"}).status_code == 403   # đã có người nhận
+    assert client.post(f"/api/wf/tickets/{tid}/assign", json={"rev": _t(tid)["rev"], "assignee": "kho2"}).status_code == 403   # đã có người nhận
 
 
 def test_tao_phieu_tay_va_sua_mau_len_phien_ban(client, admin):
@@ -346,25 +346,25 @@ def test_menu_phieu_sua_thong_tin_sua_han_chuyen_tiep(client, admin):
     tid = client.post("/api/wf/tickets", json={"tpl": "xld", "doc_code": "DH001"}).json()["id"]
     man = client.post("/api/wf/tickets", json={"tpl": "tt_tien", "title": "Thưởng Shop Hoa"}).json()["id"]
     # sửa thông tin chung: người tạo được sửa; phiếu KiotViet chỉ sửa nội dung, phiếu tay sửa được khách / tiền
-    assert client.post(f"/api/wf/tickets/{tid}/edit", json={"title": "Shop Hoa - giao gấp", "customer_name": "X", "amount": 1}).json()["ok"]
+    assert client.post(f"/api/wf/tickets/{tid}/edit", json={"rev": _t(tid)["rev"], "title": "Shop Hoa - giao gấp", "customer_name": "X", "amount": 1}).json()["ok"]
     t = _t(tid)
     assert (t["title"], t["customer_name"], t["amount"]) == ("Shop Hoa - giao gấp", "Shop Hoa", 1_500_000)
-    assert client.post(f"/api/wf/tickets/{man}/edit", json={"title": "Thưởng T12", "customer_name": "Shop Hoa", "amount": "250000"}).json()["ok"]
+    assert client.post(f"/api/wf/tickets/{man}/edit", json={"rev": _t(man)["rev"], "title": "Thưởng T12", "customer_name": "Shop Hoa", "amount": "250000"}).json()["ok"]
     assert (_t(man)["title"], _t(man)["amount"]) == ("Thưởng T12", 250_000)
-    assert client.post(f"/api/wf/tickets/{man}/edit", json={"title": "x", "amount": "abc"}).status_code == 400
+    assert client.post(f"/api/wf/tickets/{man}/edit", json={"rev": _t(man)["rev"], "title": "x", "amount": "abc"}).status_code == 400
     assert client.post(f"/api/wf/tickets/{man}/edit", json={"title": "x", "rev": 0}).status_code == 409
     log = db.one("SELECT note FROM wf_log WHERE ticket_id=? AND action='edit' ORDER BY id DESC", (man,))["note"]
     assert "Tổng tiền: — → 250.000 đ" in log and "Nội dung: Thưởng Shop Hoa → Thưởng T12" in log
     # sửa hạn: sale (không phải trưởng phòng / quản lý) không được; quản lý được, bắt buộc lý do, hạn phải ở tương lai
-    assert client.post(f"/api/wf/tickets/{tid}/due", json={"due": "2030-01-02T10:00", "note": "x"}).status_code == 403
+    assert client.post(f"/api/wf/tickets/{tid}/due", json={"rev": _t(tid)["rev"], "due": "2030-01-02T10:00", "note": "x"}).status_code == 403
     login(client, "kho1")
-    assert client.post(f"/api/wf/tickets/{man}/edit", json={"title": "y"}).status_code == 403
+    assert client.post(f"/api/wf/tickets/{man}/edit", json={"rev": _t(man)["rev"], "title": "y"}).status_code == 403
     login(client, "admin", "admin-test")
-    assert client.post(f"/api/wf/tickets/{tid}/due", json={"due": "2030-01-02T10:00"}).status_code == 400
-    assert client.post(f"/api/wf/tickets/{tid}/due", json={"due": "2020-01-02T10:00", "note": "x"}).status_code == 400
-    assert client.post(f"/api/wf/tickets/{tid}/due", json={"due": "2030-01-02T10:00", "note": "Khách hẹn"}).json()["ok"]
+    assert client.post(f"/api/wf/tickets/{tid}/due", json={"rev": _t(tid)["rev"], "due": "2030-01-02T10:00"}).status_code == 400
+    assert client.post(f"/api/wf/tickets/{tid}/due", json={"rev": _t(tid)["rev"], "due": "2020-01-02T10:00", "note": "x"}).status_code == 400
+    assert client.post(f"/api/wf/tickets/{tid}/due", json={"rev": _t(tid)["rev"], "due": "2030-01-02T10:00", "note": "Khách hẹn"}).json()["ok"]
     assert _t(tid)["due"].startswith("2030-01-02T10:00")
-    assert client.post(f"/api/wf/tickets/{tid}/due", json={"due": "", "note": "Bỏ hạn"}).json()["ok"]
+    assert client.post(f"/api/wf/tickets/{tid}/due", json={"rev": _t(tid)["rev"], "due": "", "note": "Bỏ hạn"}).json()["ok"]
     assert _t(tid)["due"] is None and not client.get(f"/api/wf/tickets/{tid}").json()["over"]
     # chuyển tiếp: phiếu mới ở quy trình khác cho cùng đơn, ghi lịch sử cả hai phiếu; không chuyển tiếp vào chính quy trình đó
     assert client.post("/api/wf/tickets", json={"tpl": "xld", "from_id": tid}).status_code == 400
@@ -498,10 +498,10 @@ def test_kiotviet_xuat_lai_hoa_don_sua_don_huy_don_thi_canh_bao(client, admin):
     assert workflow.ingest()["alert"] == 0                                 # không lặp cảnh báo
     assert workflow.ingest()["created"] == 0                               # hoá đơn xuất lại không sinh phiếu mới
     login(client, "sale1")
-    assert client.post(f"/api/wf/tickets/{tid}/alert", json={"note": "ok"}).status_code == 403   # bước kho, không phải việc của sale
+    assert client.post(f"/api/wf/tickets/{tid}/alert", json={"rev": _t(tid)["rev"], "note": "ok"}).status_code == 403   # bước kho, không phải việc của sale
     login(client, "kho1")
-    assert client.post(f"/api/wf/tickets/{tid}/alert", json={}).status_code == 400              # phải ghi đã xử lý thế nào
-    assert client.post(f"/api/wf/tickets/{tid}/alert", json={"note": "Đã đối chiếu, bỏ 1 hộp"}).json()["ok"]
+    assert client.post(f"/api/wf/tickets/{tid}/alert", json={"rev": _t(tid)["rev"]}).status_code == 400              # phải ghi đã xử lý thế nào
+    assert client.post(f"/api/wf/tickets/{tid}/alert", json={"rev": _t(tid)["rev"], "note": "Đã đối chiếu, bỏ 1 hộp"}).json()["ok"]
     assert _t(tid)["alert"] is None and workflow.ingest()["alert"] == 0   # đã xác nhận: không bật lại
     with db.cursor() as con:
         con.execute("UPDATE orders SET total=1600000 WHERE id=1")
@@ -733,7 +733,7 @@ def test_sale_xem_phieu_don_minh_ban_chi_xem(client, admin):
     card = next(c for c in client.get("/api/wf/board?tpl=xld").json()["tickets"] if c["id"] == tid)
     assert card["act"] is False and card["todo"] is False                      # chỉ xem
     assert client.get(f"/api/wf/tickets/{tid}").status_code == 200
-    assert client.post(f"/api/wf/tickets/{tid}/move", json={"action": "next"}).status_code == 403
+    assert client.post(f"/api/wf/tickets/{tid}/move", json={"rev": _t(tid)["rev"], "action": "next"}).status_code == 403
     login(client, "admin", "admin-test")
     assert admin.post("/api/wf/templates/xld", json={"cfg": {"sale_view": False}}).status_code == 200
     login(client, "sale1")
@@ -832,7 +832,7 @@ def test_chuyen_hang_loat_va_bao_cao(client, admin):
     login(client, "sale1")
     ids = [client.post("/api/wf/tickets", json={"tpl": "hoankho", "title": f"Khách {i}",
                                                 "fields": {"items": "1 x Kem", "reason": "Lỗi"}}).json()["id"] for i in range(2)]
-    r = client.post("/api/wf/bulk", json={"action": "next", "ids": ids}).json()   # tạo xong đã ở bước 2 của BGĐ
+    r = client.post("/api/wf/bulk", json={"action": "next", "ids": ids, "revs": {str(i): _t(i)["rev"] for i in ids}}).json()   # tạo xong đã ở bước 2 của BGĐ
     assert r["ok"] == 0 and len(r["errors"]) == 2 and "người khác" in r["errors"][0]["error"]
     assert client.post("/api/wf/bulk", json={"action": "fail", "ids": ids}).status_code == 400
     rep = admin.get("/api/wf/report?tpl=hoankho&days=30").json()
@@ -966,7 +966,7 @@ def test_cho_kho_sale_bgd_de_dung(client, admin):
     ov = client.get("/api/wf").json()
     x = next(t for t in ov["templates"] if t["code"] == "xld")
     assert x["auto"] is True and x["all"] is True and x["jam"]["step"] == xld["step"] and x["jam"]["open"] == 1
-    assert client.post(f"/api/wf/tickets/{xld['id']}/assign", json={"assignee": "sale1"}).status_code == 200
+    assert client.post(f"/api/wf/tickets/{xld['id']}/assign", json={"rev": _t(xld['id'])["rev"], "assignee": "sale1"}).status_code == 200
     ov = client.get("/api/wf").json()
     assert next(p for p in ov["people"] if p["username"] == "sale1")["load"] == 1
     rep = client.get("/api/wf/report?tpl=xld").json()

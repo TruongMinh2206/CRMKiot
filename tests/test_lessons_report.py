@@ -1,4 +1,4 @@
-"""Báo cáo đợt góp kinh nghiệm và Kho kinh nghiệm. Dữ liệu giả, AI là mô phỏng (tests/mock_lb_ai.py), không gọi mạng."""
+"""Báo cáo đợt góp bài học và Kho bài học. Dữ liệu giả, AI là mô phỏng (tests/mock_lb_ai.py), không gọi mạng."""
 import json
 
 import pytest
@@ -123,7 +123,7 @@ def test_quy_trinh_khong_duoc_xem_thi_chi_biet_trang_thai(dot):
 
 
 # ---------------------------------------------------------------------------
-# Kho kinh nghiệm
+# Kho bài học
 # ---------------------------------------------------------------------------
 def test_kho_khong_lo_nguon_va_ngung_thi_mat(dot):
     a = iid(dot.p[0])
@@ -166,7 +166,7 @@ def test_bgd_chi_xem(dot):
     assert q["readonly"] and q["targets"] == [] and q["total"] == 5                    # gồm cả bài tự do
     assert all(not x["can_edit"] and not x["can_close"] and "Chuẩn bị sự kiện" in x["why_ro"] for x in q["items"])
     assert {x["round_title"] for x in q["items"]} == {"Đợt thử", None}
-    assert dot.get(f"{L}/ideas").status_code == 403                                     # API duyệt không nới ra
+    assert dot.get(f"{L}/ideas").json()["readonly"]                                     # thấy hàng chờ để xử lý ban đầu, quyền duyệt không nới ra
     a = iid(dot.p[0])
     assert act(dot, a, "approve", who="sep").status_code == act(dot, a, "reject", who="sep", reason="x").status_code == 403
     assert login(dot, "sale1").get(f"{L}/ideas?view=1").status_code == 403

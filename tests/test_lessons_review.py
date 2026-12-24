@@ -99,8 +99,8 @@ def test_ba_y_ba_ket_qua_rieng(three):
 def test_quyen_xem_khong_phai_quyen_duyet(three):
     a = three.ids[0]
     x = card(three, a, "sep")                                   # BGĐ xem mọi bài nhưng chưa được chỉ định quản trị quy trình
-    assert not x["can_edit"] and not x["can_close"] and login(three, "sep").get(f"{L}/ideas").status_code == 403
-    assert three.get(L).json()["can"]["review"] is None
+    assert not x["can_edit"] and not x["can_close"] and login(three, "sep").get(f"{L}/ideas").status_code == 200
+    assert three.get(L).json()["can"]["review"] == 3 and login(three, "sale1").get(L).json()["can"]["review"] is None    # xử lý ban đầu được, duyệt thì không
     for who in ("sep", "sale1", "tpkho"):
         for ac in ("draft", "approve", "reject", "build"):
             assert act(three, a, ac, who=who, reason="x").status_code == 403, (who, ac)

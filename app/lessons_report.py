@@ -1,4 +1,4 @@
-"""Báo cáo một đợt góp kinh nghiệm (người quản lý) và Kho kinh nghiệm (mọi người). Chỉ đọc kết quả đã lưu: không gọi AI, không ghi gì.
+"""Báo cáo một đợt góp bài học (người quản lý) và Kho bài học (mọi người). Chỉ đọc kết quả đã lưu: không gọi AI, không ghi gì.
 
 Gom vấn đề lặp lại (_themes) cố ý bảo thủ, thà để rời còn hơn gom nhầm. Hai ý chỉ vào cùng một nhóm khi:
   - LB AI gắn cùng một bước, hoặc cùng chưa gắn bước nào; VÀ
@@ -70,8 +70,8 @@ def _join(groups, into):
 # ---------------------------------------------------------------------------
 # Báo cáo đợt
 # ---------------------------------------------------------------------------
-STATES = {"pending": "Chờ xét", "approved": "Đang áp dụng", "stale": "Cần xác minh lại", "merged": "Đã gộp", "build": "Chờ xây dựng", "rejected": "Từ chối",
-          "stopped": "Ngừng áp dụng"}
+STATES = {**{k: lessons_review.STATES[k] for k in ("pending", "ask", "noted", "improve")}, "approved": "Đang áp dụng",
+          **{k: lessons_review.STATES[k] for k in ("stale", "merged", "dup", "build", "done", "declined", "rejected")}, "stopped": "Ngừng áp dụng"}
 
 
 def _state(x):
@@ -90,8 +90,9 @@ def report(rid: int, dept: str = "", user=Depends(current_user)):
     posts = {p["id"]: p for p in S["posts"]}
     runs = {r["post_id"]: r for r in db.rows("SELECT post_id, status, mock FROM ls_ai") if r["post_id"] in posts}
     done = {i for i, r in runs.items() if r["status"] == "done"}
-    raw = [r for r in db.rows("SELECT * FROM ls_ideas ORDER BY post_id, no") if r["post_id"] in done]
-    ac = lessons_review.Access(user)
+    raw = [r for r in db.rows("SELECT * FROM ls_ideas ORDER BY post_id, no") if r["post_id"] in posts]
+    have = done | {r["post_id"] for r in raw}                                  # bài đã có ý: LB AI tách, hoặc người gửi viết theo nhóm
+    ac, props = lessons_review.Access(user), lessons_review._by("ls_proposals", [r["id"] for r in raw])
     L = []
     for r, x in zip(raw, lessons_review.cards(raw, posts, ac)):
         p, ap, mg = posts[r["post_id"]], x["applied"], x.get("merged")
@@ -99,8 +100,8 @@ def report(rid: int, dept: str = "", user=Depends(current_user)):
         # cards không phân biệt "đã ngừng" khi đích bị ẩn; trạng thái chung vẫn đúng là đã duyệt
         L.append({"id": x["id"], "post_id": p["id"], "user": p["username"], "name": p["name"], "dept": p["dept"], "quote": x["quote"], "issue": x["issue"],
                   "st": _state(x), "hidden": hidden, "target": None if hidden else (ap or mg or {}).get("target") or x["link"], "kind": x["status"],
-                  "new_name": x["new_name"], "ba": x["reason_out"] if x["state"] == "build" else None, "note": (ap or mg or {}).get("note"),
-                  "merged_off": bool(mg) and not mg["active"],
+                  "new_name": x["new_name"], "ba": ((x["prop"] or {}).get("body") or x["reason_out"]) if x["state"] == "build" else None, "note": (ap or mg or {}).get("note"),
+                  "merged_off": bool(mg) and not mg["active"], "real": r["state"] == "done" and lessons_review.real(ac.tpls, props.get(r["id"])),
                   "at": x["history"] and next((h["at"] for h in reversed(x["history"]) if h["action"] in ("approve", "verify")), None) or None,
                   "key": (r["tpl"], r["step_id"]) if r["step_id"] else None})
     themes = []
@@ -111,16 +112,16 @@ def report(rid: int, dept: str = "", user=Depends(current_user)):
     themes.sort(key=lambda t: (-t["people"], -t["times"]))
     people = {i: t["people"] for t in themes for i in t["ids"]}
     items = [{k: v for k, v in x.items() if k not in ("user", "key")} | {"people": people[x["id"]]} for x in L]
-    st = [runs[i]["status"] if i in runs else "" for i in posts]
+    st = ["done" if i in have else runs[i]["status"] if i in runs else "" for i in posts]
     return {"round": S["round"], "rounds": [{k: r[k] for k in ("id", "title", "closed")} for r in S["rounds"]], "depts": S["depts"],
             "posts": {"n": len(posts), "todo": sum(s != "done" for s in st), "error": st.count("error"), "empty": len(done - {x["post_id"] for x in L})},
-            "states": [{"key": k, "name": n, "n": sum(x["st"] == k for x in L)} for k, n in STATES.items()], "ideas": len(L),
+            "states": [{"key": k, "name": n, "n": sum(x["st"] == k for x in L)} for k, n in STATES.items()], "ideas": len(L), "res": S["res"],
             "applied_tpls": len({x["target"]["tpl"] for x in L if x["st"] == "approved" and x["target"]}), "hidden": sum(x["hidden"] for x in L),
             "mock": sum(bool(runs[i]["mock"]) for i in done), "themes": themes, "items": items, "rule": RULE}
 
 
 # ---------------------------------------------------------------------------
-# Kho kinh nghiệm
+# Kho bài học
 # ---------------------------------------------------------------------------
 def _ticket_steps(user, tpls):
     """Bước của các phiếu đang mở mà người này xem được: ngoài nhóm được xem quy trình vẫn thấy lưu ý của bước đó, như khi mở phiếu."""
@@ -162,27 +163,67 @@ def library(user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # Bài của tôi: từng ý đi tới đâu
 # ---------------------------------------------------------------------------
-MINE = {"sent": "Đã gửi", "pending": "Chờ xét", "applied": "Đã áp dụng", "merged": "Đã gộp", "build": "Chờ xây dựng", "rejected": "Chưa áp dụng",
+MINE = {"sent": "Đã gửi", "pending": "Chờ xét", "applied": "Đã áp dụng", "merged": "Đã gộp", "build": "Chờ BA xử lý", "rejected": "Chưa áp dụng",
+        "got": "BA đã tiếp nhận", "doing": "BA đang thực hiện", "hold": "BA tạm hoãn", "done": "BA đã xử lý xong", "ba_applied": "Đã áp dụng vào quy trình", "declined": "BA không thực hiện",
+        "ask": "Cần bạn bổ sung", "noted": "Đã ghi nhận", "improve": "Đang đề nghị cải tiến", "dup": "Trùng ý khác",
         "paused": "Tạm ngừng, chờ kiểm tra lại", "stopped": "Ngừng áp dụng"}
+
+
+KEPT = ("noted", "improve", "build", "done", "declined", "approved", "merged")          # người quản lý đã đọc và ghi nhận
+
+
+def stats(username):
+    """Số bài đã gửi, số ý, số ý được ghi nhận và số ý thực sự áp dụng của một người. Ý đã gộp tính theo ý gốc, ý trùng không tính thêm."""
+    tpls, notes, props = lessons_review._all_tpls(), lessons_review._by_all("ls_notes"), lessons_review._by_all("ls_proposals")
+    L = db.rows("""SELECT i.id, i.state, m.into_id FROM ls_ideas i JOIN ls_posts p ON p.id=i.post_id LEFT JOIN ls_merges m ON m.idea_id=i.id WHERE p.username=?""", (username,))
+    root = lambda r: r["into_id"] if r["state"] == "merged" and r["into_id"] else r["id"]  # noqa: E731
+    live = lambda r: lessons_review.real(tpls, props.get(r["id"])) if r["state"] == "done" else \
+        r["state"] in ("approved", "merged") and lessons_review._live(tpls, notes.get(root(r)))  # noqa: E731
+    return {"posts": db.one("SELECT COUNT(*) n FROM ls_posts WHERE username=?", (username,))["n"], "ideas": len(L),
+            "noted": len({root(r) for r in L if r["state"] in KEPT}), "applied": len({root(r) for r in L if live(r)})}
+
+
+def _ba_for_sender(user, tpls, p):
+    """Tiến độ và kết quả của BA cho người góp ý: không kèm tên BA, nội dung đề nghị hay ghi chú nội bộ; quy trình chỉ nêu tên khi họ được xem."""
+    st, tp = p["status"], tpls.get(p["rtpl"])
+    x = {"times": lessons_review._times(p), "reply": p["reply"] if st in ("hold", "declined") else None, "result": p["result"] if st == "done" else None,
+         "applied": lessons_review.real(tpls, p)}
+    if st == "done" and tp and tp["active"] == 1 and workflow.can_view(user, tp):
+        i, s = lessons_ai._step(tp, p["rstep_id"])
+        x.update(tpl=tp["code"], tpl_name=tp["name"], step_no=i + 1 if s else None, step_name=s["name"] if s else None)
+    return x
 
 
 @router.get("/mine/{pid}")
 def my_post(pid: int, user=Depends(current_user)):
     """Trạng thái từng ý trong bài của chính người hỏi. Chỉ trả câu trích từ bài đó, trạng thái, và lưu ý công khai nếu họ xem được ở kho;
-    không trả lý do, ghi chú BA, người duyệt, hay bất cứ gì của ý / bài khác."""
+    với đề nghị ở chỗ BA thì thêm các mốc, kết quả và lý do viết cho người góp ý. Không trả lý do nội bộ, ghi chú BA, người duyệt, hay bất cứ gì của ý / bài khác."""
     p = db.one("SELECT id FROM ls_posts WHERE id=? AND username=?", (pid, user["username"]))
     if not p:                                        # bài người khác và bài không có trả giống nhau
         raise HTTPException(404, "Không tìm thấy bài của bạn")
     tpls = lessons_review._all_tpls()
     seen = {n["idea_id"] for n in _visible(user, tpls)}
     run, out = db.one("SELECT status FROM ls_ai WHERE post_id=?", (pid,)), []
-    done = bool(run) and run["status"] == "done"
-    for r in db.rows("SELECT i.id, i.no, i.quote, i.state, m.into_id FROM ls_ideas i LEFT JOIN ls_merges m ON m.idea_id=i.id WHERE i.post_id=? ORDER BY i.no",
-                     (pid,)) if done else []:
+    L = db.rows("""SELECT i.id, i.no, i.quote, i.state, i.grp, m.into_id, (SELECT rev FROM ls_reviews v WHERE v.idea_id=i.id) rev
+                   FROM ls_ideas i LEFT JOIN ls_merges m ON m.idea_id=i.id WHERE i.post_id=? ORDER BY i.no""", (pid,))
+    props = lessons_review._by("ls_proposals", [r["id"] for r in L])
+    done = bool(L) or bool(run) and run["status"] == "done"
+    for r in L:
         n = db.one("SELECT * FROM ls_notes WHERE idea_id=?", (r["into_id"] or r["id"],)) if r["state"] in ("approved", "merged") else None
         st = r["state"] if r["state"] not in ("approved", "merged") else "stopped" if not n or not n["active"] else \
             "paused" if not lessons_review._live(tpls, n) else "merged" if r["state"] == "merged" else "applied"
+        p = props.get(r["id"]) if st in lessons_review.BA_STATES else None
+        if p and p["status"] and p["status"] != "wait":
+            st = "ba_applied" if lessons_review.real(tpls, p) else p["status"]
         x = {"no": r["no"], "quote": r["quote"], "status": st, "label": MINE[st]}
+        if p and p["status"] and p["status"] != "wait":
+            x["ba"] = _ba_for_sender(user, tpls, p)
+        if r["grp"]:
+            x["grp"] = r["grp"]
+        if th := db.rows("SELECT kind, body, at FROM ls_replies WHERE idea_id=? ORDER BY id", (r["id"],)):
+            x["thread"] = th                         # câu hỏi thêm và phần đã bổ sung; không kèm tên người hỏi
+        if st == "ask":
+            x.update(id=r["id"], rev=r["rev"])
         if st in ("applied", "merged") and n["idea_id"] in seen:
             i, s = lessons_ai._step(tpls[n["tpl"]], n["step_id"])
             x.update(note=n["body"], tpl_name=tpls[n["tpl"]]["name"], step_no=i + 1, step_name=s["name"])

@@ -7,6 +7,7 @@ Chỉ tạo BẢN ĐỀ XUẤT CHỜ XÉT (ls_ai, ls_ideas). Không ghi vào hư
     không cấp công cụ hay SQL cho mô hình. Che tên là cố gắng tối đa theo danh sách và mẫu câu, không bảo đảm tuyệt đối với chữ tự do.
   - Kết quả của mô hình không được tin sẵn: trích đoạn phải có đúng nguyên văn trong bài, quy trình + phiên bản + ID bước phải có trong
     danh mục đã gửi. Không khớp thì bỏ ý (trích sai) hoặc chờ phân loại (bước sai).
+  - Ý người gửi đã viết (ls_ideas.src) giữ nguyên mã và chữ: LB AI chỉ điền gợi ý vào ý chưa ai xét, không thêm ý trùng (_store).
   - Mỗi bài phân tích một lần: đã có kết quả thì trả lại, đang chạy thì không chạy thêm; chỉ khi lỗi mới chạy lại được.
   - Liên kết bước đi theo ID. Khi xem, so lại với quy trình hiện tại: bước đã bỏ / đổi nội dung thì chuyển thành cần xác minh.
 """
@@ -256,6 +257,37 @@ def mode():
     return "live" if db.get_meta("ai_key") else "nokey"
 
 
+def _fresh(con, pid):
+    """Các ý người gửi viết mà chưa ai xét hay lưu nháp: còn nhận gợi ý của LB AI."""
+    return [dict(r) for r in con.execute("""SELECT * FROM ls_ideas i WHERE post_id=? AND src IS NOT NULL AND state='pending'
+                                            AND NOT EXISTS(SELECT 1 FROM ls_reviews v WHERE v.idea_id=i.id) ORDER BY no""", (pid,))]
+
+
+def _store(con, pid, ideas):
+    """Ghi kết quả của LB AI. Bài đã có sẵn ý (người gửi viết theo nhóm, hoặc cả bài được đưa vào xử lý) thì chỉ điền gợi ý vào ý chưa xét."""
+    rows = [{**r, "flags": ",".join(r["flags"])} for r in ideas]
+    up = lambda i, r: con.execute(f"UPDATE ls_ideas SET {','.join(k + '=?' for k in r)} WHERE id=?", (*r.values(), i))  # noqa: E731
+    own, fresh = con.execute("SELECT src FROM ls_ideas WHERE post_id=? AND src IS NOT NULL", (pid,)).fetchone(), _fresh(con, pid)
+    if own and own["src"] == "form":
+        left = list(rows)
+        for i in fresh:
+            hit = [r for r in left if find_quote(i["quote"], r["quote"])]
+            if hit:
+                left = [r for r in left if r not in hit]
+                r = next((r for r in hit if r["kind"] == "step"), hit[0])
+                up(i["id"], {**{k: v for k, v in r.items() if k not in ("quote", "issue")}, "flags": ",".join(filter(None, [r["flags"], "multi" if len(hit) > 1 else ""]))})
+        return
+    if own and not fresh:                            # cả bài đã được người quản lý xét trong lúc LB AI chạy: giữ kết quả của người
+        return
+    if own and rows:                                 # cả bài chưa xét: ý đầu giữ mã cũ
+        up(fresh[0]["id"], {**rows.pop(0), "src": None})
+    elif not own:
+        con.execute("DELETE FROM ls_ideas WHERE post_id=?", (pid,))
+    for n, r in enumerate(rows, 2 if own else 1):
+        row = {**r, "post_id": pid, "no": n, "state": "pending"}
+        con.execute(f"INSERT INTO ls_ideas({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+
+
 def _run(run, post, user, sim):
     pid = post["id"]
     try:
@@ -274,10 +306,7 @@ def _run(run, post, user, sim):
         with db.cursor() as con:
             if con.execute("UPDATE ls_ai SET status='done', done=?, model=?, dropped=?, in_tok=?, out_tok=? WHERE post_id=? AND run=?",
                            (lessons._now(), model, dropped, tin, tout, pid, run)).rowcount:
-                con.execute("DELETE FROM ls_ideas WHERE post_id=?", (pid,))
-                for n, r in enumerate(ideas):
-                    row = {**r, "flags": ",".join(r["flags"]), "post_id": pid, "no": n + 1, "state": "pending"}
-                    con.execute(f"INSERT INTO ls_ideas({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+                _store(con, pid, ideas)
     except Exception:  # noqa: BLE001 — chạy nền: lỗi lạ cũng phải ghi lại, không để bài kẹt "đang chạy"
         log.exception("Phân tích bài chia sẻ %s lỗi", pid)
         _fail(run, pid, "Có lỗi khi phân tích, thử lại sau")
@@ -308,13 +337,14 @@ def _state(pid):
 
 
 WHY = {"bad_id": "LB AI chọn một bước không có thật nên CRM đã bỏ liên kết", "source": "LB AI chưa chắc, tạm gợi ý bước mà người viết góp ý",
-       "src_changed": "Nội dung bước đã đổi sau khi góp ý được gửi", "number": "Lưu ý có con số không nằm trong bài hay hướng dẫn, kiểm tra lại"}
+       "src_changed": "Nội dung bước đã đổi sau khi góp ý được gửi", "multi": "LB AI thấy nhiều vấn đề trong ý này, chỉ lấy một gợi ý",
+       "number": "Lưu ý có con số không nằm trong bài hay hướng dẫn, kiểm tra lại"}
 
 
 def _idea(r, tpls, user):
     """Một ý để hiển thị, so lại với quy trình hiện tại. status: linked | verify (cần xác minh) | new (chưa có quy trình) | unsure."""
     why = [WHY[f] for f in (r["flags"] or "").split(",") if f in WHY]
-    x = {k: r[k] for k in ("id", "no", "quote", "issue", "reason", "note", "new_name", "state")}
+    x = {k: r[k] for k in ("id", "no", "quote", "issue", "reason", "note", "new_name", "state", "src", "grp")}
     x.update(status=r["kind"], link=None)
     if r["step_id"]:
         tp = tpls.get(r["tpl"])
@@ -340,9 +370,9 @@ def detail(pid: int, user=Depends(current_user)):
     p = _post(pid, user)
     from . import lessons_review     # lessons_review dùng lại lessons_ai nên nạp ở đây
     a, ac = _state(pid), lessons_review.Access(user)
-    rows = db.rows("SELECT * FROM ls_ideas WHERE post_id=? ORDER BY no", (pid,)) if a and a["status"] == "done" else []
+    rows = db.rows("SELECT * FROM ls_ideas WHERE post_id=? ORDER BY no", (pid,))
     ideas = lessons_review.cards(rows, {pid: p}, ac)
-    return {"post": lessons._posts([p], ac.tpls)[0], "targets": ac.targets(), "mode": mode(), "admin": is_admin(user),
+    return {"post": lessons._posts([p], ac.tpls, user)[0], "targets": ac.targets(), "viewable": lessons_review.viewable(ac), "mode": mode(), "admin": is_admin(user),
             "ai": a and {**{k: a[k] for k in ("status", "at", "done", "error", "dropped")}, "mock": bool(a["mock"])},
             "ideas": ideas, "todo": sum(i["status"] != "linked" and i["state"] == "pending" for i in ideas)}
 
@@ -360,6 +390,8 @@ def analyze(pid: int, bg: BackgroundTasks, user=Depends(current_user)):
             raise HTTPException(409, "Phân tích bằng LB AI chưa bật" if m == "off" else "Chưa nhập khoá API cho trợ lý LB AI")
         run = uuid.uuid4().hex
         with db.cursor() as con:
+            if con.execute("SELECT 1 FROM ls_ideas WHERE post_id=? AND src IS NOT NULL", (pid,)).fetchone() and not _fresh(con, pid):
+                raise HTTPException(409, "Các ý của bài này đã được xử lý, không cần phân tích nữa")
             con.execute("INSERT OR REPLACE INTO ls_ai(post_id,status,run,at,by,mock) VALUES(?,'running',?,?,?,?)",
                         (pid, run, lessons._now(), user["username"], int(bool(sim))))
         _running.add(run)
