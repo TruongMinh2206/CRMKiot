@@ -135,6 +135,8 @@ input.f,select.f,textarea.f{padding:7px 10px;border:1px solid var(--border);bord
 .prog i.low{background:var(--s8)}.prog i.mid{background:var(--s4)}
 .catbar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:4px;min-width:90px;margin-left:auto;background:var(--surface-2)}.catbar i{display:block;height:100%}
 .catv:not(a){cursor:help;border-bottom:1px dotted var(--muted)}
+.poskd{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--kc);background:color-mix(in srgb,var(--kc) 13%,transparent);border:1px solid color-mix(in srgb,var(--kc) 35%,transparent)}
+.posr td:first-child{box-shadow:inset 4px 0 0 var(--kc)}.poskc i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--kc);margin-right:6px;vertical-align:middle}.poskc.on[style]{background:var(--kc);border-color:var(--kc);color:#fff}.poskc.on i{background:#fff}
 td.poscust{white-space:normal;min-width:200px;max-width:300px}td.poswrap{white-space:normal}.postbl tbody tr{cursor:pointer}.postbl tbody tr:hover td{background:var(--surface-3,var(--surface))}
 .catdot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:baseline}
 #custPop{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(4,146px);gap:8px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:0 12px 32px -6px rgba(15,23,42,.28);pointer-events:none}
@@ -1026,7 +1028,8 @@ tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:v
 .livet .uxav{margin-top:1px}
 .bntabs{align-items:center}.bnlbl{font-size:13px;font-weight:600;color:var(--muted)}.bnbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}.bnhead{margin:-4px 0 12px;font-size:15px}.bntools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.bntools #bnQ{flex:0 1 260px;min-width:180px}
 .bngrp{margin-bottom:12px}.bntbl td{vertical-align:middle}.bntbl .name{min-width:220px}.bntbl tr.bn-posted td:first-child{box-shadow:inset 3px 0 0 var(--good)}.bntbl tr.bn-sent td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
-.bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
+.bnproof{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:200px;border-radius:var(--r-sm)}.bnproof:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+tr.bnpick td{background:color-mix(in srgb,var(--brand) 9%,var(--surface))}.bnhint{color:var(--brand);font-weight:600;white-space:nowrap}.bnck{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.bnup{cursor:pointer}
 .bnth{position:relative;display:inline-block}.tdoproof{gap:10px}.tdoproof .bnth img,.tdoproof .bnpdf{width:102px;height:102px;object-position:top;font-size:16px}.tdoproof .bnth button{width:22px;height:22px;font-size:14px;top:-8px;right:-8px}.bnth img,.bnpdf{width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--border);display:grid;place-items:center;font-size:10px;font-weight:700;background:var(--surface-2)}
 .bnth button{position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:11px;line-height:1;cursor:pointer;padding:0}
 .bnlink{display:flex;gap:4px;align-items:center;min-width:240px}.bnlink .f{flex:1;min-width:0}.bnnote{min-width:140px;width:100%}
@@ -3787,13 +3790,15 @@ const POS_TAG={run:'info',done:'good',expired:'bad',stopped:''};
 const posDup=g=>g.dup>1?` <span class="tag warn" title="Có ${g.dup} khách trùng tên, đã chọn khách mua nhiều nhất — bấm Sửa để chọn đúng khách">trùng tên</span>`:'';
 const posCustRev=(n,v)=>`<div><span>${esc(n)}</span><b>${fmt(v||0)}</b></div>`;   // tên khách: doanh số từ ngày ghi nhận (cùng cách tính cột Đã bán)
 const posCustTxt=c=>c.linked?`<b>${esc(c.name)}</b>`:(c.group||[]).length?c.group.map(g=>`<b>${esc(g.name)}</b> <span class="small muted">(ghép từ tên "${esc(g.part)}")</span>${posDup(g)}`).join('<br>'):`${esc(c.name)} <span class="small muted">(chưa thấy trên KiotViet)</span>`;
+const POS_KC={store:'--s1',gift:'--s5',office:'--s2'};     // màu từng loại Hỗ trợ khách: đi điểm bán · tặng quà · lên VP ký HĐ
+const posKTag=(k,l)=>`<span class="poskd" style="--kc:var(${POS_KC[k]||'--muted'})">${esc(l)}</span>`;
 async function pos(){   // Hỗ trợ khách: tab trong trang Công việc
   if(!$('#posWrap'))return posGo();
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const m=$('#posWrap');if(!m)return;
   m.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:0 0 12px"><button class="btn primary" onclick="posEdit()">${ic('plus')} Thêm lần hỗ trợ</button>${can('manage')?`<button class="btn" onclick="posImport()">Nhập dữ liệu cũ</button>`:''}${can('export')?`<a class="btn" href="/api/pos/export/xlsx?${sq}" download>⬇ Excel</a>`:''}</div>`+
   `<div class="grid g4" id="posTiles"></div>
   <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="chips tkchips" id="posSt" style="margin:0"></div>
-    <select id="posKind" class="f" style="width:auto" aria-label="Loại hỗ trợ"><option value="">Mọi loại</option>${Object.entries(d.kinds).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <div class="chips tkchips" id="posKinds" style="margin:0" role="group" aria-label="Loại hỗ trợ"></div>
     <input id="posQ" class="f" style="width:240px" placeholder="Tìm khách / người phụ trách" aria-label="Tìm"><span id="posN" class="small muted"></span></div><div id="posT"></div></div>
   <details class="wkhow"><summary>Cách tính</summary><ul>
     <li><b>Tổng chi phí</b> = quà tặng (số lượng × đơn giá) + chi phí phát sinh (xăng xe, đón khách, ăn uống, hoa…).</li>
@@ -3801,21 +3806,23 @@ async function pos(){   // Hỗ trợ khách: tab trong trang Công việc
     <li><b>Doanh số sau hỗ trợ</b> = hoá đơn KiotViet của các khách đó từ ngày hỗ trợ, chỉ tính nhóm hàng đã chọn (mặc định nhóm hàng đã tặng: tặng gì tính doanh số hàng ấy), trừ hàng trả, không tính dòng hàng tặng 0 đồng.</li>
     <li>Đủ doanh thu cần bán → <b>Đạt</b> (ghi ngày đạt). Có đặt hạn mà quá hạn chưa đủ → <b>Hết hạn</b>.</li>
     <li>Khách ghi bằng tên (không chọn mã KiotViet): CRM ghép với khách KiotViet mang đúng tên đó, mỗi tên một khách (không tính khách kiểu "Team C &lt;tên&gt;"); trùng tên thì chọn khách mua nhiều nhất và gắn nhãn <b>trùng tên</b> để kiểm tra. Ô ghi nhiều người cách nhau " - " thì ghép từng người; doanh số của lần hỗ trợ = tổng các khách đó. Không thấy khách nào (vd KOC/KOL) thì chỉ tính chi phí.</li></ul></details>`;
-  $('#posKind').value=state.posF.kind;$('#posQ').value=state.posF.q;
-  $('#posKind').onchange=e=>{state.posF.kind=e.target.value;posDraw()};$('#posQ').oninput=e=>{state.posF.q=e.target.value;posDraw()};posDraw()}
+  $('#posQ').value=state.posF.q;
+  $('#posQ').oninput=e=>{state.posF.q=e.target.value;posDraw()};posDraw()}
 function posDraw(){const d=state.posD,F=state.posF,q=evNoAcc(F.q);
   // loại hỗ trợ + ô tìm: lọc cả số đếm trạng thái và các ô số liệu trên cùng (không chỉ bảng)
-  const B=d.rows.filter(r=>(!F.kind||r.kind===F.kind)&&(!q||evNoAcc(r.customers.map(c=>c.name+' '+c.code).join(' ')+' '+(r.owner||'')+' '+(r.title||'')+' '+r.sales.join(' ')).includes(q)));
+  const mq=r=>!q||evNoAcc(r.customers.map(c=>c.name+' '+c.code).join(' ')+' '+(r.owner||'')+' '+(r.title||'')+' '+r.sales.join(' ')).includes(q);
+  const B=d.rows.filter(r=>(!F.kind||r.kind===F.kind)&&mq(r));
   const L=B.filter(r=>!F.st||r.status===F.st);
   const cnt=k=>B.filter(r=>!k||r.status===k).length;
   const cost=L.reduce((a,r)=>a+(r.total||0),0),need=L.reduce((a,r)=>a+(r.target||0),0),rev=L.reduce((a,r)=>a+(r.revenue||0),0),pct=need?Math.round(rev/need*1000)/10:null;
   const scope=[F.kind?(d.kinds[F.kind]||F.kind):'',F.st?({run:'đang theo dõi',done:'đạt',expired:'hết hạn',stopped:'đã dừng'}[F.st]||''):'',q?'khớp ô tìm':''].filter(Boolean).join(' · ');
   $('#posTiles').innerHTML=[['Tổng chi phí',fmt(cost),`${L.length} lần hỗ trợ · ${L.filter(r=>r.status==='done').length} lần đã đạt`],['Doanh thu cần bán',fmt(need),'tổng chi phí × hệ số (mặc định 100)'],['Doanh số sau hỗ trợ',fmt(rev),'hoá đơn KiotViet, đúng nhóm hàng đã chọn'],['Tỷ lệ chuyển đổi',pct==null?'–':hv(pct)+'%','doanh số sau hỗ trợ ÷ doanh thu cần bán']].map(([h,v,t])=>`<div class="card tile"><h3>${h}${scope?` <span class="x">${esc(scope)}</span>`:''}</h3><div class="v">${v}</div><div class="d">${t}</div></div>`).join('');
   $('#posSt').innerHTML=[['','Tất cả'],['run','Đang theo dõi'],['done','Đạt'],['expired','Hết hạn'],['stopped','Đã dừng']].map(([k,l])=>`<button class="chip ${F.st===k?'on':''}" onclick="state.posF.st='${k}';posDraw()">${l} <span class="tkn">${cnt(k)}</span></button>`).join('');
+  $('#posKinds').innerHTML=[['','Mọi loại'],...Object.entries(d.kinds)].map(([k,l])=>`<button class="chip poskc ${F.kind===k?'on':''}" ${k?`style="--kc:var(${POS_KC[k]||'--muted'})"`:''} onclick="state.posF.kind='${k}';posDraw()">${k?'<i></i>':''}${l} <span class="tkn">${d.rows.filter(r=>(!k||r.kind===k)&&mq(r)).length}</span></button>`).join('');
   $('#posN').textContent=`${L.length} lần hỗ trợ`;
   const bar=r=>r.pct==null?'<span class="small muted">chưa có chi phí</span>':`<div class="row" style="gap:6px"><div class="prog" style="flex:1"><i class="${r.pct<30?'low':r.pct<100?'mid':''}" style="width:${Math.min(100,r.pct)}%"></i></div><b style="width:52px;text-align:right">${hv(r.pct)}%</b></div>${r.missing?`<div class="small muted">còn thiếu ${fmt(r.missing)}</div>`:''}`;
   $('#posT').innerHTML=L.length?`<div class="tablewrap"><table class="postbl"><thead><tr><th>Ngày · loại</th><th>Khách</th><th>Phụ trách</th><th class="r">Tổng chi phí</th><th class="r">Cần bán</th><th class="r">Đã bán</th><th style="min-width:160px">Tiến độ · trạng thái</th></tr></thead>
-    <tbody>${L.map(r=>`<tr tabindex="0" title="Bấm xem chi tiết" onclick="posOpen(${r.id})" onkeydown="if(event.key==='Enter')posOpen(${r.id})"><td class="small poswrap" style="max-width:120px">${dmy(r.day)}<div class="muted">${esc(r.kind_vn)}</div></td>
+    <tbody>${L.map(r=>`<tr tabindex="0" class="posr" style="--kc:var(${POS_KC[r.kind]||'--border'})" title="Bấm xem chi tiết" onclick="posOpen(${r.id})" onkeydown="if(event.key==='Enter')posOpen(${r.id})"><td class="small poswrap" style="max-width:150px">${dmy(r.day)}<div style="margin-top:3px">${posKTag(r.kind,r.kind_vn)}</div></td>
       <td class="poscust">${r.customers.map(posCustTxt).join('<br>')}${r.title?`<div class="small muted">${esc(r.title)}</div>`:''}</td>
       <td class="small poswrap" style="max-width:160px">${esc(r.owner||'')}${r.sales.length?`<div class="muted">khách của ${esc(r.sales.join(', '))}</div>`:''}</td>
       <td class="r">${fmt(r.total)}</td><td class="r">${fmt(r.target)}</td><td class="r"><b>${fmt(r.revenue)}</b></td>
@@ -3824,7 +3831,7 @@ function posDraw(){const d=state.posD,F=state.posF,q=evNoAcc(F.q);
 async function posOpen(id){const r=await api('/pos/'+id);
   const tb=(L,cols,empty)=>L.length?`<div class="tablewrap" style="max-height:320px"><table><thead><tr>${cols.map(([h,c])=>`<th class="${c||''}">${h}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
   const grp=[...r.brands,...(r.dqm?['Hàng độc quyền mới']:[])];
-  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(r.kind_vn)} · ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${posKTag(r.kind,r.kind_vn)} ${dmy(r.day)}</h2>${r.can_edit?`<button class="btn" onclick="posEdit(${r.id})">Sửa</button><button class="btn" onclick="posDel(${r.id})">Xoá</button>`:''}<button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <div class="poshero"><div class="posstat"><span>Cần bán</span><b>${fmt(r.target)}</b><small>${fmt(r.total)} × ${hv(r.factor)}${r.end_day?` · hạn ${dmy(r.end_day)}`:''}</small></div>
       <div class="posstat ${r.reached_at?'ok':''}"><span>Đã bán</span><b>${fmt(r.revenue)}</b><small>từ ${dmy(r.day)} đến nay</small></div>
       <div class="posstat ${r.reached_at?'ok':r.missing?'bad':''}"><span>${r.reached_at?'Đạt ngày':'Còn thiếu'}</span><b>${r.reached_at?dmy(r.reached_at):fmt(r.missing)}</b><small><span class="tag ${POS_TAG[r.status]}">${r.status_vn}</span></small></div>
@@ -4815,10 +4822,11 @@ function bnTeamHead(t,T){const by={};T.forEach(r=>{const k=r.sale||'(chưa gán)
   return `<div class="bnhd"><h3>${esc(t)}</h3><div class="bnsp bnsp-t">${st(T.filter(r=>r.sent).length,T.filter(r=>r.post_url).length,T.length)}</div></div>
    <div class="bnsales">${Object.entries(by).sort((a,b)=>b[1].n-a[1].n).map(([k,x])=>`<div class="bnsp"><b>${esc(k)}</b>${st(x.s,x.p,x.n)}</div>`).join('')}</div>`}
 function bnRow(r,i,open){const ed=open&&r.can_edit,dis=ed?'':'disabled';
-  return `<tr class="bn-${bnState(r)}"><td class="r">${i}</td><td class="name">${r.code?`<b>${esc(r.code)}</b> · `:''}${esc(r.name)}${r.customer_id?'':' <span class="tag">ngoài KiotViet</span>'}</td><td>${esc(r.sale||'')}</td>
-   <td><div class="bnproof"><label class="bnck"><input type="checkbox" ${r.sent?'checked':''} ${dis} onchange="bnSet(${r.id},{sent:this.checked})" aria-label="Đã gửi content"> ${r.sent?'Đã gửi':'Chưa'}</label>
+  const pk=ed&&state.bn&&state.bn.pick===r.id;
+  return `<tr class="bn-${bnState(r)}${pk?' bnpick':''}" data-bn="${r.id}"${ed?` onclick="bnPick(${r.id},this)"`:''}><td class="r">${i}</td><td class="name">${r.code?`<b>${esc(r.code)}</b> · `:''}${esc(r.name)}${r.customer_id?'':' <span class="tag">ngoài KiotViet</span>'}</td><td>${esc(r.sale||'')}</td>
+   <td><div class="bnproof"${ed?` tabindex="0" title="Bấm vào đây rồi Ctrl+V để dán ảnh chụp màn hình"`:''}><label class="bnck"><input type="checkbox" ${r.sent?'checked':''} ${dis} onchange="bnSet(${r.id},{sent:this.checked})" aria-label="Đã gửi content"> ${r.sent?'Đã gửi':'Chưa'}</label>
      ${r.proof.map(u=>`<span class="bnth"><a href="${esc(u)}" target="_blank" rel="noopener">${/\.pdf$/.test(u)?'<span class="bnpdf">PDF</span>':`<img src="${esc(u)}" alt="Ảnh minh chứng" loading="lazy">`}</a>${ed?`<button onclick="bnSet(${r.id},{proof_remove:'${esc(u)}'})" aria-label="Bỏ ảnh">×</button>`:''}</span>`).join('')}
-     ${ed?`<label class="btn small bnup" title="Tải ảnh chụp đã gửi content cho khách">📎 Ảnh<input type="file" accept="image/*,application/pdf" multiple hidden onchange="bnProof(${r.id},this)"></label>`:''}${r.sent&&!r.proof.length?'<span class="tag warn">thiếu ảnh</span>':''}</div></td>
+     ${ed?`<label class="btn small bnup" title="Tải ảnh lên — hoặc bấm vào dòng khách rồi Ctrl+V để dán ảnh chụp màn hình">📎 Ảnh<input type="file" accept="image/*,application/pdf" multiple hidden onchange="bnProof(${r.id},this)"></label>${pk?'<span class="small bnhint">Ctrl+V để dán ảnh</span>':''}`:''}${r.sent&&!r.proof.length?'<span class="tag warn">thiếu ảnh</span>':''}</div></td>
    <td><div class="bnlink"><input class="f" id="bnU${r.id}" value="${esc(r.post_url||'')}" placeholder="https://facebook.com/…" ${dis} onchange="bnSet(${r.id},{post_url:this.value})" aria-label="Link bài đăng">${r.post_url?`<a class="btn small" href="${esc(r.post_url)}" target="_blank" rel="noopener noreferrer" aria-label="Mở bài đăng">↗</a>`:''}</div></td>
    <td><input class="f bnnote" value="${esc(r.note||'')}" ${dis} onchange="bnSet(${r.id},{note:this.value})" aria-label="Ghi chú"></td>
    <td>${ed?`<button class="btn small" onclick="bnDel(${r.id})" aria-label="Xoá khỏi chiến dịch">🗑</button>`:''}</td></tr>`}
@@ -4828,9 +4836,20 @@ function bnSales(all){const by={};all.forEach(r=>{const k=r.sale||'(chưa gán)'
    ${L.map(([s,x])=>`<tr><td>${esc(s)}</td><td>${esc(x.team)}</td><td class="r">${x.n}</td><td class="r">${x.s}</td><td class="r">${x.p}</td><td class="r"><b>${Math.round(100*x.p/x.n)}%</b></td></tr>`).join('')}</tbody></table></div></div>`}
 async function bnSet(id,body){const S=state.bn,a=document.activeElement;if(a&&a.id&&a.id!=='bnU'+id)S.focus=a.id;
   try{const r=await api(`/banner/row/${id}`,{method:'POST',body,quiet:true});const L=state.bnD.rows,i=L.findIndex(x=>x.id===id);if(r.row&&i>=0)L[i]=r.row;toast('Đã lưu')}catch(e){}bnDraw()}
-async function bnProof(id,inp){const F=[...inp.files];if(!F.length)return;toast('Đang tải ảnh…','busy');
-  try{for(const f of F){const url=await fUpload(f);const r=await api(`/banner/row/${id}`,{method:'POST',body:{proof_add:url},quiet:true});const L=state.bnD.rows,i=L.findIndex(x=>x.id===id);if(r.row&&i>=0)L[i]=r.row}toast('Đã lưu ảnh minh chứng')}
+function bnPick(id,tr){const S=state.bn;if(!S||S.pick===id)return;S.pick=id;
+  document.querySelectorAll('tr.bnpick').forEach(x=>{x.classList.remove('bnpick');const h=x.querySelector('.bnhint');if(h)h.remove()});
+  if(tr){tr.classList.add('bnpick');const u=tr.querySelector('.bnup');if(u&&!tr.querySelector('.bnhint'))u.insertAdjacentHTML('afterend','<span class="small bnhint">Ctrl+V để dán ảnh</span>')}}
+function bnProof(id,inp){return bnProofFiles(id,[...inp.files])}
+async function bnProofFiles(id,F){if(!F.length)return;toast('Đang tải ảnh…','busy');
+  try{for(const f of F){const url=await fUpload(f,1400,.78);const r=await api(`/banner/row/${id}`,{method:'POST',body:{proof_add:url},quiet:true});const L=state.bnD.rows,i=L.findIndex(x=>x.id===id);if(r.row&&i>=0)L[i]=r.row}toast('Đã lưu ảnh minh chứng')}
   catch(e){toast(e.message||'Không tải được ảnh','err')}bnDraw()}
+// Ctrl+V ở tab Chiến dịch banner: dán thẳng ảnh chụp màn hình (Zalo…) vào dòng khách đang chọn, không phải lưu ra tệp
+document.addEventListener('paste',e=>{if(state.page!=='tasks'||!state.tk||state.tk.tab!=='bn'||!state.bnD||$('#modal').classList.contains('open'))return;
+  const F=[...((e.clipboardData||{}).files||[])].filter(f=>/^image\//.test(f.type));if(!F.length)return;
+  const a=document.activeElement;if(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!/^(checkbox|radio|button|file)$/.test(a.type))))return;   // đang gõ ô chữ: để dán chữ bình thường
+  const tr=a&&a.closest&&a.closest('tr[data-bn]'),id=tr?+tr.dataset.bn:state.bn&&state.bn.pick,r=id&&state.bnD.rows.find(x=>x.id===id);
+  e.preventDefault();if(!r||!r.can_edit)return toast('Bấm chọn dòng khách trước, rồi Ctrl+V để dán ảnh','err');
+  bnProofFiles(r.id,F.map((f,i)=>new File([f],'anh-dan-'+Date.now()+'-'+i+'.png',{type:f.type})))});
 async function bnDel(id){const r=state.bnD.rows.find(x=>x.id===id);if(!confirm(`Xoá “${r.name}” khỏi chiến dịch này?`))return;await api(`/banner/row/${id}/delete`,{method:'POST',body:{}});bnLoad()}
 function bnCamp(c){c=c||{};const has=c.id&&state.bnD.rows.length;
   evModal(`<h2>${c.id?'Sửa chiến dịch':'Chiến dịch mới'}</h2><label class="lb">Tên chiến dịch<input class="f" id="bcN" value="${esc(c.name||'')}" placeholder="VD: Chiến dịch Hàn Quốc T4"></label>
@@ -6464,7 +6483,7 @@ function tkDraw(){
   else body='<div class="card" id="tkHist"><div class="empty">Đang tải…</div></div>';
   const P=window._tkP,who=P.people.length>1?`<select id="tkWho" class="f" aria-label="Xem việc của" onchange="state.tkWho=this.value;tasks()"><option value="" ${state.tkWho===''?'selected':''}>${P.all?'Tất cả mọi người':'Cả team'}</option><option value="${esc(P.me)}" ${state.tkWho===P.me?'selected':''}>Việc của tôi</option>${P.people.filter(p=>p.value!==P.me).map(p=>`<option value="${esc(p.value)}" ${state.tkWho===p.value?'selected':''}>${esc(p.label)}</option>`).join('')}</select>`:'';
   $('#main').innerHTML=topbar('Công việc',{dates:false,sale:S.tab==='pos',extra:S.tab==='bn'||S.tab==='td'||S.tab==='pos'?'':who+'<button class="btn primary" onclick="newTask()">＋ Thêm việc</button>'})+
-    `<p class="tkhelp">${S.tab==='td'?'To-do list hằng ngày của sale: báo việc đã làm kèm ảnh minh chứng, kế toán / trưởng nhóm soát và chấm ĐẠT / CHƯA ĐẠT.':S.tab==='pos'?'Mỗi lần đi điểm bán, tặng quà trải nghiệm, mời khách lên VP ký HĐ: ghi chi phí và theo dõi doanh số khách mua lại sau đó. Số lần làm trong tháng tính vào KPI tổng hợp của người phụ trách.':S.tab==='bn'?'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng.':`Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
+    `<p class="tkhelp">${S.tab==='td'?'To-do list hằng ngày của sale: báo việc đã làm kèm ảnh minh chứng, kế toán / trưởng nhóm soát và chấm ĐẠT / CHƯA ĐẠT.':S.tab==='pos'?'Mỗi lần đi điểm bán, tặng quà trải nghiệm, mời khách lên VP ký HĐ: ghi chi phí và theo dõi doanh số khách mua lại sau đó. Số lần làm trong tháng tính vào KPI tổng hợp của người phụ trách.':S.tab==='bn'?'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng. Ảnh minh chứng: bấm vào dòng khách rồi Ctrl+V để dán ảnh chụp màn hình, không cần lưu ra tệp.':`Việc cần làm với khách hàng. Làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> bên trái để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
     <div class="tktabs" role="tablist">${T.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="tkTab('${k}')">${l}${n==null?'':`<span class="tkn">${n}</span>`}</button>`).join('')}</div>${body}`;
   bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad();if(S.tab==='bn')bnLoad();if(S.tab==='td')tdoLoad();if(S.tab==='pos')pos()}
 function tkRow(t){const d=tkDays(t.due_date),lbl=d<0?`Trễ ${-d} ngày`:d===0?'Hôm nay':d===1?'Ngày mai':dmy(t.due_date),cls=d<0?'bad':d===0?'warn':'',ph=tkPhone(t.contact_number||t.lead_phone);
