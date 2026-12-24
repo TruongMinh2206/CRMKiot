@@ -126,3 +126,52 @@ def test_ghi_lich_su_doi_sale(admin):
     assert sync.log_sale_moves([(1, None, "Sale B")], "kiot") == 0             # khách mới chưa có sale
     assert sync.log_sale_moves([(i, "Sale B", "Sale C") for i in range(400)], "kiot") == 0   # đổi hàng loạt
     assert sync.log_sale_moves([(2, "Sale B", "Sale C")], "kiot") == 1
+
+
+def test_so_voi_ky_truoc_va_danh_gia(admin):
+    """Kỳ 24/11 – 23/12 so với 30 ngày ngay trước (25/10 – 23/11), cùng danh sách khách đang phụ trách — khớp cột "Kỳ trước"
+    ở Khách theo sale. Sale B: doanh số khách giảm, không còn khách mới tự phát triển (kỳ trước có KH4), khách có mua tăng → −1,
+    Ổn định. Sale C: chỉ doanh số khách giảm (5tr → 2tr) → Ổn định. Tài khoản sale (CRM) đánh dấu is_sale; thứ tự team theo Cài đặt."""
+    _seed()
+    add_user("sale.hb", role="sale", dept="SALE", sale_name="Sale B")
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team,position) VALUES('Sale C','Bắc',2),('Sale B','Nam',1)")
+    q = "from=2026-11-24&to=2026-12-23"
+    d = admin.get(f"/api/report/handover?{q}").json()
+    assert d["prev"] == {"from": "2026-10-25", "to": "2026-11-23"}
+    assert d["team_order"].index("Nam") < d["team_order"].index("Bắc")
+    R = {r["sale"]: r for r in d["rows"]}
+    b, c = R["Sale B"], R["Sale C"]
+    assert (b["buyers"], b["buyers_p"], b["rev_s"], b["rev_s_p"], b["rev_o"], b["rev_o_p"]) == (6, 4, 6e6, 11e6, 7e6, 10e6)
+    assert (b["own_new"], b["own_new_p"], b["share"], b["share_p"]) == (0, 1, round(6 / 13, 4), round(11 / 21, 4))
+    assert b["status"] == "stable" and b["score"] == -1 and b["is_sale"] and not c["is_sale"] and len(b["why"]) == 3
+    assert b["why"][0].startswith("▼ Doanh số khách đang phụ trách giảm 38%") and any(x.startswith("▲ Khách có mua tăng 50%") for x in b["why"])
+    assert (c["status"], c["score"], c["why"]) == ("stable", -1, ["▼ Doanh số khách đang phụ trách giảm 60% so kỳ trước"])
+    assert d["totals"]["share_p"] == round(11 / 26, 4)                      # 11tr sale tự bán / (11 + 10 + 5)tr khách của B, C
+    for basis in ("customer", "invoice"):                                     # khớp "Kỳ trước" ở Khách theo sale
+        db.set_meta("report_basis", basis)
+        k = {r["sale"]: r for r in admin.get(f"/api/report/sales?{q}&_={basis}").json()}["Sale B"]
+        assert k["buying_customers_prev"] == b["buyers_p"]
+        assert k["revenue_prev"] == b["rev_s_p"] + (b["rev_o_p"] if basis == "customer" else b["rev_x_p"])
+
+
+def test_danh_gia_phat_trien_va_bo_dao_dong_nho():
+    g = {"rev_s": 12e6, "rev_s_p": 10e6, "rev_o": 4e6, "rev_o_p": 5e6, "buyers": 10, "buyers_p": 8, "own_new": 2, "own_new_p": 1,
+         "up": 2, "keep": 1, "down": 0, "stop": 0, "shared": 0}
+    reports.ho_status(g)
+    assert (g["status"], g["score"], len(g["why"])) == ("grow", 4, 4) and g["share"] == 0.75
+    g = {"rev_s": 9e6, "rev_s_p": 2e6, "rev_o": 1e6, "rev_o_p": 12e6, "buyers": 6, "buyers_p": 9, "own_new": 0, "own_new_p": 0,
+         "up": 1, "keep": 0, "down": 6, "stop": 2, "shared": 0}
+    reports.ho_status(g)                                  # tự bán 90% (kỳ trước 14%) vì mới nhận khách, nhưng khách mua ít đi
+    assert (g["status"], g["score"]) == ("warn", -3)
+    g = {"rev_s": 1.5e6, "rev_s_p": 1e6, "rev_o": 0, "rev_o_p": 0, "buyers": 3, "buyers_p": 2, "own_new": 0, "own_new_p": 0,
+         "up": 0, "keep": 0, "down": 1, "stop": 0, "shared": 0}
+    reports.ho_status(g)                                  # +50% nhưng chỉ lệch 0,5tr / 1 khách: bỏ qua; 1 khách được chia giảm
+    assert (g["status"], g["score"]) == ("stable", -1)
+    g = {"rev_s": 8e6, "rev_s_p": 10e6, "rev_o": 0, "rev_o_p": 5e6, "buyers": 12, "buyers_p": 8, "own_new": 3, "own_new_p": 1,
+         "up": 0, "keep": 0, "down": 0, "stop": 0, "shared": 0}
+    reports.ho_status(g)                                  # +2 nhưng doanh số khách giảm 47%: chưa xếp Phát triển
+    assert (g["status"], g["score"]) == ("stable", 1)
+    g.update({"rev_s": 20e6, "buyers": 5, "own_new": 0, "down": 3})
+    reports.ho_status(g)                                  # −3 nhưng doanh số khách tăng: chưa xếp Cần chú ý
+    assert (g["status"], g["score"]) == ("stable", -2)

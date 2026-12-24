@@ -1570,6 +1570,60 @@ def debt_ratio_customers(sale=None, ym=None):
 HO_LIST_MAX = 1500
 
 
+def ho_status(g):
+    """Đánh giá một sale cho trang Chia khách, so với kỳ trước cùng độ dài, trên cùng danh sách khách đang phụ trách: mỗi tín hiệu
+    tốt +1, xấu −1 — doanh số khách (ai bán cũng tính: khách còn mua như trước không; ±5%, lệch ít nhất 1 triệu), khách có mua (±5%,
+    lệch ít nhất 2 khách), khách mới tự phát triển, khách được chia trong kỳ (giữ / tăng nhiều hơn hay giảm / ngừng / người khác
+    vẫn bán nhiều hơn). Từ +2: Phát triển; từ −2: Cần chú ý; còn lại: Ổn định — doanh số khách giảm thì không xếp Phát triển,
+    tăng thì không xếp Cần chú ý (doanh số là chỉ số chính).
+    Không chấm theo doanh số sale tự bán / % sale tự bán (chỉ để xem): sale vừa nhận khách thì hai số này luôn tăng vọt vì trước
+    đó leader bán — là kết quả của việc chia khách, không phải sale bán tốt hơn."""
+    pc = lambda v: f"{v * 100:.0f}%".replace(".", ",")              # noqa: E731
+    share = lambda a, b: a / (a + b) if a + b > 0.5 else None      # noqa: E731
+    g["share"], g["share_p"] = share(g["rev_s"], g["rev_o"]), share(g["rev_s_p"], g["rev_o_p"])
+    ups, downs, why = 0, 0, []
+
+    def comp(label, a, b, least):                # lệch từ 5% và ít nhất `least` (bỏ dao động nhỏ); trả +1 / −1 / 0
+        nonlocal ups, downs
+        if abs(a - b) < least:
+            return 0
+        if b > 0.5:
+            c = (a - b) / b
+            if c >= 0.05:
+                ups += 1
+                why.append(f"▲ {label} tăng {pc(c)} so kỳ trước")
+                return 1
+            if c <= -0.05:
+                downs += 1
+                why.append(f"▼ {label} giảm {pc(-c)} so kỳ trước")
+                return -1
+        elif a > 0.5:
+            ups += 1
+            why.append(f"▲ {label}: kỳ trước chưa có, kỳ này có")
+            return 1
+        return 0
+    rev = comp("Doanh số khách đang phụ trách", g["rev_s"] + g["rev_o"], g["rev_s_p"] + g["rev_o_p"], 1e6)
+    comp("Khách có mua", g["buyers"], g["buyers_p"], 2)
+    if g["own_new"] > g["own_new_p"]:
+        ups += 1
+        why.append(f"▲ Khách mới tự phát triển {g['own_new']} (kỳ trước {g['own_new_p']})")
+    elif g["own_new"] < g["own_new_p"]:
+        downs += 1
+        why.append(f"▼ Khách mới tự phát triển {g['own_new']} (kỳ trước {g['own_new_p']})")
+    good, bad = g["up"] + g["keep"], g["down"] + g["stop"] + g["shared"]
+    if good > bad:
+        ups += 1
+        why.append(f"▲ Khách được chia: {good} giữ / tăng, {bad} giảm / ngừng")
+    elif bad > good:
+        downs += 1
+        why.append(f"▼ Khách được chia: {bad} giảm / ngừng / người khác vẫn bán, {good} giữ / tăng")
+    g["score"] = ups - downs
+    g["status"] = "grow" if g["score"] >= 2 and rev >= 0 else "warn" if g["score"] <= -2 and rev <= 0 else "stable"
+    g["why"] = why or ["Chưa có thay đổi đáng kể so với kỳ trước"]
+    for k in ("share", "share_p"):
+        g[k] = round(g[k], 4) if g[k] is not None else None
+
+
 def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     """Chia khách — khách của từng sale nằm ở đâu, khách được chia có được sale khai thác không.
 
@@ -1589,20 +1643,30 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     t = (to_d or today.isoformat())[:10]
     f = (from_d or today.replace(day=1).isoformat())[:10]
     churn = config.CHURN_DAYS
+    span = (date.fromisoformat(t) - date.fromisoformat(f)).days + 1
+    pt = (date.fromisoformat(f) - timedelta(days=1)).isoformat()
+    pf = (date.fromisoformat(f) - timedelta(days=span)).isoformat()
     custs = {c["id"]: c for c in db.rows(
         f"SELECT c.id, c.code, c.name, {sale_expr()} sale FROM customers c WHERE c.is_active=1 {sf}", sp)}
-    invs, buy = {}, set()
+    invs, buy, buy_p = {}, set(), set()
     for r in db.rows(f"""SELECT i.customer_id cid, substr(i.purchase_date,1,10) d, {inv_seller("i")} s, COALESCE(i.net_total, i.total) v
             FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} AND c.is_active=1 {sf}
             ORDER BY i.customer_id, i.purchase_date""", sp):
         if f <= r["d"] <= t:
             buy.add(r["cid"])                        # KH có mua trong kỳ: đếm như Khách theo sale (cả đơn 0 đồng)
+        elif pf <= r["d"] <= pt:
+            buy_p.add(r["cid"])
         if (r["v"] or 0) > 0:                        # đơn 0 đồng (quà tặng) không tính là mua / đổi người bán
             invs.setdefault(r["cid"], []).append(r)
-    rev_x = {r["s"]: r["v"] or 0 for r in db.rows(   # sale bán cho khách của người khác (khách theo sale khác / chưa gán)
-        f"""SELECT {inv_seller("i")} s, SUM(COALESCE(i.net_total, i.total)) v FROM invoices i JOIN customers c ON c.id=i.customer_id
+    rx_sql = f"""SELECT {inv_seller("i")} s, SUM(COALESCE(i.net_total, i.total)) v FROM invoices i JOIN customers c ON c.id=i.customer_id
             WHERE {INV_OK} AND c.is_active=1 AND substr(i.purchase_date,1,10) BETWEEN ? AND ?
-              AND {inv_seller("i")} <> {sale_expr()} GROUP BY 1""", (f, t))}
+              AND {inv_seller("i")} <> {sale_expr()} GROUP BY 1"""
+    rev_x = {r["s"]: r["v"] or 0 for r in db.rows(rx_sql, (f, t))}      # sale bán cho khách của người khác (khách theo sale khác / chưa gán)
+    rev_x_p = {r["s"]: r["v"] or 0 for r in db.rows(rx_sql, (pf, pt))}
+    sales = {r["s"] for r in db.rows("""SELECT TRIM(sale_name) s FROM crm_users WHERE role IN ('sale','lead') AND COALESCE(active,1)=1
+                                        AND COALESCE(sale_name,'')<>''""")}
+    team_order = [r["team"] for r in db.rows("""SELECT TRIM(team) team, MIN(COALESCE(position,0)) p FROM teams
+                                                WHERE TRIM(COALESCE(team,''))<>'' GROUP BY 1 ORDER BY 2, 1""")]
     logs = {}
     for r in db.rows("SELECT customer_id cid, old_sale, new_sale, substr(at,1,10) d FROM cust_sale_log ORDER BY at, id"):
         logs.setdefault(r["cid"], []).append(r)
@@ -1618,7 +1682,9 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
                                   "buyers": 0, "rev_s": 0, "rev_o": 0, "rev_x": rev_x.get(s, 0),  # trong kỳ: sale bán / người khác bán / bán khách khác
                                   "n": 0, "from": {}, "eval": 0, "before_m": 0, "after_m": 0,       # khách được chia trong kỳ
                                   "up": 0, "keep": 0, "down": 0, "stop": 0, "new": 0, "shared": 0,
-                                  "pending": 0, "own_new": 0, "own_active": 0, "sellers": {}})
+                                  "pending": 0, "own_new": 0, "own_active": 0, "sellers": {},
+                                  "is_sale": s in sales, "buyers_p": 0, "rev_s_p": 0, "rev_o_p": 0,           # kỳ trước cùng độ dài
+                                  "rev_x_p": rev_x_p.get(s, 0), "own_new_p": 0})
 
     for cid, c in custs.items():
         S = c["sale"]
@@ -1630,8 +1696,12 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
         per = [r for r in L if f <= r["d"] <= t]
         if cid in buy:
             g["buyers"] += 1
+        g["buyers_p"] += 1 if cid in buy_p else 0
         for r in per:
             g["rev_s" if r["s"] == S else "rev_o"] += r["v"]
+        for r in L:
+            if pf <= r["d"] <= pt:
+                g["rev_s_p" if r["s"] == S else "rev_o_p"] += r["v"]
         if not L:
             g["never"] += 1
             continue
@@ -1641,6 +1711,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
         if idx == 0:                                 # đơn đầu tiên đã do chính sale này bán
             g["own"] += 1
             g["own_active"] += 1 if (today - D(L[-1]["d"])).days <= churn else 0
+            g["own_new_p"] += 1 if pf <= L[0]["d"] <= pt else 0
             if f <= L[0]["d"] <= t:
                 g["own_new"] += 1
                 own_new.append({"id": cid, "code": c["code"], "name": c["name"], "sale": S, "first": L[0]["d"],
@@ -1726,13 +1797,18 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
         g["from"] = [{"name": k, "n": v, "lead": k in leads} for k, v in sorted(g["from"].items(), key=lambda x: -x[1])]
         g["sellers"] = [{"name": k, "n": v, "lead": k in leads} for k, v in sorted(g["sellers"].items(), key=lambda x: -x[1])]
         g["change"] = round((g["after_m"] - g["before_m"]) / g["before_m"], 4) if g["before_m"] > 0.5 else None
+        ho_status(g)
         rows.append(g)
     rows.sort(key=lambda g: (-g["total"], g["sale"]))
     keys = ("total", "own", "handed", "other", "never", "buyers", "rev_s", "rev_o", "rev_x", "n", "eval", "before_m", "after_m",
-            "up", "keep", "down", "stop", "new", "shared", "pending", "own_new", "own_active")
+            "up", "keep", "down", "stop", "new", "shared", "pending", "own_new", "own_active",
+            "buyers_p", "rev_s_p", "rev_o_p", "rev_x_p", "own_new_p")
     tot = {k: sum(g[k] for g in rows) for k in keys}
     tot["change"] = round((tot["after_m"] - tot["before_m"]) / tot["before_m"], 4) if tot["before_m"] > 0.5 else None
     tot["sales"] = sum(1 for g in rows if g["n"])
+    for k in ("share", "share_p"):
+        a, b = ("rev_s", "rev_o") if k == "share" else ("rev_s_p", "rev_o_p")
+        tot[k] = round(tot[a] / (tot[a] + tot[b]), 4) if tot[a] + tot[b] > 0.5 else None
     tot["from_n"] = len({x["from"] for x in handed})
     handed.sort(key=lambda x: x["date"], reverse=True)
     own_new.sort(key=lambda x: x["first"], reverse=True)
@@ -1741,7 +1817,8 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     others.sort(key=lambda x: -x["rev"])                     # mua nhiều trong kỳ lên đầu, rồi tới mua gần đây
     first_log = db.one("SELECT MIN(at) d FROM cust_sale_log")
     first_inv = db.one(f"SELECT MIN(substr(purchase_date,1,10)) d FROM invoices i WHERE {INV_OK}")
-    return {"from": f, "to": t, "churn": churn, "lead_only": lead_only, "rows": rows, "totals": tot,
+    return {"from": f, "to": t, "prev": {"from": pf, "to": pt}, "team_order": team_order, "churn": churn,
+            "lead_only": lead_only, "rows": rows, "totals": tot,
             "handed": handed[:HO_LIST_MAX], "pending": pending[:HO_LIST_MAX], "own_new": own_new[:HO_LIST_MAX],
             "others": others[:HO_LIST_MAX * 2],
             "cut": max(len(handed), len(pending), len(own_new), len(others) // 2) > HO_LIST_MAX,

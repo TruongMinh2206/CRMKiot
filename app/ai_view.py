@@ -44,7 +44,9 @@ VIEWS = {
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),
     "chia_khach": ("/api/report/handover", "Chia khách: khách của từng sale ở đâu (tự phát triển / được chia / người khác bán / chưa mua), "
                    "doanh số trong kỳ sale tự bán vs người khác bán; khách được chia trong kỳ: DS TB/tháng trước ngày nhận vs phần sale "
-                   "tự bán sau khi nhận, tăng / giữ / giảm / ngừng mua / người khác vẫn bán chính; khách tự phát triển mới", ["from", "to", "sale"]),
+                   "tự bán sau khi nhận, tăng / giữ / giảm / ngừng mua / người khác vẫn bán chính; khách tự phát triển mới; so với kỳ trước "
+                   "cùng số ngày (*_p) và đánh giá từng sale: status grow = Phát triển, stable = Ổn định, warn = Cần chú ý, why = lý do",
+                   ["from", "to", "sale"]),
     "de_xuat_kpi": ("/api/kpi/suggest", "Đề xuất KPI tháng ym cho từng sale theo số liệu: doanh số 3 tháng (trọng số), TB 6 tháng, mùa vụ năm ngoái, "
                     "khách còn mua 6 tháng × tỉ lệ khách có mua mức chung, DS/khách; kèm KPI đang đặt và lý do (growth, cap = %)", ["ym", "growth", "cap"]),
     "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
@@ -264,6 +266,11 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   trên hoá đơn, khách sếp theo sale phụ trách; hàng trả chỉ trừ ở khách sếp).
 - KPI sale: chỉ tiêu theo tháng (doanh số, khách mới, khách mua), % đạt, dự báo. Khách "ngừng mua" = quá số ngày cài đặt (mặc định 90) không mua.
 - KPI sale → nút "Đề xuất KPI": doanh số 3 tháng trọn gần nhất (trọng số 0,5/0,3/0,2, không thấp hơn TB 6 tháng) × mùa vụ (tháng này năm ngoái so với 3 tháng trước đó, toàn công ty) × tăng trưởng; theo số khách: khách còn mua 6 tháng × tỉ lệ khách có mua mức chung (trung vị) × DS/khách mua; lấy số lớn hơn. Chỉ là gợi ý, trưởng nhóm / quản lý vẫn chốt.
+- Khách theo sale → Chia khách, tab "Tổng quan phát triển": mỗi sale so kỳ đang xem với cùng số ngày ngay trước, trên cùng danh sách khách đang
+  phụ trách; chấm +1 / −1: doanh số khách (ai bán cũng tính, lệch từ 5% và 1 triệu), khách có mua (lệch từ 5% và 2 khách), khách mới tự phát
+  triển, khách được chia giữ / tăng nhiều hơn giảm / ngừng; từ +2 Phát triển, từ −2 Cần chú ý (doanh số khách giảm thì không Phát triển, tăng thì
+  không Cần chú ý). % sale tự bán chỉ để xem: sale vừa nhận khách thì luôn tăng vì trước đó leader bán. Gom theo team; tài khoản không phải sale
+  để nhóm cuối, không đánh giá.
 - Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
 - Hỗ trợ khách: mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
