@@ -1,0 +1,8 @@
+[Unit]
+Description=Check verified CRM main every five minutes
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+Unit=lb-v3.service
+[Install]
+WantedBy=timers.target

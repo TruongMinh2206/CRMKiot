@@ -1,0 +1,33 @@
+services:
+  crm:
+    image: ${CRM_IMAGE:?image required}
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    env_file: ["${CRM_ENV_FILE:?env required}"]
+    environment:
+      DB_PATH: /app/data/crm.db
+      DATABASE_URL: ""
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - type: bind
+        source: ${CRM_DATA:?data required}
+        target: /app/data
+        bind:
+          create_host_path: false
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4))['ok'] is True"]
+      interval: 5s
+      retries: 10
+      timeout: 6s
+      start_period: 20s

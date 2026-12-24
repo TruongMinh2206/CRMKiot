@@ -1,0 +1,5 @@
+services:
+  crm:
+    ports: !reset []
+    network_mode: none
+    restart: "no"

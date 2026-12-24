@@ -1,0 +1,10 @@
+[Unit]
+Description=LB CRM checked main release
+After=docker.service network-online.target
+Requires=docker.service
+ConditionPathExists=/opt/lbglobal/enable-deploy
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/flock -n /run/lb-v3.lock /usr/bin/python3 /opt/lbglobal/v3/release.py
+TimeoutStartSec=30min
