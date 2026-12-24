@@ -55,6 +55,9 @@ def test_viec_can_lam_gom_cac_nguon(client):
     assert client.post("/api/tasks/auto_done", json={"key": key, "title": "Chúc sinh nhật Khách 1"}).status_code == 200
     assert [b["name"] for b in client.get("/api/tasks/today").json()["birthdays"]] == ["Khách 2"]
     assert client.post("/api/tasks/auto_done", json={"key": "x:1"}).status_code == 400
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,birth_date) VALUES(50,'KH50','Khách người khác',1,'Sale Z','1990-12-11')")
+    assert client.post("/api/tasks/auto_done", json={"key": "bd:50:2026-12-11"}).status_code == 403   # khách của sale khác
 
 
 def test_ke_toan_nhac_viec_cho_sale(client):
@@ -69,8 +72,11 @@ def test_ke_toan_nhac_viec_cho_sale(client):
     assert k["can_assign"] and [t["title"] for t in k["sent"]] == ["Đối chiếu công nợ khách 1", "Gửi lại báo giá"]
     n = db.rows("SELECT text, link FROM notifications WHERE username='sale.ib' ORDER BY id")
     assert len(n) == 2 and "Kế toán A giao việc cho bạn: Đối chiếu công nợ khách 1" in n[0]["text"] and n[0]["link"] == "#tasks"
+    own = client.post("/api/tasks", json={"title": "Việc của kế toán", "type": "other", "due_date": "2026-12-11"}).json()["id"]
+    assert client.post("/api/tasks", json={"id": own, "title": "Việc của kế toán", "type": "other", "due_date": "2026-12-11",
+                                           "assigned_to": "Sale B"}).status_code == 200            # giao lại việc của mình cho sale
     d = login(client, "sale.ib").get("/api/tasks/today").json()
-    assert "Đối chiếu công nợ khách 1" in [t["title"] for t in d["tasks"]]
+    assert {"Đối chiếu công nợ khách 1", "Việc của kế toán"} <= {t["title"] for t in d["tasks"]}
 
 
 def test_sale_khong_giao_viec_cho_nguoi_khac(client):

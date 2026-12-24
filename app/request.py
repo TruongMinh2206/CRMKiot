@@ -32,6 +32,8 @@ _ROLE_FALLBACK = {"gd_kd": ("mgr", ""), "gd_dh": ("mgr", ""), "kiem_soat": ("mgr
                   "kt_bh": ("dept", "KT"), "kt_quy": ("dept", "KT"), "kt_cn": ("dept", "KT"), "nguoi_chi": ("dept", "KT"),
                   "tp_hcns": ("lead", "HCNS"), "thu_quy": ("dept", "HCNS")}
 RULES = {"all": "Tất cả phải duyệt", "any": "Một người duyệt là đủ"}
+# nhóm đề xuất CRM tự tạo từ trang khác: không tạo tay, không sửa / gửi lại ở trang Đề xuất (số tiền phải khớp bản ghi gốc)
+AUTO_GROUPS = {"ho_tro_khach": "Công việc › Hỗ trợ khách"}
 STATUS = {"draft": "Nháp", "pending": "Chờ duyệt", "returned": "Trả lại", "approved": "Đã chấp thuận", "rejected": "Từ chối",
           "cancelled": "Đã rút"}
 OPEN = ("draft", "pending", "returned")
@@ -280,7 +282,7 @@ def is_manager(user):
 
 def can_create(user, g):
     c = g["cfg"].get("creators") or {}
-    if g["active"] != 1:
+    if g["active"] != 1 or g["code"] in AUTO_GROUPS:
         return False
     if not (_any(c) or c.get("roles")) or _in(user, c) or is_manager(user):
         return True
@@ -381,7 +383,7 @@ def _save(con, r):
 
 
 def _set_live(request, text, notify):
-    request.state.live = {"text": text, "target": None, "notify": [n for n in dict.fromkeys(notify) if n]}
+    request.state.live = {"text": text, "target": None, "notify": [n for n in dict.fromkeys(notify) if n], "area": "rq"}
 
 
 def _ask(request, r, to):
@@ -1142,10 +1144,10 @@ def detail(rid: int, user=Depends(current_user)):
     ok = _approved(rid, r["round"])
     wait = _waiting(r, ok)
     snap = _snapshots(r, user, g, mgr)
-    mine, editable = r["created_by"] == me, r["status"] in ("draft", "returned")
+    mine, editable = r["created_by"] == me, r["status"] in ("draft", "returned") and r["grp"] not in AUTO_GROUPS
     files = db.rows("SELECT id, name, mime, bytes, by, at FROM rq_files WHERE req_id=? AND removed IS NULL ORDER BY id", (rid,))
     return {"id": r["id"], "code": r["code"], "title": r["title"], "status": r["status"], "round": r["round"], "stage": r["stage"],
-            "rev": r["rev"], "grp": r["grp"], "grp_name": g.get("name") or r["grp"], "grp_cat": g.get("cat") or "",
+            "rev": r["rev"], "grp": r["grp"], "grp_name": g.get("name") or r["grp"], "grp_cat": g.get("cat") or "", "auto": AUTO_GROUPS.get(r["grp"]),
             "descr": g.get("descr") or "", "fields": snap["fields"], "gflow": g.get("flow") or [],
             "form": {"fields": g.get("fields") or [], "flow": g.get("flow") or []} if mine and editable else None,
             "ver": snap["ver"], "source": snap["source"], "rounds": snap["rounds"], "changes": snap["changes"],
@@ -1225,6 +1227,16 @@ def auto_submit(user, grp, title, data, request=None, rid=None):
     return {"id": r["id"], "code": r["code"], "status": r["status"], "created": True}
 
 
+def auto_cancel(con, rid, user, note):
+    """Rút đề xuất CRM tự tạo khi bản ghi gốc bị xoá (VD lần Hỗ trợ khách) — trong giao dịch của bên gọi."""
+    r = _get(rid)
+    if r["status"] not in OPEN:
+        return
+    r["status"], r["closed"], r["due"] = "cancelled", _iso(_now()), None
+    _save(con, r)
+    _log(con, rid, user["username"], "cancel", r["round"], r["stage"], note)
+
+
 def brief(ids):
     """{id: {id, code, status, status_vn, step}} cho các trang hiện trạng thái đề xuất gắn kèm (VD Hỗ trợ khách)."""
     ids = [int(i) for i in ids if i]
@@ -1242,6 +1254,8 @@ def brief(ids):
 
 
 def _own_editable(user, r):
+    if r.get("grp") in AUTO_GROUPS:
+        raise HTTPException(400, f"Đề xuất này CRM tự tạo — sửa ở {AUTO_GROUPS[r['grp']]} rồi bấm Lưu là gửi lại")
     if r["created_by"] != user["username"]:
         raise HTTPException(403, "Chỉ người tạo được sửa đề xuất")
     if r["status"] not in ("draft", "returned"):

@@ -100,16 +100,47 @@ async def kpi_set(request: Request, user=Depends(current_user)):
     b = await request.json()
     rows = b.get("rows") or [b]
     only = set(kpi_sales())
+    yms = sorted({str(r.get("ym") or "") for r in rows})
+    old = {(r["sale"], r["ym"]): _kpi_vals(r) for r in db.rows(
+        f"SELECT * FROM kpi_targets WHERE ym IN ({','.join('?' * len(yms))})", tuple(yms))} if yms else {}
+    changed = []
     with db.cursor() as con:
         for r in rows:
             if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only) or (ed is not None and r["sale"] not in ed):
                 continue
+            v = (float(r.get("revenue_target") or 0), int(r.get("new_customers_target") or 0), int(r.get("buying_customers_target") or 0))
             con.execute("""INSERT INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target) VALUES(?,?,?,?,?)
                 ON CONFLICT(sale,ym) DO UPDATE SET revenue_target=excluded.revenue_target,
                 new_customers_target=excluded.new_customers_target,buying_customers_target=excluded.buying_customers_target""",
-                        (r["sale"], r["ym"], float(r.get("revenue_target") or 0), int(r.get("new_customers_target") or 0),
-                         int(r.get("buying_customers_target") or 0)))
+                        (r["sale"], r["ym"]) + v)
+            if v != old.get((r["sale"], r["ym"]), (0.0, 0, 0)):
+                changed.append((r["sale"], r["ym"], _kpi_text(v)))
+    kpi_notify(user, changed)
     return {"ok": True}
+
+
+def _kpi_vals(r):
+    return (float(r["revenue_target"] or 0), int(r["new_customers_target"] or 0), int(r["buying_customers_target"] or 0))
+
+
+def _vnd(v):
+    return f"{int(round(v or 0)):,}".replace(",", ".") + "đ"
+
+
+def _kpi_text(v):
+    return f"doanh số {_vnd(v[0])} · KH mới {v[1]} · KH có mua {v[2]}"
+
+
+def kpi_notify(user, changes, note=""):
+    """Báo từng sale vừa được đặt / đổi chỉ tiêu (chuông + đẩy ra máy tính / điện thoại). changes: [(sale, ym, nội dung)].
+    Người tự đặt cho mình thì không tự báo (notify bỏ người thao tác)."""
+    from . import live, notify
+    who = user.get("display_name") or user["username"]
+    for sale, ym, text in changes:
+        to = notify.users_of(sale)
+        if to:
+            live.emit("kpi", who=user["username"], who_name=who, notify=to,
+                      text=f"{who} đặt chỉ tiêu tháng {ym[5:7]}/{ym[:4]} cho bạn{note}: {text}")
 
 
 @router.post("/kpi/copy")
@@ -121,9 +152,12 @@ async def kpi_copy(request: Request, user=Depends(current_user)):
     b = await request.json()
     src, dst = b["from"], b["to"]
     lim, lp = ("", ()) if ed is None else (f" AND sale IN ({','.join('?' * len(ed))})", tuple(ed))
+    had = {r["sale"] for r in db.rows("SELECT sale FROM kpi_targets WHERE ym=?", (dst,))}
     with db.cursor() as con:
         con.execute(f"""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
                        SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?{lim}""", (dst, src) + lp)
+    kpi_notify(user, [(r["sale"], dst, _kpi_text(_kpi_vals(r))) for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (dst,))
+                      if r["sale"] not in had and any(_kpi_vals(r))], " (chép từ tháng trước)")
     return {"ok": True}
 
 
@@ -300,7 +334,7 @@ async def tasks_save(request: Request, user=Depends(current_user)):
             elif b.get("status") == "open":
                 con.execute("UPDATE tasks SET status='open', done_at=NULL WHERE id=?", (b["id"],))
             else:
-                if names is not None and (b.get("assigned_to") or "") not in names:
+                if names is not None and (b.get("assigned_to") or "") not in names and not _is_mgr(user):
                     raise HTTPException(403, "Không giao việc cho người ngoài phạm vi của bạn")
                 con.execute("UPDATE tasks SET title=?, type=?, due_date=?, assigned_to=?, priority=? WHERE id=?",
                             (b.get("title"), b.get("type", "call"), b.get("due_date"), b.get("assigned_to"), int(b.get("priority") or 0), b["id"]))
@@ -359,7 +393,8 @@ def tasks_people(user=Depends(current_user)):
     me = task_key(user)
     vals = [me] + [v for v in vals if v != me]
     return {"me": me, "all": names is None, "default": "" if names is None or user.get("scope") == "team" else me,
-            "people": [{"value": v, "label": label.get(v) or v} for v in vals]}
+            "people": [{"value": v, "label": label.get(v) or v} for v in vals],
+            "view": None if names is None else [v for v in names if v]}     # xem được việc của ai (khác với giao được cho ai)
 
 
 # ---------------------------------------------------------------------------
@@ -403,10 +438,10 @@ def inbox(user):
             done = {r["item"] for r in db.rows("SELECT item FROM todo_checks WHERE d=? AND sale=? AND status IN ('sent','pass','fail')", (t, sale))}
             left = [i for i in items if i["k"] not in done]
             todo_box = {"total": len(items), "left": len(left), "names": [i["name"] for i in left[:8]]}
-        wished = {r["auto_key"] for r in db.rows("SELECT auto_key FROM tasks WHERE auto_key LIKE 'bd:%' AND status='done'")}
+        wished = {r["auto_key"] for r in db.rows("SELECT auto_key FROM tasks WHERE auto_key LIKE 'bd:%'")}   # đã chúc, hoặc đã thành việc từ gợi ý
         for b in reports.birthdays(BD_AHEAD, sale):
             key = f"bd:{b['id']}:{b['next_birthday']}"
-            if key not in wished:
+            if not {key, f"bd:{b['id']}:{today.year}", f"bd:{b['id']}:{b['next_birthday'][:4]}"} & wished:
                 bds.append({"id": b["id"], "code": b["code"], "name": b["name"], "phone": b["contact_number"], "days": b["days_until"],
                             "age": b["age"], "key": key, "last": b["last_purchase"]})
         names = {_fold(sale), _fold(user.get("display_name"))} - {""}
@@ -423,8 +458,8 @@ def inbox(user):
                 row["days_left"] = (date.fromisoformat(r["end_day"]) - today).days
                 pos_soon.append(row)
     wait = rq.count(user)["todo"]
-    back = db.rows("SELECT id, code, title, updated FROM rq_requests WHERE created_by=? AND status='returned' ORDER BY updated DESC LIMIT 50",
-                   (user["username"],))
+    back = db.rows("""SELECT r.id, r.code, r.title, r.updated, r.grp, p.id pos_id FROM rq_requests r LEFT JOIN pos_support p ON p.rq_id=r.id
+                      WHERE r.created_by=? AND r.status='returned' ORDER BY r.updated DESC LIMIT 50""", (user["username"],))
     due = sum(1 for r in rows if r["overdue"] or r["today"])
     count = due + (1 if todo_box and todo_box["left"] else 0) + sum(1 for b in bds if b["days"] == 0) + len(pos_today) + len(pos_soon) + wait + len(back)
     return {"today": t, "me": me, "count": count, "tasks": rows, "sent": sent, "todo": todo_box, "birthdays": bds,
@@ -445,6 +480,9 @@ async def tasks_auto_done(request: Request, user=Depends(current_user)):
     if not re.fullmatch(r"bd:\d+:\d{4}-\d{2}-\d{2}", key):
         raise HTTPException(400, "Khoá việc không hợp lệ")
     cid = int(key.split(":")[1])
+    c = db.one(f"SELECT {reports.sale_expr()} sale FROM customers c WHERE c.id=?", (cid,))
+    if not c or not allowed(user, c["sale"]):
+        raise HTTPException(403, "Không phải khách của bạn")
     with db.cursor() as con:
         con.execute("""INSERT OR IGNORE INTO tasks(customer_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,done_at,result)
                        VALUES(?,?,'birthday',?,?,'done',?,?,?,?,?)""",

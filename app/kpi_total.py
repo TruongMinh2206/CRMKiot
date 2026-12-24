@@ -125,16 +125,27 @@ def _wavg(pairs):
     return sum(v for _, v in have) / len(have) if have else None
 
 
+def scored():
+    """Những người được chấm KPI tổng hợp: sale trong bảng Xếp team (trừ Kế toán / Khác) có tài khoản Sale / Trưởng nhóm đang mở,
+    cộng tài khoản sale chưa xếp team; bỏ người đánh dấu không chấm KPI (Cài đặt KPI chấm điểm)."""
+    ex = set(kpi_score.cfg()["exclude"])
+    only = set(extras.kpi_sales())
+    in_team = {r["s"] for r in db.rows("SELECT TRIM(sale) s FROM teams WHERE COALESCE(sale,'')<>''")}
+    people = [p for p in todo._sales(None) if p["sale"] not in ex and (not only or p["sale"] in only)]
+    return people + [{"sale": s, "team": NO_TEAM} for s in sorted(only - in_team - ex)]
+
+
+def _count_text(k, v):
+    i = next(x for x in ITEMS if x[0] == k)
+    return f"{i[1]} {v:g} {i[3]}"
+
+
 def report(ym):
     first = date.fromisoformat(ym + "-01")
     last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
     c, P = cfg(), plan(ym)
     cap = c["cap"] / 100
-    ex = set(kpi_score.cfg()["exclude"])                     # sale chưa lên chính thức: không chấm KPI (Cài đặt KPI chấm điểm)
-    only = set(extras.kpi_sales())                           # tài khoản Sale / Trưởng nhóm sale đang mở (như xếp hạng KPI)
-    in_team = {r["s"] for r in db.rows("SELECT TRIM(sale) s FROM teams WHERE COALESCE(sale,'')<>''")}
-    people = [p for p in todo._sales(None) if p["sale"] not in ex and (not only or p["sale"] in only)]
-    people += [{"sale": s, "team": NO_TEAM} for s in sorted(only - in_team - ex)]
+    people = scored()
     leads = todo.auto_sales()
     kr = extras.kpi_report(ym)
     kt = {r["sale"]: r for r in kr["rows"]}
@@ -243,6 +254,7 @@ async def plan_save(request: Request, user=Depends(current_user)):
     tot = sum(v["weight"] for v in vals.values())
     if abs(tot - 100) > 0.01:
         raise HTTPException(400, f"Tổng trọng số phải bằng 100% (hiện {tot:g}%)")
+    before = plan(ym)["items"]
     c = cfg()
     for k, lo, hi, label in (("cap", 100, 200, "Mức trần"), ("lead", 0, 100, "Phần team của trưởng nhóm")):
         if b.get(k) not in (None, ""):
@@ -257,7 +269,31 @@ async def plan_save(request: Request, user=Depends(current_user)):
                            ON CONFLICT(ym,item,sale) DO UPDATE SET weight=excluded.weight, target=excluded.target""",
                         (ym, k, v["weight"], v["target"]))
     db.set_meta("kpi_total_cfg", json.dumps(c))
+    if any(KIND[k] == "count" and vals[k]["target"] != before[k]["target"] for k in KEYS):     # đổi chỉ tiêu chung → báo mọi sale được chấm
+        txt = " · ".join(_count_text(k, vals[k]["target"]) for k in KEYS if KIND[k] == "count" and vals[k]["target"] > 0) or "bỏ chỉ tiêu chung"
+        extras.kpi_notify(user, [(p["sale"], ym, txt) for p in scored()], " (chỉ tiêu chung cả team)")
     return {"ok": True, "cfg": cfg()}
+
+
+@router.post("/owner_fix")
+async def owner_fix(request: Request, user=Depends(current_user)):
+    """Quản lý gán tên người phụ trách Hỗ trợ khách chưa khớp (VD viết tắt) cho đúng sale: sửa luôn trong các lần hỗ trợ đó."""
+    if not todo.full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ sửa tên người phụ trách")
+    b = await request.json()
+    owner, sale = str(b.get("owner") or "").strip(), str(b.get("sale") or "").strip()
+    if not owner or sale not in _known_sales().values():
+        raise HTTPException(400, "Chọn đúng tên sale")
+    key = _fold(owner)
+    ids = [r["id"] for r in db.rows("SELECT id, owner FROM pos_support") if _fold(r["owner"]) == key]
+    with db.cursor() as con:
+        con.executemany("UPDATE pos_support SET owner=? WHERE id=?", [(sale, i) for i in ids])
+    return {"ok": True, "n": len(ids)}
+
+
+def owner_ok(owner):
+    """Tên người phụ trách khớp một sale (để tính KPI Hỗ trợ khách) → trả đúng tên sale, không khớp → None."""
+    return _known_sales().get(_fold(owner))
 
 
 @router.post("/targets")
@@ -271,7 +307,7 @@ async def targets_save(request: Request, user=Depends(current_user)):
     ym = _ym(b.get("ym"))
     rows = b.get("rows") or []
     name = {i[0]: i[1] for i in ITEMS}
-    todo_rows = []
+    todo_rows, prev = [], plan(ym)
     for r in rows[:2000]:
         s, k = str(r.get("sale") or "").strip(), str(r.get("item") or "")
         if KIND.get(k) != "count" or not s:
@@ -288,4 +324,10 @@ async def targets_save(request: Request, user=Depends(current_user)):
             else:
                 con.execute("""INSERT INTO kpi_plan(ym,item,sale,weight,target) VALUES(?,?,?,0,?)
                                ON CONFLICT(ym,item,sale) DO UPDATE SET target=excluded.target""", (ym, k, s, v))
+    by = {}
+    for s, k, v in todo_rows:                       # báo sale có chỉ tiêu riêng vừa đổi
+        if v != prev["sales"].get((s, k)):
+            by.setdefault(s, []).append(_count_text(k, v) if v is not None
+                                        else f"{next(x[1] for x in ITEMS if x[0] == k)}: theo chỉ tiêu chung ({prev['items'][k]['target']:g})")
+    extras.kpi_notify(user, [(s, ym, " · ".join(L)) for s, L in by.items()], " (chỉ tiêu riêng)")
     return {"ok": True, "n": len(todo_rows)}

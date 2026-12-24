@@ -117,3 +117,19 @@ def test_sale_chi_thay_cua_minh(client):
     assert [t["team"] for t in d["teams"]] == ["Nam"]
     assert _plan(client).status_code == 403
     assert client.post("/api/kpitotal/targets", json={"ym": "2026-11", "rows": [{"sale": "Sale B", "item": "banner", "target": 1}]}).status_code == 403
+
+
+def test_sua_ten_nguoi_phu_trach_va_bao_khi_luu(admin):
+    _seed()
+    d = admin.get("/api/kpitotal?ym=2026-11").json()
+    assert d["unmatched"] == [{"owner": "Người lạ", "n": 1}]
+    assert admin.post("/api/kpitotal/owner_fix", json={"owner": "người  LẠ", "sale": "Ai đó"}).status_code == 400
+    assert admin.post("/api/kpitotal/owner_fix", json={"owner": "người  LẠ", "sale": "Sale C"}).json()["n"] == 1
+    d = admin.get("/api/kpitotal?ym=2026-11").json()
+    assert d["unmatched"] == [] and {r["sale"]: r for r in d["rows"]}["Sale C"]["items"]["pos_store"]["actual"] == 4
+    with db.cursor() as con:
+        con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(9,'KH9','Khách 9',1,'Sale B')")
+    r = admin.post("/api/pos", json={"kind": "store", "day": "2026-11-20", "owner": "sale b", "customers": [{"code": "KH9"}]}).json()
+    assert "owner_warn" not in r and db.one("SELECT owner FROM pos_support WHERE id=?", (r["id"],))["owner"] == "Sale B"   # tự ghi đúng tên
+    r = admin.post("/api/pos", json={"kind": "store", "day": "2026-11-20", "owner": "Bé Bi", "customers": [{"code": "KH9"}]}).json()
+    assert "chưa tính KPI" in r["owner_warn"]

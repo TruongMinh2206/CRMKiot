@@ -35,7 +35,7 @@ def sent(monkeypatch):
     return calls
 
 
-SUB = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
+SUB = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
 
 
 def test_khoa_dang_ky_va_gui(client, sent):
@@ -45,16 +45,17 @@ def test_khoa_dang_ky_va_gui(client, sent):
     k = s.get("/api/push/key").json()
     assert len(k["key"]) > 80 and k["devices"] == 0 and push.keys()[1] == k["key"]          # sinh một lần, giữ nguyên
     assert s.post("/api/push/subscribe", json={"endpoint": "http://x"}).status_code == 400
+    assert s.post("/api/push/subscribe", json=dict(SUB, endpoint="https://10.0.0.5/internal")).status_code == 400   # không phải dịch vụ thông báo
     assert s.post("/api/push/subscribe", json=SUB).status_code == 200
-    assert s.post("/api/push/subscribe", json=dict(SUB, endpoint="https://push.example/gone")).status_code == 200
+    assert s.post("/api/push/subscribe", json=dict(SUB, endpoint="https://fcm.googleapis.com/fcm/send/gone")).status_code == 200
     assert s.get("/api/push/key").json()["devices"] == 2
     login(client, "kt.pa").post("/api/tasks", json={"title": "Đối chiếu công nợ", "type": "debt", "due_date": "2026-12-11", "assigned_to": "Sale B"})
-    assert {e for e, _ in sent} == {"https://push.example/abc", "https://push.example/gone"}
+    assert {e for e, _ in sent} == {"https://fcm.googleapis.com/fcm/send/abc", "https://fcm.googleapis.com/fcm/send/gone"}
     assert "Kế toán A giao việc cho bạn: Đối chiếu công nợ" in sent[0][1] and '"url": "/#tasks"' in sent[0][1] and '"unread": 1' in sent[0][1]
-    assert [r["endpoint"] for r in db.rows("SELECT endpoint FROM push_subs")] == ["https://push.example/abc"]   # 410: thiết bị đã gỡ
+    assert [r["endpoint"] for r in db.rows("SELECT endpoint FROM push_subs")] == ["https://fcm.googleapis.com/fcm/send/abc"]   # 410: thiết bị đã gỡ
     s = login(client, "sale.pa")
     assert s.post("/api/push/test").json()["sent"] == 1
-    assert s.post("/api/push/unsubscribe", json={"endpoint": "https://push.example/abc"}).status_code == 200
+    assert s.post("/api/push/unsubscribe", json={"endpoint": "https://fcm.googleapis.com/fcm/send/abc"}).status_code == 200
     assert s.post("/api/push/test").status_code == 400
 
 
@@ -77,3 +78,14 @@ def test_ban_tin_8h(client, sent):
     n = db.rows("SELECT username, text, link FROM notifications WHERE area='brief'")
     assert [(r["username"], r["link"]) for r in n] == [("sale.pc", "#tasks")] and n[0]["text"].startswith("Hôm nay bạn có 1 việc cần làm: 1 việc quá hạn")
     assert push.morning_brief(datetime(2026, 12, 11, 10, 0)) == 0                              # mỗi ngày một lần
+    with db.cursor() as con:                                                                     # cập nhật CRM giữa ngày (chuông mất bản ghi)
+        con.execute("DELETE FROM notifications")
+    assert push.morning_brief(datetime(2026, 12, 11, 14, 0)) == 0                              # vẫn không gửi lại
+
+
+def test_vapid_sub_duoc_chap_nhan(client):
+    """Dịch vụ đẩy chỉ nhận "sub" là mailto: hoặc https://tên-miền (không đường dẫn) — sai là không thiết bị nào nhận được."""
+    import time
+    from py_vapid import Vapid02
+    v = Vapid02.from_pem(push.keys()[0].encode())
+    assert v.sign({"sub": push.SUB, "aud": "https://web.push.apple.com", "exp": int(time.time()) + 3600})["Authorization"]

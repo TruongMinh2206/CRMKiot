@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import db, excel, reports, pos_import
 from .main_auth import current_user, is_mgr, can, scope
+APPROVAL_SINCE = "2026-12-24"     # bắt đầu duyệt chi phí: lần hỗ trợ tạo trước ngày này / nhập từ sheet cũ (src) giữ như cũ
 
 router = APIRouter(prefix="/api/pos")
 
@@ -349,10 +350,14 @@ def _clean(b):
 async def pos_save(request: Request, user=Depends(current_user)):
     b = await request.json()
     v = _clean(b)
+    from . import kpi_total
+    fixed = kpi_total.owner_ok(v["owner"])           # khác hoa thường / dấu cách: ghi đúng tên sale
+    if fixed:
+        v["owner"] = fixed
     now = datetime.now().isoformat(timespec="seconds")
     pid = b.get("id")
     new = _load(dict(v))
-    old, rq_old = None, None
+    old, rq_old, st = None, None, None
     if pid:
         old = db.one("SELECT * FROM pos_support WHERE id=?", (pid,))
         if not old:
@@ -371,8 +376,20 @@ async def pos_save(request: Request, user=Depends(current_user)):
             v.update(created_by=user["username"], created=now, updated=now)
             pid = con.execute(f"INSERT INTO pos_support({','.join(v)}) VALUES({','.join('?' * len(v))})", tuple(v.values())).lastrowid
     out = {"ok": True, "id": pid}
-    if new["total"] > 0 and (not old or rq_old):     # lần hỗ trợ mới có chi phí (lần cũ trước khi có duyệt thì giữ như cũ)
-        out["rq"] = _ask_approval(request, user, pid, new, rq_old)
+    if not fixed:
+        out["owner_warn"] = f"Người phụ trách “{v['owner'] or '(trống)'}” không khớp tên sale nào nên lần hỗ trợ này chưa tính KPI — chọn đúng tên sale trong danh sách"
+    legacy = bool(old) and not rq_old and (bool(old.get("src")) or (old.get("created") or "") < APPROVAL_SINCE)
+    if new["total"] > 0 and not legacy:              # có chi phí → cần duyệt (lần cũ trước khi có duyệt thì giữ như cũ)
+        owner = user                                 # đề xuất luôn đứng tên người tạo lần hỗ trợ (sale), kể cả khi quản lý sửa
+        if old and old.get("created_by") and old["created_by"] != user["username"]:
+            from . import config
+            from .main_auth import resolve
+            owner = resolve(old["created_by"], env=old["created_by"] == config.ADMIN_USER)
+        if st in ("rejected", "cancelled") and _load(dict(old))["total"] == new["total"]:
+            out["rq"] = {"id": rq_old, "status": st, "created": False}      # sửa chỗ khác: không tạo lại đề xuất đã bị từ chối / đã rút
+        else:
+            out["rq"] = (_ask_approval(request, owner, pid, new, rq_old) if owner
+                         else {"error": "người tạo lần hỗ trợ không còn tài khoản"})
     return out
 
 
@@ -403,7 +420,13 @@ def pos_delete(pid: int, user=Depends(current_user)):
         raise HTTPException(404, "Không thấy lần hỗ trợ này")
     if not _can_edit(user, r):
         raise HTTPException(403, "Chỉ người tạo hoặc quản lý được xoá")
+    from . import request as rq
+    q = db.one("SELECT id, code, status FROM rq_requests WHERE id=?", (r["rq_id"],)) if r.get("rq_id") else None
+    if q and q["status"] == "approved" and not can(user, "manage"):
+        raise HTTPException(400, f"Chi phí lần hỗ trợ này đã được duyệt ({q['code']}) nên không xoá được — cần xoá thì nhờ quản lý")
     with db.cursor() as con:
+        if q and q["status"] in rq.OPEN:             # đề xuất đang chờ / bị trả lại: rút luôn, người duyệt khỏi phải duyệt việc đã xoá
+            rq.auto_cancel(con, q["id"], user, "Lần hỗ trợ đã bị xoá")
         con.execute("DELETE FROM pos_support WHERE id=?", (pid,))
     return {"ok": True}
 

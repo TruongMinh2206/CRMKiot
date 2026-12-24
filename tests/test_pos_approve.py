@@ -70,7 +70,10 @@ def test_tra_lai_thi_sua_la_gui_lai(client):
     assert (x["id"], x["created"], req["status"], req["round"], req["amount"]) == (rid, False, "pending", 2, 120000)
     k = login(client, "kt.ap")
     assert k.post(f"/api/rq/{rid}/decide", json={"decision": "reject", "note": "Không duyệt"}).json()["status"] == "rejected"
-    x = login(client, "sale.ap").post("/api/pos", json=_body(id=r["id"])).json()["rq"]          # bị từ chối: sửa lại là tạo đề xuất mới
+    s = login(client, "sale.ap")
+    x = s.post("/api/pos", json=_body(id=r["id"], title="Ghi chú thêm", costs=[{"name": "Xăng xe", "amount": 120000}])).json()["rq"]
+    assert (x["status"], x["created"]) == ("rejected", False)                                    # sửa chỗ khác: không gửi lại
+    x = s.post("/api/pos", json=_body(id=r["id"])).json()["rq"]                                  # bị từ chối: đổi chi phí là tạo đề xuất mới
     assert x["created"] and x["id"] != rid and db.one("SELECT rq_id FROM pos_support WHERE id=?", (r["id"],))["rq_id"] == x["id"]
 
 
@@ -84,3 +87,48 @@ def test_khong_chi_phi_va_lan_cu_khong_can_duyet(client):
                              VALUES('gift','2026-11-01','Sale B','[{"code":"KH1","name":"Khách 1"}]','[]','[]',100,'sale.ap')""").lastrowid
     assert "rq" not in s.post("/api/pos", json=_body(id=pid, kind="gift", day="2026-11-01")).json()
     assert db.one("SELECT COUNT(*) n FROM rq_requests")["n"] == 0
+
+
+def test_them_chi_phi_sau_va_khong_sua_o_trang_de_xuat(client):
+    """Lưu lúc chưa có chi phí rồi mới thêm → vẫn gửi duyệt; đề xuất tự tạo không sửa / gửi lại / tạo tay ở trang Đề xuất."""
+    _seed()
+    s = login(client, "sale.ap")
+    r = s.post("/api/pos", json=_body(costs=[])).json()
+    x = s.post("/api/pos", json=_body(id=r["id"])).json()["rq"]
+    assert x and x["created"] and x["status"] == "pending"
+    k = login(client, "kt.ap")
+    k.post(f"/api/rq/{x['id']}/decide", json={"decision": "return", "note": "Sai số tiền"})
+    s = login(client, "sale.ap")
+    d = s.get(f"/api/rq/{x['id']}").json()
+    assert d["can"]["edit"] is False and d["auto"] == "Công việc › Hỗ trợ khách"
+    assert s.post(f"/api/rq/{x['id']}/edit", json={"data": {"so_tien": 1}, "submit": True}).status_code == 400
+    assert s.post("/api/rq", json={"grp": "ho_tro_khach", "title": "Tạo tay", "data": {}}).status_code == 403
+    assert [b["pos_id"] for b in s.get("/api/tasks/today").json()["rq_back"]] == [r["id"]]      # Việc cần làm mở thẳng lần hỗ trợ
+
+
+def test_xoa_lan_ho_tro_rut_de_xuat(client):
+    _seed()
+    s = login(client, "sale.ap")
+    r = s.post("/api/pos", json=_body()).json()
+    assert s.post(f"/api/pos/{r['id']}/delete").status_code == 200
+    assert db.one("SELECT status FROM rq_requests WHERE id=?", (r["rq"]["id"],))["status"] == "cancelled"
+    assert login(client, "kt.ap").get("/api/tasks/today").json()["rq_wait"] == 0                # kế toán khỏi phải duyệt việc đã xoá
+    s = login(client, "sale.ap")
+    r = s.post("/api/pos", json=_body()).json()
+    login(client, "kt.ap").post(f"/api/rq/{r['rq']['id']}/decide", json={"decision": "approve"})
+    login(client, "sep.ap").post(f"/api/rq/{r['rq']['id']}/decide", json={"decision": "approve"})
+    assert login(client, "sale.ap").post(f"/api/pos/{r['id']}/delete").status_code == 400         # đã duyệt chi phí: sale không xoá
+    assert login(client, "kt.ap").post(f"/api/pos/{r['id']}/delete").status_code == 200           # quản lý xoá được, đề xuất giữ nguyên
+    assert db.one("SELECT status FROM rq_requests WHERE id=?", (r["rq"]["id"],))["status"] == "approved"
+
+
+def test_quan_ly_sua_thi_de_xuat_van_dung_ten_sale(client):
+    _seed()
+    s = login(client, "sale.ap")
+    r = s.post("/api/pos", json=_body()).json()
+    rid = r["rq"]["id"]
+    k = login(client, "kt.ap")
+    k.post(f"/api/rq/{rid}/decide", json={"decision": "return", "note": "Thiếu hoá đơn"})
+    x = k.post("/api/pos", json=_body(id=r["id"], costs=[{"name": "Xăng xe", "amount": 90000}])).json()["rq"]     # kế toán sửa giúp
+    req = db.one("SELECT created_by, status, round, amount FROM rq_requests WHERE id=?", (rid,))
+    assert (x["id"], req["created_by"], req["status"], req["round"], req["amount"]) == (rid, "sale.ap", "pending", 2, 90000)

@@ -10,6 +10,8 @@
 import base64
 import json
 import logging
+import os
+import re
 import threading
 import time
 
@@ -20,8 +22,13 @@ from .main_auth import current_user
 
 router = APIRouter(prefix="/api/push")
 log = logging.getLogger("push")
-SUB = "https://github.com/TruongMinh2206/CRMKiot"    # liên hệ của bên gửi (VAPID "sub") — dịch vụ đẩy cần một địa chỉ https / mailto
+# liên hệ của bên gửi (VAPID "sub"): dịch vụ đẩy (Apple / Google…) chỉ nhận mailto: hoặc https://tên-miền (không có đường dẫn) —
+# lấy tên miền công khai Railway cấp, không có thì một tên miền chung
+_dom = (os.environ.get("RAILWAY_PUBLIC_DOMAIN") or "").strip().strip("/")
+SUB = f"https://{_dom}" if re.fullmatch(r"[\w-]+(\.[\w-]+)+", _dom) else "https://github.com"
 BRIEF_HOUR = 8
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "web.push.apple.com", "notify.windows.com")
+MAX_DEVICES = 10
 _lock = threading.Lock()
 
 
@@ -56,12 +63,18 @@ async def subscribe(request: Request, user=Depends(current_user)):
     ep, k = str(b.get("endpoint") or ""), b.get("keys") or {}
     if not ep.startswith("https://") or not k.get("p256dh") or not k.get("auth"):
         raise HTTPException(400, "Trình duyệt chưa gửi đủ thông tin để bật thông báo")
+    from urllib.parse import urlparse
+    host = (urlparse(ep).hostname or "").lower()
+    if not any(host == h or host.endswith("." + h) for h in PUSH_HOSTS):     # máy chủ chỉ gửi tới dịch vụ thông báo thật
+        raise HTTPException(400, "Trình duyệt này dùng dịch vụ thông báo CRM chưa hỗ trợ")
     with db.cursor() as con:
         con.execute("""INSERT INTO push_subs(username,endpoint,p256dh,auth,ua,created) VALUES(?,?,?,?,?,?)
                        ON CONFLICT(endpoint) DO UPDATE SET username=excluded.username, p256dh=excluded.p256dh, auth=excluded.auth,
                        ua=excluded.ua""",
                     (user["username"], ep[:1000], str(k["p256dh"])[:300], str(k["auth"])[:100],
                      (request.headers.get("user-agent") or "")[:300], work._iso(work.now())))
+        con.execute("""DELETE FROM push_subs WHERE username=? AND id NOT IN
+                       (SELECT id FROM push_subs WHERE username=? ORDER BY id DESC LIMIT ?)""", (user["username"], user["username"], MAX_DEVICES))
     return {"ok": True}
 
 
@@ -81,8 +94,10 @@ def test(user=Depends(current_user)):
     subs = db.rows("SELECT * FROM push_subs WHERE username=?", (user["username"],))
     if not subs:
         raise HTTPException(400, "Máy này chưa bật thông báo")
-    ok = _deliver(subs, {"title": "LB Global CRM", "body": "Thông báo thử: thiết bị này đã nhận được thông báo của CRM ✓", "url": "/#tasks"})
-    return {"ok": True, "sent": ok, "devices": len(subs)}
+    errs = []
+    ok = _deliver(subs, {"title": "LB Global CRM", "body": "Thông báo thử: thiết bị này đã nhận được thông báo của CRM ✓", "url": "/#tasks"},
+                  errors=errs)
+    return {"ok": True, "sent": ok, "devices": len(subs), "error": errs[0] if errs and not ok else ""}
 
 
 def send(usernames, text, link=""):
@@ -103,12 +118,14 @@ def _spawn(fn, *args):
     threading.Thread(target=fn, args=args, daemon=True, name="push").start()
 
 
-def _deliver(subs, payload, unread=None):
+def _deliver(subs, payload, unread=None, errors=None):
+    errors = [] if errors is None else errors
     try:
         from py_vapid import Vapid02
         from pywebpush import WebPushException, webpush
     except ImportError:
         log.warning("Chưa cài thư viện pywebpush — bỏ qua thông báo đẩy")
+        errors.append("máy chủ chưa cài thư viện gửi thông báo")
         return 0
     vapid, ok, gone = Vapid02.from_pem(keys()[0].encode()), 0, []
     for s in subs:
@@ -121,10 +138,13 @@ def _deliver(subs, payload, unread=None):
             code = getattr(getattr(e, "response", None), "status_code", None)
             if code in (404, 410):
                 gone.append(s["endpoint"])
+                errors.append("thiết bị đã gỡ đăng ký — bật lại thông báo trên máy này")
             else:
                 log.warning("gửi thông báo đẩy lỗi (%s): %s", code, str(e)[:200])
-        except Exception:
+                errors.append(f"dịch vụ thông báo trả lỗi {code}")
+        except Exception as e:
             log.exception("gửi thông báo đẩy")
+            errors.append(str(e)[:120])
     if gone:
         with db.cursor() as con:
             con.executemany("DELETE FROM push_subs WHERE endpoint=?", [(g,) for g in gone])
@@ -161,15 +181,15 @@ def brief_text(box):
 def morning_brief(now=None):
     """Tới 8h (thứ Hai – thứ Bảy) thì gửi mỗi người có việc cần làm một thông báo tóm tắt — mỗi ngày một lần (đánh dấu bằng chính
     thông báo khu vực "brief" trong chuông). Trả số người đã gửi."""
-    from . import extras
+    from . import backup, extras
     from .main_auth import resolve
     now = now or work.now()
-    if now.hour < BRIEF_HOUR or now.weekday() == 6:
-        return 0
     d, n = now.date().isoformat(), 0
+    if now.hour < BRIEF_HOUR or now.weekday() == 6 or db.get_meta("push_brief_day") == d:
+        return 0
+    db.set_meta("push_brief_day", d)                  # đánh dấu trước, có sao lưu: khởi động lại / cập nhật trong ngày không gửi lại
+    backup.save()
     for u in db.rows("SELECT username FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY username"):
-        if db.one("SELECT 1 FROM notifications WHERE username=? AND area='brief' AND substr(at,1,10)=?", (u["username"], d)):
-            continue
         user = resolve(u["username"])
         if not user or "tasks" not in (user.get("pages") or []):
             continue
