@@ -24,6 +24,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
+         "rq_manage": "Quản lý đề xuất: xem mọi đề xuất, rút lại hộ, cài nhóm đề xuất (ô nhập, người duyệt)",
          "lesson_manage": "Bài Học: tạo đợt, xem bài gửi và ai đã gửi / chưa gửi của phòng mình",
          "lesson_all": "Bài Học: tạo đợt và xem bài gửi của mọi phòng",
          "export": "Xuất Excel",
@@ -44,7 +45,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
-API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"),
+API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
@@ -247,8 +248,8 @@ def pages_for(path):
     """Các trang được phép gọi API này (None = API dùng chung, không chặn theo trang)."""
     if path.startswith("/api/export/"):
         return {EXPORT_PAGES.get(path[len("/api/export/"):].split("/")[0], "settings")}
-    if path in ("/api/tasks", "/api/work", "/api/rooms", "/api/ts", "/api/wf") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/", "/api/ts/", "/api/wf/")):
-        return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, workflow.visible)
+    if path in ("/api/tasks", "/api/work", "/api/rooms", "/api/ts", "/api/wf", "/api/rq") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/", "/api/ts/", "/api/wf/", "/api/rq/")):
+        return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, workflow.visible, request.can_see)
     if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
         return set(CUSTOMER_PAGES)
     for prefix, pages in API_PAGES:

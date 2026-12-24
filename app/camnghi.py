@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db, work
+from . import config, db, work
 from .main_auth import current_user, can, is_mgr
 
 router = APIRouter(prefix="/api/camnghi")
@@ -240,6 +240,8 @@ async def save(request: Request, user=Depends(current_user)):
 
 
 def _zalo(token, method, data=None):
+    if config.TEST_MODE:                      # bản thử không gửi tin / không đổi webhook của bot Zalo thật
+        return {"ok": False, "description": "Bản thử không gọi bot Zalo"}
     try:
         r = httpx.post(f"{ZALO_API}{token}/{method}", json=data or {}, timeout=20)
         return r.json()

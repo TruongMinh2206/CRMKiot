@@ -23,6 +23,11 @@ VIEWS = {
     "kpi_sale": ("/api/kpi", "KPI sale theo tháng: chỉ tiêu doanh số / khách mới / khách mua, % đạt, dự báo cuối tháng, xếp hạng", ["ym"]),
     "khach_theo_sale": ("/api/report/sales", "Khách theo sale: tổng khách, khách mới, khách mua, khách rời bỏ, doanh thu, so kỳ trước", ["from", "to"]),
     "bien_dong_khach": ("/api/report/trend", "Biến động khách theo tháng (khách mới, mua lần đầu, có mua, quay lại, ngừng mua)", ["months", "sale"]),
+    "bien_dong_khach_chi_tiet": ("/api/report/trend/flow", "Biến động khách chi tiết theo tháng / quý (gran=month|quarter, fm/tm = YYYY-MM): "
+                                 "KH có mua, khách mới (mua lần đầu + khách cũ nghỉ trên 6 tháng được sale mới bán lại), quay lại đều, tái kích hoạt, "
+                                 "ngừng mua, tỷ lệ rời bỏ, giữ chân so kỳ trước, doanh số, "
+                                 "DS/khách; theo sale; giữ chân theo tháng mua đầu. Lọc team, boss=boss|sale, prov (tỉnh), cg (nhóm KiotViet)",
+                                 ["fm", "tm", "gran", "sale", "team", "boss", "prov", "cg"]),
     "bien_dong_khach_ds": ("/api/report/trend/list", "Danh sách khách của một ô biến động: kind = new | first | active | returning | lost", ["ym", "kind", "sale"]),
     "doanh_so_khach": ("/api/report/customers", "Doanh số từng khách trong kỳ, phân nhóm VIP / giảm mua / ngừng mua / mua lần đầu", ["from", "to", "sale"]),
     "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
@@ -37,7 +42,15 @@ VIEWS = {
     "hanh_trinh_don": ("/api/report/journey", "Hành trình đơn: đặt hàng → hoá đơn → giao hàng, đơn kẹt, ghép Base Workflow", ["from", "to", "sale"]),
     "sinh_nhat": ("/api/report/birthdays", "Khách sắp sinh nhật trong N ngày tới", ["days", "sale"]),
     "qua_sinh_nhat_thang": ("/api/report/birthdays/month", "Quà sinh nhật khách trong tháng (đã chọn tặng, chi phí)", ["ym", "sale"]),
+    "chia_khach": ("/api/report/handover", "Chia khách: khách của từng sale ở đâu (tự phát triển / được chia / người khác bán / chưa mua), "
+                   "doanh số trong kỳ sale tự bán vs người khác bán; khách được chia trong kỳ: DS TB/tháng trước ngày nhận vs phần sale "
+                   "tự bán sau khi nhận, tăng / giữ / giảm / ngừng mua / người khác vẫn bán chính; khách tự phát triển mới", ["from", "to", "sale"]),
+    "de_xuat_kpi": ("/api/kpi/suggest", "Đề xuất KPI tháng ym cho từng sale theo số liệu: doanh số 3 tháng (trọng số), TB 6 tháng, mùa vụ năm ngoái, "
+                    "khách còn mua 6 tháng × tỉ lệ khách có mua mức chung, DS/khách; kèm KPI đang đặt và lý do (growth, cap = %)", ["ym", "growth", "cap"]),
     "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
+    "ty_le_no_doanh_so": ("/api/debts/ratio", "Tỉ lệ công nợ / doanh số theo sale, team và 6 tháng gần nhất: nợ cuối tháng ÷ doanh số tháng (ym), "
+                          "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
+    "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers", "Tỉ lệ công nợ / doanh số từng khách của một sale (sale bắt buộc, ym)", ["sale", "ym"]),
     "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
     "ho_so_khach": ("/api/customers/{id}", "Hồ sơ mua hàng một khách: hoá đơn, hàng hay mua, doanh thu theo tháng, ghi chú", []),
@@ -106,6 +119,10 @@ VIEWS = {
     "danh_gia_chi_tiet": ("/api/hr/review/{id}", "Kết quả một đợt đánh giá: điểm, xếp loại từng người", []),
     "quy_trinh": ("/api/wf/board", "Quy trình (pipeline phiếu, mặc định tpl = xld Xử lý đơn hàng): các bước (steps), từng phiếu đang ở bước nào (step = vị trí trong steps), "
                   "người xử lý, hạn, quá hạn (over), hoàn thành / thất bại trong days ngày gần đây; mine=1 = chỉ việc đến lượt tôi", ["tpl", "mine", "q", "days"]),
+    "de_xuat": ("/api/rq", "Đề xuất (Request): nhân sự tạo, người duyệt chấp thuận / trả lại / từ chối theo nhóm đề xuất. box = todo (chờ tôi duyệt) | "
+                "mine (tôi gửi) | follow (tôi theo dõi) | all; grp = mã nhóm; q = tìm theo mã / tiêu đề. Mỗi đề xuất: status, bước đang chờ, "
+                "người còn phải duyệt (waiting), hạn, số tiền", ["box", "grp", "q"]),
+    "de_xuat_chi_tiet": ("/api/rq/{id}", "Một đề xuất (id lấy từ de_xuat): các ô nhập, chuỗi duyệt từng bước và ý kiến từng người, nhật ký, thảo luận", []),
     "su_kien": ("/api/events", "Sự kiện liên phòng ban: tiến độ, ngân sách", []),
     "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
@@ -117,7 +134,7 @@ VIEWS = {
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
 INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su",
-            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
+            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
 
 
 def tool_def(internal=False):
@@ -246,6 +263,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   nhóm hàng thường / độc quyền mới / độc quyền cũ / tồn lâu – cận date, % KPI và ĐẠT / K ĐẠT; mặc định tính "như kế toán" (khách sale theo người bán
   trên hoá đơn, khách sếp theo sale phụ trách; hàng trả chỉ trừ ở khách sếp).
 - KPI sale: chỉ tiêu theo tháng (doanh số, khách mới, khách mua), % đạt, dự báo. Khách "ngừng mua" = quá số ngày cài đặt (mặc định 90) không mua.
+- KPI sale → nút "Đề xuất KPI": doanh số 3 tháng trọn gần nhất (trọng số 0,5/0,3/0,2, không thấp hơn TB 6 tháng) × mùa vụ (tháng này năm ngoái so với 3 tháng trước đó, toàn công ty) × tăng trưởng; theo số khách: khách còn mua 6 tháng × tỉ lệ khách có mua mức chung (trung vị) × DS/khách mua; lấy số lớn hơn. Chỉ là gợi ý, trưởng nhóm / quản lý vẫn chốt.
+- Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
 - Hỗ trợ khách: mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.

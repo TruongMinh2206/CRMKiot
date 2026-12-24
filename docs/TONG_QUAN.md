@@ -23,7 +23,7 @@ Tài liệu này giúp người mới (hoặc Claude chat) nắm toàn cảnh d�
 | CSDL làm việc | **SQLite** (`data/crm.db`, chế độ WAL). Schema ở hằng `SCHEMA` trong `app/db.py`; thêm cột bằng `ALTER TABLE` ngay dưới `executescript(SCHEMA)` |
 | Sao lưu | **Postgres** (biến `DATABASE_URL`) giữ bản sao các bảng nhập tay + khoá cài đặt, và một bản chụp toàn bộ DB ≤ 1 lần/ngày (`app/backup.py`) |
 | Giao diện | **Một file** `app/static/index.html` (CSS + HTML + JS thuần, không build), định tuyến bằng `location.hash` |
-| Triển khai | Hiện chạy trên **Railway** (build bằng `Dockerfile`, healthcheck `/health`); Render đang tạm dừng; có sẵn script cho máy chủ riêng ở `deploy/` |
+| Triển khai | Bản thật trên **Railway** (nhánh `main`, build bằng `Dockerfile`, healthcheck `/health`); Render đã hết hạn; chế độ thử `config.TEST_MODE` (`CRM_ENV=test` hoặc chạy trên Render): chỉ đọc bản sao lưu, không gửi Zalo / Google Sheet, dải "BẢN THỬ"; có sẵn script cho máy chủ riêng ở `deploy/` |
 | Dịch vụ ngoài | KiotViet Public API, Base Workflow API, Google Sheets API (service account), bot Zalo, Claude API (trợ lý ảo) |
 
 Ngày giờ lưu dạng chuỗi ISO **giờ Việt Nam** (`work.now()`), không lưu UTC.
@@ -101,18 +101,18 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 
 | Nhóm | Trang (khoá) | Máy chủ | Nội dung chính |
 |---|---|---|---|
-| — | Tổng quan (`overview`) | main.py, reports.py | Doanh số, hoá đơn, khách, việc hôm nay, sổ quỹ, tình hình công việc |
+| — | Tổng quan (`overview`) | main.py, reports.py | Việc hôm nay + các khối có viền màu riêng: Bán hàng, Công nợ (tỉ lệ nợ / doanh số, trong hạn – quá hạn, theo sale → từng khách), Sổ quỹ, Công việc |
 | — | Khách mục tiêu (`top10`) | reports.exclusive_top | Top 10 khách theo từng thương hiệu độc quyền và tổng; khách × thương hiệu; thiết lập thương hiệu ẩn/hiện, nhóm ĐQ mới/cũ |
 | — | Mục tiêu OKR (`okr`) | okr.py, okr_weekly.py, okr_score.py | OKR công ty → phòng → cá nhân, check-in tuần, review 1-1 (đang chạy thử, chỉ quản trị) |
-| — | Bảng doanh số (`board`) | extras.py, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet |
-| — | KPI sale (`kpi`) | extras.py, kpi_score.py | Chỉ tiêu theo sale/team (trưởng nhóm đặt cho thành viên); KPI chấm điểm: Công nợ · Trả lời KH · Làm việc nhóm · List công việc |
-| Khách hàng | Khách theo sale (`sales`) | reports.py | Doanh số, khách có mua theo từng sale |
+| — | Bảng doanh số (`board`) | extras.py, reports.sales_board / new_customer_rev, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet; **Bán cho KH mới** = mọi hoá đơn của khách sale trong tháng khách là khách mới — tháng mua lần đầu, hoặc tháng quay lại sau hơn 6 tháng nghỉ mà người bán khác bán (`reports.new_months_cte`; xét theo tháng của từng hoá đơn, xem tuần / quý đều đúng) |
+| — | KPI sale (`kpi`) | extras.py (kpi_suggest), kpi_score.py | Chỉ tiêu theo sale/team (trưởng nhóm đặt cho thành viên); **Đề xuất KPI** theo số liệu (DS 3 tháng trọng số / TB 6 tháng × mùa vụ năm ngoái × tăng trưởng; khách còn mua 6 tháng × tỉ lệ khách có mua mức chung × DS/khách — lấy số lớn hơn, có lý do từng dòng, cảnh báo KPI thấp hơn đề xuất); KPI chấm điểm: Công nợ · Trả lời KH · Làm việc nhóm · List công việc |
+| Khách hàng | Khách theo sale (`sales`) | reports.py (customers_by_sale, handover) | Doanh số, khách có mua theo từng sale; mục con **Chia khách** (`#sales/handover`, theo ô ngày chung): khách đang phụ trách chia 4 nhóm cộng đúng Tổng KH (tự phát triển / được chia / người khác bán / chưa mua), doanh số trong kỳ sale tự bán vs người khác bán; khách được chia trong kỳ: DS TB/tháng 3 tháng trước ngày nhận vs phần sale tự bán sau, tăng / giữ / giảm / người khác vẫn bán chính / ngừng mua, nhận chưa bán (người bán theo hoá đơn + `cust_sale_log`) |
 | | Doanh số KH (`customers`) | reports.py | Doanh số từng khách, phân nhóm VIP / giảm mua / ngừng mua |
 | | Giá riêng (`prices`) | prices.py | Bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP), khách giá riêng, popup giá từng sản phẩm, sửa giá / thêm khách trên CRM |
-| | Biến động KH (`trend`) | reports.py | Khách mới, mua lần đầu, quay lại, ngừng mua theo tháng |
+| | Biến động KH (`trend`) | reports.py (trend_flow, trend_flow_list) | Dòng khách theo tháng / quý: khách mới (= mua lần đầu + khách cũ nghỉ trên 6 tháng được sale mới bán lại, `NEW_IDLE_DAYS`), quay lại đều, tái kích hoạt (quay lại sau hơn số ngày ngừng mua), ngừng mua, tỷ lệ rời bỏ, giữ chân so kỳ trước, doanh số theo nhóm khách, DS/khách; theo sale; giữ chân theo tháng mua đầu; lọc team · khách sếp/sale · tỉnh · nhóm KiotViet; bấm số ra danh sách khách |
 | | Khách tiềm năng (`leads`) | extras.py, care.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác |
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
-| | Công nợ (`debts`) | reports.debt_aging, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet |
+| | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale – khách + 6 tháng (nợ cuối tháng ÷ doanh số tháng, chia trong hạn / quá hạn ≤30 / 31–90 / >90 ngày) — khối dùng chung với Tổng quan |
 | | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
 | | Hỗ trợ khách (`pos`) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó |
 | Công việc | Công việc (`tasks`) | extras.py, todo.py, banner.py, camnghi.py | Việc với khách, gợi ý hệ thống, cảm nghĩ video, **To-do list sale** (báo số + ảnh, chấm ĐẠT), **Chiến dịch banner** |
@@ -121,6 +121,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Nhân sự (`hrm`) | hrm.py | Hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ |
 | | Sự kiện (`events`) | events.py | Quy trình sự kiện liên phòng ban, khách sau sự kiện |
 | | Quy trình (`workflow`) | workflow.py, wf_base.py, base.py | Pipeline kéo thả song song Base Workflow (QT Xử lý đơn hàng); ngăn chi tiết phiếu, Báo cáo, Bài Học (`lessons*.py`: đợt góp bài và bài ngoài đợt; ý theo 3 nhóm, nháp tự lưu ở `lessons_form.py`; liên kết quy trình / bước, sự kiện, việc chung ở `lessons_link.py`, che tên theo quyền người xem; xử lý từng ý không cần LB AI ở `lessons_review.py`: ghi nhận, hỏi bổ sung (`ls_replies`), trùng, đề nghị cải tiến, không áp dụng; ý đã xét thành lưu ý ở đúng bước hoặc đề nghị sửa / tạo quy trình chờ BA (`ls_proposals`, không tự sửa quy trình); BA tiếp nhận → làm → hoàn thành, hoãn hoặc từ chối, đóng đề nghị khác với đã áp dụng thực tế; người góp ý thấy kết quả và số ý được áp dụng ở `lessons_report.py`; số kết quả ở Tổng hợp và Báo cáo đợt cùng lấy từ `lessons_review.results`). Mọi lệnh sửa phiếu phải gửi `rev`, ghi qua `_tx` / `_update`: hai người cùng thao tác thì chỉ một người được nhận |
+| | Đề xuất (`request`) | request.py, request_pay.py | Đề xuất theo mẫu và chuỗi duyệt; mẫu có nháp / phiên bản, đề xuất giữ bản chụp lúc gửi; danh mục tài khoản nguồn chi và quy tắc VAT / ngưỡng bật riêng từng mẫu |
 | Kho & hàng hoá | Kho (`pack`) | kho.py | Tồn theo kho, quét mã đóng hàng / giao vận chuyển |
 | | Hàng nhanh / chậm (`products`) | reports.py | Bán nhanh/chậm, hàng độc quyền mới/cũ, cận date, tồn lâu |
 | | Hành trình đơn (`journey`) | reports.py | Đặt hàng → hoá đơn → giao hàng, ghép Base |
@@ -177,10 +178,11 @@ HCNS, giao việc / nhắc nợ báo người nhận), `files.py` (ảnh / PDF t
 |---|---|
 | Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
-| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*` |
+| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale) |
 | Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
 | Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools` |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |
+| Đề xuất | `rq_groups`, `rq_requests`, `rq_log`, `rq_files`, `rq_versions`, `rq_drafts`, `rq_rounds`, `rq_changes`; tài khoản nguồn chi ở `meta` khoá `rq_accounts` (không để ở bảng: trợ lý ảo đọc được bảng) |
 | OKR | `okr_*` |
 | Khác | `meta` (cài đặt dạng khoá – giá trị JSON), `sync_log`, `ai_log`, `ai_brief`, `ai_actions` |
 
@@ -196,7 +198,8 @@ python -m pytest -q
 - Không có thông tin KiotViet thì đồng bộ báo lỗi, các phần nội bộ vẫn chạy.
 - Sửa logic quyền / công / lịch / gộp tên sale → thêm bài kiểm tra; sửa giao diện → chạy máy, mở trình duyệt xem luồng vừa sửa.
 - Triển khai: `git push origin main` → Railway: Settings → Check for updates → Update (Railway không tự deploy). Trang tĩnh có
-  tên hàm mới nghĩa là bản mới đã lên. Không chạy CRM ở hai nơi cùng lúc (cùng ghi một bản sao lưu Postgres).
+  tên hàm mới nghĩa là bản mới đã lên. Chỉ bản thật ghi sao lưu Postgres; CRM chạy với `CRM_ENV=test` hoặc trên
+  Render tự ở chế độ thử chỉ đọc.
 - Đổi địa chỉ CRM → mọi người kéo lại nút dấu trang (chấm công, Facebook), sửa Apps Script HCNS, bật lại webhook bot Zalo.
 
 ## 13. Thuật ngữ

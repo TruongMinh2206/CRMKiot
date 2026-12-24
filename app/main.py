@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
-from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, sync, reports, excel, backup, gsheet
@@ -28,7 +28,7 @@ from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, t
 import time as _time  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 _RC, RC_TTL = {}, 120
-RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board")
+RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board", "/api/kpi/suggest")
 
 
 @app.middleware("http")
@@ -85,6 +85,8 @@ app.include_router(lessons_ai.router)
 app.include_router(lessons_review.router)
 app.include_router(lessons_report.router)
 app.include_router(notify.router)
+from . import request as rq  # noqa: E402
+app.include_router(rq.router)
 
 
 def sale_scope(user, sale):
@@ -327,6 +329,15 @@ def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, al
             "tasks_overdue": db.one(f"SELECT COUNT(*) n FROM tasks WHERE status='open' AND due_date<? {tcond}", (today,) + tp)["n"]}
 
 
+@app.get("/api/report/handover")
+def r_handover(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, lead: int = 0,
+               user=Depends(current_user)):
+    """Chia khách: khách của từng sale ở đâu (tự phát triển / được chia / người khác bán / chưa mua) và khách được chia trong kỳ
+    — sale bán có bằng người cũ không."""
+    f, t = _dates(from_d, to_d)
+    return reports.handover(sale_scope(user, sale), f, t, bool(lead))
+
+
 @app.get("/api/report/sales")
 def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
@@ -359,6 +370,33 @@ def r_sales_hot(sale: str, user=Depends(current_user)):
 @app.get("/api/report/trend")
 def r_trend(months: int = 12, sale: str = None, user=Depends(current_user)):
     return reports.customer_trend(months, sale_scope(user, sale))
+
+
+def tf_scope(user, sale, team):
+    """Phạm vi sale cho Biến động KH: như sale_scope, thu hẹp thêm theo team nếu chọn."""
+    s = sale_scope(user, sale)
+    if not (team or "").strip():
+        return s
+    members = [r["sale"] for r in db.rows("SELECT sale FROM teams WHERE TRIM(team)=?", (team.strip(),))]
+    if s is None:
+        return members or ["__none__"]
+    have = [s] if isinstance(s, str) else list(s)
+    return [x for x in have if x in members] or ["__none__"]
+
+
+@app.get("/api/report/trend/flow")
+def r_trend_flow(fm: str = None, tm: str = None, gran: str = "month", sale: str = None, team: str = None, boss: str = "",
+                 prov: str = "", cg: str = "", user=Depends(current_user)):
+    """Biến động khách chi tiết: dòng khách theo tháng / quý, giữ chân, rời bỏ, tái kích hoạt, theo sale, giữ chân theo tháng mua đầu."""
+    return reports.trend_flow(tf_scope(user, sale, team), fm, tm, gran, boss, prov, cg)
+
+
+@app.get("/api/report/trend/flow/list")
+def r_trend_flow_list(kind: str, start: str, end: str, sale: str = None, team: str = None, boss: str = "", prov: str = "",
+                      cg: str = "", by: str = None, user=Depends(current_user)):
+    if kind not in reports.TF_KINDS or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", start or "") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end or ""):
+        raise HTTPException(400, "Tham số không hợp lệ")
+    return reports.trend_flow_list(kind, start, end, tf_scope(user, sale, team), boss, prov, cg, by)
 
 
 @app.get("/api/report/trend/list")
@@ -523,8 +561,15 @@ async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
     body = await request.json()
+    new = (body.get("sale") or "").strip()
+    old = db.one("SELECT COALESCE(NULLIF(sale_manual,''), NULLIF(sale_name,'')) s, sale_name FROM customers WHERE id=?", (cid,))
     with db.cursor() as con:
-        con.execute("UPDATE customers SET sale_manual=? WHERE id=?", ((body.get("sale") or "").strip(), cid))
+        con.execute("UPDATE customers SET sale_manual=? WHERE id=?", (new, cid))
+    if old:
+        try:
+            sync.log_sale_moves([(cid, old["s"], new or old["sale_name"])], "crm", user.get("display_name") or user["username"])
+        except Exception:
+            logging.exception("ghi lịch sử đổi sale")
     return {"ok": True}
 
 
@@ -773,7 +818,8 @@ def _cust_rows_xl(f, t, s):
 @app.get("/api/export/{report}")
 def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None,
            months: int = 12, days: int = 30, ym: str = None, kind: str = None, grp: str = None, program: str = None,
-           until: str = None, user=Depends(current_user)):
+           until: str = None, fm: str = None, tm: str = None, gran: str = "month", team: str = None, boss: str = "",
+           prov: str = "", cg: str = "", start: str = None, end: str = None, by: str = None, user=Depends(current_user)):
     # Thưởng chiến dịch: ai xem được trang thì xuất được (quyền trang kiểm ở EXPORT_PAGES), không cần quyền "Xuất Excel"
     if not can(user, "export") and report not in ("campaign", "campaign_detail"):
         raise HTTPException(403, "Tài khoản chưa được cấp quyền xuất Excel")
@@ -787,6 +833,26 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
                         ("customer_growth", "Tăng/giảm KH %", P), ("first_time_buyers", "Mua lần đầu"), ("gained_vs_prev", "KH quay lại/mới"),
                         ("lost_vs_prev", "KH mất so kỳ trước"), ("churned", "KH ngừng mua"), ("returned", "Hàng trả", M), ("revenue", "Doanh số", M),
                         ("revenue_prev", "Doanh số kỳ trước", M), ("revenue_growth", "Tăng/giảm DS %", P), ("invoices", "Số HĐ"), ("avg_invoice", "TB/HĐ", M)], rows))
+    elif report == "trend" and fm:            # trang Biến động KH (bản chi tiết, theo bộ lọc đang chọn)
+        d = reports.trend_flow(tf_scope(user, sale, team), fm, tm, gran, boss, prov, cg)
+        cols = [("label", "Kỳ"), ("created", "KH tạo mới"), ("new", "Khách mới"), ("first", "Mua lần đầu"), ("newh", "Khách cũ giao lại"),
+                ("active", "KH có mua"), ("regular", "Quay lại đều"),
+                ("reactivated", "Tái kích hoạt"), ("lost", "KH ngừng mua"), ("alive", "KH còn mua đầu kỳ"), ("churn_rate", "Tỷ lệ rời bỏ", P),
+                ("retention", "Giữ chân so kỳ trước", P), ("revenue", "Doanh số", M), ("rev_new", "DS khách mới", M),
+                ("rev_reactivated", "DS khách tái kích hoạt", M), ("orders", "Số đơn"), ("arpu", "DS / khách", M)]
+        pct = lambda rows: [{**r, **{k: (round(r[k] * 100, 1) if r.get(k) is not None else None) for k in ("churn_rate", "retention")}}
+                            for r in rows]                       # noqa: E731  — cột % (PCT) nhận số phần trăm, không phải tỉ lệ
+        sheets.append(("Bien dong theo ky", cols, pct(d["periods"])))
+        sheets.append(("Theo sale", [("sale", "Sale"), ("team", "Team")] + [c for c in cols[1:] if c[0] not in ("rev_new", "rev_reactivated")],
+                       pct(d["by_sale"])))
+    elif report == "trend_flow_list":
+        if kind not in reports.TF_KINDS or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", start or "") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end or ""):
+            raise HTTPException(400, "Tham số không hợp lệ")
+        sheets.append((reports.TF_KINDS[kind][:28], [("code", "Mã KH"), ("name", "Tên KH"), ("contact_number", "SĐT"), ("sale", "Sale"),
+                        ("prov", "Tỉnh / thành"), ("created_date", "Ngày tạo"), ("revenue", "Doanh số trong kỳ", M), ("invoices", "Số HĐ trong kỳ"),
+                        ("first_purchase", "Mua lần đầu"), ("last_purchase", "Mua gần nhất"), ("days_since_last", "Số ngày chưa mua"),
+                        ("lifetime_revenue", "DS tích luỹ", M), ("lifetime_invoices", "HĐ tích luỹ"), ("debt", "Công nợ", M)],
+                       reports.trend_flow_list(kind, start, end, tf_scope(user, sale, team), boss, prov, cg, by)))
     elif report == "trend":
         sheets.append(("Bien dong KH", [("ym", "Tháng"), ("new_customers", "KH mới"), ("first_buyers", "Mua lần đầu"), ("active_customers", "KH có mua"),
                         ("returning_customers", "KH quay lại"), ("lost_customers", "KH ngừng mua"), ("net_change", "Tăng/giảm ròng"),
@@ -947,13 +1013,24 @@ def export(report: str, from_d: str = Query(None, alias="from"), to_d: str = Que
 @app.get("/health")
 def health():
     """Điểm ping để giữ web không ngủ (UptimeRobot / cron-job.org gọi mỗi 5 phút)."""
-    return {"ok": True, "syncing": sync.state["running"], "last_sync": db.get_meta("last_sync")}
+    return {"ok": True, "syncing": sync.state["running"], "last_sync": db.get_meta("last_sync"), "test": config.TEST_MODE}
+
+
+TEST_RIBBON = ('<div id="testRibbon" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:90;background:#f59e0b;'
+               'color:#111;font:600 12px/1.7 system-ui,sans-serif;padding:1px 14px;border-radius:0 0 10px 10px;pointer-events:none;'
+               'box-shadow:0 2px 8px rgba(0,0,0,.2);white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis">'
+               'BẢN THỬ · dữ liệu chép từ bản thật lúc khởi động · sửa gì cũng không vào bản thật, không gửi Zalo / Google Sheet</div>')
 
 
 @app.get("/")
 def index():
     # luôn tải trang mới nhất sau mỗi lần cập nhật CRM, tránh trình duyệt giữ bản cũ
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache, must-revalidate"})
+    headers = {"Cache-Control": "no-cache, must-revalidate"}
+    if config.TEST_MODE:             # bản thử: dải "BẢN THỬ" trên cùng mọi trang, tên tab có [THỬ]
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        html = html.replace("<title>", "<title>[THỬ] ", 1).replace("<body>", "<body>" + TEST_RIBBON, 1)
+        return HTMLResponse(html, headers=headers)
+    return FileResponse(STATIC / "index.html", headers=headers)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -981,6 +1058,7 @@ def startup():
     rooms.seed()
     timesheet.seed()
     workflow.seed()
+    rq.seed()
     events.upgrade()
     lessons_review.fill()
     try:
@@ -992,6 +1070,9 @@ def startup():
     cd = db.get_meta("churn_days")
     if cd:
         config.CHURN_DAYS = int(cd)
+    if config.TEST_MODE:             # bản thử: không tự đồng bộ KiotViet, không gửi bản tin sáng (vẫn bấm Đồng bộ tay được)
+        logging.warning("CRM đang chạy BẢN THỬ: không ghi sao lưu, không gửi Zalo / Google Sheet, không tự đồng bộ")
+        return
     sync.start_scheduler()
     ai_brief.start()                 # bản tin sáng của trợ lý: tới giờ thì tạo và gửi Zalo
 
