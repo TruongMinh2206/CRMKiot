@@ -3,7 +3,7 @@ import math
 import re
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from . import db, reports, config
+from . import db, reports, config, work                  # work.now() gọi qua module (bài kiểm tra vá work.now)
 from .main_auth import current_user, scope, allowed, col_in, is_mgr, can, team_names, task_names, task_cond, task_key
 
 router = APIRouter(prefix="/api")
@@ -30,6 +30,25 @@ def _my_sale(user):
 # ===========================================================================
 # KPI
 # ===========================================================================
+YM_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+
+
+def _ym_ok(ym):
+    return bool(YM_RE.fullmatch(str(ym or "")))
+
+
+def _kpi_ym(ym):
+    """Tháng xem ở trang KPI: mặc định tháng hiện tại theo giờ Việt Nam; sai định dạng → 400."""
+    ym = (ym or work.now().strftime("%Y-%m"))[:7]
+    if not _ym_ok(ym):
+        raise HTTPException(400, "Tháng không hợp lệ (YYYY-MM)")
+    return ym
+
+
+def _mm(ym):
+    return f"{ym[5:7]}/{ym[:4]}"
+
+
 def kpi_sales():
     """Những người được đặt / xếp hạng KPI: tên sale của các tài khoản Sale và Trưởng nhóm sale đang mở."""
     return sorted({r["sale_name"] for r in db.rows("""SELECT sale_name FROM crm_users WHERE COALESCE(active,1)=1
@@ -37,23 +56,45 @@ def kpi_sales():
 
 
 def kpi_report(ym):
+    """Số thực đạt + chỉ tiêu doanh số / KH mới / KH có mua tháng ym của mọi người được đặt KPI (kpi_sales), xếp hạng, dự báo.
+    * Từ tháng kpi_close.DEF_FROM ("def": "v2"): doanh số = cột TỔNG của Bảng doanh số theo cách tính đang chọn ở Xếp team
+      (report_basis, chưa chọn = theo sale phụ trách khách, như trang Bảng doanh số); KH mới = khách mua lần đầu (hoá đơn > 0đ đầu
+      tiên trong lịch sử CRM, không tính khách sếp); KH có mua = khách có hoá đơn > 0đ trong tháng; cả hai tính cho người được
+      tính doanh số (reports.kpi_actuals).
+    * Tháng trước mốc ("v1"): giữ cách cũ (reports.customers_by_sale: khách đang mở theo sale phụ trách, KH mới = thẻ khách tạo
+      trong tháng, KH có mua tính cả hoá đơn 0đ; cách tính "như kế toán" tính như theo sale phụ trách).
+    unassigned: doanh số không về tài khoản sale nào (VD người bán "Kế toán bán hàng", "(Không rõ)", tên sale cũ) để soát trước khi
+    chốt tháng. Mỗi dòng có target_by / target_at: ai đặt chỉ tiêu (tên hiển thị), lúc nào (kpi_targets.set_by / set_at)."""
+    from . import kpi_close
     first = date.fromisoformat(ym + "-01")
     last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    to_d = min(last, date.today()) if first <= date.today() else first
-    actual = {r["sale"]: r for r in reports.customers_by_sale(first.isoformat(), to_d.isoformat())}
+    today = work.now().date()
+    to_d = min(last, today) if first <= today else first
+    v2 = ym >= kpi_close.DEF_FROM
+    basis = db.get_meta("report_basis") or "customer"
+    if v2:
+        actual = reports.kpi_actuals(first.isoformat(), to_d.isoformat(), basis)
+        cats = reports.kpi_cats(first.isoformat(), to_d.isoformat(), basis)
+    else:
+        basis = "invoice" if basis == "invoice" else "customer"
+        actual = {r["sale"]: r for r in reports.customers_by_sale(first.isoformat(), to_d.isoformat())}
+        cats = {s: a.get("cats") for s, a in actual.items()}
     targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
+    who = {u["username"]: u["display_name"] or u["username"] for u in db.rows("SELECT username, display_name FROM crm_users")}
+    who.setdefault(config.ADMIN_USER, "Quản trị")                     # tài khoản quản trị đặt bằng biến môi trường
     only = set(kpi_sales())
     sales = only or (set(actual) | set(targets))
     days_total = (last - first).days + 1
-    days_passed = max(1, min(days_total, (date.today() - first).days + 1)) if first <= date.today() else 0
+    days_passed = max(1, min(days_total, (today - first).days + 1)) if first <= today else 0
     out = []
     for s in sales:
         a = actual.get(s, {})
         t = targets.get(s, {})
         row = {"sale": s, "revenue": a.get("revenue", 0), "new_customers": a.get("new_customers", 0),
-               "buying_customers": a.get("buying_customers", 0), "invoices": a.get("invoices", 0), "cats": a.get("cats"),
+               "buying_customers": a.get("buying_customers", 0), "invoices": a.get("invoices", 0), "cats": cats.get(s),
                "revenue_target": t.get("revenue_target") or 0, "new_customers_target": t.get("new_customers_target") or 0,
-               "buying_customers_target": t.get("buying_customers_target") or 0}
+               "buying_customers_target": t.get("buying_customers_target") or 0,
+               "target_by": who.get(t.get("set_by"), t.get("set_by")), "target_at": t.get("set_at")}
         for k in ("revenue", "new_customers", "buying_customers"):
             tg = row[k + "_target"]
             row[k + "_pct"] = round(row[k] / tg * 100, 1) if tg else None
@@ -64,17 +105,17 @@ def kpi_report(ym):
     out.sort(key=lambda r: (-(r["revenue_pct"] or -1), -r["revenue"]))
     for i, r in enumerate(out, 1):
         r["rank"] = i
+    unassigned = sorted(({"sale": s, "revenue": a.get("revenue") or 0} for s, a in actual.items()
+                         if only and s not in only and round(a.get("revenue") or 0)), key=lambda x: -x["revenue"])
     return {"ym": ym, "days_total": days_total, "days_passed": days_passed, "rows": out, "sales": sorted(sales),
-            "time_pct": round(days_passed / days_total * 100) if days_total else 0}
+            "time_pct": round(days_passed / days_total * 100) if days_total else 0,
+            "def": "v2" if v2 else "v1", "def_from": kpi_close.DEF_FROM, "basis": basis, "unassigned": unassigned}
 
 
-@router.get("/kpi")
-def kpi_get(ym: str = None, user=Depends(current_user)):
-    ym = ym or date.today().strftime("%Y-%m")
+def kpi_view(ym):
+    """Tab Doanh số & chỉ tiêu tháng ym cho mọi người (chưa lọc theo người xem, chưa có cờ sửa): kpi_report + team của từng dòng
+    (row["team"]) và teams theo thứ tự bảng Xếp team. Bản chốt tháng (kpi_close, snapshot["rev"]) lưu đúng kết quả này."""
     r = kpi_report(ym)
-    r["rows"] = [x for x in r["rows"] if allowed(user, x["sale"])]
-    ed = kpi_editable(user)
-    r["edit_sales"] = None if ed is None else sorted(ed)       # None = đặt được cho mọi sale; [] = chỉ xem
     tm = {t["sale"]: (t["team"] or "").strip() for t in db.rows("SELECT sale, team FROM teams ORDER BY position, team")}
     for x in r["rows"]:
         x["team"] = tm.get(x["sale"], "")
@@ -82,41 +123,104 @@ def kpi_get(ym: str = None, user=Depends(current_user)):
     return r
 
 
+def _edit_flags(user, ym):
+    """(edit_sales, edit_lock) của người xem cho tháng ym. edit_sales: None = đặt được cho mọi sale, [] = chỉ xem;
+    edit_lock: lý do tháng này đang khoá đặt chỉ tiêu với người này (đã chốt / đã qua / quá hạn của trưởng nhóm) — chỉ báo cho
+    người có quyền đặt; có lý do thì edit_sales = []."""
+    from . import kpi_close
+    ed = kpi_editable(user)
+    lock = kpi_close.target_lock(user, ym) if ed is None or ed else None
+    return ([] if lock else (None if ed is None else sorted(ed))), lock
+
+
+@router.get("/kpi")
+def kpi_get(ym: str = None, user=Depends(current_user)):
+    """Tab Doanh số & chỉ tiêu. Tháng đã chốt KPI đọc bản chốt (kpi_close), không tính lại; closed = ai chốt, lúc nào, ghi chú."""
+    from . import kpi_close
+    ym = _kpi_ym(ym)
+    c = kpi_close.closed(ym)
+    snap = (kpi_close.snapshot(ym) or {}) if c else {}
+    r = snap.get("rev") or kpi_view(ym)
+    r["rows"] = [x for x in r["rows"] if allowed(user, x["sale"])]
+    vis = {x.get("team") for x in r["rows"]}
+    r["teams"] = [t for t in r.get("teams") or [] if t in vis]
+    r["edit_sales"], r["edit_lock"] = _edit_flags(user, ym)
+    r["closed"] = c
+    if team_names(user) is not None:                 # doanh số chưa về sale nào: chỉ người xem được mọi sale
+        r["unassigned"] = []
+    return r
+
+
 def kpi_editable(user):
-    """Ai đặt chỉ tiêu cho ai: quản lý dữ liệu → mọi sale (None); trưởng nhóm sale → chính mình và các thành viên trong
-    team mình; còn lại → không ai (tập rỗng)."""
+    """Ai đặt chỉ tiêu cho ai: quyền quản lý dữ liệu (kế toán, BGĐ, quản trị) → mọi sale, kể cả trưởng nhóm (None);
+    trưởng nhóm sale → thành viên trong team mình, KHÔNG gồm chính mình và trưởng nhóm khác (chỉ tiêu trưởng nhóm do quản lý đặt);
+    còn lại → không ai (tập rỗng). Tháng nào được đặt: kpi_close.target_lock."""
     if _is_mgr(user):
         return None
     if (user.get("scope") or "") != "team":
         return set()
-    return {n for n in (team_names(user) or []) if n}
+    from . import todo                               # import trong hàm, tránh vòng import
+    me, leads = (user.get("sale_name") or "").strip(), todo.auto_sales()
+    return {n for n in (team_names(user) or []) if n and n.strip() != me and n.strip() not in leads}
+
+
+def _tnum(v, cast, what):
+    try:
+        x = cast(float(str(v).replace(",", ".")) if v not in (None, "") else 0)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{what} phải là số")
+    if x < 0:
+        raise HTTPException(400, f"{what} không được âm")
+    return x
 
 
 @router.post("/kpi")
 async def kpi_set(request: Request, user=Depends(current_user)):
+    """Đặt chỉ tiêu doanh số / KH mới / KH có mua: rows = [{sale, ym, revenue_target, new_customers_target, buying_customers_target}].
+    Kế toán / BGĐ / quản trị: mọi sale, mọi tháng chưa chốt. Trưởng nhóm sale: thành viên trong team (không cho chính mình và trưởng
+    nhóm khác), tháng này tới hết ngày lead_day (⚙ KPI tổng hợp), tháng sau lúc nào cũng được — tháng khoá → 409 cho cả lần lưu
+    (kpi_close.check_target_edit). Dòng không được đặt trả lại trong skipped [{sale, ym, why}]. Chỉ ghi (kèm người đặt set_by,
+    lúc đặt set_at) dòng có số đổi."""
+    from . import kpi_close, todo
     ed = kpi_editable(user)
     if ed is not None and not ed:
-        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale (cho mình và thành viên trong team) đặt chỉ tiêu")
+        raise HTTPException(403, "Chỉ kế toán / BGĐ hoặc trưởng nhóm sale (cho thành viên trong team) đặt chỉ tiêu")
     b = await request.json()
-    rows = b.get("rows") or [b]
-    only = set(kpi_sales())
+    rows = [r for r in (b.get("rows") or [b]) if isinstance(r, dict) and str(r.get("sale") or "").strip()]
     yms = sorted({str(r.get("ym") or "") for r in rows})
+    if any(not _ym_ok(m) for m in yms):
+        raise HTTPException(400, "Tháng không hợp lệ (YYYY-MM)")
+    for m in yms:
+        kpi_close.check_target_edit(user, m)
+    only = set(kpi_sales())
+    me, leads = (user.get("sale_name") or "").strip(), (todo.auto_sales() if ed is not None else set())
     old = {(r["sale"], r["ym"]): _kpi_vals(r) for r in db.rows(
         f"SELECT * FROM kpi_targets WHERE ym IN ({','.join('?' * len(yms))})", tuple(yms))} if yms else {}
-    changed = []
+    put, changed, skipped = [], [], []
+    for r in rows:
+        s, m = str(r["sale"]), str(r["ym"])
+        why = ("không phải tài khoản sale" if only and s not in only
+               else None if ed is None or s in ed
+               else "chỉ tiêu trưởng nhóm do kế toán / BGĐ đặt" if s.strip() == me or s.strip() in leads
+               else "ngoài team của bạn")
+        if why:
+            skipped.append({"sale": s, "ym": m, "why": why})
+            continue
+        v = (_tnum(r.get("revenue_target"), float, f"Doanh số của {s}"), _tnum(r.get("new_customers_target"), int, f"KH mới của {s}"),
+             _tnum(r.get("buying_customers_target"), int, f"KH có mua của {s}"))
+        if v != old.get((s, m), (0.0, 0, 0)):          # chỉ ghi khi số đổi: lưu lại cả bảng không đổi người đặt
+            old[(s, m)] = v
+            put.append((s, m) + v)
+            changed.append((s, m, _kpi_text(v)))
+    by, at = user["username"], work._iso(work.now())
     with db.cursor() as con:
-        for r in rows:
-            if not r.get("sale") or not r.get("ym") or (only and r["sale"] not in only) or (ed is not None and r["sale"] not in ed):
-                continue
-            v = (float(r.get("revenue_target") or 0), int(r.get("new_customers_target") or 0), int(r.get("buying_customers_target") or 0))
-            con.execute("""INSERT INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target) VALUES(?,?,?,?,?)
-                ON CONFLICT(sale,ym) DO UPDATE SET revenue_target=excluded.revenue_target,
-                new_customers_target=excluded.new_customers_target,buying_customers_target=excluded.buying_customers_target""",
-                        (r["sale"], r["ym"]) + v)
-            if v != old.get((r["sale"], r["ym"]), (0.0, 0, 0)):
-                changed.append((r["sale"], r["ym"], _kpi_text(v)))
+        for x in put:
+            con.execute("""INSERT INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target,set_by,set_at)
+                VALUES(?,?,?,?,?,?,?) ON CONFLICT(sale,ym) DO UPDATE SET revenue_target=excluded.revenue_target,
+                new_customers_target=excluded.new_customers_target,buying_customers_target=excluded.buying_customers_target,
+                set_by=excluded.set_by,set_at=excluded.set_at""", x + (by, at))
     kpi_notify(user, changed)
-    return {"ok": True}
+    return {"ok": True, "skipped": skipped}
 
 
 def _kpi_vals(r):
@@ -145,20 +249,31 @@ def kpi_notify(user, changes, note=""):
 
 @router.post("/kpi/copy")
 async def kpi_copy(request: Request, user=Depends(current_user)):
-    """Sao chép chỉ tiêu tháng trước sang tháng này (trưởng nhóm: chỉ thành viên trong team)."""
+    """Chép chỉ tiêu tháng `from` sang tháng `to` cho người tháng `to` chưa có chỉ tiêu (trưởng nhóm: chỉ thành viên trong team,
+    không gồm chính mình và trưởng nhóm khác). Tháng `to` khoá với người này (đã chốt / đã qua / quá hạn của trưởng nhóm) → 409.
+    Trả {ok, n: số người được chép, warn}: warn khi chép chỉ tiêu KH mới / KH có mua qua mốc đổi cách đếm (kpi_close.DEF_FROM)."""
+    from . import kpi_close
     ed = kpi_editable(user)
     if ed is not None and not ed:
-        raise HTTPException(403, "Chỉ quản lý hoặc trưởng nhóm sale chép chỉ tiêu")
+        raise HTTPException(403, "Chỉ kế toán / BGĐ hoặc trưởng nhóm sale chép chỉ tiêu")
     b = await request.json()
-    src, dst = b["from"], b["to"]
+    src, dst = str(b.get("from") or ""), str(b.get("to") or "")
+    if not (_ym_ok(src) and _ym_ok(dst)):
+        raise HTTPException(400, "Tháng không hợp lệ (YYYY-MM)")
+    kpi_close.check_target_edit(user, dst)
     lim, lp = ("", ()) if ed is None else (f" AND sale IN ({','.join('?' * len(ed))})", tuple(ed))
     had = {r["sale"] for r in db.rows("SELECT sale FROM kpi_targets WHERE ym=?", (dst,))}
     with db.cursor() as con:
-        con.execute(f"""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target)
-                       SELECT sale,?,revenue_target,new_customers_target,buying_customers_target FROM kpi_targets WHERE ym=?{lim}""", (dst, src) + lp)
-    kpi_notify(user, [(r["sale"], dst, _kpi_text(_kpi_vals(r))) for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (dst,))
-                      if r["sale"] not in had and any(_kpi_vals(r))], " (chép từ tháng trước)")
-    return {"ok": True}
+        con.execute(f"""INSERT OR IGNORE INTO kpi_targets(sale,ym,revenue_target,new_customers_target,buying_customers_target,set_by,set_at)
+                       SELECT sale,?,revenue_target,new_customers_target,buying_customers_target,?,? FROM kpi_targets WHERE ym=?{lim}""",
+                    (dst, user["username"], work._iso(work.now()), src) + lp)
+    new = [r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (dst,)) if r["sale"] not in had]
+    kpi_notify(user, [(r["sale"], dst, _kpi_text(_kpi_vals(r))) for r in new if any(_kpi_vals(r))], " (chép từ tháng trước)")
+    warn = None
+    if src < kpi_close.DEF_FROM <= dst and any((r["new_customers_target"] or 0) or (r["buying_customers_target"] or 0) for r in new):
+        warn = (f"Chỉ tiêu KH mới / KH có mua tháng {_mm(src)} đặt theo cách đếm cũ (thẻ tạo mới, tính cả hoá đơn 0đ) — "
+                f"xem lại cho tháng {_mm(dst)}.")
+    return {"ok": True, "n": len(new), "warn": warn}
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +297,10 @@ def _median(xs):
 
 
 def kpi_suggest(ym, growth=0.10, cap=0.50):
-    """Đề xuất chỉ tiêu tháng `ym` cho từng sale / trưởng nhóm, cùng cách tính số thực đạt với trang KPI (customers_by_sale).
+    """Đề xuất chỉ tiêu tháng `ym` cho từng sale / trưởng nhóm, cùng cách tính số thực đạt mà trang KPI dùng cho tháng `ym`: tháng
+    đích từ kpi_close.DEF_FROM → reports.kpi_actuals (doanh số = TỔNG Bảng doanh số, KH mới = mua lần đầu > 0đ, KH có mua = có hoá
+    đơn > 0đ, khách còn mua cũng chỉ tính hoá đơn > 0đ, cùng người được tính doanh số) áp cho cả các tháng lịch sử; trước mốc →
+    customers_by_sale như cũ. Không đọc bản chốt tháng (số nhìn về phía trước).
 
     * Theo lịch sử: doanh số 3 tháng trọn gần nhất (trọng số 0,5 · 0,3 · 0,2, tháng gần nhất nặng nhất), không thấp hơn trung bình
       6 tháng; nhân hệ số mùa vụ (tháng này năm ngoái so với 3 tháng trước đó năm ngoái, toàn công ty, giới hạn 0,7 – 1,5) và tăng
@@ -192,11 +310,24 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
       doanh số / khách mua của chính sale × mùa vụ.
     * Đề xuất doanh số = số lớn hơn của hai cách; khách mới = trung bình gần đây × tăng trưởng.
     """
+    from . import kpi_close
     target = date.fromisoformat(ym + "-01")
     cur = date.today().replace(day=1)
     h1 = _m_add(min(target, cur), -1)                   # tháng trọn gần nhất trước tháng đặt chỉ tiêu
     hs = [h1, _m_add(h1, -1), _m_add(h1, -2)]
-    get = lambda f, t: {r["sale"]: r for r in reports.customers_by_sale(f, t)}   # noqa: E731
+    v2 = ym >= kpi_close.DEF_FROM
+    if v2:
+        basis = db.get_meta("report_basis") or "customer"
+        fb = reports.first_buys(basis)                  # mua lần đầu của mọi khách: tính một lần, đếm cho từng kỳ
+        tot = {r["s"]: r["n"] for r in db.rows(f"SELECT {reports.sale_expr()} s, COUNT(*) n FROM customers c WHERE c.is_active=1 GROUP BY 1")}
+
+        def get(f, t):
+            out = reports.kpi_actuals(f, t, basis, fb)
+            for s, n in tot.items():
+                out.setdefault(s, {"revenue": 0, "buying_customers": 0, "new_customers": 0, "invoices": 0})["total_customers"] = n
+            return out
+    else:
+        get = lambda f, t: {r["sale"]: r for r in reports.customers_by_sale(f, t)}   # noqa: E731
     mon = [get(*_m_range(m)) for m in hs]
     six = get(_m_add(h1, -5).isoformat(), _m_range(h1)[1])
     ly = get(*_m_range(_m_add(target, -12)))
@@ -204,9 +335,12 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
     rev_ly, rev_ly3 = sum(r["revenue"] for r in ly.values()), sum(r["revenue"] for r in ly3.values()) / 3
     season = round(min(1.5, max(0.7, rev_ly / rev_ly3)), 2) if rev_ly > 0 and rev_ly3 > 0 else 1.0
     ref = min(target, cur)
-    warm = {r["s"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} s, COUNT(*) n FROM customers c WHERE c.is_active=1
-        AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=c.id AND {reports.INV_OK} AND i.purchase_date >= ? AND i.purchase_date < ?)
-        GROUP BY 1""", ((ref - timedelta(days=180)).isoformat(), ref.isoformat()))}
+    if v2:                                              # khách còn mua 6 tháng: có hoá đơn > 0đ, theo người được tính doanh số
+        warm = reports.buyers((ref - timedelta(days=180)).isoformat(), (ref - timedelta(days=1)).isoformat(), basis)
+    else:
+        warm = {r["s"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} s, COUNT(*) n FROM customers c WHERE c.is_active=1
+            AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=c.id AND {reports.INV_OK} AND i.purchase_date >= ? AND i.purchase_date < ?)
+            GROUP BY 1""", ((ref - timedelta(days=180)).isoformat(), ref.isoformat()))}
     targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
     # sale mới chưa có doanh số 3 tháng trọn: lấy tốc độ bán của tháng đang chạy (khi đặt chỉ tiêu cho tháng sau, đã qua ≥ 7 ngày)
     pace, today = {}, date.today()
@@ -286,12 +420,12 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
 @router.get("/kpi/suggest")
 def kpi_suggest_get(ym: str = None, growth: float = 10, cap: float = 50, user=Depends(current_user)):
     """Đề xuất KPI theo số liệu cho tháng ym (growth, cap tính bằng %). Ai xem được trang KPI thì xem được đề xuất của người mình xem
-    được; lưu chỉ tiêu vẫn qua POST /kpi (kiểm quyền đặt chỉ tiêu ở đó)."""
-    ym = ym if ym and re.fullmatch(r"\d{4}-\d{2}", ym) else date.today().strftime("%Y-%m")
+    được; lưu chỉ tiêu vẫn qua POST /kpi (kiểm quyền đặt chỉ tiêu ở đó). Tháng đang khoá đặt chỉ tiêu với người xem (đã chốt / đã
+    qua / quá hạn của trưởng nhóm) → edit_sales = [] kèm edit_lock (lý do)."""
+    ym = ym if ym and _ym_ok(ym) else work.now().strftime("%Y-%m")
     d = kpi_suggest(ym, max(0.0, min(1.0, growth / 100)), max(0.0, min(2.0, cap / 100)))
     d["rows"] = [r for r in d["rows"] if allowed(user, r["sale"])]
-    ed = kpi_editable(user)
-    d["edit_sales"] = None if ed is None else sorted(ed)
+    d["edit_sales"], d["edit_lock"] = _edit_flags(user, ym)
     return d
 
 

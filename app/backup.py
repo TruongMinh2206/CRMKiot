@@ -20,7 +20,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "cust_profiles", "care_campaigns", "care_members", "care_fb", "care_fb_touch", "care_touch", "ai_brief", "kpi_goals", "kpi_vals", "dept_docs", "kpi_logs", "kpi_board",
           "hr_profiles", "hr_contracts", "hr_jobs", "hr_candidates", "hr_reviews", "hr_review_items", "pos_support",
           "wf_templates", "wf_tickets", "wf_log", "wf_files", "pack_scans", "okr_cycles", "okr_objectives", "okr_krs", "okr_checkins", "okr_alignments", "okr_milestones", "okr_approvals", "okr_revisions",
-          "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations", "okr_weekly", "banner_campaigns", "banner_rows", "todo_checks", "kpi_debt_daily", "kpi_day_manual", "kpi_plan", "push_subs",
+          "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations", "okr_weekly", "banner_campaigns", "banner_rows", "todo_checks", "kpi_debt_daily", "kpi_day_manual", "kpi_plan", "kpi_close", "kpi_close_log", "push_subs",
           "ls_rounds", "ls_members", "ls_posts", "ls_drafts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges", "ls_replies", "ls_proposals",
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes"]
 

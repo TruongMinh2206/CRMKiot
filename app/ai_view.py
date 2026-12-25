@@ -20,7 +20,11 @@ VIEWS = {
     "canh_bao_tong_quan": ("/api/alerts", "Cảnh báo đầu ngày ở trang Tổng quan (nợ quá hạn, cận date, hết hàng, khách ngừng mua…)", []),
     "bang_doanh_so": ("/api/board", "Bảng doanh số theo sale / team như file kế toán: khách sếp / khách sale, nhóm hàng, chỉ tiêu, % KPI, ĐẠT/K ĐẠT, so kỳ trước",
                       ["from", "to", "basis", "weekly"]),
-    "kpi_sale": ("/api/kpi", "KPI sale theo tháng: chỉ tiêu doanh số / khách mới / khách mua, % đạt, dự báo cuối tháng, xếp hạng", ["ym"]),
+    "kpi_sale": ("/api/kpi", "KPI sale theo tháng (tab Doanh số & chỉ tiêu): chỉ tiêu doanh số / khách mới / khách mua, % đạt, dự báo cuối tháng, "
+                 "xếp hạng; target_by / target_at = ai đặt chỉ tiêu, lúc nào. def = v2 (từ 01/2027): doanh số = cột TỔNG Bảng doanh số "
+                 "(basis = cách tính), KH mới = khách mua lần đầu (hoá đơn > 0đ), KH có mua = khách có hoá đơn > 0đ, tính cho người được "
+                 "tính doanh số; v1 (tới 12/2026) = cách cũ. unassigned = doanh số chưa về sale nào; closed = tháng đã chốt (số chốt, không "
+                 "tính lại); edit_lock = lý do không đặt được chỉ tiêu tháng này", ["ym"]),
     "khach_theo_sale": ("/api/report/sales", "Khách theo sale: tổng khách, khách mới, khách mua, khách rời bỏ, doanh thu, so kỳ trước", ["from", "to"]),
     "bien_dong_khach": ("/api/report/trend", "Biến động khách theo tháng (khách mới, mua lần đầu, có mua, quay lại, ngừng mua)", ["months", "sale"]),
     "bien_dong_khach_chi_tiet": ("/api/report/trend/flow", "Biến động khách chi tiết theo tháng / quý (gran=month|quarter, fm/tm = YYYY-MM): "
@@ -48,7 +52,8 @@ VIEWS = {
                    "cùng số ngày (*_p) và đánh giá từng sale: status grow = Phát triển, stable = Ổn định, warn = Cần chú ý, why = lý do",
                    ["from", "to", "sale"]),
     "de_xuat_kpi": ("/api/kpi/suggest", "Đề xuất KPI tháng ym cho từng sale theo số liệu: doanh số 3 tháng (trọng số), TB 6 tháng, mùa vụ năm ngoái, "
-                    "khách còn mua 6 tháng × tỉ lệ khách có mua mức chung, DS/khách; kèm KPI đang đặt và lý do (growth, cap = %)", ["ym", "growth", "cap"]),
+                    "khách còn mua 6 tháng × tỉ lệ khách có mua mức chung, DS/khách; kèm KPI đang đặt và lý do (growth, cap = %); "
+                    "tháng đích từ 01/2027 tính cả số lịch sử theo định nghĩa mới của KPI sale", ["ym", "growth", "cap"]),
     "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
     "ty_le_no_doanh_so": ("/api/debts/ratio", "Tỉ lệ công nợ / doanh số theo sale, team và 6 tháng gần nhất: nợ cuối tháng ÷ doanh số tháng (ym), "
                           "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
@@ -67,12 +72,17 @@ VIEWS = {
     "kpi_tong_hop": ("/api/kpitotal", "KPI tổng hợp tháng ym (YYYY-MM) của từng sale và từng team: một điểm gộp chỉ tiêu doanh số / KH mới / KH có mua, "
                      "KPI chấm điểm (công nợ, trả lời KH, làm việc nhóm, list công việc), Hỗ trợ khách (số lần đi điểm bán / tặng quà trải nghiệm / "
                      "khách lên VP ký HĐ), Chiến dịch banner (khách đã đăng); từng mục thực tế / chỉ tiêu / % đạt / trọng số; trưởng nhóm gồm KPI cá nhân "
-                     "và trung bình team", ["ym"]),
+                     "và trung bình team. Từ 01/2027: mục na = không chấm (to-do của trưởng nhóm sale, trọng số chia cho mục còn lại), Hỗ trợ khách "
+                     "có chi phí chỉ tính lần đã duyệt (pending = chờ duyệt, chưa tính). closed = tháng đã chốt: số chốt, không tính lại", ["ym"]),
     "kpi_cham_diem": ("/api/kpiscore", "KPI chấm điểm tháng của từng sale (ym = YYYY-MM): % Công nợ (1 − khách quá hạn / khách đang nợ), "
-                      "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) — chi tiết; điểm KPI tổng của sale xem kpi_tong_hop", ["ym"]),
+                      "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) — chi tiết; điểm KPI tổng của sale xem kpi_tong_hop. "
+                      "Từ 01/2027 (rules = v2): việc đã báo chưa chấm là chờ soát (wait, chưa tính), quá 48 giờ (auto_hours) chưa ai chấm thì "
+                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na); *_days = số ngày "
+                      "được tính của từng phần. closed = tháng đã chốt", ["ym"]),
     "todo_list_sale": ("/api/todo", "To-do list hằng ngày của sale (d = ngày): từng việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn) "
                        "— số sale tự báo, ảnh minh chứng, trạng thái ĐẠT / CHƯA ĐẠT do kế toán / trưởng nhóm chấm (trưởng nhóm sale chấm thành viên team; "
-                       "to-do của trưởng nhóm sale tự ĐẠT vì lo đào tạo team — auto = danh sách đó)", ["d"]),
+                       "to-do của trưởng nhóm sale tự ĐẠT vì lo đào tạo team — auto = danh sách đó). KPI từ 01/2027 tính khác trang này: "
+                       "việc đã báo quá 48 giờ chưa chấm được KPI tự tính, to-do của trưởng nhóm không tính KPI — số KPI xem kpi_cham_diem", ["d"]),
     "todo_list_thang": ("/api/todo/month", "Tổng hợp to-do list sale theo tháng (ym = YYYY-MM): số ngày ĐẠT / CHƯA ĐẠT từng việc của từng sale", ["ym"]),
     "okr_review_tuan": ("/api/okr/weekly/team", "Trưởng phòng / BGĐ: ai đã gửi check-in OKR tuần, ai chờ review 1-1, ai chưa làm, % tự tin "
                         "trung bình (week = ngày bất kỳ trong tuần, mặc định tuần cần review)", ["week", "cycle"]),
@@ -272,6 +282,11 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   nhóm hàng thường / độc quyền mới / độc quyền cũ / tồn lâu – cận date, % KPI và ĐẠT / K ĐẠT; mặc định tính "như kế toán" (khách sale theo người bán
   trên hoá đơn, khách sếp theo sale phụ trách; hàng trả chỉ trừ ở khách sếp).
 - KPI sale: chỉ tiêu theo tháng (doanh số, khách mới, khách mua), % đạt, dự báo. Khách "ngừng mua" = quá số ngày cài đặt (mặc định 90) không mua.
+  Từ tháng 01/2027: Doanh số = cột TỔNG của Bảng doanh số (cùng cách tính ở Xếp team; chỉ trừ hàng trả khách sếp); KH mới = khách mua lần đầu
+  (hoá đơn > 0đ đầu tiên; không tính khách sếp, thẻ tạo mà chưa mua, thẻ tạo trước khi CRM có lịch sử hoá đơn); KH có mua = khách có hoá đơn
+  > 0đ trong tháng; cả hai tính cho người được tính doanh số. Tháng 12/2026 trở về trước giữ cách cũ (KH mới = thẻ tạo trong tháng, tính cả đơn 0đ).
+  Chỉ tiêu: kế toán / BGĐ / quản trị đặt cho mọi sale (cả trưởng nhóm); trưởng nhóm đặt cho thành viên team (không cho mình), tháng này tới hết
+  ngày 05 (đổi ở ⚙ KPI tổng hợp), tháng sau lúc nào cũng được, tháng đã qua không sửa.
 - KPI sale → nút "Đề xuất KPI": doanh số 3 tháng trọn gần nhất (trọng số 0,5/0,3/0,2, không thấp hơn TB 6 tháng) × mùa vụ (tháng này năm ngoái so với 3 tháng trước đó, toàn công ty) × tăng trưởng; theo số khách: khách còn mua 6 tháng × tỉ lệ khách có mua mức chung (trung vị) × DS/khách mua; lấy số lớn hơn. Chỉ là gợi ý, trưởng nhóm / quản lý vẫn chốt.
 - Khách theo sale → Chia khách, tab "Tổng quan phát triển": mỗi sale so kỳ đang xem với cùng số ngày ngay trước, trên cùng danh sách khách đang
   phụ trách; chấm +1 / −1: doanh số khách (ai bán cũng tính, lệch từ 5% và 1 triệu), khách có mua (lệch từ 5% và 2 khách), khách mới tự phát
@@ -281,8 +296,14 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
 - KPI sale → tab "KPI tổng hợp": mỗi sale một điểm / tháng = Σ trọng số × % đạt (tối đa 100%, đổi được) ÷ tổng trọng số các mục đã có chỉ tiêu.
   Mục: doanh số, KH mới, KH có mua (chỉ tiêu ở tab Doanh số & chỉ tiêu), công nợ, trả lời KH, làm việc nhóm, list công việc (KPI chấm điểm),
   số lần đi điểm bán / tặng quà trải nghiệm / khách lên VP ký HĐ (Hỗ trợ khách, theo ô Người phụ trách), số khách đã đăng banner (có link bài).
-  Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho team; KPI trưởng nhóm =
-  50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
+  Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho thành viên team; KPI
+  trưởng nhóm = 50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
+  Từ 01/2027: KPI chấm điểm mỗi phần chia cho số ngày được tính của phần đó — to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
+  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày lễ, ngày nghỉ cả ngày của sale
+  (Bảng công); ngày đã qua không báo = 0%. Trưởng nhóm sale không chấm 3 phần to-do (trọng số chia cho các mục còn lại); Hỗ trợ khách có chi phí
+  chỉ tính khi đã duyệt. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
+  chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng
+  không làm đổi số đã chốt); mở lại phải ghi lý do.
 - Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
 - Hỗ trợ khách (tab trong trang Công việc): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán

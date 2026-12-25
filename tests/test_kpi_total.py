@@ -69,10 +69,16 @@ def test_tinh_diem_leader_va_team(admin, client):
     assert _plan(admin, w={"rev": 40, "reply": 20, "pos_store": 20, "banner": 10}).status_code == 400      # tổng 90%
     assert _plan(admin).status_code == 200
     login(client, "lead.ka")
-    assert client.post("/api/kpitotal/targets", json={"ym": "2026-11", "rows": [{"sale": "Sale C", "item": "pos_store", "target": 2}]}).status_code == 200
-    assert client.post("/api/kpitotal/targets", json={"ym": "2026-11", "rows": [{"sale": "Sale X", "item": "pos_store", "target": 2}]}).status_code == 403
-    assert client.post("/api/kpitotal/targets", json={"ym": "2026-11", "rows": [{"sale": "Sale C", "item": "rev", "target": 2}]}).status_code == 400
-    d = login(client, "admin", "admin-test").get("/api/kpitotal?ym=2026-11").json()
+    r = client.post("/api/kpitotal/targets", json={"ym": "2026-11", "rows": [{"sale": "Sale C", "item": "pos_store", "target": 2}]})
+    assert r.status_code == 409 and "đã qua" in r.json()["detail"]               # trưởng nhóm không sửa chỉ tiêu tháng đã qua
+    for row, code in (({"sale": "Sale C", "item": "pos_store", "target": 2}, 200),          # tháng sau: thành viên trong team
+                      ({"sale": "Leader A", "item": "pos_store", "target": 1}, 403),        # chỉ tiêu của trưởng nhóm do kế toán / BGĐ đặt
+                      ({"sale": "Sale X", "item": "pos_store", "target": 2}, 403),          # team khác
+                      ({"sale": "Sale C", "item": "rev", "target": 2}, 400)):               # không phải mục đếm
+        assert client.post("/api/kpitotal/targets", json={"ym": "2027-01", "rows": [row]}).status_code == code, row
+    admin = login(client, "admin", "admin-test")
+    assert admin.post("/api/kpitotal/targets", json={"ym": "2026-11", "rows": [{"sale": "Sale C", "item": "pos_store", "target": 2}]}).status_code == 200
+    d = admin.get("/api/kpitotal?ym=2026-11").json()
     R = {r["sale"]: r for r in d["rows"]}
     b, c, a = R["Sale B"], R["Sale C"], R["Leader A"]
     # Sale B: doanh số 80% · trả lời KH 100% · đi điểm bán 2/4 (tên người phụ trách khác hoa thường / dấu cách vẫn khớp) · banner 3/5 (khách đã đăng trong tháng 11)
@@ -124,6 +130,9 @@ def test_sua_ten_nguoi_phu_trach_va_bao_khi_luu(admin):
     d = admin.get("/api/kpitotal?ym=2026-11").json()
     assert d["unmatched"] == [{"owner": "Người lạ", "n": 1}]
     assert admin.post("/api/kpitotal/owner_fix", json={"owner": "người  LẠ", "sale": "Ai đó"}).status_code == 400
+    with db.cursor() as con:
+        con.execute("UPDATE crm_users SET active=0 WHERE username='sale.kx'")
+    assert admin.post("/api/kpitotal/owner_fix", json={"owner": "người  LẠ", "sale": "Sale X"}).status_code == 400   # tài khoản đã khoá
     assert admin.post("/api/kpitotal/owner_fix", json={"owner": "người  LẠ", "sale": "Sale C"}).json()["n"] == 1
     d = admin.get("/api/kpitotal?ym=2026-11").json()
     assert d["unmatched"] == [] and {r["sale"]: r for r in d["rows"]}["Sale C"]["items"]["pos_store"]["actual"] == 4

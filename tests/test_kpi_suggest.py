@@ -1,5 +1,7 @@
 """Đề xuất KPI theo số liệu: lịch sử 3 tháng (trọng số) / 6 tháng, mùa vụ năm ngoái, khách còn mua × tỉ lệ khách có mua mức chung,
-giới hạn nâng theo số khách, KPI đang đặt thấp hơn đề xuất. Tên giả. Hôm nay cố định 24/12/2026, đặt chỉ tiêu tháng 01/2027."""
+giới hạn nâng theo số khách, KPI đang đặt thấp hơn đề xuất. Tên giả. Hôm nay cố định 24/12/2026, đặt chỉ tiêu tháng 01/2027 — tháng
+đích từ 01/2027 nên số lịch sử cũng tính theo định nghĩa mới (doanh số = TỔNG Bảng doanh số, KH mới = mua lần đầu > 0đ, KH có mua =
+có hoá đơn > 0đ)."""
 from datetime import date
 
 import pytest
@@ -63,7 +65,9 @@ def test_de_xuat_theo_lich_su_va_so_khach(admin):
     x = R["Sale X"]
     assert (x["warm"], x["activation"], x["arpu"], x["hist_rev"]) == (25, 0.2, 2e6, 10e6)
     # KH có mua: 5 × 1,1 = 5,5; theo số khách 25 × 40% = 10 nhưng nâng tối đa 50% → 7,5 → 8
-    assert x["suggest"] == {"revenue_target": 20e6, "new_customers_target": 3, "buying_customers_target": 8}
+    # KH mới (tháng 01/2027 đếm theo mua lần đầu): 5 thẻ tạo tháng 10–11 chưa mua không tính; các thẻ khác tạo trước khi CRM có
+    # lịch sử hoá đơn (hoá đơn sớm nhất 20/09/2025) nên không chứng minh được là mua lần đầu → 0 (cách cũ đếm thẻ tạo: 3)
+    assert x["suggest"] == {"revenue_target": 20e6, "new_customers_target": 0, "buying_customers_target": 8}
     assert round(x["rev_hist"]) == round(10e6 * 1.2 * 1.1) and round(x["rev_cust"]) == round(8 * 2e6 * 1.2)
     assert x["gap"]["revenue_target"] == -0.75 and any("thấp hơn đề xuất 75%" in s for s in x["reasons"])
     y = R["Sale Y"]                     # đang mua đều hơn mức chung: chỉ tăng theo tăng trưởng

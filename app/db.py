@@ -359,6 +359,10 @@ CREATE INDEX IF NOT EXISTS ix_push_user ON push_subs(username);
 -- KPI tổng hợp: trọng số + chỉ tiêu chung từng mục theo tháng (sale = ''), chỉ tiêu riêng từng sale ghi đè (app/kpi_total.py)
 CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', weight REAL DEFAULT 0, target REAL DEFAULT 0,
   PRIMARY KEY (ym, item, sale));
+-- Chốt KPI tháng (app/kpi_close.py, kpi_total.py): bản chụp kết quả cả tháng; tháng đã chốt đọc từ đây, không tính lại
+CREATE TABLE IF NOT EXISTS kpi_close (ym TEXT PRIMARY KEY, data TEXT, closed_by TEXT, closed_by_name TEXT, closed_at TEXT, note TEXT);
+-- nhật ký chốt / mở lại (mở lại thì giữ bản chụp cũ ở cột data để đối chiếu khi có khiếu nại thưởng)
+CREATE TABLE IF NOT EXISTS kpi_close_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, action TEXT, by_user TEXT, by_name TEXT, at TEXT, note TEXT, data TEXT);
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
@@ -635,6 +639,9 @@ def init():
                         ("campaign_entries", ("year_end TEXT",)),
                         ("campaign_transfers", ("lines TEXT",)),
                         ("pos_support", ("src TEXT",)),
+                        # ai đặt chỉ tiêu / kế hoạch KPI tháng, lúc nào (đối chiếu khi trả thưởng)
+                        ("kpi_targets", ("set_by TEXT", "set_at TEXT")),
+                        ("kpi_plan", ("set_by TEXT", "set_at TEXT")),
                         ("ls_posts", ("parts TEXT", "link TEXT")),             # các ý theo nhóm, liên kết quy trình / sự kiện (JSON); bài cũ để trống
                         ("ls_ideas", ("src TEXT", "grp TEXT")),                # src: form = người gửi viết theo nhóm grp, body = cả bài cũ; trống = LB AI tách
                         # BA xử lý đề nghị: status trống = chờ tiếp nhận; back = bước quay lại khi hết hoãn; reply = lý do người góp ý đọc được;
