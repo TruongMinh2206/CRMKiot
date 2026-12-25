@@ -9,11 +9,11 @@ CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm (bảng tasks)
   tài khoản không có trang Công việc) → người nhận mặc định do quản lý chọn; chưa chọn thì không tạo việc cho các khách đó (khối cài
   đặt báo số khách chưa có người nhận).
 * Mỗi khách tối đa một việc nhắc công nợ đang mở, tháng nào cũng vậy (việc tạo tay / từ gợi ý / trợ lý cũng tính); mỗi tháng tối
-  đa một việc (auto_key "debt:<id>:<YYYY-MM>", cùng khoá với nút "+ Nhắc nợ" và gợi ý): làm xong / huỷ trong tháng thì sang tháng
-  sau mới nhắc lại.
-* Chuyển người nhận: việc CRM tạo mà người nhận đã đổi (sale nghỉ, khách chuyển sale, đổi người nhận mặc định), và việc khoá "debt:…"
-  đang giao cho tên không ai thấy (vd nút "+ Nhắc nợ" giao cho "Kế toán bán hàng") → chuyển sang người nhận hiện tại của khách,
-  để việc không nằm ở chỗ không ai thấy mà vẫn chặn việc mới.
+  đa một việc (auto_key "debt:<id>:<YYYY-MM>", cùng khoá với nút "+ Nhắc nợ" và gợi ý): làm xong / huỷ / CRM tự đóng trong tháng
+  nào (theo done_at) thì tháng đó không nhắc thêm, sang tháng sau mới nhắc lại.
+* Chuyển người nhận: việc CRM tạo mà chưa ai giao lại (assigned_to = auto_to, cột ghi người CRM đã giao) khi người nhận đổi (khách
+  chuyển sale, đổi người nhận mặc định); và việc khoá "debt:…" đang giao cho tên không ai thấy (sale nghỉ, nút "+ Nhắc nợ" giao cho
+  "Kế toán bán hàng") → chuyển sang người nhận hiện tại của khách. Việc đã có người giao lại cho người thấy được thì để yên.
 * Tự đóng: việc CRM tạo (created_by = BY) khi khách hết nợ quá hạn; việc người tạo (khoá "debt:…") chỉ khi khách đã trả hết nợ —
   việc kế toán nhắc trước hạn không bị đóng nhầm.
 * Bắt đầu từ ngày đặt trong cài đặt (mặc định START: người dùng chốt nhắc ngay từ 25/12/2026); trước ngày đó không tạo / đóng gì.
@@ -43,8 +43,11 @@ START = "2026-12-25"             # ngày bắt đầu tự nhắc mặc định 
 CLOSE_OVER = "CRM tự đóng: khách đã hết nợ quá hạn"
 CLOSE_PAID = "CRM tự đóng: khách đã trả hết nợ"
 # việc nhắc công nợ đang mở: khoá "debt:<id>:…" (CRM, nút "+ Nhắc nợ", gợi ý) hoặc việc loại Nhắc công nợ gắn khách (giao tay, trợ lý)
-OPEN_SQL = """SELECT id, customer_id, auto_key, created_by, assigned_to FROM tasks
+OPEN_SQL = """SELECT id, customer_id, auto_key, created_by, assigned_to, auto_to FROM tasks
               WHERE status='open' AND (auto_key LIKE 'debt:%' OR (type='debt' AND customer_id IS NOT NULL))"""
+# việc nhắc công nợ đã đóng (xong / huỷ / CRM tự đóng) trong một tháng: tháng đó coi như đã nhắc khách này
+DONE_SQL = """SELECT customer_id, auto_key FROM tasks WHERE status<>'open' AND substr(COALESCE(done_at,''),1,7)=?
+              AND (auto_key LIKE 'debt:%' OR (type='debt' AND customer_id IS NOT NULL))"""
 _lock = threading.Lock()         # lượt sau đồng bộ, lúc khởi động và nút bấm không chạy chồng
 _last = {}                       # lần chạy gần nhất (chỉ trong bộ nhớ, để hiện ở trang Công nợ)
 
@@ -140,7 +143,7 @@ def _cid(t):
 
 def taken(ym):
     """Khách đã có việc nhắc công nợ: đang mở (tháng nào cũng vậy) hoặc tháng ym đã có việc (xong / huỷ cũng tính) — cho gợi ý."""
-    out = {_cid(t) for t in db.rows(OPEN_SQL)}
+    out = {_cid(t) for t in db.rows(OPEN_SQL)} | {_cid(t) for t in db.rows(DONE_SQL, (ym,))}
     out |= {_cid(t) for t in db.rows("SELECT customer_id, auto_key FROM tasks WHERE auto_key LIKE ?", (f"debt:%:{ym}",))}
     return out - {None}
 
@@ -172,18 +175,22 @@ def run(auto=False):
         with db.cursor() as con:
             con.execute("BEGIN IMMEDIATE")                # đọc việc đang mở và ghi liền một mạch
             opened = con.execute(OPEN_SQL).fetchall()
-            busy = {_cid(t) for t in opened}
-            for t in opened:                              # việc nằm ở tên không ai thấy (sale nghỉ, tên người bán KiotViet…) → chuyển sang người nhận hiện tại;
-                to = want.get(_cid(t))                    # việc đang ở người thấy được thì để yên (kể cả việc ai đó đã giao lại cho người khác)
-                if (t["auto_key"] or "").startswith("debt:") and to and t["assigned_to"] != to and t["assigned_to"] not in vis:
-                    con.execute("UPDATE tasks SET assigned_to=? WHERE id=?", (to, t["id"]))
+            busy = {_cid(t) for t in opened} | {_cid(t) for t in con.execute(DONE_SQL, (ym,))}   # làm xong trong tháng: tháng sau mới nhắc lại
+            for t in opened:
+                to = want.get(_cid(t))
+                if not (t["auto_key"] or "").startswith("debt:") or not to or t["assigned_to"] == to:
+                    continue
+                # chuyển khi: việc CRM giao mà chưa ai giao lại (assigned_to = auto_to) và người nhận đã đổi (khách chuyển sale, đổi
+                # người nhận mặc định), hoặc việc đang nằm ở tên không ai thấy (sale nghỉ, tên người bán KiotViet…). Đã có người giao lại → để yên
+                if (t["created_by"] == BY and t["auto_to"] and t["assigned_to"] == t["auto_to"]) or t["assigned_to"] not in vis:
+                    con.execute("UPDATE tasks SET assigned_to=?, auto_to=CASE WHEN created_by=? THEN ? ELSE auto_to END WHERE id=?", (to, BY, to, t["id"]))
                     moved += 1
             for r in p["rows"]:
                 if not r["to"] or r["id"] in busy:
                     continue
-                cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,priority)
-                    VALUES(?,?,'debt',?,?,'open',?,?,?,?)""",
-                                  (r["id"], f"Nhắc công nợ: {r['name']}", day, r["to"], now, BY, f"debt:{r['id']}:{ym}", 2 if r["risk"] else 1))
+                cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,title,type,due_date,assigned_to,auto_to,status,created,created_by,auto_key,priority)
+                    VALUES(?,?,'debt',?,?,?,'open',?,?,?,?)""",
+                                  (r["id"], f"Nhắc công nợ: {r['name']}", day, r["to"], r["to"], now, BY, f"debt:{r['id']}:{ym}", 2 if r["risk"] else 1))
                 created += cur.rowcount
             if has_data:
                 keyed = [t for t in opened if (t["auto_key"] or "").startswith("debt:")]   # việc không có khoá "debt:" là việc giao tay: để yên

@@ -202,11 +202,44 @@ def test_chuyen_viec_sang_nguoi_nhan_hien_tai(client, day):
     assert kt.post("/api/tasks", json={"id": t7["id"], "title": t7["title"], "type": "debt", "due_date": t7["due_date"],
                                        "assigned_to": "Sale C"}).status_code == 200
     assert debt_remind.run(auto=True)["moved"] == 0 and _tasks()[7]["assigned_to"] == "Sale C"
-    db.set_meta("debt_remind", json.dumps({"to": "Sale C"}))                    # đổi người nhận mặc định: việc đang ở người thấy được thì để yên
-    assert debt_remind.run(auto=True)["moved"] == 0 and _tasks()[1]["assigned_to"] == _tasks()[2]["assigned_to"] == "Kế toán B"
+    db.set_meta("debt_remind", json.dumps({"to": "Sale C"}))                    # đổi người nhận mặc định: việc CRM giao (chưa ai giao lại) theo người mới
+    r = debt_remind.run(auto=True)
+    t = _tasks()
+    assert r["moved"] == 2 and t[1]["assigned_to"] == t[4]["assigned_to"] == "Sale C"
+    assert (t[2]["assigned_to"], t[7]["assigned_to"]) == ("Kế toán B", "Sale C")   # việc người tạo / việc đã giao lại: để yên
     with db.cursor() as con:                                                     # quản trị gốc (biến môi trường) tự nhận việc: thấy được, để yên
         con.execute("UPDATE tasks SET assigned_to='Quản trị' WHERE customer_id=4")
     assert debt_remind.run(auto=True)["moved"] == 0 and _tasks()[4]["assigned_to"] == "Quản trị"
+
+
+def test_khach_chuyen_sale_viec_di_theo(client, day):
+    _seed()
+    debt_remind.run(auto=True)
+    assert (_tasks()[1]["assigned_to"], _tasks()[1]["auto_to"]) == ("Sale A", "Sale A")
+    with db.cursor() as con:                                                     # khách 1 chuyển sang Sale C: việc CRM giao đi theo sale mới
+        con.execute("UPDATE customers SET sale_name='Sale C' WHERE id=1")
+    r = debt_remind.run(auto=True)
+    assert (r["created"], r["moved"]) == (0, 1) and (_tasks()[1]["assigned_to"], _tasks()[1]["auto_to"]) == ("Sale C", "Sale C")
+    t1 = _tasks()[1]                                                             # quản trị giao lại cho Sale A: các lượt sau không đổi ngược
+    admin = login(client, "admin", "admin-test")
+    assert admin.post("/api/tasks", json={"id": t1["id"], "title": t1["title"], "type": "debt", "due_date": t1["due_date"],
+                                          "assigned_to": "Sale A"}).status_code == 200
+    assert debt_remind.run(auto=True)["moved"] == 0 and _tasks()[1]["assigned_to"] == "Sale A"
+
+
+def test_lam_xong_thang_sau_moi_nhac_lai(client, day):
+    _seed()
+    day(date(2026, 12, 28))
+    debt_remind.run(auto=True)                                                   # việc tháng 12 cho khách 1, 5
+    day(date(2027, 1, 5))
+    with db.cursor() as con:                                                     # sale làm xong việc tháng 12 vào ngày 05/01
+        con.execute("UPDATE tasks SET status='done', done_at='2027-01-05T08:30', result='Khách hẹn trả 15/1' WHERE customer_id=1")
+    r = debt_remind.run(auto=True)
+    assert r["created"] == 0 and len(db.rows("SELECT id FROM tasks WHERE customer_id=1")) == 1   # tháng 1 đã nhắc: không bật lại ngay
+    sug = {x["customer_id"]: x for x in login(client, "sale.a").get("/api/tasks/suggest").json() if x["kind"] == "debt"}
+    assert sug[1]["exists"]                                                      # gợi ý cũng coi như đã nhắc tháng này
+    day(date(2027, 2, 3))
+    assert debt_remind.run(auto=True)["created"] >= 1 and db.one("SELECT 1 x FROM tasks WHERE auto_key='debt:1:2027-02' AND status='open'")
 
 
 def test_nut_nhac_no_khong_tao_viec_thu_hai(client, day):
