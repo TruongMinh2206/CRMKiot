@@ -129,7 +129,7 @@ def _qn(v):
     return s + (f" (đã trả {gc._q(v['returned'])})" if v.get("returned") else "")
 
 
-_SALES = re.compile(r"^\s*sales\s+", re.I)        # "Sales Ngát" → "Ngát" (tên KiotViet có tiền tố "Sales ")
+_SALES = re.compile(r"^\s*sales\s+", re.I)        # "Sales Bình" → "Bình" (tên KiotViet có tiền tố "Sales ")
 SPECIAL_NOTE = {"vp": "hàng mang sang VP", "sep": "sếp tặng khách"}
 
 
