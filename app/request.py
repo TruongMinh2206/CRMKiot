@@ -33,7 +33,7 @@ _ROLE_FALLBACK = {"gd_kd": ("mgr", ""), "gd_dh": ("mgr", ""), "kiem_soat": ("mgr
                   "tp_hcns": ("lead", "HCNS"), "thu_quy": ("dept", "HCNS")}
 RULES = {"all": "Tất cả phải duyệt", "any": "Một người duyệt là đủ"}
 # nhóm đề xuất CRM tự tạo từ trang khác: không tạo tay, không sửa / gửi lại ở trang Đề xuất (số tiền phải khớp bản ghi gốc)
-AUTO_GROUPS = {"ho_tro_khach": "Công việc › Hỗ trợ khách"}
+AUTO_GROUPS = {"ho_tro_khach": "Sự kiện › Lặp lại › Hỗ trợ khách"}
 STATUS = {"draft": "Nháp", "pending": "Chờ duyệt", "returned": "Trả lại", "approved": "Đã chấp thuận", "rejected": "Từ chối",
           "cancelled": "Đã rút"}
 OPEN = ("draft", "pending", "returned")

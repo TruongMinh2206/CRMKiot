@@ -460,7 +460,7 @@ def alerts():
                 if (_due(e["date"], t["off"]) or "9999") < today.isoformat()]
         if late:
             depts = sorted({DEPTS.get(t["dept"], t["dept"]) for t in late})
-            out.append({"key": f"event{e['id']}", "level": "bad", "n": len(late), "href": "#events",
+            out.append({"key": f"event{e['id']}", "level": "bad", "n": len(late), "href": "#events?tab=mot-lan",
                         "title": f"Việc sự kiện trễ hạn · {e['name']}", "note": "phòng đang chậm: " + ", ".join(depts)})
     return out
 

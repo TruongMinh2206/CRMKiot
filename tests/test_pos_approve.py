@@ -100,7 +100,7 @@ def test_them_chi_phi_sau_va_khong_sua_o_trang_de_xuat(client):
     k.post(f"/api/rq/{x['id']}/decide", json={"decision": "return", "note": "Sai số tiền"})
     s = login(client, "sale.ap")
     d = s.get(f"/api/rq/{x['id']}").json()
-    assert d["can"]["edit"] is False and d["auto"] == "Công việc › Hỗ trợ khách"
+    assert d["can"]["edit"] is False and d["auto"] == "Sự kiện › Lặp lại › Hỗ trợ khách"
     assert s.post(f"/api/rq/{x['id']}/edit", json={"data": {"so_tien": 1}, "submit": True}).status_code == 400
     assert s.post("/api/rq", json={"grp": "ho_tro_khach", "title": "Tạo tay", "data": {}}).status_code == 403
     assert [b["pos_id"] for b in s.get("/api/tasks/today").json()["rq_back"]] == [r["id"]]      # Việc cần làm mở thẳng lần hỗ trợ
