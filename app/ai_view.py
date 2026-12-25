@@ -47,6 +47,11 @@ VIEWS = {
     "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
     "hang_can_date": ("/api/report/products/expiry", "Lô hàng cận date / hết hạn, hàng tồn lâu, giá trị tồn", []),
     "hang_doc_quyen": ("/api/report/products/exclusive", "Hàng độc quyền mới / cũ theo tháng, team, sale, nhãn hàng; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
+    "ti_trong_hang_hoa": ("/api/report/products/mix", "Tỉ trọng hàng hoá (tab của trang Hàng hoá): groups = 4 nhóm cố định excl_new (ĐQ mới) / "
+                          "excl_old (ĐQ cũ) / normal (thông thường) / slow (tồn lâu – cận date), mỗi nhóm rev / qty kỳ này, prev_rev / "
+                          "prev_qty kỳ trước cùng số ngày, items = số mã có bán; nhóm độc quyền có brands (thương hiệu theo tên hàng, mỗi "
+                          "thương hiệu có products), mọi nhóm có products = từng mã; total / prev_total = tổng; tỉ trọng = rev (hoặc qty) "
+                          "÷ tổng của mức cha; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
     "hang_tang": ("/api/gifts/day", "Hàng tặng (tab Hàng tặng của trang Hàng hoá, mặc định hôm qua): dòng 0 đồng trên hoá đơn = quà tặng, CRM tra luật "
                   "file chính sách bán hàng. codes = mỗi mã quà một dòng như file theo dõi của kế toán: SL tặng (qty) / trả, KD lên đơn (sellers), "
                   "ghi chú (note: KD … lên đơn … mua … tặng … (chương trình mua N tặng M)), nhóm KM (km_vn), thuộc quà của hàng mua nào (for), kết quả "
@@ -343,6 +348,12 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
+- Tỉ trọng hàng hoá (tab trong trang Hàng hoá, ti_trong_hang_hoa): biểu đồ tròn tổng hàng hoá → ĐQ mới / ĐQ cũ / thông thường / tồn
+  lâu – cận date → thương hiệu (chỉ nhóm độc quyền) → từng mã; hàng thông thường hiện top 10 mã + "Hàng khác". Tỉ trọng = doanh thu (hoặc
+  số lượng) của phần đó ÷ tổng của mức cha; "điểm" = tỉ trọng kỳ này − tỉ trọng kỳ trước (cùng số ngày ngay trước). Doanh thu = tiền hàng
+  các dòng > 0đ trên hoá đơn hoàn thành trong kỳ, chưa trừ hàng trả; số lượng cũng chỉ tính các dòng đó (quà 0đ không tính). Nhóm theo
+  nhãn hiệu KiotViet (ánh xạ ở Cài đặt) như tab Hàng độc quyền nên doanh thu nhóm / thương hiệu khớp tab đó; thương hiệu nhận từ tên hàng,
+  một thương hiệu có thể có ở cả ĐQ mới lẫn ĐQ cũ (theo nhãn từng mã); không áp thiết lập ẩn / đổi nhóm của trang Khách mục tiêu.
 - Hàng tặng (tab trong trang Hàng hoá): chỉ để theo dõi quà có tặng đúng sản phẩm không, không tính thưởng / phạt. Dòng 0 đồng trên hoá đơn
   (thành tiền 0, kể cả chiết khấu 100%; hoá đơn Hoàn thành + Đang xử lý) = hàng tặng; quà khớp luật 2 tab của file chính sách bán hàng: tab
   HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRÌNH", tab HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN", không khớp →

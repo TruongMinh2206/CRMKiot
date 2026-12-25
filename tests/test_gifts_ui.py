@@ -234,8 +234,8 @@ console.log(JSON.stringify(R));"""
     r = json.loads(p.stdout)
     assert r["chi_qua"]["hh"] and r["chi_qua"]["qt"] and r["chi_qua"]["tab"] == ["gift"]
     assert "products" in r["chi_qua"]["menu"] and "gifts" not in r["chi_qua"]["menu"]
-    assert r["ca_hai"]["tab"] == ["", "excl", "expiry", "stale", "gift"] and "gifts" not in r["ca_hai"]["menu"]
-    assert r["chi_hang"]["tab"] == ["", "excl", "expiry", "stale"] and not r["chi_hang"]["qt"]
+    assert r["ca_hai"]["tab"] == ["", "mix", "excl", "expiry", "stale", "gift"] and "gifts" not in r["ca_hai"]["menu"]   # mix = Tỉ trọng hàng hoá
+    assert r["chi_hang"]["tab"] == ["", "mix", "excl", "expiry", "stale"] and not r["chi_hang"]["qt"]
     assert not r["khong"]["hh"] and not r["khong"]["qt"] and r["admin"]
 
 
