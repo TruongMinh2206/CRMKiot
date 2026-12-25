@@ -84,6 +84,8 @@ VIEWS = {
                           "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
     "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers", "Tỉ lệ công nợ / doanh số từng khách của một sale (sale bắt buộc, ym)", ["sale", "ym"]),
     "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
+    "nhac_cong_no": ("/api/debts/remind", "Nhắc công nợ tự động: bật / tắt, ngày bắt đầu, người nhận mặc định; kế toán / quản lý thấy thêm số khách nợ "
+                     "quá hạn, việc nhắc đang mở, khách chưa có người nhận (unmatched = tên sale không có tài khoản CRM)", []),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
     "ho_so_khach": ("/api/customers/{id}", "Hồ sơ mua hàng một khách: hoá đơn, hàng hay mua, doanh thu theo tháng, ghi chú", []),
     "khach_sep": ("/api/boss", "Danh sách khách sếp", []),
@@ -367,7 +369,12 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   so doanh số trước / sau khi nhận quà), Đi tương tác (khách mới gom link Facebook sau sự kiện: sẽ tương tác → sếp đã tương tác → đã chia sale →
   sale đang làm quen → đã có Zalo → đang trao đổi bán hàng → có đơn). Loại khách: khách cũ (đã có đơn KiotViet), khách mới, đối tác / khác.
   Trạng thái chăm: Sẽ = khách mới chưa có đơn; Đang = khách cũ, đối tác, khách mới đã có đơn. Nhân viên công ty không tính ở phần này.
-- Công việc: việc chăm sóc khách của sale + gợi ý (sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua).
+- Công việc: việc chăm sóc khách của sale + gợi ý (sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn).
+  Nhắc công nợ: CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn (sau mỗi lần đồng bộ KiotViet);
+  khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở trang Công nợ (chưa chọn thì chưa tạo).
+  Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển
+  sale thì việc tự chuyển sang người nhận mới. Bắt đầu từ ngày đặt ở trang Công nợ (mặc định 25/12/2026); kế toán / quản lý bật tắt ở khối
+  "Nhắc công nợ tự động" (crm_view nhac_cong_no).
 - Giao việc & KPI: việc nội bộ các phòng (mới giao → đang làm → chờ duyệt → đã duyệt; cần sửa, tạm dừng, dừng). KPI năng suất theo giờ: giờ khoán
   8h thứ 2–6, 4h thứ 7; hệ số hạn đúng hạn 1, trễ ≤ 1 ngày 0,8, trễ hơn 0,6; mỗi lần phải sửa trừ 10%; quản lý được cộng 20% giờ việc đã giao
   (mỗi phòng chỉnh được). KPI chỉ tiêu theo tuần: tuần thứ 2–thứ 7, tuần vắt tháng thuộc tháng chứa thứ 5; % hoàn thành tối đa 130%;
