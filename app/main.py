@@ -35,7 +35,8 @@ RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/
 @app.middleware("http")
 async def report_cache(request: Request, call_next):
     if request.method != "GET":
-        _RC.clear()
+        if request.method != "HEAD" and not request.url.path.startswith("/api/training/"):   # Đào tạo không nằm trong báo cáo nào: mỗi khúc tải lên không xoá bộ nhớ tạm
+            _RC.clear()
         return await call_next(request)
     p = request.url.path
     if not p.startswith(RC_PATHS):

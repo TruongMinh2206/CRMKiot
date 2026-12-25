@@ -427,9 +427,14 @@ async def upload_chunk(uid: str, request: Request, offset: int = Query(..., ge=0
 
 @router.post("/upload/{uid}/finish")
 async def upload_finish(uid: str, request: Request, user=Depends(current_user)):
-    """Đã nhận đủ tệp → đổi tên <uid>.part thành tệp chính và thêm tài liệu vào cuối khoá học ({title?, note?} ghi đè lúc bắt đầu)."""
+    """Đã nhận đủ tệp → đổi tên <uid>.part thành tệp chính và thêm tài liệu vào cuối khoá học ({title?, note?} ghi đè lúc bắt đầu).
+    Gọi lại cho lượt đã xong (mạng rớt đúng lúc trả lời, trình duyệt tự gửi lại) → trả đúng tài liệu đã tạo, không báo lỗi, không tạo bản trùng."""
     _need(user)
     b = await _body(request)
+    if _ID.fullmatch(uid or ""):
+        r = db.one("SELECT id FROM training_items WHERE file_id=? AND created_by=?", (uid, user["username"]))
+        if r:
+            return {"ok": True, "id": r["id"]}
     s, part, meta = _sess(uid, user)
     if uid in _busy:
         return JSONResponse({"detail": "Khúc cuối còn đang ghi — chờ giây lát", "busy": True}, 409)
@@ -482,7 +487,8 @@ class _Gone(Exception):
 class _Media(FileResponse):
     """FileResponse của Starlette (Range 206 / 416, If-Range, HEAD; đọc từng khúc 64 KB, không nạp cả tệp) + ngừng đọc tệp ngay khi người
     xem ngắt kết nối. Tua / đóng video thì trình duyệt huỷ yêu cầu cũ, mà uvicorn sau khi mất kết nối vẫn nhận send() không báo lỗi:
-    thiếu bước này máy chủ đọc nốt cả phần còn lại của đoạn (có thể cả GB) qua 3 lớp middleware."""
+    thiếu bước này máy chủ đọc nốt cả phần còn lại của đoạn (có thể cả GB) qua 3 lớp middleware. Chỉ chặn phần thân: header luôn đi qua
+    (uvicorn tự bỏ khi đã ngắt) — người xem huỷ trước khi có header mà chặn cả header thì 3 lớp middleware báo "No response returned"."""
 
     async def __call__(self, scope, receive, send):
         gone, err = anyio.Event(), None
@@ -493,7 +499,7 @@ class _Media(FileResponse):
             gone.set()
 
         async def out(msg):
-            if gone.is_set():
+            if gone.is_set() and msg["type"] == "http.response.body":
                 raise _Gone
             await send(msg)
 

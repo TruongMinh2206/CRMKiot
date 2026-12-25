@@ -345,6 +345,46 @@ def test_hoan_tat_khi_khoa_da_bi_xoa(admin):
     assert not any(thu_muc().iterdir())                                      # không để lại tệp mồ côi
 
 
+def test_hoan_tat_goi_lai_tra_dung_tai_lieu(admin):
+    """Mạng rớt đúng lúc trả lời bước hoàn tất, trình duyệt tự gửi lại: trả đúng tài liệu đã tạo — không báo hết hạn, không tạo bản trùng."""
+    cid = khoa(admin)
+    s = bat_dau(admin, cid, "a.mp4", 4)
+    assert khuc(admin, s["uid"], 0, b"abcd").status_code == 200
+    r1 = admin.post(f"{T}/upload/{s['uid']}/finish", json={})
+    r2 = admin.post(f"{T}/upload/{s['uid']}/finish", json={})
+    assert r1.status_code == r2.status_code == 200 and r1.json()["id"] == r2.json()["id"]
+    assert db.one("SELECT COUNT(*) n FROM training_items")["n"] == 1
+
+
+def test_nguoi_xem_huy_truoc_khi_co_header(tmp_path):
+    """Tua liên tục: trình duyệt huỷ yêu cầu trước khi máy chủ kịp gửi header. Header vẫn phải đi qua (uvicorn tự bỏ khi đã ngắt),
+    không ném lỗi — chặn cả header thì các lớp middleware báo "No response returned" và ghi traceback mỗi lần."""
+    import anyio
+    p = tmp_path / "v.mp4"
+    p.write_bytes(b"x" * (64 * 1024 * 4))
+    sent = []
+
+    async def main():
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        async def send(m):
+            sent.append(m)
+        await training._Media(p, media_type="video/mp4")({"type": "http", "method": "GET", "headers": [(b"range", b"bytes=0-")]}, receive, send)
+    anyio.run(main)
+    assert sent and sent[0]["type"] == "http.response.start"
+
+
+def test_tai_len_khong_xoa_bo_nho_dem_bao_cao(admin):
+    """Mỗi khúc tải lên là một PUT: không được xoá bộ nhớ đệm báo cáo (_RC) của mọi người — Đào tạo không nằm trong báo cáo nào."""
+    from app import main
+    key = ("x", "/api/overview", "")
+    main._RC[key] = (time.time(), b"{}")
+    tai_len(admin, khoa(admin), "a.mp4", b"abcd")
+    assert key in main._RC
+    main._RC.pop(key, None)
+
+
 def test_link_chi_nhan_http(admin):
     cid = khoa(admin)
     for u in ("javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,<b>x</b>", "ftp://may-chu/tep", "//youtube.com/x", "https://a b.vn",

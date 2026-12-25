@@ -850,11 +850,12 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 @media(max-width:760px){body:has(#aiP:not([hidden])) #liveChip{display:none}}
 /* Đào tạo */
 .dtcard .dtnote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.dtmeta{color:var(--text-2)}
+.dtcard .toolmain>*,.dtqm>span,.dtwrap{min-width:0;overflow-wrap:anywhere}   /* tên tệp / tiêu đề dài không dấu cách: xuống dòng, không tràn ngang trên điện thoại */
 .dtcmv{display:flex;gap:6px;padding:0 16px 12px}
 .dtcnote{margin:-2px 0 12px;color:var(--text-2);white-space:pre-line;overflow-wrap:anywhere}
 .dtlist{padding:0;overflow:hidden;margin-bottom:16px}
 .dtit{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--border)}.dtit:first-child{border-top:0}
-.dtmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dtmain>b{overflow-wrap:anywhere}
+.dtmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dtmain>*{overflow-wrap:anywhere}
 .dtinote{color:var(--text-2);white-space:pre-line;overflow-wrap:anywhere}
 .dtact{flex:none;max-width:55%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
 .dtup{margin-bottom:14px}.dtuph{gap:6px 10px;margin-bottom:4px}.dtuph .btn{margin-left:auto}
@@ -6160,7 +6161,7 @@ function uxMe(){const u=state.user,p=$('#uxPop');
    <button class="uxitem" onclick="uxMute()">${ic('bell')} ${uxMuted()?'Bật tiếng thông báo':'Tắt tiếng thông báo'}</button>
    <button class="uxitem" onclick="uxLogout()">${ic('back')} Đăng xuất</button>`}
 function uxClose(){UX.open='';const p=$('#uxPop');if(p)p.hidden=true}
-async function uxLogout(){uxClose();try{const s=await pushSub();if(s)await api('/push/unsubscribe',{method:'POST',body:{endpoint:s.endpoint},quiet:true})}catch(e){}   // máy dùng chung: thôi nhận thông báo của người vừa đăng xuất
+async function uxLogout(){if(!dtLogout())return;uxClose();try{const s=await pushSub();if(s)await api('/push/unsubscribe',{method:'POST',body:{endpoint:s.endpoint},quiet:true})}catch(e){}   // máy dùng chung: thôi nhận thông báo của người vừa đăng xuất
   await api('/logout',{method:'POST'});state.user=null;uxUnmount();render()}
 // thông báo: số chưa đọc ở chuông, danh sách 40 thông báo gần nhất
 async function uxCount(){if(!state.user)return;try{const d=await api('/notif',{quiet:true});UX.list=d.rows;UX.n=d.unread;try{if(navigator.setAppBadge)(d.unread?navigator.setAppBadge(d.unread):navigator.clearAppBadge()).catch(()=>{})}catch(e){}const n=$('#uxN');if(n){n.hidden=!d.unread;n.textContent=d.unread>99?'99+':d.unread}uxTitle();if(UX.open==='notif')uxNotifDraw()}catch(e){}}
@@ -6291,32 +6292,39 @@ function dtState(){const S=state.dt&&state.dt.who===state.user.username?state.dt
   if(S._h!==location.hash){S._h=location.hash;S.k=+new URLSearchParams(location.hash.split('?')[1]||'').get('k')||0}return S}
 function dtUrl(push){const S=state.dt,h=S.k?'#training?k='+S.k:'#training';   // chỉ thêm mục lịch sử khi từ danh sách mở một khoá (khoá → khoá: thay chỗ)
   if(state.page==='training'&&location.hash!==h){if(push&&!/[?&]k=\d/.test(location.hash))history.pushState({dt:1},'',h);else history.replaceState(history.state,'',h)}S._h=location.hash}
-async function training(){const S=dtState(),d=await api('/training');S.data=d;if(S.k&&!dtCourse(S.k)){S.k=0;dtUrl(false)}
+// Rời khoá đang mở về danh sách (khoá bị xoá): mục lịch sử do dtOpen thêm thì lùi lại như nút Quay lại — thay chỗ sẽ để lại hai mục
+// #training liền nhau, nút Quay lại của trình duyệt / điện thoại phải bấm hai lần mới rời trang
+function dtLeave(){state.dt.k=0;if(state.page==='training'&&history.state&&history.state.dt)history.back();else dtUrl(false)}
+async function training(){const S=dtState(),d=await api('/training');S.data=d;if(S.k&&!dtCourse(S.k))dtLeave()
   $('#main').innerHTML=topbar('Đào tạo',{dates:false,sale:false,extra:`<input class="f" id="dtQ" type="search" placeholder="Tìm khoá học, tài liệu" aria-label="Tìm khoá học, tài liệu" value="${esc(S.q)}">${d.can_manage?`<button class="btn primary" onclick="dtCourseForm()">${ic('plus')} Khoá học</button>`:''}`})+
     `<p class="tkhelp" id="dtHelp"></p><div id="dtUpBox"></div><div id="dtBody"></div>`;
   $('#dtQ').oninput=e=>{S.q=e.target.value;dtList()};dtHelp();dtQDraw();dtList()}
 function dtHelp(){const el=$('#dtHelp'),d=state.dt&&state.dt.data;if(!el||!d)return;
   el.innerHTML=`Tài liệu học theo từng khoá: bấm <b>Xem</b> để xem ngay, <b>Tải về</b> để lưu về máy.${d.disk?` Đang dùng ${dtSize(d.disk.used)} · ổ máy chủ còn trống ${dtSize(d.disk.free)}.`:''}`}
 async function dtReload(){if(state.page!=='training'||!state.dt)return;let d;try{d=await api('/training')}catch(e){return}
-  if(state.page!=='training'||!state.dt)return;state.dt.data=d;if(state.dt.k&&!dtCourse(state.dt.k)){state.dt.k=0;dtUrl(false)}dtHelp();dtList();dtQDraw()}
+  if(state.page!=='training'||!state.dt)return;state.dt.data=d;if(state.dt.k&&!dtCourse(state.dt.k))dtLeave();dtHelp();dtList();dtQDraw()}
 function dtOpen(id){state.dt.k=id;dtUrl(true);dtList();scrollTo(0,0)}
 function dtBack(){if(history.state&&history.state.dt)return history.back();state.dt.k=0;dtUrl(false);dtList()}
 function dtList(){const S=state.dt,b=$('#dtBody');if(!b||!S||!S.data)return;const M=S.data.can_manage,q=evNoAcc(S.q),C=S.data.courses;
   if(S.k&&dtCourse(S.k))return void(b.innerHTML=dtCourseHTML(dtCourse(S.k),q));
   if(!C.length)return void(b.innerHTML=`<div class="card empty"><h3 style="justify-content:center">Chưa có khoá học nào</h3>${M?`<p>Tạo khoá học (ví dụ “Sản phẩm mới”, “Kỹ năng bán hàng”) rồi tải video, tài liệu vào từng khoá.</p><button class="btn primary" onclick="dtCourseForm()">${ic('plus')} Khoá học</button>`:'<p>Tài liệu học do Ban giám đốc / quản trị đăng sẽ hiện ở đây.</p>'}</div>`);
   const L=C.filter(c=>dtHit(q,c.name,c.note)||c.items.some(i=>dtItemHit(i,q))),hits=q?C.flatMap(c=>c.items.filter(i=>dtItemHit(i,q)).map(i=>[i,c])):[];
-  b.innerHTML=(L.length?`<div class="toolgrid">${L.map((c,i)=>dtCard(c,M&&!q,i,L.length)).join('')}</div>`:`<div class="card empty"><p>Không có khoá học hay tài liệu nào khớp “${esc(S.q)}”.</p></div>`)+
-    (hits.length?`<h2 class="toolcat">Tài liệu khớp “${esc(S.q)}” (${hits.length})</h2><div class="card dtlist">${hits.map(([i,c])=>dtRow(i,c)).join('')}</div>`:'')}
+  b.innerHTML=(L.length?`<div class="toolgrid">${L.map((c,i)=>dtCard(c,M&&!q,i,L.length)).join('')}</div>`:`<div class="card empty"><p class="dtwrap">Không có khoá học hay tài liệu nào khớp “${esc(S.q)}”.</p></div>`)+
+    (hits.length?`<h2 class="toolcat dtwrap">Tài liệu khớp “${esc(S.q)}” (${hits.length})</h2><div class="card dtlist">${hits.map(([i,c])=>dtRow(i,c)).join('')}</div>`:'')}
 function dtCard(c,mv,i,n){const M=state.dt.data.can_manage;
-  return `<div class="card toolcard"><button class="toolmain" onclick="dtOpen(${c.id})"><span class="pgi big" style="--ico:#ca8a04" aria-hidden="true">${ic('book')}</span><b>${esc(c.name)}</b>${c.note?`<span class="small muted dtnote">${esc(c.note)}</span>`:''}
+  return `<div class="card toolcard dtcard"><button class="toolmain" onclick="dtOpen(${c.id})"><span class="pgi big" style="--ico:#ca8a04" aria-hidden="true">${ic('book')}</span><b>${esc(c.name)}</b>${c.note?`<span class="small muted dtnote">${esc(c.note)}</span>`:''}
     <span class="small dtmeta">${c.n_items?`${c.n_items} tài liệu${c.n_video?' · '+c.n_video+' video':''}${c.bytes?' · '+dtSize(c.bytes):''}`:'Chưa có tài liệu'}</span></button>
     ${M?`<button class="btn small icon tooledit" onclick="dtCourseForm(${c.id})" aria-label="Sửa khoá học ${esc(c.name)}" title="Sửa / xoá khoá học">${ic('pencil')}</button>`:''}
     ${mv&&n>1?`<div class="dtcmv"><button type="button" class="btn small" data-mv="courses:${c.id}:-1" onclick="dtMove('courses',${c.id},-1)"${i?'':' disabled'} aria-label="Đưa khoá ${esc(c.name)} lên trước">↑</button><button type="button" class="btn small" data-mv="courses:${c.id}:1" onclick="dtMove('courses',${c.id},1)"${i<n-1?'':' disabled'} aria-label="Đưa khoá ${esc(c.name)} xuống sau">↓</button></div>`:''}</div>`}
-function dtCourseHTML(c,q){const M=state.dt.data.can_manage,I=c.items.filter(i=>dtItemHit(i,q));
-  return `<div class="toolbar"><button class="btn" onclick="dtBack()">${ic('back')} Tất cả khoá học</button><b class="toolname">${esc(c.name)}</b>${M?`<button class="btn primary" onclick="dtAdd(${c.id})">${ic('plus')} Tài liệu</button><button class="btn" onclick="dtCourseForm(${c.id})">${ic('pencil')} Sửa khoá</button>`:''}</div>
+// Khoá khớp ô tìm theo tên / mô tả thì hiện đủ tài liệu (tìm tên khoá rồi bấm vào không tưởng khoá trống); chỉ khớp theo tài liệu thì lọc, kèm nút xem cả khoá
+function dtCourseHTML(c,q){const M=state.dt.data.can_manage,all=!q||dtHit(q,c.name,c.note),I=all?c.items:c.items.filter(i=>dtItemHit(i,q));
+  const off=`<button type="button" class="btn small" onclick="dtShowAll()">Xem cả ${c.items.length} tài liệu của khoá</button>`;
+  return `<div class="toolbar"><button class="btn" onclick="dtBack()">${ic('back')} Tất cả khoá học</button><b class="toolname dtwrap">${esc(c.name)}</b>${M?`<button class="btn primary" onclick="dtAdd(${c.id})">${ic('plus')} Tài liệu</button><button class="btn" onclick="dtCourseForm(${c.id})">${ic('pencil')} Sửa khoá</button>`:''}</div>
     ${c.note?`<p class="dtcnote">${esc(c.note)}</p>`:''}
     ${!c.items.length?`<div class="card empty"><h3 style="justify-content:center">Khoá học chưa có tài liệu</h3>${M?`<button class="btn primary" onclick="dtAdd(${c.id})">${ic('plus')} Tài liệu</button>`:'<p>Tài liệu sẽ hiện ở đây khi được đăng.</p>'}</div>`
-      :I.length?`<div class="card dtlist">${I.map((i,k)=>dtRow(i,null,M&&!q,k,I.length)).join('')}</div>`:`<div class="card empty"><p>Không có tài liệu nào khớp “${esc(state.dt.q)}” trong khoá này.</p></div>`}`}
+      :I.length?`${all?'':`<div class="row small muted dtwrap" style="margin:0 0 8px"><span>Đang lọc theo “${esc(state.dt.q)}”: ${I.length} / ${c.items.length} tài liệu</span>${off}</div>`}<div class="card dtlist">${I.map((i,k)=>dtRow(i,null,M&&all,k,I.length)).join('')}</div>`
+      :`<div class="card empty"><p class="dtwrap">Không có tài liệu nào khớp “${esc(state.dt.q)}” trong khoá này.</p>${off}</div>`}`}
+function dtShowAll(){state.dt.q='';const i=$('#dtQ');if(i)i.value='';dtList()}
 // Một tài liệu: Xem (video / âm thanh / ảnh: cửa sổ trong CRM; PDF, link: tab mới), Tải về (tệp: ?dl=1, tên gốc); người có quyền thêm ↑ ↓ và Sửa
 function dtRow(i,c,mv,k,n){const t=dtKind(i),[ico,col]=DT_ICO[t],M=state.dt.data.can_manage,src=dtSrc(i.id);
   const meta=[c?'Khoá: '+esc(c.name):'',t==='link'?esc(dtHost(i.url)):esc(i.name||''),i.bytes?dtSize(i.bytes):'',esc(i.created_name||''),i.created?dmy(i.created):''].filter(Boolean).join(' · ');
@@ -6327,7 +6335,7 @@ function dtRow(i,c,mv,k,n){const t=dtKind(i),[ico,col]=DT_ICO[t],M=state.dt.data
     <div class="dtact">${view}${t==='link'?'':`<a class="btn small" href="${src}?dl=1" download>${ic('download')} Tải về</a>`}${M&&mv&&n>1?`<button type="button" class="btn small" data-mv="items:${i.id}:-1" onclick="dtMove('items',${i.id},-1)"${k?'':' disabled'} aria-label="Đưa ${esc(i.title)} lên">↑</button><button type="button" class="btn small" data-mv="items:${i.id}:1" onclick="dtMove('items',${i.id},1)"${k<n-1?'':' disabled'} aria-label="Đưa ${esc(i.title)} xuống">↓</button>`:''}${M?`<button type="button" class="btn small icon" onclick="dtItemForm(${i.id})" aria-label="Sửa ${esc(i.title)}" title="Sửa / xoá">${ic('pencil')}</button>`:''}</div></div>`}
 // Xem trong cửa sổ: video có controls + playsinline (iPhone phát ngay trong trang), máy chủ trả Range nên tua được; đóng cửa sổ là dừng phát
 function dtView(id){const i=dtItem(id);if(!i)return;const t=dtKind(i),src=dtSrc(id);
-  evModal(`<div class="row"><h2 style="flex:1;margin:0" id="mTitle">${esc(i.title)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 class="dtwrap" style="flex:1;margin:0;font-size:17px" id="mTitle">${esc(i.title)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     ${i.note?`<p class="small dtinote">${esc(i.note)}</p>`:''}
     ${t==='video'?`<video class="dtvid" src="${src}" controls playsinline preload="metadata"></video>`:t==='audio'?`<audio class="dtaud" src="${src}" controls preload="metadata"></audio>`:`<img class="dtimg" src="${src}" alt="${esc(i.title)}">`}
     <p class="small muted" id="dtVErr" hidden>Máy này không mở được tệp này${t==='video'?' (video MOV / HEVC quay bằng iPhone có thể không phát trên Chrome Windows)':''} — bấm <b>Tải về</b> để xem bằng ứng dụng trên máy.</p>
@@ -6347,12 +6355,12 @@ async function dtCourseSave(id){const name=$('#dtkName').value.trim();if(!name)r
   if(!id){state.dt.k=r.id;dtUrl(true)}await dtReload()}   // khoá mới: mở luôn để thêm tài liệu
 async function dtCourseDel(id){const c=dtCourse(id);
   try{await api('/training/courses',{method:'POST',body:{id,delete:true,confirm:!!(c&&c.n_items)}})}catch(e){closeModal();return dtReload()}   // vừa có người thêm tài liệu: máy chủ báo số, bấm xoá lại
-  closeModal();if(state.dt.k===id){state.dt.k=0;dtUrl(false)}await dtReload()}
+  closeModal();if(state.dt.k===id)dtLeave();await dtReload()}
 async function dtMove(kind,id,step){try{await api('/training/'+kind,{method:'POST',body:{id,move:step},quiet:true})}catch(e){return}await dtReload();
   const f=s=>document.querySelector(`[data-mv="${kind}:${id}:${s}"]:not(:disabled)`),b=f(step)||f(-step);if(b)b.focus()}
 function dtItemForm(id){const i=dtItem(id);if(!i)return;const C=state.dt.data.courses,link=i.kind==='link';
   evModal(`<div class="row"><h2 style="flex:1;margin:0" id="mTitle">${link?'Sửa link':'Sửa tài liệu'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
-  ${link?'':`<p class="small muted" style="margin-top:0">${esc(i.name||'')} · ${dtSize(i.bytes)}</p>`}
+  ${link?'':`<p class="small muted dtwrap" style="margin-top:0">${esc(i.name||'')} · ${dtSize(i.bytes)}</p>`}
   <label class="lb">Tiêu đề <span class="req" aria-hidden="true">*</span><input class="f" id="dtfTitle" maxlength="200" value="${esc(i.title)}"></label>
   ${link?`<label class="lb">Link <span class="req" aria-hidden="true">*</span><input class="f" id="dtfUrl" type="url" inputmode="url" spellcheck="false" value="${esc(i.url||'')}"></label>`:''}
   <label class="lb">Ghi chú<textarea class="f" id="dtfNote" rows="3" maxlength="1000">${esc(i.note||'')}</textarea></label>
@@ -6366,7 +6374,7 @@ async function dtItemSave(id){const i=dtItem(id),b={id,title:$('#dtfTitle').valu
 async function dtItemDel(id){await api('/training/items',{method:'POST',body:{id,delete:true}});closeModal();await dtReload()}
 // ＋ Tài liệu: chọn / kéo thả nhiều tệp (mỗi tệp một dòng tiến độ ở #dtUpBox, đóng cửa sổ ngay) hoặc dán link
 function dtAdd(cid){const c=dtCourse(cid);if(!c)return;const E=(state.dt.data.limits||{}).exts||DT_EXT;
-  evModal(`<div class="row"><h2 style="flex:1;margin:0" id="mTitle">Thêm tài liệu · ${esc(c.name)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+  evModal(`<div class="row"><h2 class="dtwrap" style="flex:1;margin:0" id="mTitle">Thêm tài liệu · ${esc(c.name)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   <label class="rqdrop dtdrop" id="dtDrop" tabindex="0" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="dtDropped(event,this,${cid})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('upload')}<span><b>Chọn video / tệp</b> (chọn được nhiều tệp một lúc) hoặc kéo thả vào đây</span><input type="file" multiple hidden accept="${E.map(x=>'.'+x).join(',')}" onchange="dtPick(this,${cid})"></label>
   <p class="small muted" style="margin:6px 0 14px">Tối đa 2 GB mỗi tệp: video (mp4, mov, webm, mkv), âm thanh (mp3, m4a, wav), PDF, Word, Excel, PowerPoint, ảnh, tệp nén. Video nên là <b>MP4</b> để xem được trên mọi máy — video MOV / HEVC quay bằng iPhone có thể không phát trên Chrome Windows (vẫn tải về được).${isIOS()?' Trên iPhone: giữ màn hình mở cho tới khi tải xong.':''}</p>
   <h3 class="dtsub">Hoặc dán link (YouTube, Google Drive…)</h3>
@@ -6381,12 +6389,20 @@ function dtTake(fs,cid){const E=(state.dt.data.limits||{}).exts||DT_EXT,max=(sta
   for(const f of fs){const x=f.name.includes('.')?f.name.split('.').pop().toLowerCase():'';
     if(!E.includes(x))bad.push(f.name+' (không nhận loại tệp này)');else if(!f.size)bad.push(f.name+' (tệp trống)');else if(f.size>max)bad.push(f.name+' (lớn hơn 2 GB)');else ok.push(f)}
   if(bad.length)toast('Bỏ qua: '+bad.join(', '),'err');if(!ok.length)return;
-  ok.forEach(f=>DT.q.push({n:++DT.n,f,course:cid,cname:(dtCourse(cid)||{}).name||'',st:'wait',off:0,uid:null,err:''}));closeModal();dtCount();dtQDraw();dtRun()}
-const dtCount=()=>{state.dtUp=DT.q.filter(j=>j.st==='wait'||j.st==='run').length};
+  ok.forEach(f=>DT.q.push({n:++DT.n,f,who:state.user.username,course:cid,cname:(dtCourse(cid)||{}).name||'',st:'wait',off:0,uid:null,err:''}));closeModal();dtCount();dtQDraw();dtRun()}
+// Hàng đợi gắn với tài khoản: đăng xuất rồi người khác đăng nhập trên cùng tab thì không thấy / không bấm Thử lại được tệp của người trước
+const dtMine=j=>!!state.user&&j.who===state.user.username;
+const dtCount=()=>{state.dtUp=DT.q.filter(j=>dtMine(j)&&(j.st==='wait'||j.st==='run')).length};
+function dtPurge(){DT.q.forEach(j=>{if(!dtMine(j)&&(j.st==='run'||j.st==='wait')){j.st='cancel';if(j.ac)j.ac.abort()}});DT.q=DT.q.filter(dtMine);dtCount()}
+function dtLogout(){if(!DT.q.length)return true;const n=state.dtUp||0;   // gọi đầu uxLogout: đang tải thì hỏi lại; đồng ý thì huỷ cả hàng đợi trước khi mất phiên
+  if(n&&!confirm(`Đang tải lên ${n} tệp Đào tạo — đăng xuất sẽ huỷ các tệp này. Vẫn đăng xuất?`))return false;
+  DT.q.forEach(j=>{if(j.st==='run'||j.st==='wait'){j.st='cancel';if(j.ac)j.ac.abort();dtDel(j.uid)}});DT.q=[];dtCount();return true}
+const dtMsg=({r,d})=>typeof d.detail==='string'?d.detail:r.status>=502&&r.status<=504?'Máy chủ đang khởi động lại — chờ ít phút rồi bấm Thử lại':'Lỗi máy chủ ('+r.status+')';
 // Hàng đợi: tải lần lượt từng tệp; tệp lỗi giữ lại kèm lý do, bấm Thử lại là gửi tiếp từ chỗ máy chủ đã nhận
-async function dtRun(){if(DT.run)return;DT.run=true;try{let j;while((j=DT.q.find(x=>x.st==='wait')))await dtSend(j)}finally{DT.run=false;dtCount();dtQDraw()}}
+async function dtRun(){if(DT.run)return;DT.run=true;try{let j;while((j=DT.q.find(x=>x.st==='wait'&&dtMine(x))))await dtSend(j)}finally{DT.run=false;dtCount();dtQDraw()}}
 async function dtSend(j){j.st='run';j.err='';dtCount();dtQDraw();
-  try{if(!j.uid){const r=await api('/training/upload',{method:'PUT',body:{course_id:j.course,name:j.f.name,size:j.f.size},quiet:true,mute:true});
+  try{if(!j.uid){const x=await dtReq(j,'/api/training/upload',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({course_id:j.course,name:j.f.name,size:j.f.size})});   // cùng cơ chế chờ & gửi lại như các khúc
+      if(!x)return;if(!x.r.ok)throw new Error(dtMsg(x));const r=x.d;
       if(j.st!=='run')return dtDel(r.uid);j.uid=r.uid;j.chunk=r.chunk||8388608;j.off=r.received||0}
     while(j.off<j.f.size){await dtPut(j);if(j.st!=='run')return;dtQPaint(j)}
     if(!await dtFinish(j))return;
@@ -6409,14 +6425,14 @@ async function dtFinish(j){const x=await dtReq(j,`/api/training/upload/${j.uid}/
   if(!x)return false;if(x.r.ok){API_CACHE.clear();return true}dtFail(j,x)}
 function dtFail(j,{r,d}){if(r.status===404){j.uid=null;j.off=0;throw new Error('Lượt tải cũ đã hết hạn — bấm Thử lại để tải lại từ đầu')}
   if(r.status===400&&j.off>=j.f.size)j.off=0;   // hoàn tất báo chưa đủ: Thử lại sẽ hỏi máy chủ đã nhận tới đâu (409) rồi gửi tiếp
-  throw new Error(typeof d.detail==='string'?d.detail:'Lỗi máy chủ ('+r.status+')')}
+  throw new Error(dtMsg({r,d}))}
 const dtDel=uid=>{if(uid)api('/training/upload/'+uid,{method:'DELETE',quiet:true,mute:true}).catch(()=>{})};
 function dtCancel(n){const j=DT.q.find(x=>x.n===n);if(!j)return;j.st='cancel';if(j.ac)j.ac.abort();dtDel(j.uid);j.uid=null;dtCount();dtQDraw()}
-function dtRetry(n){const j=DT.q.find(x=>x.n===n);if(!j)return;j.st='wait';j.err='';dtCount();dtQDraw();dtRun()}
+function dtRetry(n){const j=DT.q.find(x=>x.n===n);if(!j||!dtMine(j))return;j.st='wait';j.err='';dtCount();dtQDraw();dtRun()}
 function dtForget(n){const i=DT.q.findIndex(x=>x.n===n);if(i<0)return;dtDel(DT.q[i].uid);DT.q.splice(i,1);dtCount();dtQDraw()}
 function dtQClear(){DT.q=DT.q.filter(j=>j.st!=='done'&&j.st!=='cancel');dtQDraw()}
-function dtQDraw(){const b=$('#dtUpBox');if(!b)return;const Q=DT.q,left=Q.filter(j=>j.st==='wait'||j.st==='run').length;if(!Q.length){b.innerHTML='';return}
-  b.innerHTML=`<div class="card dtup"><div class="row dtuph"><b>${left?`Đang tải lên ${left} tệp`:'Tải lên xong'}</b>${left?'<span class="small muted">Chuyển sang trang khác trong CRM vẫn tải tiếp — đừng đóng hay tải lại trang.</span>':''}${Q.some(j=>j.st==='done'||j.st==='cancel')?'<button type="button" class="btn small" onclick="dtQClear()">Ẩn tệp đã xong</button>':''}</div>${Q.map(dtQRow).join('')}</div>`}
+function dtQDraw(){const b=$('#dtUpBox');if(!b)return;dtPurge();const Q=DT.q,left=Q.filter(j=>j.st==='wait'||j.st==='run').length,err=Q.filter(j=>j.st==='err').length;if(!Q.length){b.innerHTML='';return}
+  b.innerHTML=`<div class="card dtup"><div class="row dtuph"><b>${left?`Đang tải lên ${left} tệp${err?` · ${err} tệp lỗi`:''}`:err?`${err} tệp chưa tải lên được — bấm Thử lại`:'Tải lên xong'}</b>${left?'<span class="small muted">Chuyển sang trang khác trong CRM vẫn tải tiếp — đừng đóng hay tải lại trang.</span>':''}${Q.some(j=>j.st==='done'||j.st==='cancel')?'<button type="button" class="btn small" onclick="dtQClear()">Ẩn tệp đã xong</button>':''}</div>${Q.map(dtQRow).join('')}</div>`}
 function dtQRow(j){const p=j.st==='done'?100:Math.floor(j.off/j.f.size*100);
   return `<div class="dtq"><div class="dtqm"><b class="dtqn" title="${esc(j.f.name)}">${esc(j.f.name)}</b><span class="small muted">${esc(j.cname)} · <span id="dtqs-${j.n}">${dtSize(j.st==='done'?j.f.size:j.off)} / ${dtSize(j.f.size)}</span></span>${j.err?`<span class="small ferr" role="alert">${esc(j.err)}</span>`:''}</div>
     <div class="prog dtqbar" role="progressbar" id="dtqb-${j.n}" aria-label="Tiến độ ${esc(j.f.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i id="dtqi-${j.n}" style="width:${p}%"></i></div><b class="dtqp" id="dtqp-${j.n}">${p}%</b>
