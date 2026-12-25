@@ -7,7 +7,7 @@ from test_wf_kanban import SRC, khoi, node_chay
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="cần Node")
 DAU = r"""
-let ve=0,el={};globalThis.document={activeElement:null,body:{},querySelectorAll:()=>[]};const $=k=>el[k]||null,dmy=d=>d.slice(0,10).split('-').reverse().join('/'),wfDraw=()=>{ve++},wfHours=h=>h+' giờ',wfLate=m=>m<60?m+' phút':(m/60|0)+' giờ';
+let ve=0,el={};globalThis.document={activeElement:null,body:{},querySelectorAll:()=>[]};const $=k=>el[k]||null,dmy=d=>d.slice(0,10).split('-').reverse().join('/'),lsHan=dmy,wfDraw=()=>{ve++},wfHours=h=>h+' giờ',wfLate=m=>m<60?m+' phút':(m/60|0)+' giờ';
 const bao=[],toast=t=>bao.push(t),wfResetF=d=>{state.wf.due=d},wfGo=(...a)=>a,workflow=async()=>{};
 let hang=[];const goi=[];function api(u){goi.push(u);return new Promise((ok,loi)=>hang.push({u,ok,loi}))}
 const tick=()=>new Promise(r=>setTimeout(r,0));

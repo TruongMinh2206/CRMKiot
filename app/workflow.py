@@ -503,8 +503,13 @@ def _load(t):
     return t
 
 
+def no_page(user):
+    """Ô Quy trình đang có hiệu lực mà nhóm của người này chưa tích: chỉ dùng được Bài Học của mình, không thấy và không làm gì với quy trình."""
+    return bool(user.get("wf_strict")) and "workflow" not in (user.get("pages") or [])
+
+
 def is_manager(user):
-    return can(user, "wf_manage")
+    return can(user, "wf_manage") and not no_page(user)
 
 
 # ---- Phạm vi xem (quyền wf_view_*): chỉ để xem, không cho thao tác gì trên phiếu ----
@@ -558,11 +563,13 @@ def _team_ok(user, t):
 
 # ---- Thiết kế (BA): sửa các bước, tạo quy trình mới, xử lý đề nghị. Không kèm điều phối phiếu. ----
 def can_design(user, tp):
+    if no_page(user):
+        return False
     return is_admin(user, tp) or can(user, "wf_ba_all") or can(user, "wf_ba") and bool(tp) and _in(user, (tp.get("cfg") or {}).get("designers"))
 
 
 def can_add(user):
-    return is_manager(user) or can(user, "wf_ba") or can(user, "wf_ba_all")
+    return is_manager(user) or (can(user, "wf_ba") or can(user, "wf_ba_all")) and not no_page(user)
 
 
 def _any(grp):
@@ -579,7 +586,7 @@ def _in(user, grp):
 
 def is_admin(user, tp=None):
     """Quản trị quy trình: quyền Quản lý quy trình (mọi quy trình) hoặc người quản trị riêng của quy trình này."""
-    return is_manager(user) or bool(tp) and _in(user, (tp.get("cfg") or {}).get("admins"))
+    return is_manager(user) or bool(tp) and _in(user, (tp.get("cfg") or {}).get("admins")) and not no_page(user)
 
 
 def _admin_of(user, t, tp=None):
@@ -589,7 +596,7 @@ def _admin_of(user, t, tp=None):
 def can_view(user, tp):
     """Thấy quy trình trong danh sách: chưa giới hạn nhóm được xem, hoặc thuộc nhóm đó / người theo dõi toàn bộ."""
     v = (tp.get("cfg") or {}).get("viewers")
-    return not _any(v) or _in(user, v) or sees_all(user, tp) or can_design(user, tp)
+    return not no_page(user) and (not _any(v) or _in(user, v) or sees_all(user, tp) or can_design(user, tp))
 
 
 def can_create(user, tp):
@@ -1623,6 +1630,11 @@ def _check_rev(t, body):
 
 def _invoice_exists(code):
     return db.one("SELECT code FROM invoices WHERE UPPER(code)=UPPER(?)", (code,))
+
+
+def lesson_live(request, text, notify, area="ls"):
+    """Báo ở chuông và đẩy ra thiết bị về Bài Học, kể cả người không vào được Quy trình. area: ls = mở Bài học của tôi, lsr = mở Chờ xử lý."""
+    request.state.live = {"area": area, "text": text, "target": None, "notify": [n for n in notify if n]}
 
 
 def _set_live(request, text, target=None, notify=None):

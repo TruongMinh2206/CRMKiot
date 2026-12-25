@@ -705,14 +705,14 @@ def decide(iid: int, body: dict, user=Depends(current_user), request: Request = 
             if body.get("dry") is True:
                 return {"ok": True, "preview": {**_prop(ac, {**pr, "at": now, "by": who}, workflow._names()), "to": [p["name"] for p in ba]}}
             _put_prop(con, iid, pr, now, who)
-            workflow._set_live(request, "Có đề nghị về quy trình chờ BA xử lý", None, [p["username"] for p in ba if p["username"] != who])
+            workflow.lesson_live(request, "Có đề nghị về quy trình chờ BA xử lý", [p["username"] for p in ba if p["username"] != who], "lsr")
         elif act == "build":
             _put_prop(con, iid, _build_prop(idea, rv, post, reason), now, who)
         elif act == "reject" and reply:
             con.execute("INSERT INTO ls_replies(idea_id,kind,body,at,by) VALUES(?,'info',?,?,?)", (iid, reply, now, who))
         elif act == "ask":
             con.execute("INSERT INTO ls_replies(idea_id,kind,body,at,by) VALUES(?,'ask',?,?,?)", (iid, reason, now, who))
-            workflow._set_live(request, "Người quản lý cần bạn bổ sung một ý trong bài học đã gửi", None, [post["username"]] if post["username"] != who else [])
+            workflow.lesson_live(request, "Người quản lý cần bạn bổ sung một ý trong bài học đã gửi", [post["username"]] if post["username"] != who else [])
         elif act == "reopen":
             con.execute("DELETE FROM ls_merges WHERE idea_id=?", (iid,))
             con.execute("DELETE FROM ls_proposals WHERE idea_id=?", (iid,))
@@ -753,7 +753,7 @@ def supply(iid: int, body: dict, request: Request, user=Depends(current_user)):
         con.execute("UPDATE ls_ideas SET state='pending' WHERE id=?", (iid,))
         b = _snap("ask", rv["note"] or "", dict(rv) if rv["step_id"] else None)
         _log(con, iid, who, now, "reply", b, {**b, "state": "pending"}, text)
-        workflow._set_live(request, "Người gửi đã bổ sung một ý trong bài học", None, [rv["by"]] if rv["by"] != who else [])
+        workflow.lesson_live(request, "Người gửi đã bổ sung một ý trong bài học", [rv["by"]] if rv["by"] != who else [], "lsr")
     return {"ok": True}
 
 
