@@ -53,6 +53,8 @@ async def report_cache(request: Request, call_next):
         return Response(body, media_type="application/json")
     return resp
 app.include_router(extras.router)
+from . import debt_remind  # noqa: E402
+app.include_router(debt_remind.router)
 app.include_router(campaign.router)
 app.include_router(pos.router)
 app.include_router(gifts.router)

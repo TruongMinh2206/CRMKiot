@@ -5646,6 +5646,7 @@ async function debts(){
    <div class="card tile"><h3>Trên 90 ngày</h3><div class="v" style="color:var(--bad)">${fmtK(B.b3)}</div><div class="d">${share(B.b3)} tổng nợ · khó đòi nhất</div></div>
    <div class="card tile"><h3>Nợ quá hạn, đã ngừng mua</h3><div class="v" style="color:var(--warn)">${fmt(d.risk_customers)}</div><div class="d">không mua trên 60 ngày</div></div>
    <div class="card tile"><h3>Khách trả trước</h3><div class="v">${fmt(d.prepaid.n)}</div><div class="d">${d.prepaid.n?'đang dư '+fmtK(d.prepaid.v):'không có'}</div></div></div>
+  <div class="card" id="dRemind" style="margin-top:14px"><div class="small muted">Nhắc công nợ tự động: đang tải…</div></div>
   <section class="ovblk ov-debt"><div class="ovsec"><h2><span class="ovico">${ic('card')}</span>Tỉ lệ công nợ / doanh số</h2><span class="small muted">nợ cuối tháng ÷ doanh số trong tháng · trong hạn – quá hạn theo sale và từng khách</span></div><div id="dRatio"><div class="empty">Đang tải…</div></div></section>
   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Tuổi nợ theo sale <span class="x">top 10</span></h3><div class="legend">${BK.map(b=>`<span><i style="background:${css(b[2])}"></i>${b[1]}</span>`).join('')}</div><div class="chart tall"><canvas id="c1"></canvas></div></div>
    <div class="card"><h3>Theo sale <span class="x">tháng ${mm}</span></h3><div class="tablewrap" style="max-height:380px"><table id="ts"><thead><tr><th>Sale</th><th class="r">KH nợ</th><th class="r">Nợ đầu tháng</th><th class="r">Mua</th><th class="r">Đã thanh toán</th><th class="r">Còn nợ</th><th class="r">Quá hạn</th><th class="r">% quá hạn</th></tr></thead><tbody>${d.by_sale.map(g=>`<tr><td><b>${esc(g.sale)}</b></td><td class="r">${g.customers}</td><td class="r">${z(g.opening)}</td><td class="r">${z(g.bought)}</td><td class="r" style="color:var(--good)">${z(g.paid)}</td><td class="r"><b>${fmt(d.is_current?g.debt:g.closing)}</b></td><td class="r" style="color:${g.overdue?'var(--bad)':'var(--muted)'}">${z(g.overdue)}</td><td class="r">${g.debt?Math.round(g.overdue/g.debt*100)+'%':'–'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có khách nợ</td></tr>'}</tbody></table></div></div></div>
@@ -5662,7 +5663,7 @@ async function debts(){
   const top=d.by_sale.slice(0,10);
   chart('c1',{type:'bar',data:{labels:top.map(g=>g.sale),datasets:BK.map(b=>({label:b[1],data:top.map(g=>g[b[0]]),backgroundColor:css(b[2]),borderRadius:2}))},
     options:{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false}},x:{stacked:true,beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}}},plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}}});
-  debtDash('dRatio',{ym:d.ym});
+  debtDash('dRatio',{ym:d.ym});debtRm();
 }
 // Công nợ / doanh số (Tổng quan và trang Công nợ): nợ cuối tháng ÷ doanh số trong tháng, nợ chia trong hạn / quá hạn,
 // 6 tháng gần nhất, theo team / sale; bấm sale để mở từng khách, bấm khách để xem từng lần mua – trả
@@ -5763,6 +5764,35 @@ async function debtSheet(){
 async function debtTask(id){const r=(window._debts||[]).find(x=>x.id===id);if(!r)return;
   const res=await api('/tasks',{method:'POST',body:{customer_id:id,title:'Nhắc công nợ: '+r.name,type:'debt',due_date:iso(new Date()),assigned_to:r.sale==='(Chưa gán)'?'':r.sale,auto_key:'debt:'+id+':'+iso(new Date()).slice(0,7),priority:r.risk?2:1}});
   toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Tháng này đã có việc nhắc nợ cho khách này')}
+// Nhắc công nợ tự động (khối trên trang Công nợ, debt_remind.py): CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi
+// khách nợ quá hạn. Quản lý dữ liệu bật / tắt, chọn ngày bắt đầu và người nhận khách chưa có sale; lưu xong chỉ vẽ lại khối này
+async function debtRm(r){let el=document.getElementById('dRemind');if(!el)return;
+  if(!r){try{r=await api('/debts/remind',{mute:true})}catch(e){r=null}
+    el=document.getElementById('dRemind');if(!el)return;if(!r){el.remove();return}}
+  const st=!r.on?'<span class="tag">Đang tắt</span>':r.started?'<span class="tag good">Đang tự nhắc</span>':`<span class="tag warn">Bắt đầu từ ${dmy(r.from)}</span>`;
+  const how='CRM tự tạo việc “Nhắc công nợ” trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn';
+  if(!r.can_edit){el.innerHTML=`<div class="row"><b>Nhắc công nợ tự động</b>${st}<span class="small muted">${r.on?how+'; khách hết nợ quá hạn thì CRM tự đóng việc.':'Kế toán / quản lý đang tắt phần này.'}</span></div>`;return}
+  const P=r.people||[],bad=!!r.to&&!r.to_ok,L=r.last,me=P.find(p=>p.value===r.to),lb='class="small" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap"';
+  const og=(l,X)=>X.length?`<optgroup label="${l}">${X.map(p=>`<option value="${esc(p.value)}" ${p.value===r.to?'selected':''}>${esc(p.label)}</option>`).join('')}</optgroup>`:'';
+  el.innerHTML=`<h3>Nhắc công nợ tự động ${st}<span class="x">${how}</span></h3>
+   <div class="row"><label ${lb}><input type="checkbox" id="drOn" ${r.on?'checked':''}> Bật tự nhắc</label>
+    <label ${lb}>Bắt đầu từ <input class="f" type="date" id="drFrom" value="${esc(r.from)}"></label>
+    <label ${lb}>Khách chưa có sale / sale không có tài khoản CRM → giao cho <select class="f" id="drTo"><option value="">— chưa chọn (không tạo việc) —</option>${bad?`<option value="${esc(r.to)}" selected>${esc(r.to)} (không còn tài khoản)</option>`:''}${og('Xem được mọi khách',P.filter(p=>p.wide))}${og('Chỉ xem khách của mình / team',P.filter(p=>!p.wide))}</select></label>
+    <button class="btn" id="drRun" ${r.on&&r.started?'':'disabled title="Bật tự nhắc và tới ngày bắt đầu mới tạo được việc"'}>Tạo việc nhắc ngay</button></div>
+   <p style="margin:10px 0 4px"><b>${fmt(r.overdue)}</b> khách nợ quá hạn · <b>${fmt(r.open)}</b> việc nhắc đang mở · <b style="color:${r.no_owner?'var(--bad)':'inherit'}">${fmt(r.no_owner)}</b> khách chưa có người nhận</p>
+   ${r.unmatched.length?`<p class="small muted" style="margin:0 0 4px">${r.to&&r.to_ok?'Giao cho '+esc(r.to_label)+':':'Chưa có người nhận:'} ${r.unmatched.map(u=>esc(u.sale)+' ('+fmt(u.n)+' khách)').join(' · ')}</p>`:''}
+   ${bad?'<p class="small" style="color:var(--bad);margin:0 0 4px">Người nhận mặc định đã khoá hoặc đổi tên — chọn lại người nhận.</p>':me&&!me.wide?'<p class="small" style="color:var(--warn);margin:0 0 4px">Người này chỉ xem được khách của mình / team nên không mở được hồ sơ khách chưa gán sale — nên chọn kế toán / quản lý.</p>':''}
+   <p class="small muted" style="margin:0">Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển sale thì việc tự chuyển sang người nhận mới. Chỉ tài khoản có trang Công việc mới nhận được việc. CRM tự chạy sau mỗi lần đồng bộ KiotViet${L?` · lần gần nhất ${L.at.slice(11,16)} ${dmy(L.at)}: tạo ${fmt(L.created)}, đóng ${fmt(L.closed)}${L.moved?', chuyển '+fmt(L.moved):''} việc`:''}.</p>`;
+  $('#drOn').onchange=e=>debtRmSave({on:e.target.checked});
+  $('#drFrom').onchange=e=>{if(e.target.value)debtRmSave({from:e.target.value});else e.target.value=r.from};
+  $('#drTo').onchange=e=>debtRmSave({to:e.target.value});
+  $('#drRun').onclick=e=>debtRmRun(e.currentTarget)}
+async function debtRmSave(body){let r=null;try{r=(await api('/debts/remind',{method:'POST',body})).summary}catch(e){}debtRm(r)}
+function debtRmRun(btn){return evRun(btn,async()=>{const r=await api('/debts/remind',{method:'POST',body:{action:'run'},busy:'Đang tạo việc nhắc công nợ…'});
+  const S={off:'Nhắc công nợ đang tắt',wait:'Chưa tới ngày bắt đầu nhắc',busy:'CRM đang tạo việc nhắc, thử lại sau ít phút'};
+  const did=[r.created?`tạo ${fmt(r.created)} việc nhắc`:'',r.closed?`đóng ${fmt(r.closed)} việc khách đã hết nợ quá hạn`:'',r.moved?`chuyển ${fmt(r.moved)} việc sang người nhận mới`:''].filter(Boolean);
+  toast(S[r.skipped]||(did.length?'Đã '+did.join(', '):'Không có việc mới: khách nợ quá hạn đều đã có việc nhắc'+(r.summary&&r.summary.no_owner?' hoặc chưa có người nhận':'')),r.skipped?'':'ok');
+  debtRm(r.summary)})}
 
 // ============================================================================
 // Thưởng chiến dịch
