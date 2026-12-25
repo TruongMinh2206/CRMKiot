@@ -1,8 +1,9 @@
 """Hỗ trợ khách có chi phí → tự tạo đề xuất "Chi phí hỗ trợ khách": Kế toán bán hàng duyệt lần 1, sếp duyệt lần 2; mỗi bước có
-thông báo; bị trả lại thì sale sửa lần hỗ trợ là gửi lại; đang chờ / đã duyệt thì không sửa được số tiền. Tên giả."""
+thông báo; bị trả lại thì sale sửa lần hỗ trợ là gửi lại; đang chờ / đã duyệt thì không sửa được số tiền; đề xuất đổi trạng thái thì
+tab Hỗ trợ khách (Sự kiện › Lặp lại) cũng được báo cập nhật. Tên giả."""
 import json
 
-from app import db, request as rq, workflow
+from app import dash, db, live, request as rq, workflow
 
 from conftest import add_user, login
 
@@ -132,3 +133,61 @@ def test_quan_ly_sua_thi_de_xuat_van_dung_ten_sale(client):
     x = k.post("/api/pos", json=_body(id=r["id"], costs=[{"name": "Xăng xe", "amount": 90000}])).json()["rq"]     # kế toán sửa giúp
     req = db.one("SELECT created_by, status, round, amount FROM rq_requests WHERE id=?", (rid,))
     assert (x["id"], req["created_by"], req["status"], req["round"], req["amount"]) == (rid, "sale.ap", "pending", 2, 90000)
+
+
+def _live(f):
+    """Sự kiện cập nhật tức thì sinh ra khi chạy f(): (khu vực, người thao tác, có chữ — ghi chuông / đẩy thông báo — hay không)."""
+    a = live._seq[0]
+    f()
+    return sorted((e["area"], e["who"], bool(e["text"])) for e in list(live._events) if e["seq"] > a)
+
+
+def test_bao_cap_nhat_o_tab_ho_tro_khach(client):
+    """Lưu có chi phí, duyệt / trả lại / rút đề xuất chi phí: máy chủ báo người duyệt / người tạo ở khu vực 'rq' và phát thêm đúng một sự kiện
+    'pos' không chữ (không ghi chuông thêm), người thao tác là người bấm → ai đang xem Sự kiện › Lặp lại › Hỗ trợ khách thấy nút "Có cập nhật
+    mới", Tổng quan tính lại KPI (dash._CLEAR_AREAS). Lưu không chi phí, bình luận đề xuất: như cũ."""
+    _seed()
+    s, r = login(client, "sale.ap"), {}
+    assert _live(lambda: r.update(s.post("/api/pos", json=_body()).json())) == [("pos", "sale.ap", False), ("rq", "sale.ap", True)]
+    rid = r["rq"]["id"]
+    assert _live(lambda: s.post("/api/pos", json=_body(costs=[]))) == [("pos", "sale.ap", False)]
+    assert _live(lambda: s.post(f"/api/rq/{rid}/comment", json={"note": "Đã gửi hoá đơn"})) == [("rq", "sale.ap", True)]
+    k = login(client, "kt.ap")
+    dash._MEMO["kpi"] = (0, {})
+    assert _live(lambda: k.post(f"/api/rq/{rid}/decide", json={"decision": "approve"})) == [("pos", "kt.ap", False), ("rq", "kt.ap", True)]
+    assert not dash._MEMO                                                                        # KPI tổng hợp chỉ đếm lần đã duyệt: tính lại
+    p = login(client, "sep.ap")
+    assert _live(lambda: p.post(f"/api/rq/{rid}/decide", json={"decision": "return", "note": "Thiếu hoá đơn"})) == [
+        ("pos", "sep.ap", False), ("rq", "sep.ap", True)]
+    k = login(client, "kt.ap")                                                                   # kế toán sửa giúp → gửi lại: người thao tác là kế toán
+    assert _live(lambda: k.post("/api/pos", json=_body(id=r["id"], costs=[{"name": "Xăng xe", "amount": 90000}]))) == [
+        ("pos", "kt.ap", False), ("rq", "kt.ap", True)]
+    s = login(client, "sale.ap")
+    assert _live(lambda: s.post(f"/api/rq/{rid}/cancel", json={})) == [("pos", "sale.ap", False), ("rq", "sale.ap", False)]
+    assert db.one("SELECT status FROM rq_requests WHERE id=?", (rid,))["status"] == "cancelled"
+
+
+def test_chi_bao_ho_tro_khach_khi_trang_thai_doi(client):
+    """Bước kế toán cần cả hai người duyệt: người đầu duyệt thì nhãn ở Hỗ trợ khách chưa đổi → chỉ báo 'rq', người sau duyệt mới báo 'pos'.
+    Đề xuất thường (không do trang khác tự tạo) không báo 'pos'."""
+    _seed()
+    add_user("kt2.ap", role="accountant", dept="KT", display_name="Kế toán B")
+    db.set_meta("rq_roles", json.dumps({"kt_bh": ["kt.ap", "kt2.ap"], "gd_kd": ["sep.ap"]}))
+    workflow._pcache.clear()
+    with db.cursor() as con:
+        flow = json.loads(con.execute("SELECT flow FROM rq_groups WHERE code='ho_tro_khach'").fetchone()["flow"])
+        flow[0]["rule"] = "all"
+        con.execute("UPDATE rq_groups SET flow=? WHERE code='ho_tro_khach'", (json.dumps(flow, ensure_ascii=False),))
+    rid = login(client, "sale.ap").post("/api/pos", json=_body()).json()["rq"]["id"]
+    k = login(client, "kt.ap")
+    assert _live(lambda: k.post(f"/api/rq/{rid}/decide", json={"decision": "approve"})) == [("rq", "kt.ap", True)]
+    k = login(client, "kt2.ap")
+    assert _live(lambda: k.post(f"/api/rq/{rid}/decide", json={"decision": "approve"})) == [("pos", "kt2.ap", False), ("rq", "kt2.ap", True)]
+    assert db.one("SELECT stage FROM rq_requests WHERE id=?", (rid,))["stage"] == 1
+    s = login(client, "sale.ap")
+    x = s.post("/api/rq", json={"grp": "duyet_gia", "title": "Giá đặc biệt cho Shop A", "submit": True,
+                                "data": {"san_pham": "SP01", "gia_cu": "120000", "gia_moi": "100000", "ly_do": "Khách lấy số lượng lớn"}})
+    assert x.status_code == 200, x.text
+    p = login(client, "sep.ap")
+    assert _live(lambda: p.post(f"/api/rq/{x.json()['id']}/decide", json={"decision": "approve"})) == [("rq", "sep.ap", True)]
+    assert rq.AUTO_LIVE.keys() <= rq.AUTO_GROUPS.keys()

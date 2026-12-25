@@ -34,6 +34,8 @@ _ROLE_FALLBACK = {"gd_kd": ("mgr", ""), "gd_dh": ("mgr", ""), "kiem_soat": ("mgr
 RULES = {"all": "Tất cả phải duyệt", "any": "Một người duyệt là đủ"}
 # nhóm đề xuất CRM tự tạo từ trang khác: không tạo tay, không sửa / gửi lại ở trang Đề xuất (số tiền phải khớp bản ghi gốc)
 AUTO_GROUPS = {"ho_tro_khach": "Sự kiện › Lặp lại › Hỗ trợ khách"}
+# … và khu vực cập nhật tức thì của trang gốc: bảng ở đó hiện trạng thái đề xuất (Chờ duyệt / Đã duyệt chi phí), KPI tổng hợp chỉ đếm lần đã duyệt
+AUTO_LIVE = {"ho_tro_khach": "pos"}
 STATUS = {"draft": "Nháp", "pending": "Chờ duyệt", "returned": "Trả lại", "approved": "Đã chấp thuận", "rejected": "Từ chối",
           "cancelled": "Đã rút"}
 OPEN = ("draft", "pending", "returned")
@@ -386,10 +388,27 @@ def _set_live(request, text, notify):
     request.state.live = {"text": text, "target": None, "notify": [n for n in dict.fromkeys(notify) if n], "area": "rq"}
 
 
-def _ask(request, r, to):
-    """Báo người duyệt của bước đầu khi đề xuất vừa được gửi / gửi lại."""
+def _ask(request, r, to, grp=None):
+    """Báo người duyệt của bước đầu khi đề xuất vừa được gửi / gửi lại. grp: nhóm tự tạo, gửi từ trang gốc (auto_submit)."""
     if to:
         _set_live(request, f"{r['code']}: chờ bạn duyệt · {r['title'][:80]}", to)
+        _live_src(request, grp)            # khu vực 'rq' vừa thay khu vực của trang gốc (VD lưu Hỗ trợ khách: 'pos') → báo lại trang đó
+
+
+def _live_src(request, grp):
+    """Đề xuất tự tạo (AUTO_LIVE) vừa gửi / được duyệt / trả lại / từ chối / rút: báo thêm khu vực của trang gốc. Mỗi thao tác ghi, middleware
+    (main.backup_after_write) chỉ phát một sự kiện, ở đây là 'rq' để báo người duyệt / người tạo — thiếu bước này thì người đang xem Sự kiện ›
+    Lặp lại › Hỗ trợ khách không thấy nút "Có cập nhật mới" (nhãn Chờ duyệt / Đã duyệt chi phí cũ đi) và Tổng quan giữ số KPI nhớ tạm
+    (dash._CLEAR_AREAS). Người thao tác là người bấm (không phải người đứng tên đề xuất); không chữ nên không ghi chuông."""
+    a = AUTO_LIVE.get(grp)
+    if not a or request is None:
+        return
+    try:
+        from . import live
+        u = getattr(request.state, "user", None) or {}
+        live.emit(a, u.get("username"), u.get("display_name"))
+    except Exception:
+        pass
 
 
 def _clean_picks(picks):
@@ -1206,7 +1225,7 @@ def auto_submit(user, grp, title, data, request=None, rid=None):
                 _log(con, rid, user["username"], "edit", r["round"], r["stage"])
                 to = _submit(con, r, g, user, ppl)
             if request is not None:
-                _ask(request, r, to)
+                _ask(request, r, to, g["code"])
             return {"id": r["id"], "code": r["code"], "status": r["status"], "created": False}
         if r and r["status"] in ("draft", "returned"):
             return {"id": r["id"], "code": r["code"], "status": r["status"], "created": False}
@@ -1223,7 +1242,7 @@ def auto_submit(user, grp, title, data, request=None, rid=None):
         _log(con, r["id"], user["username"], "create", 0, 0)
         to = _submit(con, r, g, user, ppl)
     if request is not None:
-        _ask(request, r, to)
+        _ask(request, r, to, g["code"])
     return {"id": r["id"], "code": r["code"], "status": r["status"], "created": True}
 
 
@@ -1335,11 +1354,13 @@ def decide(rid: int, body: dict, request: Request, user=Depends(current_user)):
         _log(con, rid, me, d, r["round"], i, note)
         _save(con, r)
     _set_live(request, msg, [u for u in to if u != me])
+    if r["status"] != "pending" or r["stage"] != i:      # bước chưa đủ người duyệt thì trạng thái ở trang gốc chưa đổi
+        _live_src(request, r["grp"])
     return {"ok": True, "status": r["status"], "stage": r["stage"]}
 
 
 @router.post("/{rid}/cancel")
-def cancel(rid: int, body: dict, user=Depends(current_user)):
+def cancel(rid: int, body: dict, request: Request, user=Depends(current_user)):
     """Rút lại đề xuất: người tạo khi chưa ai chấp thuận ở vòng này (hoặc nháp / bị trả lại); quản lý đề xuất lúc nào cũng được."""
     r = _get(rid)
     _check_rev(r, body)
@@ -1355,6 +1376,7 @@ def cancel(rid: int, body: dict, user=Depends(current_user)):
     with db.cursor() as con:
         _save(con, r)
         _log(con, rid, user["username"], "cancel", r["round"], r["stage"], str(body.get("note") or "").strip()[:500] or None)
+    _live_src(request, r["grp"])
     return {"ok": True}
 
 
