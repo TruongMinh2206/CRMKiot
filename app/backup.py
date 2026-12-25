@@ -28,7 +28,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes"]
 
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
-                "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "kpi_total_cfg", "push_vapid", "push_brief_day", "sync_minutes", "gift_sheet_id", "gift_cfg", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",
+                "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "debt_remind", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "kpi_total_cfg", "push_vapid", "push_brief_day", "sync_minutes", "gift_sheet_id", "gift_cfg", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",
                 "work_name_map", "work_recur_from_HCNS", "cn_token", "cn_hook_key", "cn_hook_on", "cn_bot_name", "cn_chat_id",
                 "ai_key", "ai_model", "ai_users", "ai_block", "seller_rules", "ai_limit", "ai_rules", "ts_grace", "post_bosses",
                 "training_page_v1",

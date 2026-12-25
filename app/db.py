@@ -621,6 +621,8 @@ def init():
             con.execute("ALTER TABLE debt_terms ADD COLUMN limit_amount REAL")      # hạn mức tiền được nợ của khách (KPI công nợ)
         if "rq_id" not in [r[1] for r in con.execute("PRAGMA table_info(pos_support)")]:
             con.execute("ALTER TABLE pos_support ADD COLUMN rq_id INTEGER")     # đề xuất duyệt chi phí: Kế toán bán hàng → sếp (pos.py)
+        if "auto_to" not in [r[1] for r in con.execute("PRAGMA table_info(tasks)")]:
+            con.execute("ALTER TABLE tasks ADD COLUMN auto_to TEXT")            # người CRM tự giao việc nhắc công nợ (debt_remind): khác assigned_to = đã có người giao lại
         cols = [r[1] for r in con.execute("PRAGMA table_info(notes)")]
         if "lead_id" not in cols:
             con.execute("ALTER TABLE notes ADD COLUMN lead_id INTEGER")

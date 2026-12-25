@@ -47,6 +47,11 @@ VIEWS = {
     "hang_hoa": ("/api/report/products", "Hàng bán nhanh / chậm: số lượng, doanh thu, tồn, số ngày bán còn lại", ["from", "to", "sale"]),
     "hang_can_date": ("/api/report/products/expiry", "Lô hàng cận date / hết hạn, hàng tồn lâu, giá trị tồn", []),
     "hang_doc_quyen": ("/api/report/products/exclusive", "Hàng độc quyền mới / cũ theo tháng, team, sale, nhãn hàng; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
+    "ti_trong_hang_hoa": ("/api/report/products/mix", "Tỉ trọng hàng hoá (tab của trang Hàng hoá): groups = 4 nhóm cố định excl_new (ĐQ mới) / "
+                          "excl_old (ĐQ cũ) / normal (thông thường) / slow (tồn lâu – cận date), mỗi nhóm rev / qty kỳ này, prev_rev / "
+                          "prev_qty kỳ trước cùng số ngày, items = số mã có bán; nhóm độc quyền có brands (thương hiệu theo tên hàng, mỗi "
+                          "thương hiệu có products), mọi nhóm có products = từng mã; total / prev_total = tổng; tỉ trọng = rev (hoặc qty) "
+                          "÷ tổng của mức cha; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
     "hang_tang": ("/api/gifts/day", "Hàng tặng (tab Hàng tặng của trang Hàng hoá, mặc định hôm qua): dòng 0 đồng trên hoá đơn = quà tặng, CRM tra luật "
                   "file chính sách bán hàng. codes = mỗi mã quà một dòng như file theo dõi của kế toán: SL tặng (qty) / trả, KD lên đơn (sellers), "
                   "ghi chú (note: KD … lên đơn … mua … tặng … (chương trình mua N tặng M)), nhóm KM (km_vn), thuộc quà của hàng mua nào (for), kết quả "
@@ -79,6 +84,8 @@ VIEWS = {
                           "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
     "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers", "Tỉ lệ công nợ / doanh số từng khách của một sale (sale bắt buộc, ym)", ["sale", "ym"]),
     "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
+    "nhac_cong_no": ("/api/debts/remind", "Nhắc công nợ tự động: bật / tắt, ngày bắt đầu, người nhận mặc định; kế toán / quản lý thấy thêm số khách nợ "
+                     "quá hạn, việc nhắc đang mở, khách chưa có người nhận (unmatched = tên sale không có tài khoản CRM)", []),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
     "ho_so_khach": ("/api/customers/{id}", "Hồ sơ mua hàng một khách: hoá đơn, hàng hay mua, doanh thu theo tháng, ghi chú", []),
     "khach_sep": ("/api/boss", "Danh sách khách sếp", []),
@@ -87,7 +94,8 @@ VIEWS = {
     "thuong_chien_dich": ("/api/campaign", "Thưởng chiến dịch nhãn hàng: tiến độ từng khách (số set / tiền đã lấy, mốc thưởng, quà đăng ký, còn thiếu bao nhiêu)",
                           ["until"]),
     "okr": ("/api/okr", "Mục tiêu OKR của chu kỳ hiện tại (hoặc cycle = mã chu kỳ): mục tiêu công ty / phòng ban, KR, tiến độ %, độ tự tin check-in", ["cycle"]),
-    "chien_dich_banner": ("/api/banner", "Chiến dịch banner: khách đã được gửi content đăng banner (kèm ảnh minh chứng), link bài khách đã đăng, "
+    "chien_dich_banner": ("/api/banner", "Chiến dịch banner (trang Sự kiện → tab Lặp lại → Chiến dịch banner): khách đã được gửi content đăng banner "
+                          "(kèm ảnh minh chứng), link bài khách đã đăng, "
                           "theo team / sale; campaign = mã chiến dịch (mặc định chiến dịch đang mở mới nhất)", ["campaign"]),
     "kpi_tong_hop": ("/api/kpitotal", "KPI tổng hợp tháng ym (YYYY-MM) của từng sale và từng team: một điểm gộp chỉ tiêu doanh số / KH mới / KH có mua, "
                      "KPI chấm điểm (công nợ, trả lời KH, làm việc nhóm, list công việc), Hỗ trợ khách (số lần đi điểm bán / tặng quà trải nghiệm / "
@@ -113,7 +121,8 @@ VIEWS = {
     "dong_hang_ngay": ("/api/kho/pack/day", "Đơn đã quét Đóng xong / Giao vận chuyển trong ngày d (nhân viên kho thấy của mình, leader thấy cả kho)", ["d"]),
     "dong_hang_bao_cao": ("/api/kho/pack/report", "Báo cáo đóng hàng theo kỳ: số đơn đóng / giao của từng nhân viên kho, nhịp đóng (phút / đơn), "
                           "các khoảng lâu không quét đơn nào, hoá đơn giao hàng chưa quét đóng", ["from_d", "to_d", "who"]),
-    "ho_tro_khach": ("/api/pos", "Hỗ trợ khách (đi điểm bán, tặng quà trải nghiệm, khách lên VP ký HĐ): chi phí quà + phát sinh, doanh thu cần bán = chi phí × 100, "
+    "ho_tro_khach": ("/api/pos", "Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách; đi điểm bán, tặng quà trải nghiệm, khách lên VP ký HĐ): "
+                     "chi phí quà + phát sinh, doanh thu cần bán = chi phí × 100, "
                      "doanh số KiotViet sau hỗ trợ theo nhóm hàng, % đạt, còn thiếu, trạng thái", ["sale"]),
     "ho_tro_khach_chi_tiet": ("/api/pos/{id}", "Một lần hỗ trợ khách (id lấy từ ho_tro_khach): quà, chi phí, từng hoá đơn được tính, luỹ kế", []),
     "thuong_chien_dich_chi_tiet": ("/api/campaign/detail", "Chi tiết hoá đơn tính thưởng của một khách trong một chương trình (grp, program lấy từ thuong_chien_dich)",
@@ -164,7 +173,7 @@ VIEWS = {
                 "mine (tôi gửi) | follow (tôi theo dõi) | all; grp = mã nhóm; q = tìm theo mã / tiêu đề. Mỗi đề xuất: status, bước đang chờ, "
                 "người còn phải duyệt (waiting), hạn, số tiền", ["box", "grp", "q"]),
     "de_xuat_chi_tiet": ("/api/rq/{id}", "Một đề xuất (id lấy từ de_xuat): các ô nhập, chuỗi duyệt từng bước và ý kiến từng người, nhật ký, thảo luận", []),
-    "su_kien": ("/api/events", "Sự kiện liên phòng ban: tiến độ, ngân sách", []),
+    "su_kien": ("/api/events", "Sự kiện tổ chức một lần (trang Sự kiện → tab Một lần, vd sự kiện Hàn Quốc): sự kiện liên phòng ban, tiến độ, ngân sách", []),
     "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
     "cong_cu": ("/api/tools", "Danh sách công cụ ngoại vi (link các công cụ công ty dùng)", []),
@@ -341,10 +350,16 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng
   không làm đổi số đã chốt); mở lại phải ghi lý do.
 - Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
-- Hỗ trợ khách (tab trong trang Công việc): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
+- Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
+- Tỉ trọng hàng hoá (tab trong trang Hàng hoá, ti_trong_hang_hoa): biểu đồ tròn tổng hàng hoá → ĐQ mới / ĐQ cũ / thông thường / tồn
+  lâu – cận date → thương hiệu (chỉ nhóm độc quyền) → từng mã; hàng thông thường hiện top 10 mã + "Hàng khác". Tỉ trọng = doanh thu (hoặc
+  số lượng) của phần đó ÷ tổng của mức cha; "điểm" = tỉ trọng kỳ này − tỉ trọng kỳ trước (cùng số ngày ngay trước). Doanh thu = tiền hàng
+  các dòng > 0đ trên hoá đơn hoàn thành trong kỳ, chưa trừ hàng trả; số lượng cũng chỉ tính các dòng đó (quà 0đ không tính). Nhóm theo
+  nhãn hiệu KiotViet (ánh xạ ở Cài đặt) như tab Hàng độc quyền nên doanh thu nhóm / thương hiệu khớp tab đó; thương hiệu nhận từ tên hàng,
+  một thương hiệu có thể có ở cả ĐQ mới lẫn ĐQ cũ (theo nhãn từng mã); không áp thiết lập ẩn / đổi nhóm của trang Khách mục tiêu.
 - Hàng tặng (tab trong trang Hàng hoá): chỉ để theo dõi quà có tặng đúng sản phẩm không, không tính thưởng / phạt. Dòng 0 đồng trên hoá đơn
   (thành tiền 0, kể cả chiết khấu 100%; hoá đơn Hoàn thành + Đang xử lý) = hàng tặng; quà khớp luật 2 tab của file chính sách bán hàng: tab
   HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRÌNH", tab HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN", không khớp →
@@ -358,7 +373,14 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   so doanh số trước / sau khi nhận quà), Đi tương tác (khách mới gom link Facebook sau sự kiện: sẽ tương tác → sếp đã tương tác → đã chia sale →
   sale đang làm quen → đã có Zalo → đang trao đổi bán hàng → có đơn). Loại khách: khách cũ (đã có đơn KiotViet), khách mới, đối tác / khác.
   Trạng thái chăm: Sẽ = khách mới chưa có đơn; Đang = khách cũ, đối tác, khách mới đã có đơn. Nhân viên công ty không tính ở phần này.
-- Công việc: việc chăm sóc khách của sale + gợi ý (sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua).
+- Công việc: 3 tab — Việc cần làm (việc chăm sóc khách của sale, việc được giao / nhắc, to-do chưa báo, sinh nhật khách, lịch Hỗ trợ khách hôm nay /
+  sắp hết hạn chưa đạt, đề xuất chờ duyệt / bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale, Cảm nghĩ video.
+  Hỗ trợ khách và Chiến dịch banner không còn là tab của Công việc: nằm ở trang Sự kiện → tab Lặp lại.
+  Nhắc công nợ: CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn (sau mỗi lần đồng bộ KiotViet);
+  khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở trang Công nợ (chưa chọn thì chưa tạo).
+  Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển
+  sale thì việc tự chuyển sang người nhận mới. Bắt đầu từ ngày đặt ở trang Công nợ (mặc định 25/12/2026); kế toán / quản lý bật tắt ở khối
+  "Nhắc công nợ tự động" (crm_view nhac_cong_no).
 - Giao việc & KPI: việc nội bộ các phòng (mới giao → đang làm → chờ duyệt → đã duyệt; cần sửa, tạm dừng, dừng). KPI năng suất theo giờ: giờ khoán
   8h thứ 2–6, 4h thứ 7; hệ số hạn đúng hạn 1, trễ ≤ 1 ngày 0,8, trễ hơn 0,6; mỗi lần phải sửa trừ 10%; quản lý được cộng 20% giờ việc đã giao
   (mỗi phòng chỉnh được). KPI chỉ tiêu theo tuần: tuần thứ 2–thứ 7, tuần vắt tháng thuộc tháng chứa thứ 5; % hoàn thành tối đa 130%;
@@ -371,4 +393,7 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
 - Đào tạo (dao_tao): tài liệu học theo khoá (video / tệp tải lên máy chủ, hoặc link YouTube / Google Drive); mọi tài khoản xem và tải về;
   tạo khoá, đăng / sửa / xoá tài liệu cần quyền Đào tạo (mặc định BGĐ, quản trị); tệp tối đa 2 GB; video nên là MP4 để xem được trên mọi máy.
 - Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
-- Sự kiện liên phòng ban 6 bước, ngân sách, khách sau sự kiện, bài đăng. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng."""
+- Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Một lần
+  (sự kiện tổ chức một lần, vd sự kiện Hàn Quốc: quy trình liên phòng ban 6 bước, ngân sách, khách sau sự kiện, bài đăng). Chiến dịch banner: mỗi
+  chiến dịch một tab, chia theo team; sale ghi khách đã được gửi content (kèm ảnh minh chứng) và link bài khách đăng; số khách đã đăng (có link bài)
+  trong tháng tính vào KPI tổng hợp theo sale của khách. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng."""

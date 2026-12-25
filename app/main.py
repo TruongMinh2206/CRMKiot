@@ -54,6 +54,8 @@ async def report_cache(request: Request, call_next):
         return Response(body, media_type="application/json")
     return resp
 app.include_router(extras.router)
+from . import debt_remind  # noqa: E402
+app.include_router(debt_remind.router)
 app.include_router(campaign.router)
 app.include_router(pos.router)
 app.include_router(gifts.router)
@@ -571,6 +573,22 @@ def r_exclusive(from_d: str = Query(None, alias="from"), to_d: str = Query(None,
                 user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
     return reports.exclusive(f, t, sale_scope(user, sale), boss)
+
+
+@app.get("/api/report/products/mix")
+def r_product_mix(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, boss: str = "all",
+                  user=Depends(current_user)):
+    """Tỉ trọng hàng hoá: tổng → ĐQ mới / ĐQ cũ / thông thường / tồn lâu → thương hiệu → mã hàng, so kỳ trước cùng số ngày."""
+    f, t = _dates(from_d, to_d)
+    try:
+        if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", f) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", t)):
+            raise ValueError
+        df, dt = date.fromisoformat(f), date.fromisoformat(t)
+    except ValueError:
+        raise HTTPException(400, "Ngày không hợp lệ")
+    if dt < df:
+        raise HTTPException(400, "Ngày kết thúc nhỏ hơn ngày bắt đầu")
+    return reports.product_mix(f, t, sale_scope(user, sale), boss)
 
 
 @app.get("/api/report/birthdays")
