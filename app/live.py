@@ -40,7 +40,7 @@ _hooks = []
 
 # khu vực → các trang được báo (người không có trang nào trong đó thì không nhận). None = mọi người.
 AREA_PAGES = {
-    "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": {"workflow"}, "rq": None,
+    "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": {"workflow"}, "ls": {"workflow"}, "lsr": {"workflow"}, "rq": None,
     "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"},
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},

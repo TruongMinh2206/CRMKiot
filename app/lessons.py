@@ -21,9 +21,10 @@ Người quản trị một quy trình xem và xét góp ý của quy trình đ�
 """
 import hashlib
 import json
+import re
 import secrets
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -173,18 +174,35 @@ def _note(body):
     return v
 
 
+def _due(deadline):
+    """Hạn gửi tới phút (YYYY-MM-DDTHH:MM). Đợt cũ chỉ có ngày: tính tới hết ngày đó."""
+    return deadline if len(deadline or "") > 10 else f"{deadline}T23:59"
+
+
+def _due_text(deadline):
+    d = datetime.fromisoformat(_due(deadline))
+    return f"{d:%H:%M} ngày {d:%d/%m/%Y}"
+
+
+def _past(at, deadline):
+    """Lúc at đã qua hạn chưa; đúng phút của hạn vẫn là còn hạn."""
+    return bool(at and deadline) and at[:16] > _due(deadline)
+
+
 def _deadline(body):
+    """Hạn gửi: ngày kèm giờ; chỉ có ngày thì tính tới hết ngày."""
+    raw = str(body.get("deadline") or "")
     try:
-        d = date.fromisoformat(str(body.get("deadline") or ""))
+        if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", raw):
+            if datetime.fromisoformat(raw) <= workflow._now():
+                raise HTTPException(400, "Hạn gửi phải sau thời điểm hiện tại")
+            return raw
+        d = date.fromisoformat(raw)
     except ValueError:
-        raise HTTPException(400, "Chọn hạn gửi")
+        raise HTTPException(400, "Chọn ngày và giờ hạn gửi")
     if d < workflow._now().date():
         raise HTTPException(400, "Hạn gửi phải từ hôm nay trở đi")
     return d.isoformat()
-
-
-def _late(at, deadline):
-    return bool(at and deadline and at[:10] > deadline)
 
 
 def _posts(rows, tpls=None, user=None):
@@ -194,7 +212,7 @@ def _posts(rows, tpls=None, user=None):
     out, see = [], lessons_link.Viewer(user, tpls)
     for p in rows:
         x = {k: p[k] for k in ("id", "kind", "username", "name", "dept", "at", "body", "round_id")}
-        x["round_title"], x["late"] = p.get("round_title"), _late(p["at"], p.get("deadline"))
+        x["round_title"], x["late"] = p.get("round_title"), _past(p["at"], p.get("deadline"))
         x["parts"] = lessons_form.load(p.get("parts"))              # các ý theo nhóm; None = bài cũ, đọc theo body
         x["link"] = see.link(lessons_form.load(p.get("link")), p.get("event_id"))
         if p["kind"] == "improve":
@@ -243,12 +261,12 @@ def pending(username):
 
 def _my_rounds(me, extra="", order="r.closed IS NOT NULL, r.deadline, r.id"):
     """Các đợt người này được mời, kèm số bài họ đã gửi. over = quá hạn mà chưa gửi (vẫn gửi được cho tới khi đợt đóng)."""
-    today = workflow._now().date().isoformat()
+    now = _now()
     rounds = db.rows(f"""SELECT * FROM (SELECT r.id, r.title, r.note, r.event_name, r.deadline, r.closed,
                          (SELECT COUNT(*) FROM ls_posts p WHERE p.round_id=r.id AND p.username=m.username) sent
                          FROM ls_members m JOIN ls_rounds r ON r.id=m.round_id WHERE m.username=?) r {extra} ORDER BY {order}""", (me,))
     for r in rounds:
-        r["over"] = not r["closed"] and not r["sent"] and today > r["deadline"]
+        r["over"] = not r["closed"] and not r["sent"] and _past(now, r["deadline"])
     return rounds
 
 
@@ -274,6 +292,7 @@ def mine(user=Depends(current_user)):
             "can": {"create": create, "all": _round_scope(user) is None, "summary": create or read, "dept": _dept(user), "queue": read or badge is not None,
                     "review": badge},            # số ý chờ người này duyệt; None = không có quyền duyệt
             "track": True,                                            # máy chủ có GET /mine/{bài}: giao diện hiện nút Xem bài
+            "people": [{k: p[k] for k in ("username", "name", "dept")} for p in workflow.people()] if create else [],     # chọn người tham gia đợt
             "events": events}
 
 
@@ -368,7 +387,7 @@ def create_round(body: dict, request: Request, user=Depends(current_user)):
         raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt góp bài học")
     title, note, deadline = _title(body), _note(body), _deadline(body)
     lst = lambda k: {str(x) for x in body[k]} if isinstance(body.get(k), list) else set()  # noqa: E731
-    ppl = [p for p in workflow.people() if p["page"]]                 # người không vào được Quy trình thì không gửi được bài
+    ppl = workflow.people()
     users, depts = lst("users"), {d.strip().upper() for d in lst("depts") if d.strip()}
     if scope is not None and depts - scope or users - {p["username"] for p in ppl if _in_scope(scope, p["dept"])}:
         raise HTTPException(403 if scope is not None else 400, "Có phòng / người ngoài phạm vi bạn được chọn")
@@ -385,26 +404,31 @@ def create_round(body: dict, request: Request, user=Depends(current_user)):
                           (title, note, ev and ev["id"], ev and ev["name"], deadline, _now(), user["username"])).lastrowid
         con.executemany("INSERT INTO ls_members(round_id,username,name,dept) VALUES(?,?,?,?)",
                         [(rid, p["username"], p["name"], p["dept"]) for p in who])
-    workflow._set_live(request, "Có đợt góp bài học mới cần bạn gửi", None, [p["username"] for p in who if p["username"] != user["username"]])
+    workflow.lesson_live(request, f"Mời bạn góp bài học: {title}. Hạn gửi {_due_text(deadline)}", [p["username"] for p in who if p["username"] != user["username"]])
     return {"ok": True, "id": rid, "members": len(who)}
 
 
 @router.post("/rounds/{rid}")
-def edit_round(rid: int, body: dict, user=Depends(current_user)):
-    """Sửa tên, gợi ý, hạn; đóng / mở lại đợt. Người tham gia giữ nguyên như lúc tạo."""
+def edit_round(rid: int, body: dict, request: Request, user=Depends(current_user)):
+    """Sửa tên, gợi ý, hạn; đóng / mở lại đợt. Người tham gia giữ nguyên như lúc tạo. Đổi hạn hoặc mở lại thì báo người chưa gửi."""
     r = _round(rid)
+    was = r["deadline"], r["closed"]
     if not (can(user, "lesson_all") or _can_create(user) and r["created_by"] == user["username"]):
         raise HTTPException(403, "Chỉ người tạo đợt hoặc người quản lý bài học toàn công ty được sửa")
     if "title" in body:
         r["title"] = _title(body)
     if "note" in body:
         r["note"] = _note(body)
-    if "deadline" in body and body["deadline"] != r["deadline"]:
+    if "deadline" in body and _due(str(body["deadline"] or "")) != _due(r["deadline"]):
         r["deadline"] = _deadline(body)
     if "closed" in body:
         r["closed"] = (r["closed"] or _now()) if body["closed"] else None
     with db.cursor() as con:
         con.execute("UPDATE ls_rounds SET title=?, note=?, deadline=?, closed=? WHERE id=?", (r["title"], r["note"], r["deadline"], r["closed"], rid))
+    if not r["closed"] and (r["deadline"], r["closed"]) != was:
+        left = db.rows("""SELECT username FROM ls_members m WHERE round_id=? AND username!=?
+                          AND NOT EXISTS(SELECT 1 FROM ls_posts p WHERE p.round_id=m.round_id AND p.username=m.username)""", (rid, user["username"]))
+        workflow.lesson_live(request, f"Đợt góp bài học “{r['title']}” {'mở lại' if was[1] else 'đổi hạn'}: hạn gửi {_due_text(r['deadline'])}", [m["username"] for m in left])
     return {"ok": True}
 
 
@@ -434,13 +458,13 @@ def collect(show, dept, user, tpl="", event="", state=""):
     by = {}
     for m in mem:
         by.setdefault(m["round_id"], []).append(m)
-    today, rounds = workflow._now().date().isoformat(), []
+    now, rounds = _now(), []
     for r in db.rows("SELECT * FROM ls_rounds ORDER BY closed IS NOT NULL, id DESC"):
         own = r["id"] in made
         if scope is None or own or r["id"] in by:
             ms = [m for m in by.get(r["id"], []) if not dept or m["dept"] == dept]
             rounds.append({**{k: r[k] for k in ("id", "title", "note", "event_name", "deadline", "closed")}, "total": len(ms),
-                           "sent": sum(1 for m in ms if m["posts"]), "edit": can(user, "lesson_all") or own, "over": not r["closed"] and today > r["deadline"]})
+                           "sent": sum(1 for m in ms if m["posts"]), "edit": can(user, "lesson_all") or own, "over": not r["closed"] and _past(now, r["deadline"])})
     cur, members = None, []
     if show.isdecimal():
         cur = next((r for r in rounds if r["id"] == int(show)), None)
@@ -448,7 +472,7 @@ def collect(show, dept, user, tpl="", event="", state=""):
             raise HTTPException(404, "Không tìm thấy đợt góp bài học")
         live = {p["username"] for p in workflow.people()}
         members = [{"username": m["username"], "name": m["name"], "dept": m["dept"], "sent_at": m["sent_at"], "posts": m["posts"],
-                    "late": _late(m["sent_at"], cur["deadline"]), "off": m["username"] not in live}
+                    "late": _past(m["sent_at"], cur["deadline"]), "off": m["username"] not in live}
                    for m in by.get(cur["id"], []) if not dept or m["dept"] == dept]
     q, a = " WHERE 1=1", []
     if show:

@@ -11,7 +11,7 @@ from test_lessons_review import ticket, tips
 from test_lessons_triage import Y, dich, hang, lam, rows
 
 W = "/api/wf"
-KHONG_VAO = ("", "/count", "/my", "/lessons", "/lessons/summary", "/lessons/ideas", "/lessons/library")
+KHONG_VAO = ("", "/count", "/my", "/lessons/summary", "/lessons/ideas")          # Bài Học của mình thì ai cũng vào được (test_lessons_moi.py)
 
 
 def nhom(code, perms=(), pages=("workflow",), scope="all"):
@@ -89,7 +89,7 @@ def test_cach_cu_ai_cung_vao_duoc_bat_len_thi_theo_o_tich_tat_di_nhu_truoc(env):
     assert bat(env).status_code == 200
 
     assert all(ma(env, "khong", p) == 403 for p in (*KHONG_VAO, f"/tickets/{tid}")) and ma(env, "khong", "/report", tpl=env.code) == 403
-    assert login(env, "khong").post(L, json={"body": "x"}).status_code == 403
+    assert ma(env, "khong", "/lessons") == 200
     assert login(env, "khong").post(f"{W}/tickets/{tid}/move", json={"to": "next", "rev": 1}).status_code == 403
     assert "workflow" not in login(env, "khong").get("/api/me").json()["pages"]
     assert all(ma(env, "co", p) == 200 for p in ("", "/count", "/lessons"))

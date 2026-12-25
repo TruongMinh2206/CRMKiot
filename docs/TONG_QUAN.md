@@ -92,6 +92,8 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   `wf_manage`, `export`, `sync`.
 - **Quy trình và Bài Học**: ô Quy trình (`workflow`) chỉ có hiệu lực khi quản trị bật ở Cài đặt → Phân quyền (khoá meta `wf_access` = `on`,
   API `/api/wf/access`: xem trước ai bị ảnh hưởng, bật, quay lại cách cũ). Chưa bật: mọi tài khoản vào được, phòng BGD tự xem mọi phiếu như trước.
+  Bài Học không theo ô này: tài khoản nào cũng gửi được bài và xem bài của mình (`pages_for` bỏ qua `/api/wf/lessons`), nhóm không tích thì menu chỉ có mục Bài Học.
+  Đợt góp bài có hạn tới phút (đợt cũ chỉ có ngày thì tính hết ngày); tạo đợt, đổi hạn, mở lại đợt thì báo chuông và đẩy ra thiết bị (`workflow.lesson_live`).
   Xem tách khỏi thao tác, quyền có mức khai ở `PERM_LEVELS`: xem phiếu + báo cáo `wf_view_team|dept|all` (không cho làm / duyệt / điều phối);
   xem bài `lesson_view_team|dept|all`; tạo đợt `lesson_round_dept|all` (thấy tiến độ gửi, không đọc bài); xét bài `lesson_review` (trong phạm vi được xem).
   BA `wf_ba` (quy trình có tên ở `cfg.designers`) / `wf_ba_all`: sửa bước và ô nhập, tạo quy trình, xử lý đề nghị; không điều phối phiếu, không đọc bài gốc,

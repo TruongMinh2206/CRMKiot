@@ -10,7 +10,7 @@ node = pytest.mark.skipif(not shutil.which("node"), reason="cần Node")
 DAU = r"""
 const kho={};globalThis.sessionStorage={getItem:k=>kho[k]??null,setItem:(k,v)=>kho[k]=v};globalThis.addEventListener=()=>{};globalThis.document={activeElement:null,body:{},querySelector:()=>null};
 let innerHeight=850,scrollY=0,ve=0;const $=()=>null,ic=()=>'',dmy=d=>d.slice(0,10).split('-').reverse().join('/'),wfTime=d=>d,WF_DEPT={SALE:'Kinh doanh',KHO:'Kho'},wfTb=(l,r)=>`<div class="wftb">${l}${r}</div>`,wfPush=()=>{},wfDraw=()=>{ve++};
-const toast=()=>{},evModal=()=>{},closeModal=()=>{},location={hash:''},history={};
+const wfFull=()=>true,toast=()=>{},evModal=()=>{},closeModal=()=>{},location={hash:''},history={};
 let tra={};const goi=[];async function api(u,o){goi.push(u);const k=Object.keys(tra).find(k=>u.startsWith(k));if(!k)throw new Error('404 '+u);const v=typeof tra[k]==='function'?await tra[k](u):tra[k];return JSON.parse(JSON.stringify(v))}
 const state={page:'workflow',user:{username:'a'},wf:{view:'lessons',ls:{tab:'mine',show:null,dept:''}}};
 const D=(can={})=>({rounds:[],posts:[],track:true,can:{summary:true,queue:can.summary!==false,review:0,create:true,...can}});
