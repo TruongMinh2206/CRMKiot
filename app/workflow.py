@@ -936,7 +936,7 @@ def nav(user, tps=None):
         home = "todo"
     else:
         home = "list" if any(can_design(user, tp) for tp in tps) or can_add(user) else "todo"
-    return {"home": home, "report": ops or rounds, "ops": ops, "rounds": rounds, "ideas": lessons_review.badge(user)}
+    return {"home": home, "report": ops or rounds, "ops": ops, "rounds": rounds, **lessons_review.badge(user)}
 
 
 @router.get("")
@@ -1633,7 +1633,9 @@ def _invoice_exists(code):
 
 
 def lesson_live(request, text, notify, area="ls"):
-    """Báo ở chuông và đẩy ra thiết bị về Bài Học, kể cả người không vào được Quy trình. area: ls = mở Bài học của tôi, lsr = mở Chờ xử lý."""
+    """Báo ở chuông và đẩy ra thiết bị về Bài Học, kể cả người không vào được Quy trình. area: ls = mở Bài học của tôi, lsp = Bài gửi, lsr = Đề nghị quy trình."""
+    if request is None:                                                # gọi thẳng hàm, không qua API
+        return
     request.state.live = {"area": area, "text": text, "target": None, "notify": [n for n in notify if n]}
 
 

@@ -134,7 +134,7 @@ const nghi=ms=>new Promise(r=>setTimeout(r,ms)),kq=(r)=>({rev:r,at:'2026-12-24T1
 def test_form_ba_nhom_va_bai_cu(tmp_path):
     chay(W_JS + r"""
 const w=moi({good:['Giữ <b>','','Ba']});let h=lswHTML(w);
-dung('ba nhóm, mỗi nhóm ba ô',h.split('<textarea').length===10&&['Điểm làm tốt cần duy trì','Điểm chưa tốt','Đề xuất giải pháp'].every(t=>h.includes(t)));
+dung('ba nhóm, đủ các ô đang có',h.split('<textarea').length===10&&['Điểm làm tốt cần duy trì','Điểm chưa tốt','Đề xuất giải pháp'].every(t=>h.includes(t)));
 dung('hai nút',h.includes('Lưu nháp')&&h.includes('Xem lại và gửi'));dung('đếm ý',lswCnt('good')==='2 ý'&&lswCnt('bad')==='');dung('không chèn HTML',!h.includes('Giữ <b>'));
 w.view='review';h=lswHTML(w);dung('xem lại chỉ có ý đã viết',h.split('<li>').length===3&&!h.includes('Điểm chưa tốt')&&h.includes('Gửi bài (2 ý)')&&!h.includes('<textarea'));
 dung('bài cũ nguyên văn',lsParts({body:'dòng <i>'}).includes('dòng &lt;i&gt;')&&lsSnip({body:'cũ'})==='cũ');dung('tóm tắt theo nhóm',lsSnip({parts:{bad:['a','b'],fix:['c']}})==='<b>Chưa tốt:</b> a; b · <b>Đề xuất:</b> c');""", tmp_path)
@@ -158,7 +158,7 @@ w.dirty=true;state.user={username:'b'};const m=goi.length;await lswSave(w);dung(
 def test_phuc_hoi_nhap(tmp_path):
     chay(W_JS + r"""
 const sv={rev:'r1',at:'2026-12-24T09:00:00',round_id:null,ideas:{good:['trên máy chủ'],bad:[],fix:[]}};let w=moi();
-lswLoad(w,null);dung('mới: ba ô mỗi nhóm',w.d.good.length===3&&w.d.fix.length===3&&!w.dirty);lswLoad(w,sv);dung('mở nháp',w.d.good[0]==='trên máy chủ'&&w.rev==='r1'&&w.d.bad.length===1);
+lswLoad(w,null);dung('mới: một ô mỗi nhóm',w.d.good.length===1&&w.d.fix.length===1&&!w.dirty);lswLoad(w,sv);dung('mở nháp',w.d.good[0]==='trên máy chủ'&&w.rev==='r1'&&w.d.bad.length===1);
 lsDrSet('r0',JSON.stringify({rev:'r1',ideas:V({good:['chưa kịp lưu']})}));lswLoad(w,sv);dung('phần chưa kịp lưu được mở lại',w.d.good[0]==='chưa kịp lưu'&&w.dirty&&!w.cf);
 lsDrSet('r0',JSON.stringify({rev:'r0',ideas:V({good:['bản cũ hơn']})}));lswLoad(w,sv);dung('máy chủ mới hơn thì hỏi',!!w.cf);
 lsDrSet('r0','chữ kiểu cũ');lswLoad(w,null);dung('nháp bản CRM trước không mất',w.d.bad[0]==='chữ kiểu cũ'&&w.dirty&&!w.cf);""", tmp_path)

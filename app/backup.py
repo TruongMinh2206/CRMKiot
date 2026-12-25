@@ -22,6 +22,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "wf_templates", "wf_tickets", "wf_log", "wf_files", "pack_scans", "okr_cycles", "okr_objectives", "okr_krs", "okr_checkins", "okr_alignments", "okr_milestones", "okr_approvals", "okr_revisions",
           "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations", "okr_weekly", "banner_campaigns", "banner_rows", "todo_checks", "kpi_debt_daily", "kpi_day_manual", "kpi_plan", "push_subs",
           "ls_rounds", "ls_members", "ls_posts", "ls_drafts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges", "ls_replies", "ls_proposals",
+          "ls_shares", "ls_to_event", "ls_useful", "ls_told",
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes"]
 
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",

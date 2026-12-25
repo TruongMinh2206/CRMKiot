@@ -8,15 +8,16 @@ Mỗi ý mới phải giống MỌI ý đã có trong nhóm. Riêng ý đã đư
 Nhóm chỉ để đếm và xem; không hợp nhất, xoá hay duyệt ý nào.
 Số người = số tài khoản khác nhau, một người nêu nhiều lần vẫn là một.
 
-Kho chỉ có lưu ý đang áp dụng, đúng ID và nội dung bước hiện tại, của bước mà người đó xem được. Không trả nguồn, người viết, trích dẫn;
-riêng người quản lý được bài gốc có thêm số bài để truy ngược.
+Thư viện có hai loại: ý đã ghi nhận được chia sẻ (app/lessons_share.py), cả công ty đều đọc được; và lưu ý đang áp dụng, đúng ID và nội dung bước
+hiện tại, của bước mà người đó xem được. Một ý vừa chia sẻ vừa đang áp dụng chỉ hiện một lần. Không trả bài gốc hay trích dẫn; riêng người quản lý
+được bài gốc có thêm số bài để truy ngược.
 """
 import re
 import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from . import db, lessons, lessons_ai, lessons_review, workflow
+from . import db, lessons, lessons_ai, lessons_review, lessons_share, workflow
 from .main_auth import current_user
 
 router = APIRouter(prefix="/api/wf/lessons")
@@ -150,16 +151,16 @@ def _visible(user, tpls):
 def library(user=Depends(current_user)):
     ac = lessons_review.Access(user)
     posts = {r["idea_id"]: r for r in db.rows("SELECT i.id idea_id, p.* FROM ls_ideas i JOIN ls_posts p ON p.id=i.post_id")}
-    out = []
+    out = lessons_share.shared(user, ac)
     for n in _visible(user, ac.tpls):
         i, s = lessons_ai._step(ac.tpls[n["tpl"]], n["step_id"])
-        x = {"note": n["body"], "tpl": n["tpl"], "tpl_name": ac.tpls[n["tpl"]]["name"], "step_id": n["step_id"], "step_no": i + 1, "step_name": s["name"],
-             "at": n["at"][:10]}
+        x = {"note": n["body"], "tpl": n["tpl"], "tpl_name": ac.tpls[n["tpl"]]["name"], "step_id": n["step_id"], "step_no": i + 1, "step_name": s["name"]}
         p = posts.get(n["idea_id"])
-        if p and ac.source(p):
-            x["post_id"] = p["id"]
-        out.append(x)
-    return {"items": out}
+        if n["idea_id"] in out:
+            out[n["idea_id"]].update(x)
+            continue
+        out[n["idea_id"]] = {"id": n["idea_id"], **x, "at": n["at"][:10], **({"post_id": p["id"]} if p and ac.source(p) else {})}
+    return {"items": lessons_share.useful(user, list(out.values())), "left": lessons_share.left_by_event(ac)}
 
 
 # ---------------------------------------------------------------------------
@@ -171,9 +172,6 @@ MINE = {"sent": "Đã gửi", "pending": "Chờ xét", "applied": "Đã áp dụ
         "paused": "Tạm ngừng, chờ kiểm tra lại", "stopped": "Ngừng áp dụng"}
 
 
-KEPT = ("noted", "improve", "build", "done", "declined", "approved", "merged")          # người quản lý đã đọc và ghi nhận
-
-
 def stats(username):
     """Số bài đã gửi, số ý, số ý được ghi nhận và số ý thực sự áp dụng của một người. Ý đã gộp tính theo ý gốc, ý trùng không tính thêm."""
     tpls, notes, props = lessons_review._all_tpls(), lessons_review._by_all("ls_notes"), lessons_review._by_all("ls_proposals")
@@ -182,7 +180,7 @@ def stats(username):
     live = lambda r: lessons_review.real(tpls, props.get(r["id"])) if r["state"] == "done" else \
         r["state"] in ("approved", "merged") and lessons_review._live(tpls, notes.get(root(r)))  # noqa: E731
     return {"posts": db.one("SELECT COUNT(*) n FROM ls_posts WHERE username=?", (username,))["n"], "ideas": len(L),
-            "noted": len({root(r) for r in L if r["state"] in KEPT}), "applied": len({root(r) for r in L if live(r)})}
+            "noted": len({root(r) for r in L if r["state"] in lessons_share.KEPT}), "applied": len({root(r) for r in L if live(r)})}
 
 
 def _ba_for_sender(user, tpls, p):
@@ -208,7 +206,7 @@ def my_post(pid: int, user=Depends(current_user)):
     run, out = db.one("SELECT status FROM ls_ai WHERE post_id=?", (pid,)), []
     L = db.rows("""SELECT i.id, i.no, i.quote, i.state, i.grp, m.into_id, (SELECT rev FROM ls_reviews v WHERE v.idea_id=i.id) rev
                    FROM ls_ideas i LEFT JOIN ls_merges m ON m.idea_id=i.id WHERE i.post_id=? ORDER BY i.no""", (pid,))
-    props = lessons_review._by("ls_proposals", [r["id"] for r in L])
+    props, pub, evs = (lessons_review._by(t, [r["id"] for r in L]) for t in ("ls_proposals", "ls_shares", "ls_to_event"))
     done = bool(L) or bool(run) and run["status"] == "done"
     for r in L:
         n = db.one("SELECT * FROM ls_notes WHERE idea_id=?", (r["into_id"] or r["id"],)) if r["state"] in ("approved", "merged") else None
@@ -222,6 +220,11 @@ def my_post(pid: int, user=Depends(current_user)):
             x["ba"] = _ba_for_sender(user, tpls, p)
         if r["grp"]:
             x["grp"] = r["grp"]
+        if r["state"] in lessons_share.LIVE:
+            if r["id"] in pub and pub[r["id"]]["active"]:
+                x["shared"] = pub[r["id"]]["body"]    # câu chữ mọi người đang đọc ở Thư viện
+            if r["id"] in evs:
+                x["event"] = True                     # đã đưa vào bài học của sự kiện
         if th := db.rows("SELECT kind, body, at FROM ls_replies WHERE idea_id=? ORDER BY id", (r["id"],)):
             x["thread"] = th                         # câu hỏi thêm và phần đã bổ sung; không kèm tên người hỏi
         if st == "ask":

@@ -294,13 +294,12 @@ def test_nut_theo_quyen_va_trang_thai(tmp_path):
 L().tab='rev';L().d=D({review:2});const S={src:'form',grp:'bad',status:'own',link:null,note:'',reason:'',thread:[],prop:null,dup:null};
 const A=Y(1,{...S,can_edit:false,can_close:false,acts:['ack','ask','improve','dup','reject']}),B=Y(2,{...S,state:'noted',can_edit:true,acts:['approve','ask','dup','reject','reopen','propose']});
 L().r=R([A,B],{viewable:T,posts:1});let h=lsIdea(A);
-dung('ý mới: đủ việc ban đầu',['Ghi nhận','Yêu cầu bổ sung…','Đề nghị cải tiến…','Trùng ý khác…','Không áp dụng…'].every(x=>h.includes(x)));dung('chưa cho thêm lưu ý',!h.includes('Thêm lưu ý vào bước…')&&!h.includes('lsPre('));
+dung('ý mới: đủ việc ban đầu',['Ghi nhận','Hỏi lại người gửi…','Đề nghị cải tiến…','Trùng ý khác…','Không áp dụng…'].every(x=>h.includes(x)));dung('chưa cho thêm lưu ý',!h.includes('Thêm lưu ý vào bước…')&&!h.includes('lsPre('));
 h=lsIdea(B);dung('ý đã xét: ba hướng đi tiếp',['Thêm lưu ý vào bước…','Đề nghị sửa quy trình…','Đề nghị tạo quy trình mới…'].every(x=>h.includes(x)));
-lsFm(B).open=true;dung('mở ô chọn bước',lsIdea(B).includes('data-k="step"'));lsFm(A).mode='ask';dung('ô hỏi thêm',lsIdea(A).includes('Cần người gửi nói rõ điều gì?'));
+lsFm(B).open=true;dung('mở ô chọn bước',lsIdea(B).includes('data-k="step"'));lsFm(A).mode='ask';dung('ô hỏi thêm',lsIdea(A).includes('Bạn muốn hỏi người gửi điều gì?'));
 dung('không có quyền thì không có nút',!/evRun|lsUp/.test(lsIdea(Y(3,{...S,can_edit:false,can_close:false,acts:[]}))));
-dung('đếm ý và bài',lsRevHTML().includes('<b>2</b> ý trong <b>1</b> bài'));
 const P=lsIdea(Y(4,{...S,state:'build',acts:[],ba_only:true,prop:{kind:'edit',label:'Đề nghị sửa quy trình',title:'<img>',body:'b',by:'x',at:'2026-12-24',tpl_name:'Sự kiện',ver:1,ver_now:2,step_no:1,step_name:'Một',status:'wait',status_name:'Chờ tiếp nhận',acts:[],times:[]}}));
-dung('đề nghị cho BA',P.includes('quy trình đã đổi từ lúc đề nghị')&&P.includes('vai BA')&&!P.includes('<img>'));""", tmp_path)
+dung('đề nghị cho BA',P.includes('quy trình đã đổi từ lúc đề nghị')&&P.includes('Bài gốc chỉ mở được khi')&&!P.includes('<img>'));""", tmp_path)
 
 
 @node
