@@ -852,6 +852,7 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 .dtcard .dtnote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.dtmeta{color:var(--text-2)}
 .dtcard .toolmain>*,.dtqm>span,.dtwrap{min-width:0;overflow-wrap:anywhere}   /* tên tệp / tiêu đề dài không dấu cách: xuống dòng, không tràn ngang trên điện thoại */
 .dtcmv{display:flex;gap:6px;padding:0 16px 12px}
+@media(max-width:640px){#dtBody>.toolbar>.toolname{flex-basis:100%;order:-1}}   /* điện thoại: tên khoá một dòng riêng ở trên, các nút xuống dưới */
 .dtcnote{margin:-2px 0 12px;color:var(--text-2);white-space:pre-line;overflow-wrap:anywhere}
 .dtlist{padding:0;overflow:hidden;margin-bottom:16px}
 .dtit{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--border)}.dtit:first-child{border-top:0}
@@ -1435,7 +1436,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg)&&hasPg(pg));   // chỉ có Hàng tặng: không tải sẵn báo cáo hàng
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft){liveChip(false);LIVE.typed=0}const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,gifts:gfGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,banner:bnGo,training}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
+  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,gifts:gfGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,training,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
   if(state._keepY&&!state._soft){const y=state._keepY;state._keepY=0;requestAnimationFrame(()=>scrollTo(0,y))}}
 
 // ---- Tổng quan: 2 tab con — Kinh doanh (ai có trang Tổng quan; máy chủ lọc theo phạm vi) · Con người (BGĐ / quản trị) ----
@@ -6524,7 +6525,7 @@ const DT={q:[],run:false,n:0};      // hàng đợi tải lên, giữ nguyên kh
 const DT_EXT='mp4 m4v mov webm mkv mp3 m4a wav pdf doc docx xls xlsx ppt pptx txt csv png jpg jpeg gif webp zip rar 7z'.split(' ');   // khớp training.EXT
 const DT_ICO={video:['play','#e5484d'],audio:['play','#f76b15'],pdf:['note','#d1352b'],image:['image','#12a594'],file:['note','#1f63e0'],link:['link','#0e7490']};
 const DT_URL=/^https?:\/\/[^\s<>"']+$/i;
-const dtSize=n=>{n=+n||0;const [u,s]=n>=1073741824?[1073741824,' GB']:n>=1048576?[1048576,' MB']:[1024,' KB'];return (n/u).toLocaleString('vi-VN',{maximumFractionDigits:u>1048576?2:1})+s};
+const dtSize=n=>{n=+n||0;if(n>0&&n<1024)return '< 1 KB';const [u,s]=n>=1073741824?[1073741824,' GB']:n>=1048576?[1048576,' MB']:[1024,' KB'];return (n/u).toLocaleString('vi-VN',{maximumFractionDigits:u>1048576?2:1})+s};
 const dtKind=i=>{const m=i.mime||'';return i.kind==='link'?'link':/^video\//.test(m)?'video':/^audio\//.test(m)?'audio':m==='application/pdf'?'pdf':/^image\/(png|jpeg|gif|webp)$/.test(m)?'image':'file'};
 const dtSrc=id=>'/api/training/file/'+id;
 const dtHost=u=>{try{return new URL(u).host}catch(e){return ''}};

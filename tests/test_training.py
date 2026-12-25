@@ -456,7 +456,7 @@ def test_giao_dien_noi_trang():
     src = (Path(__file__).resolve().parent.parent / "app" / "static" / "index.html").read_text(encoding="utf-8")
     line = lambda s: next(x for x in src.splitlines() if x.startswith(s))   # noqa: E731
     assert "['training','Đào tạo','book']" in line("const PAGES=") and " training " in line("const NAV_GROUPS=")
-    assert "training:'#" in line("const PAGE_COLOR=") and ",training}[state.page]" in src
+    assert "training:'#" in line("const PAGE_COLOR=") and re.search(r"\{[^{}]*\btraining\b[^{}]*\}\[state\.page\]", src)   # trang có trong bảng gọi hàm theo trang
     assert "training:['training']" in src and "state.dtUp>0)return false" in line("function appCanReload(")
     a = src.index("// Đào tạo (app/training.py)")
     code = src[a:src.index("// Giao việc & KPI", a)]
