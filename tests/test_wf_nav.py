@@ -49,7 +49,7 @@ def test_so_y_cho_chinh_minh_xet(dot):  # noqa: F811
 
 def test_so_tren_menu_bang_so_o_cac_muc(dot):  # noqa: F811
     from test_lessons_form import gui
-    assert gui(login(dot, "sale1"), {"good": ["Một"], "bad": ["Hai", "Ba"]}).status_code == 200      # một bài ba ý chỉ tính là một bài
+    assert gui(login(dot, "sale1"), {"fix": ["Một", "Hai", "Ba"]}).status_code == 200      # một bài ba ý chỉ tính là một bài
     for who in (("sep",), ("tpsale",), ADMIN):
         n = nav(dot, *who)
         can = dot.get(L).json()["can"]

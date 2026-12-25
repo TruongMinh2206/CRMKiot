@@ -28,8 +28,8 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "wf_view_team": "Quy trình: xem phiếu và báo cáo của team mình",
          "wf_view_dept": "Quy trình: xem phiếu và báo cáo của phòng mình",
          "wf_view_all": "Quy trình: xem phiếu và báo cáo toàn công ty",
-         "wf_ba": "Quy trình: thiết kế quy trình được giao, tạo quy trình mới, xử lý đề nghị (BA)",
-         "wf_ba_all": "Quy trình: thiết kế mọi quy trình, tạo quy trình mới, xử lý đề nghị (BA)",
+         "wf_ba": "Quy trình: thiết kế quy trình được giao, tạo quy trình mới, xử lý đề nghị",
+         "wf_ba_all": "Quy trình: thiết kế mọi quy trình, tạo quy trình mới, xử lý đề nghị",
          "lesson_view_team": "Bài Học: xem bài gửi của team mình",
          "lesson_view_dept": "Bài Học: xem bài gửi của phòng mình",
          "lesson_view_all": "Bài Học: xem bài gửi toàn công ty",
@@ -40,16 +40,16 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "lesson_all": "Bài Học, trọn gói mọi phòng: xem bài, tạo đợt và xét bài",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
-# Quyền có mức: giao diện hiện thành một ô chọn cho mỗi nhóm, mức sau rộng hơn mức trước. (tên, ghi chú, [(mã quyền, chữ hiện)])
-PERM_LEVELS = [
-    ("Quy trình: phạm vi xem phiếu", "chỉ xem, gồm cả báo cáo; ai cũng thấy phiếu mình tạo hoặc được giao",
-     [("wf_view_team", "Team của mình"), ("wf_view_dept", "Phòng mình"), ("wf_view_all", "Toàn công ty")]),
-    ("Quy trình: thiết kế (BA)", "sửa bước, tạo quy trình mới, xử lý đề nghị; không điều phối phiếu, không đọc bài gốc",
-     [("wf_ba", "Quy trình được giao"), ("wf_ba_all", "Mọi quy trình")]),
-    ("Bài Học: phạm vi xem bài", "ai cũng gửi được bài và xem bài của mình",
-     [("lesson_view_team", "Team của mình"), ("lesson_view_dept", "Phòng mình"), ("lesson_view_all", "Toàn công ty")]),
-    ("Bài Học: tạo đợt cho", "thấy ai đã gửi; muốn đọc bài thì cấp thêm phạm vi xem bài",
-     [("lesson_round_dept", "Phòng mình"), ("lesson_round_all", "Mọi phòng")])]
+# Quy trình và Bài Học: bảng Phân quyền chỉ có hai ô chọn, mỗi mức là một gói các quyền ở trên (máy chủ vẫn kiểm theo từng quyền).
+# Nhóm đang có bộ quyền không khớp gói nào thì hiện "Giữ như đang đặt" (LEVEL_KEEP), không tự đổi. {khoá: (tên, ghi chú, [(mã mức, chữ hiện, quyền)])}
+LEVELS = {
+    "wf": ("Quy trình", "ai cũng thấy phiếu mình tạo hoặc được giao",
+           [("none", "Không vào", ()), ("work", "Làm việc được giao", ()), ("dept", "Xem phiếu phòng mình", ("wf_view_dept",)),
+            ("design", "Thiết kế quy trình", ("wf_ba_all",)), ("manage", "Quản lý toàn bộ", ("wf_manage",))]),
+    "ls": ("Bài Học", "quản lý gồm xem bài, duyệt, từ chối và tạo đợt",
+           [("give", "Góp bài", ()), ("dept", "Quản lý phòng mình", ("lesson_manage",)), ("all", "Quản lý mọi phòng", ("lesson_all",))])}
+LEVEL_KEEP = "keep"
+LEVEL_PERMS = {"wf": {p for p in PERMS if p.startswith("wf_")}, "ls": {p for p in PERMS if p.startswith("lesson_")}}
 WF_ACCESS = "wf_access"     # khoá meta: "on" = ô Quy trình ở Phân quyền có hiệu lực; khác = cách cũ, tài khoản nào cũng vào được Quy trình
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
 _ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
@@ -222,6 +222,40 @@ def slug(s):
     import unicodedata
     s = unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "_", s).strip("_")[:30] or "nhom"
+
+
+def level_of(key, pages, perms):
+    """Mức ở bảng Phân quyền tương đương với các quyền đang có; LEVEL_KEEP = không mức nào khớp đúng."""
+    on, has = "workflow" in pages, LEVEL_PERMS[key] & set(perms)
+    if key == "ls":
+        if "lesson_all" in has:
+            return "all"
+        part = {"lesson_view_dept", "lesson_round_dept", "lesson_review"}
+        if has and has <= part | {"lesson_manage"} and ("lesson_manage" in has or has == part):
+            return "dept"
+        return LEVEL_KEEP if has else "give"
+    if not on:
+        return LEVEL_KEEP if has else "none"
+    if "wf_manage" in has and "wf_view_team" not in has:
+        return "manage"
+    return "work" if not has else "dept" if has == {"wf_view_dept"} else "design" if has in ({"wf_ba_all"}, {"wf_ba", "wf_ba_all"}) else LEVEL_KEEP
+
+
+def set_levels(pages, perms, want, old=None):
+    """(trang, quyền) của nhóm sau khi chọn mức. want: {"wf": mức, "ls": mức}; mức không đổi hoặc LEVEL_KEEP thì giữ nguyên quyền đang lưu (old = (trang, quyền))."""
+    was_pages, was = old or (pages, perms)
+    for key, (name, _, opts) in LEVELS.items():
+        v = want.get(key)
+        packs = {c: p for c, _, p in opts}
+        if v is not None and v != LEVEL_KEEP and v not in packs:
+            raise HTTPException(400, f"Chọn mức {name} trong danh sách")
+        keep = v in (None, LEVEL_KEEP) or v == level_of(key, was_pages, was)
+        got = LEVEL_PERMS[key] & set(was) if keep else set(packs[v])
+        perms = [p for p in perms if p not in LEVEL_PERMS[key]] + [p for p in PERMS if p in got]
+        if key == "wf":
+            on = "workflow" in was_pages if keep else v != "none"
+            pages = [p for p in pages if p != "workflow"] + (["workflow"] if on else [])
+    return pages, perms
 
 
 def wf_strict():

@@ -291,6 +291,13 @@ CREATE TABLE IF NOT EXISTS event_tasks (
   done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_event_tasks ON event_tasks(event_id);
+-- Giải pháp đã chốt của sự kiện (from_id trống) và giải pháp mang sang từ sự kiện trước (from_id = dòng gốc, src = tên sự kiện gốc).
+-- task_id = việc áp dụng, trống = chung cả sự kiện; tid, task = mã và chữ của việc lúc gắn, để tìm lại đúng việc ở sự kiện khác
+CREATE TABLE IF NOT EXISTS event_lessons (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, task_id INTEGER, tid TEXT, task TEXT, body TEXT,
+  from_id INTEGER, src TEXT, idea_id INTEGER, at TEXT, by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_event_lessons ON event_lessons(event_id);
 CREATE TABLE IF NOT EXISTS event_budget (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, dept TEXT, item TEXT, planned REAL DEFAULT 0,
   actual REAL DEFAULT 0, note TEXT, updated TEXT, updated_by TEXT

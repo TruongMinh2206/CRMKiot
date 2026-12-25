@@ -177,7 +177,7 @@ def test_nguoi_gui_xem_trang_thai_tung_y(gop):
     assert merge(gop, gop.c, gop.a).status_code == 200
     assert act(gop, gop.b, "reject", reason="Nhận xét nội bộ").status_code == 200
     a, b, c = (mine(gop, p, w) for p, w in zip(gop.p, ("sale1", "sale1", "kho1")))
-    assert [x.json()["ideas"][0]["label"] for x in (a, b, c)] == ["Đã áp dụng", "Chưa áp dụng", "Đã gộp"]
+    assert [x.json()["ideas"][0]["label"] for x in (a, b, c)] == ["Đã áp dụng", "Từ chối", "Đã gộp"]
     assert a.json()["ideas"][0]["note"] == c.json()["ideas"][0]["note"] == NOTE and "note" not in b.json()["ideas"][0]
     assert set(c.json()) == {"status", "label", "ideas"}
     assert set(c.json()["ideas"][0]) == {"no", "quote", "status", "label", "note", "tpl_name", "step_no", "step_name"}
