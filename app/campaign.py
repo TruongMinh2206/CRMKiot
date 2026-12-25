@@ -63,13 +63,46 @@ PROGRAMS = {
 ORDER = ["NA", "NGHE", "EUN", "DER", "WB", "LUM"]
 # Hoá đơn được tính: Hoàn thành và Đang xử lý (báo cáo bán hàng KiotViet mà kế toán dùng gồm cả hai); Đã huỷ thì không.
 COUNTED_STATUS = (1, 3)
-# Ngày bắt đầu tính của mọi khách / thành viên: từ 3 giờ sáng của ngày đó (đơn lên sau nửa đêm trước 3h vẫn thuộc ngày hôm trước)
+# Ngày bắt đầu tính của khách / thành viên: chỉ chọn ngày → từ 3 giờ sáng ngày đó (đơn lên sau nửa đêm trước 3h vẫn
+# thuộc ngày hôm trước); chọn cả giờ → tính đúng từ giờ đó. Lưu dạng 'YYYY-MM-DD HH:MM:SS' (dữ liệu cũ đều là 03:00:00).
 START_TIME = "03:00:00"
 
 
 def norm_start(s):
+    """'2026-07-10' -> '2026-07-10 03:00:00'; '2026-07-10T14:30' / '2026-07-10 14:30[:SS]' -> '2026-07-10 14:30:00'.
+    Chuỗi không đọc được giờ thì coi như chỉ có ngày (dữ liệu cũ)."""
     s = (s or "").strip().replace("T", " ")
-    return f"{s[:10]} {START_TIME}" if len(s) >= 10 else None
+    if len(s) < 10:
+        return None
+    m = re.match(r"(\d{1,2}):(\d{2})", s[10:].strip())
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+        return f"{s[:10]} {int(m.group(1)):02d}:{m.group(2)}:00"
+    return f"{s[:10]} {START_TIME}"
+
+
+def parse_start(s):
+    """Ô 'Bắt đầu tính từ' gửi lên: trống -> None; ngày hoặc ngày + giờ hợp lệ -> dạng lưu; sai -> lỗi 400 tiếng Việt."""
+    s = (s or "").strip().replace("T", " ")
+    if not s:
+        return None
+    bad = HTTPException(400, "Ngày giờ bắt đầu không hợp lệ — chọn ngày (và giờ nếu cần) trong ô “Bắt đầu tính từ”")
+    m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})(?: (\d{1,2}):(\d{2})(?::\d{2})?)?", s)
+    if not m or (m.group(2) is not None and (int(m.group(2)) > 23 or int(m.group(3)) > 59)):
+        raise bad
+    try:
+        datetime.strptime(m.group(1), "%Y-%m-%d")
+    except ValueError:
+        raise bad
+    return norm_start(s)
+
+
+def start_label(s):
+    """Chữ hiển thị / ghi sheet: '10/07/2026' khi tính từ 3h sáng (mặc định), '10/07/2026 14:30' khi chọn giờ riêng."""
+    s = norm_start(s)
+    if not s:
+        return ""
+    d = f"{s[8:10]}/{s[5:7]}/{s[:4]}"
+    return d if s[11:] == START_TIME else f"{d} {s[11:16]}"
 
 
 def _key(s):
@@ -185,7 +218,7 @@ def dup_entries():
                         ORDER BY COALESCE(stt, 999999), grp, id"""):
         if e["program"] not in PROGRAMS or not e["customer_code"] or not e["start_at"]:
             continue
-        k = (e["customer_code"], e["program"], norm_start(e["start_at"]), (e["end_at"] or "")[:10])
+        k = (e["customer_code"], e["program"], norm_start(e["start_at"])[:10], (e["end_at"] or "")[:10])   # theo ngày, như lúc lưu
         if k in seen:
             out[e["id"]] = seen[k]
         else:
@@ -538,14 +571,16 @@ def campaign_detail(grp: str, program: str, until: str = None, user=Depends(curr
 
 
 def fill_stt(con=None):
-    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào); ngày bắt đầu đưa về 3h sáng."""
+    """Nhóm khách chưa có số thứ tự thì cấp số tiếp theo (theo thứ tự thêm vào); ngày bắt đầu chỉ có ngày đưa về 3h sáng."""
     own = con is None
     if own:
         cm = db.cursor()
         con = cm.__enter__()
     try:
-        con.execute(f"""UPDATE campaign_entries SET start_at = substr(replace(start_at,'T',' '),1,10) || ' {START_TIME}'
-                        WHERE COALESCE(start_at,'') <> '' AND length(start_at) >= 10 AND substr(start_at,12) <> '{START_TIME}'""")
+        # chỉ có ngày (dữ liệu cũ / nhập từ sheet) → 3h sáng; đã có giờ riêng thì giữ nguyên giờ đó
+        for r in con.execute("""SELECT id, start_at FROM campaign_entries WHERE COALESCE(start_at,'') <> ''
+                                AND (length(start_at) <> 19 OR instr(start_at,'T') > 0)""").fetchall():
+            con.execute("UPDATE campaign_entries SET start_at=? WHERE id=?", (norm_start(r["start_at"]), r["id"]))
         top = con.execute("SELECT COALESCE(MAX(stt),0) FROM campaign_entries").fetchone()[0] or 0
         for r in con.execute("""SELECT grp, MIN(id) i FROM campaign_entries GROUP BY grp
                                 HAVING MAX(COALESCE(stt,0))=0 ORDER BY i""").fetchall():
@@ -624,12 +659,7 @@ async def campaign_entry(request: Request, user=Depends(current_user)):
         code = (b.get("customer_code") or "").strip()
         if not con.execute("SELECT 1 FROM customers WHERE code=?", (code,)).fetchone():
             raise HTTPException(400, f"Không thấy mã khách {code} trên KiotViet")
-        start = (b.get("start_at") or "").strip().replace("T", " ") or None
-        if start:
-            try:
-                start = norm_start(datetime.fromisoformat(start[:10]).strftime("%Y-%m-%d"))
-            except ValueError:
-                raise HTTPException(400, "Ngày bắt đầu không hợp lệ")
+        start = parse_start(b.get("start_at"))          # chỉ ngày → từ 3h sáng; ngày + giờ → đúng giờ đó
         end = (b.get("end_at") or "").strip()[:10] or None
         vals = [(b.get("grp") or "").strip() or code, int(b.get("stt") or 0) or None, code, (b.get("member") or "").strip(),
                 b["program"], start, end, float(b.get("carry_qty") or 0), float(b.get("carry_amount") or 0),
@@ -782,7 +812,7 @@ def sheet_tables(user, until=None):
                 prog = ""
             rows.append([g["stt"] if i == 0 else "", ", ".join(c["code"] for c in g["customers"]) if i == 0 else "",
                          g["grp"] if i == 0 else "", g["owner"] if i == 0 else "", r["name"], r["reward"],
-                         r["registered"], f"{start[8:10]}/{start[5:7]}/{start[:4]}" if start else "",
+                         r["registered"], start_label(start),
                          r["carry"] or "", r["value"] if r["started"] else "",
                          "đồng" if r["unit"] == "amount" else r["unit_label"],
                          prog if r["started"] else "Chưa bắt đầu", r.get("gift", ""),
@@ -907,7 +937,7 @@ def export_sheets(user, until=None):
         for r in g["rows"]:
             rows.append({"stt": g["stt"], "grp": g["grp"], "codes": ", ".join(c["code"] for c in g["customers"]),
                          "owner": g["owner"], "program": r["name"], "reward": r["reward"], "registered": r["registered"],
-                         "start": min((e["start_at"] for e in r["entries"] if e["start_at"]), default=""),
+                         "start": start_label(min((e["start_at"] for e in r["entries"] if e["start_at"]), default="")),
                          "carry": r["carry"], "qty": r["qty"], "amount": r["amount"], "value": r["value"],
                          "transfer": r.get("transfer") or None,
                          "transfer_note": "; ".join(("nhận từ " if t["dir"] == "in" else "chia sang ") + t["other"] for t in r.get("transfers") or []),

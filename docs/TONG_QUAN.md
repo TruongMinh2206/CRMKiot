@@ -55,7 +55,7 @@ KiotViet API ──(sync.py, chu kỳ chọn ở Cài đặt + đồng bộ nhan
                                                           returns, orders, cashbook, cashflow, product_stock, product_batches…)
 Base Workflow ──(base.py / wf_base.py, chỉ đọc)──────────► base_jobs → phiếu ở trang Quy trình
 Người dùng ──(giao diện)──► API FastAPI ──► SQLite (bảng nhập tay) ──(backup.py)──► Postgres
-Google Sheet ◄──(gsheet.py: xuất bảng doanh số, thưởng chiến dịch, công nợ)   ──► (đọc: giao việc phòng, mục cài đặt)
+Google Sheet ◄──(gsheet.py: xuất bảng doanh số, thưởng chiến dịch, công nợ)   ──► (đọc: giao việc phòng, luật hàng tặng, mục cài đặt)
 Bot Zalo ──(webhook camnghi.py)──► cảm nghĩ video;  CRM ──► Zalo (bản tin sáng ai_brief.py)
 Claude API ◄── ai.py (trợ lý hỏi đáp số liệu, chỉ đọc; thao tác phải người dùng xác nhận)
 ```
@@ -78,7 +78,8 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   - vòng chính: đồng bộ KiotViet theo chu kỳ quản trị chọn ở Cài đặt (5 / 10 / 15 / 30 / 60 phút, meta `sync_minutes`; chưa chọn thì
     `SYNC_INTERVAL_MIN` = 30). Chu kỳ < 30 phút: lượt ngắn chỉ lấy khách / hoá đơn / đơn / trả hàng thay đổi; phần nặng (toàn bộ hàng hoá +
     tồn kho, sổ quỹ 40 ngày, Base, gán lại sale gán tay từ bản sao Postgres) vẫn tối đa 30 phút / lần (`HEAVY_EVERY_MIN`). Sinh việc định kỳ,
-    lấy việc từ sheet giao việc giữ nhịp `SYNC_INTERVAL_MIN`;
+    lấy việc từ sheet giao việc giữ nhịp `SYNC_INTERVAL_MIN`; cùng nhịp đó tự đọc lại luật hàng tặng (`gift_rules.autosync`: lần đọc trước
+    cũ hơn `auto_min` phút, mặc định 60, chỉ 7h–21h, luồng nền);
   - vòng nhanh: nhắc check-in OKR, chốt số công nợ cho KPI chấm điểm (mỗi giờ), lấy hoá đơn mới cho trang Quy trình.
 - `/health` trả `last_sync`, `syncing`. Máy chủ khởi động lại mất ~1 phút.
 - Khoá bí mật (Claude API, bot Zalo, service account Google) nằm trong bảng `meta`, do quản trị dán trên giao diện.
@@ -110,6 +111,12 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,
   HCNS, Trưởng phòng, Leader Kho… (quản trị thêm / sửa vai trò trong Cài đặt → Phân quyền).
 - `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
+- Khoá trang không có mục menu riêng (hiện thành tab của trang khác, vẫn bật / tắt riêng cho từng nhóm quyền): `pos` (Hỗ trợ khách, trong
+  Công việc), `gifts` (Hàng tặng, trong Hàng hoá — mặc định cho nhóm có cả Hàng hoá lẫn Khách hàng, bước nâng cấp `gifts_page_v1`).
+- Tổng quan 2 tab: `/api/dash` thuộc trang `overview`; tab Con người (`/api/dash/people`, `/api/dash/person`) chỉ quản trị / `task_all`.
+  `dash.py` gọi thẳng hàm của nguồn nên tự kiểm lại quyền từng phần: công nợ (cả thu nợ, top khách nợ) cần trang `debts`, chỉ tiêu / KPI sale
+  cần trang `kpi` (dòng lọc bằng `allowed()`), đánh giá từng sale cần trang `sales`, chuyên cần + dòng nhân sự cần `timesheet.mgr`, KPI tháng
+  qua `wkgoal._dept` bằng chính người xem, chi tiết một người phòng nội bộ cần `work._mgr_of`.
 - Thêm trang mới: thêm vào `PAGES` (máy chủ) + `PAGES`/`NAV_GROUPS` (giao diện) + `API_PAGES` + một bước nâng cấp
   "một lần" cấp trang cho các vai trò phù hợp.
 
@@ -119,11 +126,11 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 
 | Nhóm | Trang (khoá) | Máy chủ | Nội dung chính |
 |---|---|---|---|
-| — | Tổng quan (`overview`) | main.py, reports.py | Việc hôm nay + các khối có viền màu riêng: Bán hàng, Công nợ (tỉ lệ nợ / doanh số, trong hạn – quá hạn, theo sale → từng khách), Sổ quỹ, Công việc |
+| — | Tổng quan (`overview`) | dash.py (`/api/dash/*`, chỉ đọc), reports.py, main.py | 2 tab con (`#overview` · `#overview?tab=nguoi`, đổi tab bằng `history.replaceState`). **Kinh doanh** (`/api/dash/business`, ai có trang Tổng quan, máy chủ lọc theo phạm vi; mặc định): kết luận nhanh 3–5 dòng, ô số có ▲▼ + số kỳ trước (doanh số, chỉ tiêu tháng so % thời gian đã qua + dự kiến cuối tháng, khách có mua + mua lần đầu, nợ quá hạn so cuối tháng trước + thu nợ trong kỳ + top 10 khách nợ quá hạn, thu − chi), bảng theo team → sale theo thứ tự Xếp team (doanh số khách đang phụ trách cho cả hai kỳ như Chia khách nên chia lại khách không làm tăng giả; nhóm khác không chấm: team Kế toán / Khác, tài khoản không phải sale, dòng "Khách lẻ / chưa gán sale / khách đã khoá" để tổng các dòng khớp ô Doanh số), mỗi team / sale Phát triển / Ổn định / Cần chú ý kèm lý do, 2 biểu đồ so kỳ trước, Công nợ chi tiết / Sổ quỹ thu gọn ở dưới. **Con người** (`/api/dash/people`, chi tiết một người `/api/dash/person`; chỉ quản trị / `task_all`): theo tháng so tháng trước — Kinh doanh theo team bằng KPI tổng hợp (đọc `kpi_total.report`, nhớ tạm 5–15 phút), các phòng nội bộ bằng KPI năng suất (+ KPI tháng nếu có chỉ tiêu tuần), việc quá hạn, % đúng hạn, chuyên cần (người xem được bảng công); bấm một người: từng mục KPI tháng này / tháng trước, 6 tháng KPI năng suất (tháng chưa có việc để trống; thêm đường KPI tháng nếu có chỉ tiêu tuần), việc quá hạn / chưa nhận, bảng công. Không bảng / khoá `meta` mới |
 | — | Khách mục tiêu (`top10`) | reports.exclusive_top | Top 10 khách theo từng thương hiệu độc quyền và tổng; khách × thương hiệu; thiết lập thương hiệu ẩn/hiện, nhóm ĐQ mới/cũ |
 | — | Mục tiêu OKR (`okr`) | okr.py, okr_weekly.py, okr_score.py | OKR công ty → phòng → cá nhân, check-in tuần, review 1-1 (đang chạy thử, chỉ quản trị) |
 | — | Bảng doanh số (`board`) | extras.py, reports.sales_board / new_customer_rev, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet; **Bán cho KH mới** = mọi hoá đơn của khách sale trong tháng khách là khách mới — tháng mua lần đầu, hoặc tháng quay lại sau hơn 6 tháng nghỉ mà người bán khác bán (`reports.new_months_cte`; xét theo tháng của từng hoá đơn, xem tuần / quý đều đúng) |
-| — | KPI sale (`kpi`) | extras.py (kpi_suggest), kpi_score.py, kpi_total.py | Tab **KPI tổng hợp** (mặc định): một điểm mỗi sale mỗi tháng gộp chỉ tiêu DS / KH mới / KH có mua, KPI chấm điểm, Hỗ trợ khách (số lần đi điểm bán / tặng quà / lên VP ký HĐ theo người phụ trách), banner (khách đã đăng); trọng số + chỉ tiêu chung theo tháng (`kpi_plan`, tháng chưa đặt dùng tháng gần nhất, nút ⚙), mọi chỉ tiêu từng người ở nút ✎ (doanh số / KH mới / KH có mua ghi vào `kpi_targets`; trưởng nhóm đặt cho team), tab KPI chấm điểm chỉ còn xem chi tiết (không còn điểm tổng riêng), mục đếm chưa có chỉ tiêu vẫn hiện số đã làm, tên người phụ trách Hỗ trợ khách không khớp sale thì quản lý chọn sale để sửa tận gốc (`/api/kpitotal/owner_fix`); đặt / chép / đổi chỉ tiêu (cả chỉ tiêu riêng, chỉ tiêu chung) → sale nhận thông báo (`extras.kpi_notify`, chỉ khi số thay đổi), trưởng nhóm 50% cá nhân + 50% TB team, so sánh theo team; thêm đầu việc mới = thêm dòng `ITEMS` + nhánh đếm `_actuals`. Chỉ tiêu theo sale/team (trưởng nhóm đặt cho thành viên); **Đề xuất KPI** theo số liệu (DS 3 tháng trọng số / TB 6 tháng × mùa vụ năm ngoái × tăng trưởng; khách còn mua 6 tháng × tỉ lệ khách có mua mức chung × DS/khách — lấy số lớn hơn, có lý do từng dòng, cảnh báo KPI thấp hơn đề xuất); KPI chấm điểm: Công nợ · Trả lời KH · Làm việc nhóm · List công việc |
+| — | KPI sale (`kpi`) | extras.py (kpi_suggest), kpi_score.py, kpi_total.py | Tab **KPI tổng hợp** (mặc định): một điểm mỗi sale mỗi tháng gộp chỉ tiêu DS / KH mới / KH có mua, KPI chấm điểm, Hỗ trợ khách (số lần đi điểm bán / tặng quà / lên VP ký HĐ theo người phụ trách), banner (khách đã đăng); trọng số + chỉ tiêu chung theo tháng (`kpi_plan`, tháng chưa đặt dùng tháng gần nhất, nút ⚙), mọi chỉ tiêu từng người ở nút ✎ (doanh số / KH mới / KH có mua ghi vào `kpi_targets` kèm người đặt / lúc đặt `set_by`, `set_at`; trưởng nhóm đặt cho thành viên team, không cho chính mình), tab KPI chấm điểm chỉ còn xem chi tiết (không còn điểm tổng riêng), mục đếm chưa có chỉ tiêu vẫn hiện số đã làm, tên người phụ trách Hỗ trợ khách không khớp sale thì quản lý chọn sale để sửa tận gốc (`/api/kpitotal/owner_fix`); đặt / chép / đổi chỉ tiêu (cả chỉ tiêu riêng, chỉ tiêu chung) → sale nhận thông báo (`extras.kpi_notify`, chỉ khi số thay đổi), trưởng nhóm 50% cá nhân + 50% TB team, so sánh theo team; thêm đầu việc mới = thêm dòng `ITEMS` + nhánh đếm `_actuals`. Chỉ tiêu theo sale/team (trưởng nhóm đặt cho thành viên); **Đề xuất KPI** theo số liệu (DS 3 tháng trọng số / TB 6 tháng × mùa vụ năm ngoái × tăng trưởng; khách còn mua 6 tháng × tỉ lệ khách có mua mức chung × DS/khách — lấy số lớn hơn, có lý do từng dòng, cảnh báo KPI thấp hơn đề xuất; tháng đích từ 01/2027 tính lịch sử theo định nghĩa mới); KPI chấm điểm: Công nợ · Trả lời KH · Làm việc nhóm · List công việc. **Từ KPI tháng 01/2027** (`kpi_close.RULES_FROM`, `DEF_FROM`; tháng trước giữ cách cũ): to-do đã báo chưa chấm không tính 0 — quá 48 giờ (⚙ Quy tắc) chưa ai chấm thì tự tính (đủ KPI = ĐẠT, thiếu = CHƯA ĐẠT), người chấm vẫn đổi được; không tính hôm nay, ngày lễ, ngày nghỉ của sale (Bảng công); trưởng nhóm sale không chấm to-do (trọng số chia lại); **Doanh số = cột TỔNG Bảng doanh số** (cùng cách tính ở Xếp team, `reports.board_totals`), **KH mới = mua lần đầu** (hoá đơn > 0đ đầu tiên trong lịch sử CRM; không tính khách sếp, thẻ tạo trước khi CRM có lịch sử hoá đơn), **KH có mua = có hoá đơn > 0đ**, cả hai tính cho người được tính doanh số (`reports.kpi_actuals`), kèm danh sách doanh số chưa về sale nào; Hỗ trợ khách có chi phí chỉ tính khi đã duyệt. Trưởng nhóm không tự đặt chỉ tiêu (kế toán / BGĐ đặt), không sửa tháng đã qua, tháng này tới hết ngày 05 (⚙ `lead_day`), tháng sau lúc nào cũng được; chép chỉ tiêu 12/2026 → 01/2027 có cảnh báo đổi cách đếm KH mới / KH có mua. Trần / phần team lưu theo tháng. **Chốt tháng** (`kpi_close.py`, `/api/kpitotal/close`): kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → ba tab KPI đọc bản chụp (bảng `kpi_close`), đặt chỉ tiêu / trọng số của tháng đó trả 409, nhập lịch sử KPI / sửa tên người phụ trách bỏ qua tháng đó (to-do, Hỗ trợ khách vẫn sửa được nhưng không làm đổi số đã chốt); mở lại phải ghi lý do (`kpi_close_log`); KPI tổng hợp nhắc quản lý chốt từ ngày 1 |
 | Khách hàng | Khách theo sale (`sales`) | reports.py (customers_by_sale, handover) | Doanh số, khách có mua theo từng sale; mục con **Chia khách** (`#sales/handover`, theo ô ngày chung) có 3 tab — **Tổng quan phát triển** (mặc định, gom theo team: doanh số khách, khách có mua, % sale tự bán, khách mới tự phát triển, khách được chia, so với cùng số ngày ngay trước; mỗi sale Phát triển / Ổn định / Cần chú ý kèm lý do, `reports.ho_status`), **Khách nằm ở đâu**, **Khách được chia**: khách đang phụ trách chia 4 nhóm cộng đúng Tổng KH (tự phát triển / được chia / người khác bán / chưa mua), doanh số trong kỳ sale tự bán vs người khác bán; khách được chia trong kỳ: DS TB/tháng 3 tháng trước ngày nhận vs phần sale tự bán sau, tăng / giữ / giảm / người khác vẫn bán chính / ngừng mua, nhận chưa bán (người bán theo hoá đơn + `cust_sale_log`) |
 | | Doanh số KH (`customers`) | reports.py | Doanh số từng khách, phân nhóm VIP / giảm mua / ngừng mua |
 | | Giá riêng (`prices`) | prices.py | Bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP), khách giá riêng, popup giá từng sản phẩm, sửa giá / thêm khách trên CRM |
@@ -132,7 +139,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
 | | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale – khách + 6 tháng (nợ cuối tháng ÷ doanh số tháng, chia trong hạn / quá hạn ≤30 / 31–90 / >90 ngày) — khối dùng chung với Tổng quan |
 | | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
-| | Hỗ trợ khách (`pos`, tab trong Công việc) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó; số lần trong tháng tính vào KPI tổng hợp của người phụ trách. Lần hỗ trợ có chi phí (tạo từ 24/12/2026, không phải dòng nhập từ sheet cũ) tự tạo đề xuất nhóm **Chi phí hỗ trợ khách** (Kế toán bán hàng duyệt → sếp duyệt, `request.auto_submit`, cột `pos_support.rq_id`), luôn đứng tên người tạo lần hỗ trợ; nhóm này không tạo tay / không sửa ở trang Đề xuất (`request.AUTO_GROUPS`); bị trả lại thì sửa lần hỗ trợ là gửi lại, bị từ chối thì đổi chi phí là tạo đề xuất mới, đang chờ / đã duyệt thì khoá số tiền, xoá lần hỗ trợ thì rút đề xuất đang mở (đã duyệt thì chỉ quản lý xoá được); tên người phụ trách khớp sale mới tính KPI (lưu tên lạ thì CRM nhắc) |
+| | Hỗ trợ khách (`pos`, tab trong Công việc) | pos.py, pos_import.py | Chi phí hỗ trợ khách và doanh số mua lại sau đó; số lần trong tháng tính vào KPI tổng hợp của người phụ trách. Lần hỗ trợ có chi phí (tạo từ 24/12/2026, không phải dòng nhập từ sheet cũ) tự tạo đề xuất nhóm **Chi phí hỗ trợ khách** (Kế toán bán hàng duyệt → sếp duyệt, `request.auto_submit`, cột `pos_support.rq_id`), luôn đứng tên người tạo lần hỗ trợ; nhóm này không tạo tay / không sửa ở trang Đề xuất (`request.AUTO_GROUPS`); bị trả lại thì sửa lần hỗ trợ là gửi lại, bị từ chối thì đổi chi phí là tạo đề xuất mới, đang chờ / đã duyệt thì khoá số tiền, xoá lần hỗ trợ thì rút đề xuất đang mở (đã duyệt thì chỉ quản lý xoá được); tên người phụ trách khớp sale mới tính KPI (lưu tên lạ thì CRM nhắc); KPI từ 01/2027 chỉ đếm lần không có chi phí, dòng nhập từ sheet cũ hoặc đã duyệt chi phí (chờ duyệt chưa tính, bị từ chối không tính) |
 | Công việc | Công việc (`tasks`) | extras.py (inbox), todo.py, pos.py, banner.py, camnghi.py | Mọi việc hằng ngày của sale ở một trang. Tab mặc định **Việc cần làm** (`/api/tasks/today`) gom việc trong ngày của chính mình: việc được giao / nhắc (kế toán, quản lý nhắc được cho mọi sale, có thông báo), to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới, bấm Đã chúc), Hỗ trợ khách (lịch hôm nay + sắp hết hạn chưa đạt), đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác; gợi ý hệ thống và việc đã xong thu gọn ở cuối. Các tab khác: cảm nghĩ video, **To-do list sale** (báo số + ảnh, chấm ĐẠT), **Hỗ trợ khách**, **Chiến dịch banner** (`#pos`, `#banner` tự mở đúng tab); KPI sale chỉ để theo dõi tổng |
 | | Giao việc & KPI (`work`) | work.py, wkgoal.py, wkpub.py | Giao việc nội bộ, độ khó × giờ chuẩn, duyệt, việc định kỳ, giao đồng cấp, KPI năng suất, chỉ tiêu tuần |
 | | Bảng công (`timesheet`) | timesheet.py | Lịch ca, chấm công, đơn từ, công tháng |
@@ -142,6 +149,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Đề xuất (`request`) | request.py, request_pay.py | Đề xuất theo mẫu và chuỗi duyệt; mẫu có nháp / phiên bản, đề xuất giữ bản chụp lúc gửi; danh mục tài khoản nguồn chi và quy tắc VAT / ngưỡng bật riêng từng mẫu |
 | Kho & hàng hoá | Kho (`pack`) | kho.py | Tồn theo kho, quét mã đóng hàng / giao vận chuyển |
 | | Hàng nhanh / chậm (`products`) | reports.py | Bán nhanh/chậm, hàng độc quyền mới/cũ, cận date, tồn lâu |
+| | Hàng tặng (`gifts`, tab trong Hàng hoá) | gifts.py, gift_rules.py, gifts_core.py | Theo dõi quà có tặng đúng theo sản phẩm không — **chỉ theo dõi, không tính thưởng / phạt**; làm thay phần kế toán gõ tay ở từng tab ngày của file theo dõi hàng tặng (cột KD lên đơn, Ghi chú, KM). Dòng 0 đồng trên hoá đơn KiotViet = hàng tặng (`gifts_core.load_groups`: HĐ chỉ có quà gộp với HĐ cùng khách cùng ngày, đơn sửa `.01` chấm theo luật ngày đơn gốc, trừ hàng trả); luật đọc từ 2 tab của file "HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG" (`gift_rules`: link dán ở ⚙ — meta `gift_sheet_id`, cài đặt `gift_cfg`, service account chỉ cần quyền Xem; ô trống = như dòng trên; tỉ lệ "mua N tặng M"; có phiên bản `valid_from` / `valid_to` vì sheet xoá thẳng chương trình đã hết; tự đọc mỗi giờ 7h–21h nhưng không áp khi sheet mất tab / hơn 30% dòng biến mất, nút **Đọc lại sheet** tối đa 1 lần / phút; trạng thái lần đọc ở meta `gift_rules_sync`), kế toán sửa tay dòng luật (`gift_fixes`). Chấm `gifts_core.check`: Đúng / Tặng thừa / Sai quà / Hết chương trình / Chưa có chương trình / Cần xem. `/api/gifts/day`: **Theo mã hàng** (mỗi mã quà một dòng như tab ngày: SL tặng / trả, KD lên đơn, ghi chú "KD … lên đơn … mua … tặng … (chương trình mua N tặng M)", KM, thuộc quà của hàng nào, kết quả), **Theo hoá đơn** (hàng mua, quà, tối đa, lời giải); `/api/gifts/rules` (Luật tặng, tồn quà); Excel đúng cột tab ngày + cột Kết quả CRM. Kết quả tính lại mỗi lần xem, không lưu; quản lý dữ liệu sửa luật / cài đặt, người khác xem theo phạm vi người bán |
 | | Hành trình đơn (`journey`) | reports.py | Đặt hàng → hoá đơn → giao hàng, ghép Base |
 | Hệ thống | Công cụ ngoại vi (`tools`) | tools.py, rooms.py | Công cụ nhỏ nhúng vào CRM, đặt phòng họp |
 | | Cài đặt (`settings`) | main.py, main_auth.py | Người dùng, vai trò, gộp tên sale, ánh xạ nhãn hàng, Google Sheet, trợ lý ảo… |
@@ -161,21 +169,55 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 
 ## 8. Quy tắc tính số quan trọng
 
-- **Doanh thu** = hoá đơn **hoàn thành** (`invoices.status = 1`), tiền hàng `COALESCE(net_total, total)`; các báo cáo doanh số
-  trừ hàng trả để khớp KiotViet. Đơn sửa trên KiotViet = huỷ đơn cũ + đơn mới đuôi `.01`.
+- **Doanh thu** = hoá đơn **hoàn thành** (`invoices.status = 1`), tiền hàng `COALESCE(net_total, total)`. Hàng trả: Bảng doanh số
+  (và KPI doanh số từ 01/2027) chỉ trừ hàng trả của khách sếp — khách sale tính gộp như bảng kế toán; KPI doanh số tháng 12/2026 trở
+  về trước không trừ hàng trả. Đơn sửa trên KiotViet = huỷ đơn cũ + đơn mới đuôi `.01`.
 - **Sale hiệu lực của khách** = `COALESCE(sale_manual, sale_name, '(Chưa gán)')` (`reports.sale_expr`). Meta `sale_map` gộp /
   ẩn tên sale (sale nghỉ chuyển khách sang người khác; tên ẩn về "(Chưa gán)").
-- **Doanh số tính cho ai** (`report_basis`): theo **người bán trên hoá đơn** (đang dùng) hoặc theo sale phụ trách khách.
+- **Doanh số tính cho ai** (`report_basis`, chọn ở Xếp team → cách tính): theo sale phụ trách khách (`customer` — mặc định khi chưa
+  đặt), theo người bán trên hoá đơn (`invoice`), hoặc "như kế toán" (`accounting`: khách sale theo người bán, khách sếp theo sale phụ
+  trách); khách của tên dùng chung (`split_sales`, mặc định "Kế toán bán hàng") và đơn của người bán trong `seller_rules` tính cho người
+  bán. Bảng doanh số và KPI sale từ 01/2027 dùng chung một hàm (`reports.board_totals`) nên luôn ra cùng số.
 - **Hàng độc quyền**: nhóm "độc quyền mới / cũ" theo **nhãn hiệu mã hàng trên KiotViet** (ánh xạ meta `cat_map`); thương hiệu
   (KRLAB, NGHỆ 365, DERMAXILIC, EUNDAN VTM C…) nhận từ tên hàng (`reports.EXCL_BRANDS`); hàng tặng không tính.
 - **Công nợ**: tuổi nợ tính tiền trả cho hoá đơn cũ trước; quá hạn khi quá số ngày được nợ (hạn chung hoặc hạn riêng của
   khách); hạn mức tiền từng khách ở bảng `debt_terms`.
-- **KPI chấm điểm** (`kpi_score.py`): % Công nợ ngày = 1 − khách quá hạn / tổng khách đang nợ; ba phần còn lại lấy từ to-do
-  ĐẠT; mẫu số chỉ gồm ngày có số liệu; trưởng nhóm sale tự ĐẠT to-do (lo đào tạo team).
+- **KPI chấm điểm** (`kpi_score.py`): % Công nợ ngày = 1 − khách quá hạn / tổng khách đang nợ; ba phần còn lại (Trả lời KH, Làm
+  việc nhóm, List công việc) lấy từ to-do ĐẠT. Tới 12/2026: một mẫu số chung = ngày có số liệu, trưởng nhóm sale tự ĐẠT to-do.
+  **Từ 01/2027** (`kpi_close.RULES_FROM`): mỗi phần một mẫu số = số ngày được tính của phần đó; to-do đã báo chưa chấm là "chờ soát"
+  (chưa tính) trong 48 giờ kể từ lần báo / sửa cuối (⚙ Quy tắc `auto_hours`), quá hạn thì tự tính (`auto_rule` "kpi": đủ KPI của việc
+  = ĐẠT, thiếu = CHƯA ĐẠT; không ghi DB nên người chấm vẫn đổi được); không tính hôm nay, ngày lễ (`ts_holidays`, mọi phần), ngày
+  nghỉ cả ngày của sale ở Bảng công (chỉ to-do); ngày đã qua không báo = 0%; ngày thiếu số chốt công nợ không tính 0; trưởng nhóm
+  sale và sale chưa xếp team không chấm to-do (KPI tổng hợp chia lại trọng số). Tháng đã chốt đọc bản chụp `kpi_close`.
+- **KPI sale – Doanh số & chỉ tiêu** (`extras.kpi_report`): tới 12/2026 theo `customers_by_sale` (khách đang mở theo sale phụ
+  trách, KH mới = thẻ khách tạo trong tháng, KH có mua tính cả hoá đơn 0đ); từ 01/2027 (`kpi_close.DEF_FROM`) theo
+  `reports.kpi_actuals` (xem dòng KPI sale ở mục 7). Đề xuất KPI chọn cách tính theo tháng đích.
 - **Giá riêng** (`prices.py`): giá áp dụng = giá riêng của khách nếu có, không thì theo bảng giá nền (đặt riêng cho khách,
   hoặc theo nhóm khách KiotViet — thuộc nhiều nhóm thì lấy bảng rẻ nhất).
+- **Hàng tặng** (`gifts_core.py`): dòng hoá đơn thành tiền 0 (kể cả giá > 0 chiết khấu 100%), SL > 0, hoá đơn Hoàn thành + Đang xử lý (đổi ở
+  ⚙; mã 0 đồng không phải quà như bao bì / phí khai ở `gift_cfg.ignore`). Được tặng tối đa = Σ sàn(SL mua từng mã ÷ N) × M — **sàn từng mã
+  rồi mới cộng**; các quà của cùng một hàng mua mặc định là chọn 1, chia nhau số mua (VD 34 serum = 3 máy × 8 + 2 cọ × 5); không chia đủ thì
+  Tặng thừa nếu nhóm quà đã xác nhận cách tặng, chưa xác nhận thì Cần xem. KM theo tab luật khớp: HÀNG TẶNG THEO CHƯƠNG TRÌNH / HÀNG TẶNG
+  ĐỘC QUYỀN / CHƯA CÓ CHƯƠNG TRÌNH. KD lên đơn = người bán trên hoá đơn (`reports.inv_seller`).
 - **Bộ nhớ đệm báo cáo** `_RC`: 120 giây theo từng tài khoản; mọi thao tác ghi xoá bộ đệm. Kiểm tra số sau khi ghi thì thêm
   `?_=timestamp`.
+- **Đánh giá Phát triển / Ổn định / Cần chú ý ở Tổng quan** (`dash.team_eval`, `dash.sale_eval`, `dash.work_eval` — hàm thuần, ghi nguyên văn ở mục
+  "Cách chấm" của trang): mỗi tín hiệu so kỳ trước +1 / −1 (lý do bắt đầu bằng ▲ tốt lên, ▼ xấu đi, • ghi chú không chấm); tổng từ +2 mà chỉ số
+  chính không giảm: Phát triển; từ −2 mà chỉ số chính không tăng: Cần chú ý; còn lại Ổn định; Chưa đủ số khi thiếu số.
+  - Team (tab Kinh doanh, kỳ trước = cùng số ngày ngay trước): doanh số khách đang phụ trách (chỉ số chính) ±5% và 5 triệu, khách có mua ±5% và
+    3 khách, khách mới tự phát triển lệch từ 2, nợ quá hạn so cuối tháng trước ±5% và 5 triệu (tăng là xấu), chỉ tiêu tháng = Σ thực tế ÷ Σ chỉ tiêu
+    (tháng đang chạy từ ngày 5: đạt từ 100% tiến độ thời gian tốt, dưới 90% xấu; tháng đã qua từ 100% tốt, dưới 80% xấu). Từng sale: như Chia khách.
+    Kết luận nhanh cấp công ty: doanh số / nợ quá hạn ±5% và 10 triệu.
+  - Sale (tab Con người, theo tháng): chỉ số chính doanh số so chỉ tiêu (như trên); KPI tổng hợp ±5 điểm chỉ khi tháng đã qua (tháng đang chạy là
+    tạm tính, không so với tháng đã chốt); nhóm KPI chấm điểm ±5 điểm, trưởng nhóm không so phần này (to-do tự ĐẠT từ `todo.LEAD_AUTO_FROM`);
+    Chưa đủ số khi chưa có điểm hoặc độ phủ dưới 50% trọng số.
+  - Phòng nội bộ: KPI năng suất (chỉ số chính, cùng định nghĩa mọi phòng nên so được giữa các phòng) ±5 điểm, cả hai tháng cần khoán từ 16 giờ và
+    có việc — không chấm giảm khi tháng nhiều ngày lễ hơn (tính theo phần ngày làm, khoán không trừ lễ), người đó nghỉ phép / không lương nhiều
+    hơn từ 1 ngày, hoặc còn từ 8 giờ chờ duyệt; không chấm tăng khi phòng không cần duyệt mà hơn nửa giờ đã duyệt là việc tự tạo. Việc quá hạn
+    đang mở (từ 2 và nhiều hơn cuối tháng trước: xấu; cuối tháng trước từ 2, nay hết: tốt), % đúng hạn ±10 điểm (mỗi tháng từ 3 việc đã duyệt),
+    KPI tháng ±5 điểm. Trung bình phòng bỏ người chưa có việc.
+  - Chuyên cần (chỉ người xem được bảng công, tối đa −1): nghỉ không phép từ 1 ngày, hoặc đi muộn từ 3 lần và nhiều hơn cùng số ngày đầu tháng
+    trước; chỉ đếm ngày có giờ vào và ngày HCNS ghi KP nên chưa nhập file chấm công không làm điểm xấu đi.
 
 ## 9. Giao diện (`app/static/index.html`)
 
@@ -204,8 +246,8 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 |---|---|
 | Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
-| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale) |
-| Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
+| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale), `gift_rules` (luật hàng tặng đọc từ sheet, theo phiên bản), `gift_fixes` (sửa tay luật hàng tặng) |
+| Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `kpi_plan` (trọng số / chỉ tiêu chung / trần theo tháng), `kpi_close` (bản chốt KPI tháng), `kpi_close_log` (nhật ký chốt / mở lại), `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
 | Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools` |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |
 | Đề xuất | `rq_groups`, `rq_requests`, `rq_log`, `rq_files`, `rq_versions`, `rq_drafts`, `rq_rounds`, `rq_changes`; tài khoản nguồn chi ở `meta` khoá `rq_accounts` (không để ở bảng: trợ lý ảo đọc được bảng) |

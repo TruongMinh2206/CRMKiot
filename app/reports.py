@@ -1092,24 +1092,25 @@ def new_customer_rev(sx, f, t):
         WHERE {INV_OK} AND COALESCE(c.is_boss,0)=0 AND i.purchase_date BETWEEN ? AND ? GROUP BY 1""", (f, t))}
 
 
-def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
-    """Bảng doanh số: theo sale/team, tách khách sếp, tách nhóm hàng, so chỉ tiêu.
-
-    Hàng trả chỉ trừ khỏi doanh số khách sếp; doanh số khách sale để gộp, đúng
-    cách kế toán lên sheet "BẢNG TỔNG DOANH SỐ KHÁCH SẾP KHÁCH SALE".
-    """
-    f, t, pf, pt = _period(from_d, to_d)
-    ym = ym or from_d[:7]
+def _board_exprs(basis):
+    """Người chịu trách nhiệm trên Bảng doanh số: (khách sale, khách sếp, phiếu trả khách sale, phiếu trả khách sếp)."""
     sx = _seller_expr(basis)
+    bx = _seller_expr(basis, boss=True)
     # người chịu trách nhiệm của phiếu trả: theo khách, hoặc theo người bán hoá đơn gốc
     # hàng trả của khách sale phải quy theo đúng trục với doanh số khách sale
     rx = (inv_seller("oi", "(Trả hàng cũ)")
           if basis in ("invoice", "accounting") else cust_expr("oi"))
     # hàng trả của khách sếp quy theo trục của khách sếp
     brx0 = (inv_seller("oi", "(Trả hàng cũ)") if basis == "invoice" else cust_expr("oi"))
-    cm = cat_map()
+    return sx, bx, rx, brx0
 
-    bx = _seller_expr(basis, boss=True)
+
+def board_totals(f, t, basis="customer"):
+    """Doanh số và hàng trả của Bảng doanh số theo người chịu trách nhiệm (f, t: mốc SQL, t gồm giờ 23:59:59) → (totals, rets):
+    totals[tên] = {rev_sale, rev_boss, invoices, customers, gross}; rets[tên] = {ret_sale, ret_boss, ret_n, ret_total}.
+    Cột TỔNG = rev_sale + rev_boss − ret_boss (hàng trả chỉ trừ ở khách sếp). Dùng chung cho sales_board và KPI doanh số
+    (kpi_actuals) để hai nơi luôn ra cùng một số."""
+    sx, bx, rx, brx0 = _board_exprs(basis)
     totals = {}
     for r in db.rows(f"""SELECT {sx} s, SUM(COALESCE(i.net_total, i.total)) rev_sale, COUNT(*) invoices, COUNT(DISTINCT i.customer_id) customers
         FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id
@@ -1143,6 +1144,20 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
         d0["ret_n"] += r["ret_n"]
     for v in rets.values():
         v["ret_total"] = v["ret_sale"] + v["ret_boss"]
+    return totals, rets
+
+
+def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
+    """Bảng doanh số: theo sale/team, tách khách sếp, tách nhóm hàng, so chỉ tiêu.
+
+    Hàng trả chỉ trừ khỏi doanh số khách sếp; doanh số khách sale để gộp, đúng
+    cách kế toán lên sheet "BẢNG TỔNG DOANH SỐ KHÁCH SẾP KHÁCH SALE".
+    """
+    f, t, pf, pt = _period(from_d, to_d)
+    ym = ym or from_d[:7]
+    sx, bx, _, brx0 = _board_exprs(basis)
+    cm = cat_map()
+    totals, rets = board_totals(f, t, basis)
 
     # hoá đơn đã huỷ: không tính vào doanh số, nhưng phải hiện ra để đối chiếu
     # với bảng kế toán gõ tay (hoá đơn huỷ sau khi gõ là nguồn lệch thường gặp)
@@ -1253,6 +1268,100 @@ def sales_board(from_d, to_d, basis="customer", ym=None, weekly=False):
             "teams": sorted([g for g in teams.values() if g["total"] or g["target"] or g["returns"]],
                             key=lambda g: -g["total"]), "cats": CAT_KEYS,
             "alloc": alloc, "weeks": weeks}
+
+
+# ---------------------------------------------------------------------------
+# KPI sale từ tháng kpi_close.DEF_FROM (01/2027): Doanh số = cột TỔNG Bảng doanh số; KH mới = khách mua lần đầu (hoá đơn > 0đ đầu
+# tiên); KH có mua = khách có hoá đơn > 0đ trong kỳ — tính cho đúng người được tính doanh số (report_basis). Tháng trước mốc vẫn
+# tính như cũ (customers_by_sale, extras.kpi_report). Khách theo sale / Chia khách không đổi.
+# ---------------------------------------------------------------------------
+POS = "COALESCE(i.net_total, i.total) > 0"     # hoá đơn có tiền hàng > 0đ (net_total = Σ dòng hàng): đơn quà 0đ không tính là mua
+
+
+def history_start():
+    """Ngày CRM bắt đầu có lịch sử hoá đơn hoàn thành liền mạch (đồng bộ lùi SYNC_HISTORY_DAYS ngày) — "mua lần đầu" chỉ chứng minh
+    được từ ngày này. = hoá đơn sớm nhất của tháng đầu tiên có số hoá đơn ≥ 1/5 trung vị các tháng: vài hoá đơn cũ hơn lọt về
+    (KiotViet sửa / thu nợ đơn cũ thì đơn đó được đồng bộ lại) không kéo mốc lùi về trước."""
+    ms = db.rows(f"""SELECT substr(i.purchase_date,1,7) m, COUNT(*) n, MIN(i.purchase_date) d FROM invoices i
+                     WHERE {INV_OK} AND COALESCE(i.purchase_date,'')<>'' GROUP BY 1 ORDER BY 1""")
+    if not ms:
+        return ""
+    med = sorted(r["n"] for r in ms)[len(ms) // 2]
+    return next(((r["d"] or "")[:10] for r in ms if r["n"] * 5 >= med), "")
+
+
+def first_buys(basis="customer", from_d=None, to_d=None):
+    """KH mới của KPI sale: [(ngày, người được tính)], mỗi khách một dòng — ngày của hoá đơn hoàn thành > 0đ đầu tiên của khách trong
+    lịch sử CRM, tính cho người được tính doanh số của chính hoá đơn đó (như Bảng doanh số, theo basis).
+    Đơn quà 0đ trước đó không chặn; thẻ tạo mà chưa mua không tính; khách sếp không tính; thẻ khách tạo trước ngày CRM có lịch sử
+    hoá đơn (history_start) không chứng minh được là mua lần đầu nên không tính.
+    Có from_d / to_d: chỉ khách mua lần đầu trong kỳ (nhanh cho một tháng); không có: cả lịch sử — tính một lần rồi đếm cho nhiều kỳ
+    (kpi_actuals(..., fb=first_buys(basis)))."""
+    hs = history_start()
+    if not hs:
+        return []
+    cand, p = "", ()
+    if from_d:
+        f, t, _, _ = _period(from_d, to_d or from_d)
+        cand = """AND i.customer_id IN (SELECT j.customer_id FROM invoices j WHERE j.status=1 AND COALESCE(j.net_total, j.total) > 0
+                  AND j.purchase_date BETWEEN ? AND ?)"""
+        p = (f, t)
+    rows = db.rows(f"""WITH fp AS (SELECT i.id iid, ROW_NUMBER() OVER (PARTITION BY i.customer_id ORDER BY i.purchase_date, i.id) rn
+            FROM invoices i WHERE {INV_OK} AND {POS} AND i.customer_id IS NOT NULL {cand})
+        SELECT substr(i.purchase_date,1,10) d, {_seller_expr(basis)} s FROM fp JOIN invoices i ON i.id=fp.iid JOIN customers c ON c.id=i.customer_id
+        WHERE fp.rn=1 AND COALESCE(c.is_boss,0)=0 AND substr(COALESCE(c.created_date,''),1,10) >= ?""", p + (hs,))
+    if from_d:
+        rows = [r for r in rows if f[:10] <= r["d"] <= t[:10]]
+    return [(r["d"], r["s"]) for r in rows]
+
+
+def buyers(from_d, to_d, basis="customer"):
+    """KH có mua của KPI sale: {người được tính: số khách có hoá đơn hoàn thành > 0đ trong kỳ} — khách sale theo người được tính
+    doanh số (như Bảng doanh số, theo basis), khách sếp theo sale phụ trách; khách mua của hai người thì tính cho cả hai; khách lẻ
+    (không có thẻ khách) không tính; đơn quà 0đ không tính."""
+    f, t, _, _ = _period(from_d, to_d)
+    return {r["s"]: r["n"] for r in db.rows(f"""SELECT s, COUNT(DISTINCT cid) n FROM (
+        SELECT {_seller_expr(basis)} s, i.customer_id cid FROM invoices i JOIN customers c ON c.id=i.customer_id
+         WHERE {INV_OK} AND COALESCE(c.is_boss,0)=0 AND {POS} AND i.purchase_date BETWEEN ? AND ?
+        UNION ALL
+        SELECT {_seller_expr(basis, boss=True)} s, i.customer_id cid FROM invoices i JOIN customers c ON c.id=i.customer_id
+         WHERE {INV_OK} AND COALESCE(c.is_boss,0)=1 AND {POS} AND i.purchase_date BETWEEN ? AND ?) GROUP BY s""", (f, t, f, t))}
+
+
+def kpi_actuals(from_d, to_d, basis=None, fb=None):
+    """Số thực đạt KPI sale từ 01/2027 trong kỳ from_d – to_d (YYYY-MM-DD): {tên: {revenue, buying_customers, new_customers,
+    invoices}}, gồm cả tên không phải tài khoản sale (VD người bán "Kế toán bán hàng", "(Không rõ)", "(Chưa gán)").
+    * revenue = cột TỔNG Bảng doanh số = khách sale + khách sếp − hàng trả khách sếp (board_totals), gồm khách lẻ và thẻ đã khoá;
+    * buying_customers = buyers(); new_customers = số khách mua lần đầu trong kỳ (first_buys; fb = first_buys(basis) tính sẵn khi
+      đếm nhiều kỳ, phải cùng basis); invoices = số hoá đơn hoàn thành như Bảng doanh số.
+    basis: cách tính doanh số (customer | invoice | accounting), mặc định report_basis (chưa đặt = customer, như trang Bảng doanh số)."""
+    basis = basis or db.get_meta("report_basis") or "customer"
+    f, t, _, _ = _period(from_d, to_d)
+    totals, rets = board_totals(f, t, basis)
+    out = {}
+
+    def row(s):
+        return out.setdefault(s, {"revenue": 0, "buying_customers": 0, "new_customers": 0, "invoices": 0})
+    for s in set(totals) | {s for s, v in rets.items() if v["ret_boss"]}:
+        tt, rr = totals.get(s) or {}, rets.get(s) or {}
+        rev_sale = tt.get("rev_sale") or 0
+        rev_boss = (tt.get("rev_boss") or 0) - (rr.get("ret_boss") or 0)       # đúng thứ tự cộng như cột TỔNG của sales_board
+        r = row(s)
+        r["revenue"], r["invoices"] = rev_sale + rev_boss, tt.get("invoices", 0) or 0
+    for s, n in buyers(from_d, to_d, basis).items():
+        row(s)["buying_customers"] = n
+    a, b = f[:10], t[:10]
+    for d, s in (first_buys(basis, from_d, to_d) if fb is None else fb):
+        if a <= d <= b:
+            row(s)["new_customers"] += 1
+    return out
+
+
+def kpi_cats(from_d, to_d, basis="customer"):
+    """Tỷ trọng nhóm hàng của doanh số KPI từ 01/2027 (rê chuột ở tab Doanh số & chỉ tiêu), cùng người được tính với kpi_actuals."""
+    f, t, _, _ = _period(from_d, to_d)
+    g = f"(CASE WHEN COALESCE(c.is_boss,0)=1 THEN {_seller_expr(basis, boss=True)} ELSE {_seller_expr(basis)} END)"
+    return cat_weights(g, f, t, "LEFT JOIN customers c ON c.id=i.customer_id")
 
 
 # ---------------------------------------------------------------------------

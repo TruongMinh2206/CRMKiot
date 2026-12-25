@@ -10,7 +10,8 @@ THIN = Side(style="thin", color="DDDDDD")
 
 
 def to_xlsx(sheets):
-    """sheets: list of (title, columns[(key,label,fmt)], rows[dict])"""
+    """sheets: list of (title, columns[(key,label,fmt[,opt])], rows[dict]).
+    opt (không bắt buộc): {"wrap": True} xuống dòng trong ô (ô nhiều dòng như ghi chú), {"width": số} độ rộng cột cố định."""
     wb = Workbook()
     wb.remove(wb.active)
     for title, cols, rows in sheets:
@@ -24,12 +25,16 @@ def to_xlsx(sheets):
             ws.append([r.get(c[0]) for c in cols])
         for i, c in enumerate(cols, 1):
             fmt = c[2] if len(c) > 2 else None
+            opt = (c[3] if len(c) > 3 else None) or {}
             width = max(10, min(45, max((len(str(r.get(c[0]) or "")) for r in rows), default=8) + 2, len(c[1]) + 2))
-            ws.column_dimensions[get_column_letter(i)].width = width
-            if fmt:
+            ws.column_dimensions[get_column_letter(i)].width = opt.get("width") or width
+            if fmt or opt.get("wrap"):
                 for row in ws.iter_rows(min_row=2, min_col=i, max_col=i):
                     for cell in row:
-                        cell.number_format = fmt
+                        if fmt:
+                            cell.number_format = fmt
+                        if opt.get("wrap"):
+                            cell.alignment = Alignment(wrap_text=True, vertical="top")
         for row in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=len(cols)):
             for cell in row:
                 cell.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)

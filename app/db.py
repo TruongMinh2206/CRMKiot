@@ -368,9 +368,25 @@ CREATE TABLE IF NOT EXISTS kpi_day_manual (d TEXT, sale TEXT, part TEXT, pct REA
 CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT,
   ua TEXT, created TEXT);
 CREATE INDEX IF NOT EXISTS ix_push_user ON push_subs(username);
+-- Hàng tặng (chỉ theo dõi, không tính thưởng / phạt): luật đọc từ Google Sheet "chính sách bán hàng" (có phiên bản: chương trình hết
+-- bị xoá khỏi sheet thì đóng ngày kết thúc) + sửa tay trong CRM (gift_fixes: một dòng luật / cách tặng của một nhóm quà).
+-- Kết quả từng ngày tính lại mỗi lần mở trang từ hoá đơn KiotViet, không lưu (app/gifts.py)
+CREATE TABLE IF NOT EXISTS gift_rules (
+  id INTEGER PRIMARY KEY, rkey TEXT NOT NULL, src TEXT NOT NULL, block TEXT NOT NULL, brand TEXT,
+  buy_code TEXT NOT NULL, buy_name TEXT, gift_code TEXT NOT NULL DEFAULT '', gift_name TEXT,
+  n REAL, m REAL, unit TEXT, state TEXT NOT NULL,
+  text TEXT, note TEXT, sheet_row INTEGER, warn TEXT,
+  sig TEXT NOT NULL, valid_from TEXT, valid_to TEXT);
+CREATE INDEX IF NOT EXISTS ix_gift_rules_key ON gift_rules(rkey, valid_to);
+CREATE TABLE IF NOT EXISTS gift_fixes (
+  fkey TEXT PRIMARY KEY, data TEXT NOT NULL, note TEXT, updated TEXT, updated_by TEXT);
 -- KPI tổng hợp: trọng số + chỉ tiêu chung từng mục theo tháng (sale = ''), chỉ tiêu riêng từng sale ghi đè (app/kpi_total.py)
 CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', weight REAL DEFAULT 0, target REAL DEFAULT 0,
   PRIMARY KEY (ym, item, sale));
+-- Chốt KPI tháng (app/kpi_close.py, kpi_total.py): bản chụp kết quả cả tháng; tháng đã chốt đọc từ đây, không tính lại
+CREATE TABLE IF NOT EXISTS kpi_close (ym TEXT PRIMARY KEY, data TEXT, closed_by TEXT, closed_by_name TEXT, closed_at TEXT, note TEXT);
+-- nhật ký chốt / mở lại (mở lại thì giữ bản chụp cũ ở cột data để đối chiếu khi có khiếu nại thưởng)
+CREATE TABLE IF NOT EXISTS kpi_close_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, action TEXT, by_user TEXT, by_name TEXT, at TEXT, note TEXT, data TEXT);
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
@@ -647,6 +663,9 @@ def init():
                         ("campaign_entries", ("year_end TEXT",)),
                         ("campaign_transfers", ("lines TEXT",)),
                         ("pos_support", ("src TEXT",)),
+                        # ai đặt chỉ tiêu / kế hoạch KPI tháng, lúc nào (đối chiếu khi trả thưởng)
+                        ("kpi_targets", ("set_by TEXT", "set_at TEXT")),
+                        ("kpi_plan", ("set_by TEXT", "set_at TEXT")),
                         # parts, link: các ý theo nhóm, liên kết quy trình / sự kiện (JSON), bài cũ để trống; named = người gửi cho hiện tên ở Thư viện
                         ("ls_posts", ("parts TEXT", "link TEXT", "named INTEGER")),
                         ("ls_rounds", ("pinged TEXT", "reminded TEXT")),       # lần báo gần nhất cho người tham gia; hạn đã được nhắc trước 1 ngày
