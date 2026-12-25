@@ -67,7 +67,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
-API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
+API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
