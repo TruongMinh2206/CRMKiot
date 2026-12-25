@@ -83,6 +83,11 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   - vòng nhanh: nhắc check-in OKR, chốt số công nợ cho KPI chấm điểm (mỗi giờ), lấy hoá đơn mới cho trang Quy trình.
 - `/health` trả `last_sync`, `syncing`. Máy chủ khởi động lại mất ~1 phút.
 - Khoá bí mật (Claude API, bot Zalo, service account Google) nằm trong bảng `meta`, do quản trị dán trên giao diện.
+- **Tệp Đào tạo** (`app/training.py`): video / tài liệu học nằm ở `<thư mục DB>/training` (VPS: `/opt/lbglobal/data/training`, trong container
+  `/app/data/training`), tên trên đĩa là chuỗi ngẫu nhiên, tối đa 2 GB / tệp; chỉ thông tin (bảng `training_courses`, `training_items`) đi theo DB.
+  Không lên Postgres, và theo thiết kế **không nằm trong gói tệp hằng ngày** của `lb-backup.sh` (gói DB + `files/`; script không có trong repo —
+  kiểm lại trên VPS): muốn giữ video thì sao lưu riêng thư mục này, nhớ dung lượng (giữ 14 ngày × số GB). Bản thử chép DB từ bản thật về thì tài
+  liệu vẫn hiện nhưng tệp báo "Tệp không còn trên máy chủ". Bộ tự cập nhật `lb-v3` (đang tắt) chép cả `data/` mỗi lần deploy → bật lại thì để ý ổ đĩa.
 
 ## 6. Phân quyền (`app/main_auth.py`)
 
@@ -90,7 +95,9 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   Công cụ ngoại vi); trang Nhân sự theo phòng HCNS; trang OKR hiện chỉ quản trị.
 - **Quyền thao tác** (`PERMS`): `manage` (quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, bảng giá…), `event_edit`,
   `task_all` (xem việc mọi người — BGĐ), `work_assign`, `work_manage` (quản lý giao việc của phòng), `cashbook_all`,
-  `wf_manage`, `export`, `sync`.
+  `wf_manage`, `export`, `sync`, `training_manage` (Đào tạo: tạo khoá học, đăng / sửa / xoá tài liệu — mặc định BGĐ, quản trị).
+- **Trang Đào tạo** (`training`): mọi nhóm quyền có sẵn (kể cả nhóm tự tạo, bước nâng cấp `training_page_v1` — dấu có trong
+  `backup.SETTING_KEYS`); quản trị bỏ tích ở Phân quyền thì khởi động lại không tự thêm lại.
 - **Quy trình và Bài Học**: ô Quy trình (`workflow`) chỉ có hiệu lực khi quản trị bật ở Cài đặt → Phân quyền (khoá meta `wf_access` = `on`,
   API `/api/wf/access`: xem trước ai bị ảnh hưởng, bật, quay lại cách cũ). Chưa bật: mọi tài khoản vào được, phòng BGD tự xem mọi phiếu như trước.
   Bài Học không theo ô này: tài khoản nào cũng gửi được bài và xem bài của mình (`pages_for` bỏ qua `/api/wf/lessons`), nhóm không tích thì menu chỉ có mục Bài Học.
@@ -143,6 +150,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Nhân sự (`hrm`) | hrm.py | Hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ |
 | | Sự kiện (`events`) | events.py | Quy trình sự kiện liên phòng ban, khách sau sự kiện |
 | | Quy trình (`workflow`) | workflow.py, wf_base.py, base.py | Pipeline kéo thả song song Base Workflow (QT Xử lý đơn hàng); ngăn chi tiết phiếu, Báo cáo, Bài Học (`lessons*.py`: đợt góp bài và bài ngoài đợt; ý theo 3 nhóm, nháp tự lưu ở `lessons_form.py`; liên kết quy trình / bước, sự kiện, việc chung ở `lessons_link.py`, che tên theo quyền người xem; xử lý từng ý không cần LB AI ở `lessons_review.py`: ghi nhận, hỏi bổ sung (`ls_replies`), trùng, đề nghị cải tiến, không áp dụng; ý đã xét thành lưu ý ở đúng bước hoặc đề nghị sửa / tạo quy trình chờ BA (`ls_proposals`, không tự sửa quy trình); BA tiếp nhận → làm → hoàn thành, hoãn hoặc từ chối, đóng đề nghị khác với đã áp dụng thực tế; người góp ý thấy kết quả và số ý được áp dụng ở `lessons_report.py`; số kết quả ở Báo cáo đợt lấy từ `lessons_review.results`; người quản lý đọc và xét ngay trong bài ở mục Bài gửi, BA có mục Đề nghị quy trình; `lessons_share.py`: Thư viện chung (`ls_shares`), Hữu ích (`ls_useful`), thêm ý vào cuối ô bài học của sự kiện (`ls_to_event`, cần quyền sửa sự kiện), báo người góp một lần khi xét xong cả bài (`ls_told`)). Mọi lệnh sửa phiếu phải gửi `rev`, ghi qua `_tx` / `_update`: hai người cùng thao tác thì chỉ một người được nhận |
+| | Đào tạo (`training`) | training.py | Tài liệu học theo khoá (`training_courses` → `training_items`, thứ tự đổi bằng ↑ ↓, chuyển tài liệu sang khoá khác): video / âm thanh / PDF / Word / Excel / PowerPoint / ảnh / tệp nén tải lên máy chủ (tối đa 2 GB / tệp, đuôi khác như exe, html, svg bị chặn), hoặc link ngoài (chỉ http / https). Ai có trang cũng xem và tải về; tạo khoá, đăng / sửa / xoá cần `training_manage` (kiểm ở máy chủ). **Tải lên từng khúc 8 MB**: `PUT /api/training/upload` (bắt đầu, kiểm loại / cỡ / chỗ trống: ổ phải còn ≥ cỡ tệp + 2 GB, trừ phần các lượt đang dở) → `PUT /api/training/upload/{uid}?offset=` (thân thô, ghi thẳng vào `<uid>.part` bằng `request.stream()` — không qua `/tmp`, không cần python-multipart; lệch offset → 409 kèm `received`; 30 giây không thêm byte → 408) → `POST …/finish` (đủ cỡ thì đổi tên + tạo tài liệu); huỷ `DELETE …/{uid}`; lượt bỏ dở quá 24 giờ tự dọn lúc có lượt mới. Bắt đầu / khúc / huỷ dùng PUT / DELETE để không sinh sự kiện live và lần sao lưu cho mỗi khúc. **Xem / tải** `GET /api/training/file/{id}` (+HEAD): `FileResponse` của Starlette có Range 206 (tua video, iPhone phát được), lớp `_Media` ngừng đọc tệp khi người xem ngắt; chỉ video / âm thanh / PDF / ảnh png·jpg·gif·webp mở xem ngay, loại khác luôn tải về; `?dl=1` tải về với tên gốc (`filename*` UTF-8); `nosniff`. Giao diện: `#training` / `#training?k=ID` (mở khoá bằng `history.pushState`), hàng đợi tải lên vẫn chạy khi chuyển trang, đang tải thì chặn tải lại trang (`state.dtUp` trong `appCanReload`, `beforeunload`). Trợ lý ảo đọc qua `crm_view` trang `dao_tao` |
 | | Đề xuất (`request`) | request.py, request_pay.py | Đề xuất theo mẫu và chuỗi duyệt; mẫu có nháp / phiên bản, đề xuất giữ bản chụp lúc gửi; danh mục tài khoản nguồn chi và quy tắc VAT / ngưỡng bật riêng từng mẫu |
 | Kho & hàng hoá | Kho (`pack`) | kho.py | Tồn theo kho, quét mã đóng hàng / giao vận chuyển |
 | | Hàng nhanh / chậm (`products`) | reports.py | Bán nhanh/chậm, hàng độc quyền mới/cũ, cận date, tồn lâu |
@@ -222,7 +230,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   khoá trang.
 - **Mọi hàm đều toàn cục** → kiểm tra trùng tên trước khi thêm (`tests/test_frontend.py` bắt trùng và chạy `node --check`).
   Tiền tố ví dụ: `ts…` bảng công, `wk…` giao việc, `hm…` nhân sự, `hr…` báo cáo nhân sự ngày, `tdo…` to-do, `bn…` banner,
-  `kps…` KPI chấm điểm, `xtop…` khách mục tiêu, `prc…` giá riêng, `okr…` OKR.
+  `kps…` KPI chấm điểm, `xtop…` khách mục tiêu, `prc…` giá riêng, `okr…` OKR, `dt…` đào tạo.
 - Tiện ích dùng chung: `api(path, {method, body, quiet, done})` (có bộ nhớ tạm cho GET, POST xoá bộ nhớ), `topbar()` +
   `bindTopbar()` (lọc ngày / sale / xuất Excel), `qs()` (tham số from/to/sale), `evModal()` / `closeModal()`, `toast()`,
   `chart()` / `pieChart()` (Chart.js), `sortable()`, `fUpload()` (nén ảnh trước khi tải), `hasPg()`, `can()`, `isMgr()`.
@@ -245,7 +253,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
 | Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale), `gift_rules` (luật hàng tặng đọc từ sheet, theo phiên bản), `gift_fixes` (sửa tay luật hàng tặng) |
 | Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `kpi_plan` (trọng số / chỉ tiêu chung / trần theo tháng), `kpi_close` (bản chốt KPI tháng), `kpi_close_log` (nhật ký chốt / mở lại), `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
-| Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools` |
+| Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools`, `training_courses`, `training_items` (tệp ở thư mục `training/`, xem mục 5) |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |
 | Đề xuất | `rq_groups`, `rq_requests`, `rq_log`, `rq_files`, `rq_versions`, `rq_drafts`, `rq_rounds`, `rq_changes`; tài khoản nguồn chi ở `meta` khoá `rq_accounts` (không để ở bảng: trợ lý ảo đọc được bảng) |
 | OKR | `okr_*` |

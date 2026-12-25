@@ -583,6 +583,13 @@ CREATE TABLE IF NOT EXISTS hr_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, nam
   self_eval INTEGER DEFAULT 1, need_mgr INTEGER DEFAULT 1, kpi_weight REAL DEFAULT 0, deadline TEXT, created TEXT, created_by TEXT);
 CREATE TABLE IF NOT EXISTS hr_review_items (id INTEGER PRIMARY KEY AUTOINCREMENT, review_id INTEGER, profile_id INTEGER, username TEXT, reviewer TEXT,
   self TEXT, mgr TEXT, self_at TEXT, mgr_at TEXT, status TEXT, score REAL, rank TEXT, kpi REAL, final_note TEXT, updated TEXT);
+-- Đào tạo (app/training.py): khoá học → tài liệu. kind: video | file (tệp ở <thư mục DB>/training/<file_id>, tên gốc ở name) | link (url ngoài)
+CREATE TABLE IF NOT EXISTS training_courses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, note TEXT, position INTEGER DEFAULT 0,
+  created TEXT, created_by TEXT, updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS training_items (id INTEGER PRIMARY KEY AUTOINCREMENT, course_id INTEGER, kind TEXT, title TEXT, note TEXT,
+  position INTEGER DEFAULT 0, file_id TEXT, name TEXT, mime TEXT, bytes INTEGER, url TEXT, created TEXT, created_by TEXT, created_name TEXT,
+  updated TEXT, updated_by TEXT);
+CREATE INDEX IF NOT EXISTS ix_training_items ON training_items(course_id, position);
 
 -- Thao tác trợ lý soạn sẵn, chờ người dùng bấm Xác nhận (app/ai_act.py)
 -- Bản tin sáng của trợ lý (app/ai_brief.py): mỗi người nhận một bản / ngày (bấm "Tạo lại" thì thêm bản mới)

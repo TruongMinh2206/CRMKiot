@@ -59,6 +59,8 @@ app.include_router(gifts.router)
 app.include_router(events.router)
 from . import files  # noqa: E402
 app.include_router(files.router)
+from . import training  # noqa: E402
+app.include_router(training.router)
 app.include_router(tools.router)
 app.include_router(work.router)
 app.include_router(rooms.router)
