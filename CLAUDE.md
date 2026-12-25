@@ -62,8 +62,10 @@ python -m pytest -q          # bộ kiểm tra trong tests/ – mỗi bài chạ
   - Bộ tự cập nhật `lb-v3.timer` (`/opt/lbglobal/v3`) đang **tắt** — chỉ bật khi người dùng đồng ý. Khởi động lại chỉ vài giây, dữ liệu giữ nguyên.
   - Biến môi trường ở `/opt/lbglobal/crm.env` (chỉ root đọc, người dùng tự dán). `SECRET_KEY` **không được đổi**: mật khẩu băm bằng `sha256(SECRET_KEY + mật khẩu)`.
   - Mở `crm.db` bằng root (sqlite3, python) sẽ sinh `-wal`/`-shm` thuộc root → CRM báo "readonly database". Đọc DB bằng `docker exec`, hoặc `chown -R 10001:10001 /opt/lbglobal/data` sau đó.
-- **Sao lưu VPS**: `/usr/local/sbin/lb-backup.sh` (SQLite Online Backup + `integrity_check`, chạy bằng UID 10001), cron `/etc/cron.d/lb-crm-backup`:
-  12:30 chỉ DB, 23:30 DB + tệp đính kèm, vào `/opt/lbglobal/backups` (giữ 14 ngày, có `SHA256SUMS`), nhật ký `/opt/lbglobal/logs/backup.log`. Chưa có bản ngoài VPS.
+- **Sao lưu VPS**: cron `/etc/cron.d/lb-crm-backup` gọi `/usr/local/sbin/lb-verify-backup` (kiểm ổ trống, chạy `lb-backup.sh` — SQLite Online Backup bằng
+  UID 10001 — rồi xác minh SHA-256 + khôi phục thử): 05:30, 11:30, 17:30 chỉ DB, 23:30 DB + tệp đính kèm, vào `/opt/lbglobal/backups` (giữ 14 ngày,
+  `SHA256SUMS`), nhật ký `/opt/lbglobal/logs/backup.log`. Video Đào tạo: liên kết cứng ở `backups/training` (không tốn thêm ổ, tài liệu đã xoá giữ 30 ngày).
+  Theo dõi: `lb-monitor.timer` (mỗi phút: CPU / RAM / ổ, HTTPS, hạn sao lưu), `lb-maintain.timer` (hằng tuần dọn cache build). Chưa có bản ngoài VPS.
 - **Chế độ thử** (`config.TEST_MODE`, `detect_test_mode`): bật khi `CRM_ENV=test`, hoặc khi chạy trên Render mà không đặt `CRM_ENV=prod`
   (không đoán theo nhánh). **Không** ghi sao lưu Postgres (`backup.can_write`), không gửi / đổi webhook bot Zalo (`camnghi._zalo`), không ghi Google Sheet (`gsheet._client`),
   không gửi thông báo đẩy (`push.send`), ảnh tải lên chỉ lưu ổ đĩa, không tự đồng bộ KiotViet / gửi bản tin sáng / bản tin việc cần làm 8h; trang có dải "BẢN THỬ".
