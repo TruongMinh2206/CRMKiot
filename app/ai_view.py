@@ -16,8 +16,18 @@ from .main_auth import COOKIE
 # khoá: (đường dẫn API, mô tả, tham số được phép)
 VIEWS = {
     # --- Bán hàng & khách
-    "tong_quan": ("/api/overview", "Trang Tổng quan: doanh thu, số đơn, số khách, khách mới trong kỳ, so kỳ trước", ["from", "to", "sale"]),
-    "canh_bao_tong_quan": ("/api/alerts", "Cảnh báo đầu ngày ở trang Tổng quan (nợ quá hạn, cận date, hết hàng, khách ngừng mua…)", []),
+    "tong_quan": ("/api/overview", "Số tổng hợp nhanh trong kỳ (API cũ của Tổng quan): doanh thu, số đơn, số khách, khách mới tạo trên KiotViet, "
+                  "so kỳ trước; việc chăm sóc khách hôm nay / quá hạn — trang Tổng quan hiện xem ở tong_quan_kinh_doanh", ["from", "to", "sale"]),
+    "tong_quan_kinh_doanh": ("/api/dash/business", "Tab Kinh doanh ở Tổng quan: kết luận nhanh, doanh số / khách có mua / mua lần đầu / tiến độ "
+                             "chỉ tiêu tháng / nợ quá hạn (+ thu nợ, top khách nợ quá hạn) so kỳ trước cùng số ngày, theo team → sale, đánh giá "
+                             "Phát triển / Ổn định / Cần chú ý kèm lý do", ["from", "to", "sale"]),
+    "tong_quan_con_nguoi": ("/api/dash/people", "Tab Con người ở Tổng quan (BGĐ / quản trị): KPI từng phòng và từng người tháng ym so tháng "
+                            "trước — KPI tổng hợp sale theo team, KPI năng suất / KPI tháng các phòng nội bộ, việc quá hạn, chuyên cần, đánh giá "
+                            "kèm lý do", ["ym"]),
+    "tong_quan_con_nguoi_ca_nhan": ("/api/dash/person", "Chi tiết KPI một người: kind = sale (who = tên sale) | work (who = tài khoản)",
+                                    ["ym", "kind", "who"]),
+    "canh_bao_tong_quan": ("/api/alerts", "Cảnh báo đầu ngày (nợ quá hạn, cận date, hết hàng, khách ngừng mua…) — không còn hiện trên trang "
+                           "Tổng quan, chỉ trợ lý đọc", []),
     "bang_doanh_so": ("/api/board", "Bảng doanh số theo sale / team như file kế toán: khách sếp / khách sale, nhóm hàng, chỉ tiêu, % KPI, ĐẠT/K ĐẠT, so kỳ trước",
                       ["from", "to", "basis", "weekly"]),
     "kpi_sale": ("/api/kpi", "KPI sale theo tháng: chỉ tiêu doanh số / khách mới / khách mua, % đạt, dự báo cuối tháng, xếp hạng", ["ym"]),
@@ -268,7 +278,21 @@ def run(cookie, page=None, params=None, id=None, find=None, limit=None, fields=N
 
 
 SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ số tính thế nào; số liệu cụ thể thì luôn tra crm_view hoặc công cụ khác):
-- Tổng quan: doanh thu, đơn, khách trong kỳ + cảnh báo đầu ngày. Bảng doanh số: như file Excel của kế toán — theo sale / team, tách khách sếp / khách sale,
+- Tổng quan có 2 tab con. Kinh doanh (tong_quan_kinh_doanh; ai có trang Tổng quan, theo phạm vi xem): kết luận nhanh, doanh số, chỉ tiêu tháng
+  (Σ thực tế ÷ Σ chỉ tiêu các sale có chỉ tiêu, tháng đang chạy so % thời gian đã qua, dự kiến cuối tháng), khách có mua + mua lần đầu, nợ quá hạn
+  so cuối tháng trước (thu nợ, top khách nợ), thu − chi; bảng theo team → sale so kỳ trước cùng số ngày — doanh số team / sale tính trên khách
+  đang phụ trách cho cả hai kỳ (chia lại khách không làm tăng giả), dòng "khách lẻ / chưa gán sale / khách đã khoá" để tổng khớp số công ty.
+  Con người (tong_quan_con_nguoi, chi tiết một người tong_quan_con_nguoi_ca_nhan; chỉ BGĐ / quản trị): theo tháng so tháng trước — Kinh doanh
+  chấm bằng KPI tổng hợp theo team (chỉ số chính: doanh số so chỉ tiêu; tháng đang chạy từ ngày 5 so tiến độ thời gian, ≥ 100% tốt, dưới 90% xấu,
+  không so điểm tạm tính với tháng đã chốt; nhóm KPI chấm điểm lệch từ 5 điểm, trưởng nhóm không so phần này vì to-do tự ĐẠT từ 22/12/2026),
+  phòng nội bộ bằng KPI năng suất (lệch từ 5 điểm; + KPI tháng nếu phòng có chỉ tiêu tuần), việc quá hạn (từ 2 việc và nhiều hơn cuối tháng trước
+  là xấu), % đúng hạn (lệch từ 10 điểm), chuyên cần nếu xem được bảng công (nghỉ không phép từ 1 ngày, đi muộn từ 3 lần và nhiều hơn cùng kỳ).
+  Mỗi tín hiệu +1 / −1 (▲ tốt lên, ▼ xấu đi, • ghi chú không chấm); từ +2 Phát triển, từ −2 Cần chú ý (chỉ số chính ngược chiều thì không),
+  còn lại Ổn định; Chưa đủ số khi chưa có việc / khoán dưới 16 giờ / KPI sale phủ dưới 50% trọng số. Không chấm giảm KPI năng suất khi tháng
+  nhiều ngày lễ hơn, người đó nghỉ phép nhiều hơn hoặc còn từ 8 giờ việc chờ duyệt; không chấm tăng khi phòng không cần duyệt mà hơn nửa giờ là
+  việc tự tạo. Team ở tab Kinh doanh: doanh số khách ±5% và 5 triệu, khách có mua ±5% và 3 khách, khách mới tự phát triển lệch từ 2, nợ quá hạn
+  ±5% và 5 triệu (tăng là xấu), tiến độ chỉ tiêu; từng sale chấm như Chia khách.
+- Bảng doanh số: như file Excel của kế toán — theo sale / team, tách khách sếp / khách sale,
   nhóm hàng thường / độc quyền mới / độc quyền cũ / tồn lâu – cận date, % KPI và ĐẠT / K ĐẠT; mặc định tính "như kế toán" (khách sale theo người bán
   trên hoá đơn, khách sếp theo sale phụ trách; hàng trả chỉ trừ ở khách sếp).
 - KPI sale: chỉ tiêu theo tháng (doanh số, khách mới, khách mua), % đạt, dự báo. Khách "ngừng mua" = quá số ngày cài đặt (mặc định 90) không mua.

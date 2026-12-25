@@ -102,6 +102,10 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,
   HCNS, Trưởng phòng, Leader Kho… (quản trị thêm / sửa vai trò trong Cài đặt → Phân quyền).
 - `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
+- Tổng quan 2 tab: `/api/dash` thuộc trang `overview`; tab Con người (`/api/dash/people`, `/api/dash/person`) chỉ quản trị / `task_all`.
+  `dash.py` gọi thẳng hàm của nguồn nên tự kiểm lại quyền từng phần: công nợ (cả thu nợ, top khách nợ) cần trang `debts`, chỉ tiêu / KPI sale
+  cần trang `kpi` (dòng lọc bằng `allowed()`), đánh giá từng sale cần trang `sales`, chuyên cần + dòng nhân sự cần `timesheet.mgr`, KPI tháng
+  qua `wkgoal._dept` bằng chính người xem, chi tiết một người phòng nội bộ cần `work._mgr_of`.
 - Thêm trang mới: thêm vào `PAGES` (máy chủ) + `PAGES`/`NAV_GROUPS` (giao diện) + `API_PAGES` + một bước nâng cấp
   "một lần" cấp trang cho các vai trò phù hợp.
 
@@ -111,7 +115,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 
 | Nhóm | Trang (khoá) | Máy chủ | Nội dung chính |
 |---|---|---|---|
-| — | Tổng quan (`overview`) | main.py, reports.py | Việc hôm nay + các khối có viền màu riêng: Bán hàng, Công nợ (tỉ lệ nợ / doanh số, trong hạn – quá hạn, theo sale → từng khách), Sổ quỹ, Công việc |
+| — | Tổng quan (`overview`) | dash.py (`/api/dash/*`, chỉ đọc), reports.py, main.py | 2 tab con (`#overview` · `#overview?tab=nguoi`, đổi tab bằng `history.replaceState`). **Kinh doanh** (`/api/dash/business`, ai có trang Tổng quan, máy chủ lọc theo phạm vi; mặc định): kết luận nhanh 3–5 dòng, ô số có ▲▼ + số kỳ trước (doanh số, chỉ tiêu tháng so % thời gian đã qua + dự kiến cuối tháng, khách có mua + mua lần đầu, nợ quá hạn so cuối tháng trước + thu nợ trong kỳ + top 10 khách nợ quá hạn, thu − chi), bảng theo team → sale theo thứ tự Xếp team (doanh số khách đang phụ trách cho cả hai kỳ như Chia khách nên chia lại khách không làm tăng giả; nhóm khác không chấm: team Kế toán / Khác, tài khoản không phải sale, dòng "Khách lẻ / chưa gán sale / khách đã khoá" để tổng các dòng khớp ô Doanh số), mỗi team / sale Phát triển / Ổn định / Cần chú ý kèm lý do, 2 biểu đồ so kỳ trước, Công nợ chi tiết / Sổ quỹ thu gọn ở dưới. **Con người** (`/api/dash/people`, chi tiết một người `/api/dash/person`; chỉ quản trị / `task_all`): theo tháng so tháng trước — Kinh doanh theo team bằng KPI tổng hợp (đọc `kpi_total.report`, nhớ tạm 5–15 phút), các phòng nội bộ bằng KPI năng suất (+ KPI tháng nếu có chỉ tiêu tuần), việc quá hạn, % đúng hạn, chuyên cần (người xem được bảng công); bấm một người: từng mục KPI tháng này / tháng trước, 6 tháng KPI năng suất (tháng chưa có việc để trống; thêm đường KPI tháng nếu có chỉ tiêu tuần), việc quá hạn / chưa nhận, bảng công. Không bảng / khoá `meta` mới |
 | — | Khách mục tiêu (`top10`) | reports.exclusive_top | Top 10 khách theo từng thương hiệu độc quyền và tổng; khách × thương hiệu; thiết lập thương hiệu ẩn/hiện, nhóm ĐQ mới/cũ |
 | — | Mục tiêu OKR (`okr`) | okr.py, okr_weekly.py, okr_score.py | OKR công ty → phòng → cá nhân, check-in tuần, review 1-1 (đang chạy thử, chỉ quản trị) |
 | — | Bảng doanh số (`board`) | extras.py, reports.sales_board / new_customer_rev, sheet_export.py, gsheet.py | Bảng doanh số khách sếp / khách sale theo mẫu kế toán, xuất Google Sheet; **Bán cho KH mới** = mọi hoá đơn của khách sale trong tháng khách là khách mới — tháng mua lần đầu, hoặc tháng quay lại sau hơn 6 tháng nghỉ mà người bán khác bán (`reports.new_months_cte`; xét theo tháng của từng hoá đơn, xem tuần / quý đều đúng) |
@@ -168,6 +172,23 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   hoặc theo nhóm khách KiotViet — thuộc nhiều nhóm thì lấy bảng rẻ nhất).
 - **Bộ nhớ đệm báo cáo** `_RC`: 120 giây theo từng tài khoản; mọi thao tác ghi xoá bộ đệm. Kiểm tra số sau khi ghi thì thêm
   `?_=timestamp`.
+- **Đánh giá Phát triển / Ổn định / Cần chú ý ở Tổng quan** (`dash.team_eval`, `dash.sale_eval`, `dash.work_eval` — hàm thuần, ghi nguyên văn ở mục
+  "Cách chấm" của trang): mỗi tín hiệu so kỳ trước +1 / −1 (lý do bắt đầu bằng ▲ tốt lên, ▼ xấu đi, • ghi chú không chấm); tổng từ +2 mà chỉ số
+  chính không giảm: Phát triển; từ −2 mà chỉ số chính không tăng: Cần chú ý; còn lại Ổn định; Chưa đủ số khi thiếu số.
+  - Team (tab Kinh doanh, kỳ trước = cùng số ngày ngay trước): doanh số khách đang phụ trách (chỉ số chính) ±5% và 5 triệu, khách có mua ±5% và
+    3 khách, khách mới tự phát triển lệch từ 2, nợ quá hạn so cuối tháng trước ±5% và 5 triệu (tăng là xấu), chỉ tiêu tháng = Σ thực tế ÷ Σ chỉ tiêu
+    (tháng đang chạy từ ngày 5: đạt từ 100% tiến độ thời gian tốt, dưới 90% xấu; tháng đã qua từ 100% tốt, dưới 80% xấu). Từng sale: như Chia khách.
+    Kết luận nhanh cấp công ty: doanh số / nợ quá hạn ±5% và 10 triệu.
+  - Sale (tab Con người, theo tháng): chỉ số chính doanh số so chỉ tiêu (như trên); KPI tổng hợp ±5 điểm chỉ khi tháng đã qua (tháng đang chạy là
+    tạm tính, không so với tháng đã chốt); nhóm KPI chấm điểm ±5 điểm, trưởng nhóm không so phần này (to-do tự ĐẠT từ `todo.LEAD_AUTO_FROM`);
+    Chưa đủ số khi chưa có điểm hoặc độ phủ dưới 50% trọng số.
+  - Phòng nội bộ: KPI năng suất (chỉ số chính, cùng định nghĩa mọi phòng nên so được giữa các phòng) ±5 điểm, cả hai tháng cần khoán từ 16 giờ và
+    có việc — không chấm giảm khi tháng nhiều ngày lễ hơn (tính theo phần ngày làm, khoán không trừ lễ), người đó nghỉ phép / không lương nhiều
+    hơn từ 1 ngày, hoặc còn từ 8 giờ chờ duyệt; không chấm tăng khi phòng không cần duyệt mà hơn nửa giờ đã duyệt là việc tự tạo. Việc quá hạn
+    đang mở (từ 2 và nhiều hơn cuối tháng trước: xấu; cuối tháng trước từ 2, nay hết: tốt), % đúng hạn ±10 điểm (mỗi tháng từ 3 việc đã duyệt),
+    KPI tháng ±5 điểm. Trung bình phòng bỏ người chưa có việc.
+  - Chuyên cần (chỉ người xem được bảng công, tối đa −1): nghỉ không phép từ 1 ngày, hoặc đi muộn từ 3 lần và nhiều hơn cùng số ngày đầu tháng
+    trước; chỉ đếm ngày có giờ vào và ngày HCNS ghi KP nên chưa nhập file chấm công không làm điểm xấu đi.
 
 ## 9. Giao diện (`app/static/index.html`)
 

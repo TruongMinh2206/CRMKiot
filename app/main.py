@@ -28,7 +28,7 @@ from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, t
 import time as _time  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 _RC, RC_TTL = {}, 120
-RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board", "/api/kpi/suggest")
+RC_PATHS = ("/api/report/", "/api/overview", "/api/alerts", "/api/debts", "/api/board", "/api/kpi/suggest", "/api/dash")
 
 
 @app.middleware("http")
@@ -89,6 +89,8 @@ app.include_router(lessons_report.router)
 app.include_router(notify.router)
 from . import request as rq  # noqa: E402
 app.include_router(rq.router)
+from . import dash  # noqa: E402
+app.include_router(dash.router)
 
 
 def sale_scope(user, sale):

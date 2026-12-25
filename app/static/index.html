@@ -1077,6 +1077,32 @@ tr.bnpick td{background:color-mix(in srgb,var(--brand) 9%,var(--surface))}.bnhin
 .ddt .ddcust td{font-size:14px}
 .ddcar{display:inline-block;width:14px;color:var(--text-2)}
 @media(max-width:760px){.ddleg{grid-template-columns:repeat(2,1fr)}.ovblk{padding:12px 10px 14px}}
+/* Tổng quan 2 tab (Kinh doanh .ovk-* · Con người .ovp-*): kết luận nhanh, ô số so kỳ trước, bảng theo team, khối từng phòng */
+.ovk-head{margin:-4px 0 12px}
+.ovk-concl{margin-bottom:14px;padding-top:12px;padding-bottom:12px}.ovk-concl h3{margin:0 0 8px}
+.ovk-concl ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}.ovk-concl li{display:flex;gap:10px;align-items:baseline;line-height:1.45}.ovk-concl a{white-space:nowrap}
+.ovk-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--s1)}.ovk-concl li.good .ovk-dot{background:var(--good)}.ovk-concl li.bad .ovk-dot{background:var(--bad)}.ovk-concl li.warn .ovk-dot{background:var(--warn)}
+.ovk-tiles .tile .d{line-height:1.6}.ovk-tiles .delta{white-space:nowrap}.ovk-tiles .tile .v small{font-size:14px;font-weight:600;color:var(--muted)}
+.prog.ovk-prog{position:relative;height:6px;min-width:72px;margin:5px 0 2px}.prog.ovk-prog.lg{height:10px;margin:2px 0 6px}
+.ovk-prog>b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text)}.ovk-prog>i.nil{background:var(--s1)}
+tr.ovk-grp td{background:var(--surface-2)}tr.ovk-grp.ovk-oth td{background:transparent;color:var(--text-2)}.ovk-tt .delta{white-space:nowrap}
+td.ovk-why{white-space:normal;min-width:180px}
+.ovk-more{margin-top:14px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:0 14px}
+.ovk-more>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:12px 0;font-weight:700;list-style:none}.ovk-more>summary::-webkit-details-marker{display:none}
+.ovk-more>summary::after{content:'▸';margin-left:auto;color:var(--muted)}.ovk-more[open]>summary::after{content:'▾'}.ovk-more>summary .small{font-weight:500}
+.ovk-more[open]{padding-bottom:14px}.ovk-more>summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:var(--r-sm)}
+.ovk-more #ovCash>.ovsec{margin-top:0}.ovk-more #ovCash>.ovsec>h2{display:none}
+.ovk-links{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 0;font-size:14px}
+.ovk-wl{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:14px}.ovk-wl li{display:flex;gap:7px;align-items:baseline}
+.ovk-g{flex:none;font-weight:700;color:var(--muted)}.ovk-g.good{color:var(--good)}.ovk-g.bad{color:var(--bad)}
+[data-ovkey]:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.ovp-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}.ovp-body>.card{margin:0}
+.ovp-box{min-width:0;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:12px 14px}.ovp-box h3{margin:0 0 10px;display:flex;align-items:center;gap:8px}.ovp-box h3 .x{margin-left:auto;font-weight:400;font-size:13.5px;color:var(--muted)}
+.ovp-att h3{margin-bottom:6px}.ovp-att .hoevi{display:block}
+.ddbar.ovp-tbar{height:10px;margin:6px 0}
+.ovp-leg{display:flex;flex-wrap:wrap;gap:2px 10px}.ovp-leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.ovp-leg i{display:inline-block;width:9px;height:9px;border-radius:3px}
+@media(max-width:1100px){.grid.ovk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ovp-body{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.ovk-more{padding:0 10px}.ovk-more>summary{padding:10px 0}.ovk-concl{padding-top:10px;padding-bottom:10px}.ovp-box{padding:10px}.ovp-box td.name{min-width:110px}}
 /* Quy trình: mục con ở menu trái, danh sách quy trình, việc của tôi */
 .navgrp{display:flex;align-items:center;gap:2px}.navgrp>a.item{flex:1;min-width:0}.navgrp>a.item.active.open{background:none;color:var(--text)}
 .navtg{all:unset;box-sizing:border-box;flex:none;width:28px;height:30px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}.navtg:hover{background:var(--surface-2);color:var(--text)}.navtg:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
@@ -1315,7 +1341,7 @@ async function refreshSync(){try{const s=await api('/status?lite=1');const el=$(
 const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu) · #workflow/trang-con (wfRoute)
 window.addEventListener('hashchange',()=>{if(LIVE.newVer&&hashPage()!==state.page&&appCanReload(true))return appReload();state._keepY=0;pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
 // Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) để không lẫn sang người sau
-async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.lsTd=[];API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),canPage('workflow')?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
+async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),canPage('workflow')?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
 
 // ============================================================================
 // Pages
@@ -1329,30 +1355,258 @@ async function loadPage(){setTimeout(warm,1500);if(!state._soft){liveChip(false)
   try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
   if(state._keepY&&!state._soft){const y=state._keepY;state._keepY=0;requestAnimationFrame(()=>scrollTo(0,y))}}
 
-async function overview(){
-  const d=await api('/overview?'+qs());const s=d.summary;const m=$('#main');
-  const sec=(k,ico,title,sub,right,body)=>`<section class="ovblk ov-${k}"><div class="ovsec"><h2><span class="ovico">${ic(ico)}</span>${title}</h2><span class="small muted">${sub}</span><span style="flex:1"></span>${right}</div>${body}</section>`;
-  m.innerHTML=topbar('Tổng quan')+`<div id="ovLs"></div>
-  <div class="card ovtoday">${ic('tasks')}<b>Việc của bạn hôm nay</b><span>${fmt(d.tasks_today??0)} việc</span>${d.tasks_overdue?`<span class="tag bad">${d.tasks_overdue} việc quá hạn</span>`:'<span class="small muted">không có việc quá hạn</span>'}<span style="flex:1"></span>${canPage('tasks')?'<a class="btn small" href="#tasks">Mở việc</a>':''}</div>
-  ${sec('sales','trend','Bán hàng',`doanh số, hoá đơn, khách mua · ${dmy(state.from)} → ${dmy(state.to)}`,canPage('sales')?'<a href="#sales">khách theo sale ›</a>':'',`<div class="grid g4">
-    <div class="card tile"><h3>Doanh số</h3><div class="v"><span${catAttr(s.revenue,s.cats,s.revenue_prev,s.cats_prev)}>${fmtK(s.revenue)}</span></div><div class="d">${delta(s.revenue_growth)} so kỳ trước (${fmtK(s.revenue_prev)})</div></div>
-    <div class="card tile"><h3>Hoá đơn</h3><div class="v">${fmt(s.invoices)}</div><div class="d">${delta(s.invoices_prev?(s.invoices-s.invoices_prev)/s.invoices_prev*100:null)} · TB ${fmtK(s.invoices?s.revenue/s.invoices:0)}/HĐ</div></div>
-    <div class="card tile"><h3>Khách có mua</h3><div class="v">${fmt(s.customers)}</div><div class="d">${delta(s.customers_prev?(s.customers-s.customers_prev)/s.customers_prev*100:null)} · tổng ${fmt(s.total_customers)} KH</div></div>
-    <div class="card tile"><h3>Khách mới</h3><div class="v">${fmt(s.new_customers)}</div><div class="d">${delta(s.new_customers_prev?(s.new_customers-s.new_customers_prev)/s.new_customers_prev*100:null)} so kỳ trước (${fmt(s.new_customers_prev)})</div></div>
-  </div><div class="grid g2" style="margin-top:14px">
-    <div class="card"><h3>Doanh số theo ngày</h3><div class="chart pie"><canvas id="cDaily"></canvas></div></div>
-    <div class="card"><h3>Tỷ trọng doanh số theo sale ${canPage('sales')?'<span class="x"><a href="#sales">chi tiết</a></span>':''}</h3><div class="chart pie"><canvas id="cSale"></canvas></div></div>
-  </div>`)}
-  ${canPage('debts')?sec('debt','card','Công nợ','tỉ lệ công nợ / doanh số · trong hạn – quá hạn theo sale và từng khách','<span id="ovDebtYm"></span><a href="#debts">trang Công nợ ›</a>','<div id="ovDebt"><div class="empty">Đang tải…</div></div>'):''}
-  <div id="ovCash" class="ovblk ov-cash"></div><div id="ovWork" class="ovblk ov-work"></div>`;
-  bindTopbar();
-  lsTodo();ovCash();ovWork();
-  if(canPage('debts'))debtDash('ovDebt',{ym:state.ovDebtYm||'',slot:'ovDebtYm',onYm:v=>{state.ovDebtYm=v}});
-  chart('cDaily',{type:'bar',data:{labels:s.daily.map(x=>x.d.slice(8)+'/'+x.d.slice(5,7)),datasets:[{data:s.daily.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},
-    options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+s.daily[c.dataIndex].n+' HĐ'}}}})});
-  const sr=(await api('/report/sales?'+qs())).filter(r=>r.revenue>0).slice(0,12);
-  pieChart('cSale',sr.map(r=>r.sale),sr.map(r=>r.revenue),i=>fmt(sr[i].revenue)+' đ · '+sr[i].buying_customers+' KH có mua');
-}
+// ---- Tổng quan: 2 tab con — Kinh doanh (ai có trang Tổng quan; máy chủ lọc theo phạm vi) · Con người (BGĐ / quản trị) ----
+// Tab đang xem ở state.ov.tab; tab không mặc định ghi vào địa chỉ (#overview?tab=nguoi) bằng history.replaceState: không sinh 'hashchange', không
+// vẽ lại cả khung. Tháng / dòng đang mở cũng ở state.ov nên Tổng quan tự cập nhật (để yên ≥ 10 phút) vẫn giữ nguyên chỗ đang xem.
+const OV_TABS=[['kd','Kinh doanh','trend'],['nguoi','Con người','users']];
+function ovTabs(){return OV_TABS.filter(t=>t[0]==='kd'||isAdmin()||can('task_all'))}
+function ovParse(){const S=state.ov||(state.ov={tab:'kd',ym:'',open:{},other:0,more:{debt:state.user.scope!=='all'},dopen:{}});
+  if(S._h!==location.hash){S._h=location.hash;const t=new URLSearchParams(location.hash.split('?')[1]||'').get('tab');if(t)S.tab=t}
+  if(!ovTabs().some(t=>t[0]===S.tab))S.tab='kd';return S}
+function ovUrl(){const S=state.ov,h=S.tab==='kd'?'#overview':'#overview?tab='+S.tab;
+  if(state.page==='overview'&&location.hash!==h&&(S.tab!=='kd'||/[?&]tab=/.test(location.hash)))history.replaceState(null,'',h);S._h=location.hash}
+function ovTab(k){if(state.ov.tab===k)return;state.ov.tab=k;ovUrl();loadPage()}
+function ovTabBar(){const T=ovTabs(),on=state.ov.tab;return T.length<2?'':`<div class="tktabs" role="tablist" aria-label="Tổng quan">${T.map(([k,l,i])=>`<button role="tab" aria-selected="${on===k}" class="${on===k?'on':''}" onclick="ovTab('${k}')">${ic(i)}${l}</button>`).join('')}</div>`}
+async function overview(){const S=ovParse();ovUrl();return S.tab==='nguoi'?ovpLoad():ovkLoad()}
+// Có cập nhật từ người khác: chỉ hiện nút "Có cập nhật mới" khi khu vực đó có số trên tab đang xem
+function ovLive(a){return state.ov&&state.ov.tab==='nguoi'?!['tasks','customers','debts'].includes(a):!['work','ts','wkgoal'].includes(a)}
+// Dòng / ô bấm được ở Tổng quan (data-ovkey): Enter hoặc phím cách = bấm
+document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.hasAttribute&&t.hasAttribute('data-ovkey')){e.preventDefault();t.click()}});
+
+// ---- Tổng quan · Kinh doanh: kết luận nhanh, 3–5 ô số so kỳ trước, bảng theo team (bấm mở từng sale), 2 biểu đồ, công nợ / sổ quỹ thu gọn ----
+const OVK_EV={grow:['Phát triển','good','--good'],stable:['Ổn định','info','--s1'],warn:['Cần chú ý','bad','--bad'],na:['Chưa đủ số','','--border']};
+const OVK_LV={good:'Tốt lên',bad:'Xấu đi',warn:'Cần chú ý',info:'Ghi chú'};
+const ovkPc=v=>v==null?'–':(Math.round(v*10)/10).toLocaleString('vi-VN')+'%';
+const ovkMm=ym=>ym?String(ym).slice(5,7)+'/'+String(ym).slice(0,4):'';
+const ovkDate=s=>!s?'':s.slice(0,4)===iso(new Date()).slice(0,4)?dmy(s).slice(0,5):dmy(s);
+const ovkAt=s=>s?dmy(s).slice(0,5)+' '+String(s).slice(11,16):'';
+const ovkMain=d=>(d.groups||[]).filter(g=>g.kind==='team'||g.kind==='none');
+// ▲▼ so kỳ trước: % (mặc định) · o.pt: điểm (số 0–100) · o.abs: chênh lệch kèm đơn vị · o.inv: tăng là xấu (nợ, quá hạn, đi muộn) → tô đỏ
+function ovkDl(a,b,o={}){if(a==null||b==null)return '';let v,u;if(o.pt||o.abs){v=Math.round((a-b)*10)/10;u=o.pt?' điểm':' '+o.abs}else{if(!b)return a?`<span class="delta ${o.inv?'down':'up'}">mới có</span>`:'<span class="delta flat">không đổi</span>';v=Math.round((a-b)/Math.abs(b)*1000)/10;u='%'}return v?`<span class="delta ${(v>0)!==!!o.inv?'up':'down'}">${v>0?'▲':'▼'} ${Math.abs(v).toLocaleString('vi-VN')}${u}</span>`:'<span class="delta flat">không đổi</span>'}
+function ovkWhy1(st,why){const L=why||[];return (st==='warn'&&L.find(x=>x[0]==='▼'))||(st==='grow'&&L.find(x=>x[0]==='▲'))||L[0]||''}
+function ovkTag(st,why){const e=OVK_EV[st];return e?`<span class="tag ${e[1]}"${why&&why.length?` title="${esc(why.join('\n'))}"`:''}>${e[0]}</span>`:'<span class="muted">–</span>'}
+function ovkWl(L){return L&&L.length?`<ul class="ovk-wl">${L.map(x=>{const s=String(x),g=s[0],c=g==='▲'?'good':g==='▼'?'bad':g==='•'?'note':'';return `<li>${c?`<b class="ovk-g ${c}" role="img" aria-label="${c==='good'?'Tốt lên':c==='bad'?'Xấu đi':'Ghi chú'}">${g}</b><span>${esc(s.slice(1).trim())}</span>`:`<span>${esc(s)}</span>`}</li>`}).join('')}</ul>`:''}
+function ovkConcl(L){return L&&L.length?`<section class="card ovk-concl" aria-label="Kết luận nhanh"><h3>Kết luận nhanh</h3><ul>${L.map(c=>{const lv=OVK_LV[c.level]?c.level:'info';return `<li class="${lv}"><span class="ovk-dot" role="img" aria-label="${OVK_LV[lv]}"></span><span>${esc(c.text)}${c.href&&/^#[\w\/?=&%.-]*$/.test(c.href)?` <a href="${esc(c.href)}">xem ›</a>`:''}</span></li>`}).join('')}</ul></section>`:''}
+function ovkRules(L){return L&&L.length?`<details class="wkhow"${state.ov.more.rules?' open':''} ontoggle="state.ov.more.rules=this.open"><summary>Cách chấm</summary><ul>${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
+function ovkToday(d){const T=d.tasks;if(!T||T.who==='all')return '';return `<div class="card ovtoday">${ic('tasks')}<b>${T.who==='team'?'Việc của team hôm nay':'Việc của bạn hôm nay'}</b><span>${fmt(T.today||0)} việc</span>${T.overdue?`<span class="tag bad">${fmt(T.overdue)} việc quá hạn</span>`:'<span class="small muted">không có việc quá hạn</span>'}<span style="flex:1"></span>${canPage('tasks')?'<a class="btn small" href="#tasks">Mở việc</a>':''}</div>`}
+// Màu thanh chỉ tiêu: tháng đang chạy (từ ngày 5) so % đạt với % thời gian đã qua — ≥ 1 xanh, ≥ 0,9 vàng, còn lại đỏ; tháng đã qua ≥ 100% / ≥ 80%
+function ovkPcls(p,T){if(p==null||!T)return 'nil';if(T.current){if((T.days_passed||0)<5||!T.time_pct)return 'nil';const r=p/T.time_pct;return r>=1?'':r>=0.9?'mid':'low'}return p>=100?'':p>=80?'mid':'low'}
+function ovkCols(d){const K={tg:!!d.target,debt:!!d.debt,ev:!!d.eval||(d.groups||[]).some(g=>g.status)};K.n=3+K.tg+K.debt+K.ev;return K}
+async function ovkLoad(){const S=state.ov,nav=state._nav,cashOk=isAdmin()||can('cashbook_all')||can('manage');let d,cash;
+  try{[d,cash]=await Promise.all([api('/dash/business?'+qs()),cashOk?api('/cashbook/summary?'+qs(),{mute:true}).catch(()=>null):null])}
+  catch(e){if(e.message==='stale'||e.message==='401'||nav!==state._nav||state.page!=='overview'||!$('#main'))return;   // lỗi: vẫn giữ thanh tab để chuyển sang tab kia
+    $('#main').innerHTML=topbar('Tổng quan')+ovTabBar()+`<div class="card empty">Không tải được tab Kinh doanh: ${esc(e.message)}</div>`;bindTopbar();return}
+  if(nav!==state._nav||state.page!=='overview'||S!==state.ov||S.tab!=='kd'||!$('#main'))return;
+  state.ovkD=d;if(cash)state.ovCashD=cash;
+  $('#main').innerHTML=topbar('Tổng quan')+ovTabBar()+`<div id="ovLs">${canPage('workflow')?lsTodoHTML():''}</div>`+ovkToday(d)+ovkHtml(d,cash);
+  bindTopbar();ovkTeams();ovkCharts(d);
+  await Promise.all([lsTodo(),S.more.debt&&d.debt?ovkMore('debt',true):null,S.more.cash&&cash?ovkMore('cash',true):null,can('work_manage')&&!can('task_all')?ovWork():null])}
+function ovkHtml(d,cash){const P=d.period||{},S=state.ov,K=ovkCols(d),M=ovkMain(d),gr=(d.series||{}).gran,six=M.length<2&&!!d.debt&&(d.debt.series||[]).length>0;
+  const lk=[['board','#board','Bảng doanh số'],['sales','#sales','Khách theo sale'],['sales','#sales/handover','Chia khách'],['debts','#debts','Công nợ'],['kpi','#kpi','KPI sale']].filter(x=>canPage(x[0]));
+  const th=`<th>Team / sale</th><th class="r">Doanh số khách</th>${K.tg?'<th>Chỉ tiêu tháng</th>':''}<th class="r">KH có mua</th>${K.debt?'<th class="r">Nợ quá hạn</th>':''}${K.ev?'<th>Đánh giá</th>':''}`;
+  return `<p class="ovk-head small muted">Kỳ ${ovkDate(P.from)} → ${ovkDate(P.to)} · so với ${ovkDate(P.prev_from)} → ${ovkDate(P.prev_to)} (cùng số ngày ngay trước)${d.asof?' · số KiotViet lúc '+ovkAt(d.asof):''}${d.filtered?' · <b>đang lọc sale</b>':''}</p>
+  ${ovkConcl(d.conclusions)}${ovkTiles(d,cash)}
+  ${d.scope==='own'?ovkOwn(d):`<section class="ovblk ov-sales"><div class="ovsec"><h2><span class="ovico">${ic('users')}</span>${d.scope==='team'?'Team của bạn':'Theo team'}</h2><span class="small muted">doanh số của khách đang phụ trách, cùng một danh sách khách cho cả hai kỳ · bấm team để mở từng sale, bấm sale để xem chi tiết</span></div>
+   <div class="tablewrap"><table class="ovk-tt"><thead><tr>${th}</tr></thead><tbody id="ovkTb"></tbody></table></div></section>`}
+  <div class="grid${M.length>=2||six?' g2':''}" style="margin-top:14px">
+   <div class="card"><h3>Doanh số theo ${gr==='week'?'tuần':gr==='month'?'30 ngày':'ngày'} — kỳ này và kỳ trước</h3><div class="chart"><canvas id="ovkC1" role="img" aria-label="Biểu đồ doanh số kỳ này (cột) và kỳ trước (đường nét đứt)"></canvas></div></div>
+   ${M.length>=2?`<div class="card"><h3>Doanh số theo team — kỳ này và kỳ trước <span class="x">bấm cột để mở team</span></h3><div class="chart"><canvas id="ovkC2" role="img" aria-label="Biểu đồ doanh số khách của từng team, kỳ này và kỳ trước"></canvas></div></div>`
+    :six?`<div class="card"><h3>6 tháng gần nhất: doanh số và nợ quá hạn</h3><div class="chart"><canvas id="ovkC2" role="img" aria-label="Biểu đồ doanh số và nợ quá hạn 6 tháng gần nhất"></canvas></div></div>`:''}</div>
+  ${d.debt?`<details class="ovk-more ov-debt"${S.more.debt?' open':''} ontoggle="ovkMore('debt',this.open)"><summary><span class="ovico">${ic('card')}</span>Công nợ chi tiết <span class="small muted">tháng ${ovkMm(d.debt.ym)} · tỉ lệ nợ / doanh số, trong hạn – quá hạn theo team, sale và từng khách</span></summary><div id="ovDebt"></div></details>`:''}
+  ${cash?`<details class="ovk-more ov-cash"${S.more.cash?' open':''} ontoggle="ovkMore('cash',this.open)"><summary><span class="ovico">${ic('money')}</span>Sổ quỹ thu chi <span class="small muted">${cash.scope==='all'?'mọi phiếu thu / chi':'chỉ phiếu thu / chi của khách hàng'} · theo ngày, loại thu chi, chi nhánh</span></summary><div id="ovCash"></div></details>`:''}
+  ${can('work_manage')&&!can('task_all')?'<div id="ovWork" class="ovblk ov-work"></div>':''}
+  ${lk.length?`<p class="ovk-links"><span class="muted">Xem thêm:</span>${lk.map(x=>`<a href="${x[1]}">${x[2]} ›</a>`).join('')}</p>`:''}
+  ${ovkRules(d.rules)}`}
+function ovkTiles(d,cash){const C=d.company||{},T=d.target,D=d.debt,L=[];
+  const tile=(h,v,s,on,tt)=>`<div class="card tile${on?' ovclick':''}"${on?` role="button" tabindex="0" data-ovkey onclick="${on}"`:''}${tt?` title="${esc(tt)}"`:''}><h3>${h}</h3><div class="v">${v}</div><div class="d">${s}</div></div>`;
+  L.push(tile('Doanh số',`<span${catAttr(C.revenue,C.cats,C.revenue_p,C.cats_p)}>${fmtK(C.revenue)}</span>`,`${ovkDl(C.revenue,C.revenue_p)} (kỳ trước ${fmtK(C.revenue_p)})${C.returned?`<br>hàng trả ${fmtK(C.returned)}`:''}`));
+  if(T&&T.target>0)L.push(tile(`Chỉ tiêu tháng ${ovkMm(T.ym)}`,ovkPc(T.pct),`<div class="prog ovk-prog lg"><i class="${ovkPcls(T.pct,T)}" style="width:${Math.max(0,Math.min(100,T.pct||0))}%"></i>${T.current?`<b style="left:${Math.min(100,T.time_pct||0)}%"></b>`:''}</div>${T.current?`đã qua ${ovkPc(T.time_pct)} tháng · dự kiến ${ovkPc(T.forecast_pct)}`:T.prev&&T.prev.pct!=null?`${ovkDl(T.pct,T.prev.pct,{pt:1})} (tháng trước ${ovkPc(T.prev.pct)})`:'cả tháng'}<br>${fmt(T.n_sales)} sale có chỉ tiêu`,'',`Đạt ${fmtK(T.actual)} / chỉ tiêu ${fmtK(T.target)}${T.current&&T.forecast!=null?' · dự kiến cuối tháng '+fmtK(T.forecast):''}`));
+  else L.push(tile('Hoá đơn',fmt(C.invoices),`${ovkDl(C.invoices,C.invoices_p)} (kỳ trước ${fmt(C.invoices_p)})`));
+  L.push(tile('Khách có mua',fmt(C.buyers),`${ovkDl(C.buyers,C.buyers_p)} (kỳ trước ${fmt(C.buyers_p)})<br>mua lần đầu ${fmt(C.first)} (kỳ trước ${fmt(C.first_p)})`));
+  if(D){const P=D.prev,r=v=>v==null?null:v*100;L.push(tile('Nợ quá hạn',`<span${D.over>0.5?' style="color:var(--bad)"':''}>${fmtK(D.over)}</span>`,`${P?`${ovkDl(D.over,P.over,{inv:1})} (cuối tháng trước ${fmtK(P.over)})<br>`:''}tổng nợ ${fmtK(D.debt)} · nợ/DS ${ovkPc(r(D.ratio))}${P&&D.ratio!=null&&P.ratio!=null?' '+ovkDl(r(D.ratio),r(P.ratio),{pt:1,inv:1}):''}<br>thu nợ trong kỳ ${fmtK(D.collected)} ${ovkDl(D.collected,D.collected_p)}`,'ovkDebtTop()','Bấm để xem 10 khách nợ quá hạn nhiều nhất'))}
+  if(cash){const A=cash.total||{},B=cash.prev||{},sg=v=>(v<0?'−':'')+fmtK(Math.abs(v||0));
+    if(cash.scope==='all'){const n=(A.thu||0)+(A.chi||0),pn=(B.thu||0)+(B.chi||0);L.push(tile('Thu − chi',`<span${n<0?' style="color:var(--bad)"':''}>${sg(n)}</span>`,`${ovkDl(n,pn)} (kỳ trước ${sg(pn)})<br>thu ${fmtK(A.thu)} · chi ${fmtK(Math.abs(A.chi||0))}`,"ovCashOpen('all')",'Bấm để xem từng phiếu thu / chi'))}
+    else L.push(tile('Tiền thu từ khách',fmtK(A.thu),`${ovkDl(A.thu,B.thu)} (kỳ trước ${fmtK(B.thu)})<br>chỉ phiếu của khách hàng`,"ovCashOpen('thu')",'Bấm để xem từng phiếu thu'))}
+  return `<div class="grid g${L.length} ovk-tiles">${L.join('')}</div>`}
+// Bảng theo team: chỉ vẽ lại thân bảng từ số đã tải (bấm team mở / đóng từng sale); trưởng nhóm mở sẵn team mình
+function ovkTeams(){const d=state.ovkD,tb=$('#ovkTb');if(!d||!tb)return;const S=state.ov,K=ovkCols(d),T=d.target,z='<span class="muted">–</span>';
+  const fa=document.activeElement,fk=fa&&tb.contains(fa)?(fa.dataset.k||fa.dataset.s||null):null,op=G=>S.open[G.key]!=null?!!S.open[G.key]:d.scope==='team';
+  const tgc=x=>x.tg&&x.tg.target>0?`<b>${ovkPc(x.tg.pct)}</b><div class="prog ovk-prog" title="Đạt ${fmtK(x.tg.actual)} / chỉ tiêu ${fmtK(x.tg.target)}"><i class="${ovkPcls(x.tg.pct,T)}" style="width:${Math.max(0,Math.min(100,x.tg.pct||0))}%"></i>${T&&T.current?`<b style="left:${Math.min(100,T.time_pct||0)}%"></b>`:''}</div>`:z;
+  const evc=e=>e?['grow','stable','warn'].filter(k=>e[k]).map(k=>`<span style="color:var(${OVK_EV[k][2]==='--s1'?'--text-2':OVK_EV[k][2]})">${fmt(e[k])} ${OVK_EV[k][0].toLowerCase()}</span>`).join(' · '):'';
+  const cells=x=>`<td class="r"><b>${fmtK(x.rev)}</b> ${ovkDl(x.rev,x.rev_p)}<div class="small muted">kỳ trước ${fmtK(x.rev_p)}</div></td>${K.tg?`<td>${tgc(x)}</td>`:''}<td class="r">${x.buyers==null?z:`<b>${fmt(x.buyers)}</b> ${ovkDl(x.buyers,x.buyers_p)}<div class="small muted">kỳ trước ${fmt(x.buyers_p)}</div>`}</td>${K.debt?`<td class="r">${x.debt?`<b>${fmtK(x.debt.over)}</b> ${ovkDl(x.debt.over,x.debt.over_p,{inv:1})}<div class="small muted">cuối tháng trước ${fmtK(x.debt.over_p)}</div>`:z}</td>`:''}${K.ev?`<td class="ovk-why">${x.status?ovkTag(x.status,x.why)+`<div class="small muted">${esc(ovkWhy1(x.status,x.why))}</div>`:z}${evc(x.ev)?`<div class="small">${evc(x.ev)}</div>`:''}</td>`:''}`;
+  const sr=r=>`<tr class="ovclick ovk-sale" data-s="${esc(r.sale)}" onclick="ovkSale(this.dataset.s)" tabindex="0" data-ovkey title="Bấm để xem chi tiết"><td style="padding-left:32px"><b>${esc(r.sale)}</b>${r.lead?' <span class="tag info">leader</span>':''}${r.is_sale===false?' <span class="small muted">không phải tài khoản sale</span>':''}</td>${cells(r)}</tr>`;
+  const SL=G=>(G.sales||[]).slice().sort((a,b)=>(b.lead?1:0)-(a.lead?1:0)||(b.rev||0)-(a.rev||0));
+  const gr=G=>{const n=(G.sales||[]).length,o=!!n&&op(G);return `<tr class="ovk-grp${n?' ovclick':''}" data-k="${esc(G.key)}"${n?` onclick="ovkTeamTgl(this.dataset.k)" tabindex="0" data-ovkey aria-expanded="${o}" title="Bấm để ${o?'thu gọn':'xem từng sale'}"`:''}><td><span class="ddcar">${n?(o?'▾':'▸'):''}</span><b>${esc(G.name)}</b><div class="small muted" style="padding-left:14px">${[G.n_sales?fmt(G.n_sales)+' sale':'',G.customers?fmt(G.customers)+' khách đang phụ trách':''].filter(Boolean).join(' · ')}</div></td>${cells(G)}</tr>`+(o?SL(G).map(sr).join(''):'')};
+  const M=ovkMain(d),O=(d.groups||[]).filter(g=>!['team','none'].includes(g.kind)&&!(g.kind==='rest'&&Math.abs(g.rev||0)<1&&Math.abs(g.rev_p||0)<1));let h=M.map(gr).join('');
+  if(O.length){const so=!!S.other,sm=k=>O.reduce((a,g)=>a+(g[k]||0),0);
+    h+=`<tr class="ovk-grp ovk-oth ovclick" data-k="*" onclick="ovkTeamTgl(this.dataset.k)" tabindex="0" data-ovkey aria-expanded="${so}"><td colspan="${K.n}"><span class="ddcar">${so?'▾':'▸'}</span><b>Nhóm khác (không chấm)</b> <span class="small muted">· ${O.map(g=>esc(g.name)).join(' · ')} · doanh số ${fmtK(sm('rev'))} (kỳ trước ${fmtK(sm('rev_p'))}) — cộng vào để khớp doanh số cả công ty</span></td></tr>`+(so?O.map(gr).join(''):'')}
+  tb.innerHTML=h||`<tr><td colspan="${K.n}" class="empty">Chưa có số liệu trong kỳ</td></tr>`;
+  if(fk!=null){const el=[...tb.querySelectorAll('[data-ovkey]')].find(e=>(e.dataset.k||e.dataset.s)===fk);if(el)el.focus({preventScroll:true})}}
+function ovkTeamTgl(k,show){const S=state.ov,d=state.ovkD;if(!d||!S)return;
+  if(k==='*')S.other=S.other?0:1;
+  else{const G=(d.groups||[]).find(g=>g.key===k);if(!G)return;const o=S.open[k]!=null?!!S.open[k]:d.scope==='team';S.open[k]=show?true:!o;if(show&&!['team','none'].includes(G.kind))S.other=1}
+  ovkTeams();if(show){const tr=[...document.querySelectorAll('#ovkTb tr.ovk-grp')].find(t=>t.dataset.k===k);if(tr)tr.scrollIntoView({block:'center',behavior:'smooth'})}}
+// Chi tiết một sale (không tải thêm): Chỉ số | Kỳ này | Kỳ trước | ± và đủ lý do đánh giá — dùng cho cửa sổ và thẻ "Kết quả của bạn"
+function ovkSaleBody(r,d){const P=d.period||{},T=d.target,tg=r.tg,db=r.debt,z='–',p100=v=>v==null?null:v*100;
+  const row=(l,a,b,c)=>`<tr><td class="name">${l}</td><td class="r">${a}</td><td class="r">${b}</td><td class="r">${c}</td></tr>`;
+  const lk=[['sales','#sales/handover','Chia khách'],['debts','#debts','Công nợ'],['kpi','#kpi','KPI sale']].filter(x=>canPage(x[0]));
+  return `<div class="row" style="margin:8px 0 0;gap:8px">${r.status?ovkTag(r.status):'<span class="tag">Không đánh giá</span>'}<span class="small muted">${ovkDate(P.from)} → ${ovkDate(P.to)} so với ${ovkDate(P.prev_from)} → ${ovkDate(P.prev_to)} (cùng số ngày ngay trước) · cùng danh sách khách đang phụ trách</span></div>
+  <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Chỉ số</th><th class="r">Kỳ này</th><th class="r">Kỳ trước</th><th class="r">±</th></tr></thead><tbody>
+  ${row('Doanh số khách <span class="small muted">(ai bán cũng tính)</span>',fmtK(r.rev),fmtK(r.rev_p),ovkDl(r.rev,r.rev_p))}
+  ${r.buyers==null?'':row('Khách có mua',fmt(r.buyers),fmt(r.buyers_p),ovkDl(r.buyers,r.buyers_p))}
+  ${r.own_new==null?'':row('Khách mới tự phát triển',fmt(r.own_new),fmt(r.own_new_p),ovkDl(r.own_new,r.own_new_p,{abs:'khách'}))}
+  ${tg&&tg.target>0?row(`Chỉ tiêu doanh số tháng ${ovkMm(T&&T.ym)}`,`${ovkPc(tg.pct)}<div class="small muted">${fmtK(tg.actual)} / ${fmtK(tg.target)}</div>`,tg.pct_p==null?z:'tháng trước '+ovkPc(tg.pct_p),T&&T.current?`<span class="small muted">đã qua ${ovkPc(T.time_pct)} tháng</span>`:ovkDl(tg.pct,tg.pct_p,{pt:1})):''}
+  ${db?row('Nợ quá hạn',fmtK(db.over),'cuối tháng trước '+fmtK(db.over_p),ovkDl(db.over,db.over_p,{inv:1}))+row('Tỉ lệ nợ / doanh số',ovkPc(p100(db.ratio)),ovkPc(p100(db.ratio_p)),db.ratio==null||db.ratio_p==null?z:ovkDl(p100(db.ratio),p100(db.ratio_p),{pt:1,inv:1})):''}
+  ${r.customers!=null?row('Khách đang phụ trách',fmt(r.customers),'',''):''}</tbody></table></div>
+  ${ovkWl(r.why)}${lk.length?`<p class="ovk-links">${lk.map(x=>`<a href="${x[1]}" onclick="closeModal()">${x[2]} ›</a>`).join('')}</p>`:''}`}
+function ovkSale(s){const d=state.ovkD;if(!d)return;let r=null,G=null;(d.groups||[]).forEach(g=>(g.sales||[]).forEach(x=>{if(!r&&x.sale===s){r=x;G=g}}));if(!r)return;
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">${esc(s)}${r.lead?' <span class="tag info">leader</span>':''} <span class="small muted" style="font-weight:500">· ${esc(G.name)}</span></h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>${ovkSaleBody(r,d)}`);
+  $('#modalBody').style.width='min(1100px,100%)'}
+function ovkOwn(d){let r=d.me||null;const me=state.user.sale_name;if(!r)(d.groups||[]).forEach(g=>(g.sales||[]).forEach(x=>{if(!r&&(!me||x.sale===me))r=x}));
+  if(!r)(d.groups||[]).forEach(g=>{if(!r&&(g.sales||[]).length)r=g.sales[0]});
+  return `<section class="ovblk ov-sales"><div class="ovsec"><h2><span class="ovico">${ic('user')}</span>Kết quả của bạn</h2>${r?`<span class="small muted">${esc(r.sale)}</span>`:''}</div>${r?`<div class="card">${ovkSaleBody(r,d)}</div>`:'<div class="card empty">Chưa có số liệu của bạn trong kỳ này</div>'}</section>`}
+function ovkDebtTop(){const D=(state.ovkD||{}).debt;if(!D)return;const L=(D.top||[]).slice(0,10);
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">Khách nợ quá hạn nhiều nhất</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <p class="small muted" style="margin:6px 0 10px">Tháng ${ovkMm(D.ym)} · quá hạn ${D.is_current?'tính tới hôm nay':'tính tới cuối tháng'} · bấm khách để xem từng lần mua – trả</p>
+   ${L.length?`<div class="tablewrap"><table><thead><tr><th>Khách</th><th>Sale</th><th class="r">Quá hạn</th><th class="r">Tổng nợ</th><th class="r">Quá hạn (ngày)</th></tr></thead><tbody>${L.map(x=>`<tr class="ovclick" data-id="${+x.id||0}" onclick="window._debtYm=(state.ovkD.debt||{}).ym||'';debtDetail(+this.dataset.id)" tabindex="0" data-ovkey><td class="name"><b>${esc(x.name)}</b> <span class="small muted">${esc(x.code||'')}</span></td><td>${esc(x.sale||'')}</td><td class="r" style="color:var(--bad)"><b>${fmt(x.over)}</b></td><td class="r">${fmt(x.debt)}</td><td class="r">${x.late?fmt(x.late)+' ngày':'–'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Không có khách nợ quá hạn</p>'}
+   ${canPage('debts')?'<p class="ovk-links"><a href="#debts" onclick="closeModal()">Xem tất cả ở trang Công nợ ›</a></p>':''}`);
+  $('#modalBody').style.width='min(900px,100%)'}
+function ovkCharts(d){const s=d.series||{},M=ovkMain(d),D=d.debt,tip={label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'};
+  chart('ovkC1',{type:'bar',data:{labels:s.labels||[],datasets:[{label:'Kỳ này',data:s.cur||[],backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom',order:2},
+      {type:'line',label:'Kỳ trước',data:s.prev||[],borderColor:css('--muted'),backgroundColor:css('--muted'),borderDash:[5,4],borderWidth:2,pointRadius:0,tension:.3,order:1}]},
+    options:Object.assign(gridOpt(),{plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:tip.label,title:it=>{const i=it[0].dataIndex,p=(s.prev_labels||[])[i];return (s.labels||[])[i]+(p?' · kỳ trước '+p:'')}}}}})});
+  if(M.length>=2)chart('ovkC2',{type:'bar',data:{labels:M.map(g=>g.name),datasets:[{label:'Kỳ này',data:M.map(g=>g.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'},{label:'Kỳ trước',data:M.map(g=>g.rev_p),backgroundColor:css('--border'),borderRadius:4,borderSkipped:'bottom'}]},
+    options:Object.assign(gridOpt(),{onClick:(e,el)=>{if(el.length)ovkTeamTgl(M[el[0].index].key,true)},onHover:(e,el)=>{e.native.target.style.cursor=el.length?'pointer':''},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:tip}}})});
+  else if(D&&(D.series||[]).length){const X=D.series;chart('ovkC2',{type:'bar',data:{labels:X.map(x=>'T'+String(x.ym).slice(5)+'/'+String(x.ym).slice(2,4)),datasets:[{label:'Doanh số',data:X.map(x=>x.revenue),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'},{label:'Nợ quá hạn',data:X.map(x=>x.over),backgroundColor:css('--s8'),borderRadius:4,borderSkipped:'bottom'}]},
+    options:Object.assign(gridOpt(),{plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:tip.label,footer:it=>{const x=X[it[0].dataIndex];return 'Công nợ cuối tháng: '+fmt(x.debt)+' đ · nợ / DS '+ovkPc(x.ratio==null?null:x.ratio*100)}}}}})})}}
+// Công nợ chi tiết / Sổ quỹ: thu gọn sẵn (sale, trưởng nhóm mở sẵn công nợ), mở lần đầu mới tải; không có ô chọn tháng nên không chặn tự cập nhật
+function ovkMore(k,open){const S=state.ov;if(!S)return null;S.more[k]=open;const el=$(k==='debt'?'#ovDebt':'#ovCash');if(!open||!el||el.dataset.on)return null;el.dataset.on='1';
+  return k==='debt'?debtDash('ovDebt',{ym:((state.ovkD||{}).debt||{}).ym||''}):ovCash()}
+
+// ---- Tổng quan · Con người (BGĐ / quản trị): mỗi phòng một khối — KPI tổng hợp sale theo team, KPI năng suất các phòng; tháng này so tháng trước ----
+const ovpId=c=>String(c||'').replace(/[^\w-]/g,'_');
+const ovpTeam=t=>!t?'Chưa xếp team':/^(team|\()/i.test(t)?t:'Team '+t;
+async function ovpLoad(){const S=state.ov,nav=state._nav,now=iso(new Date()).slice(0,7),ym=S.ym&&S.ym<now?S.ym:now,cur=ym>=now;
+  const mn=`<div class="row tsmnav"><button class="btn small icon" onclick="ovpYm(-1)" aria-label="Tháng trước">‹</button><b>Tháng ${ovkMm(ym)}</b><button class="btn small icon" onclick="ovpYm(1)" aria-label="Tháng sau"${cur?' disabled':''}>›</button>${cur?'':'<button class="btn small" onclick="ovpYm(0)">Tháng này</button>'}</div>`;
+  let d;try{d=await api('/dash/people?ym='+ym)}
+  catch(e){if(e.message==='stale'||e.message==='401'||nav!==state._nav||state.page!=='overview'||!$('#main'))return;   // lỗi: vẫn giữ thanh tab + chọn tháng
+    $('#main').innerHTML=topbar('Tổng quan',{dates:false,sale:false,extra:mn})+ovTabBar()+`<div class="card empty">Không tải được tab Con người: ${esc(e.message)}</div>`;bindTopbar();return}
+  if(nav!==state._nav||state.page!=='overview'||S!==state.ov||S.tab!=='nguoi'||!$('#main'))return;state.ovpD=d;
+  $('#main').innerHTML=topbar('Tổng quan',{dates:false,sale:false,extra:mn})+ovTabBar()+`<div id="ovLs">${canPage('workflow')?lsTodoHTML():''}</div>`+ovpHtml(d);
+  bindTopbar();ovpCharts(d);await lsTodo()}
+function ovpYm(k){const S=state.ov,now=iso(new Date()).slice(0,7);S.ym=k?tfAdd(S.ym||now,k):'';if(S.ym>=now)S.ym='';loadPage()}
+function ovpHtml(d){const Sm=d.summary||{},P=d.period||{},H=d.holidays||{},cur=d.current,CAN=d.can||{},T=[],EV=['grow','stable','warn','na'];
+  const tile=(h,v,s)=>`<div class="card tile"><h3>${h}</h3><div class="v">${v}</div><div class="d">${s}</div></div>`;
+  const n=EV.reduce((a,k)=>a+(Sm[k]||0),0),W=(d.depts||[]).filter(x=>x.kind==='work'&&(x.avg!=null||x.avg_p!=null));
+  T.push(tile('Đánh giá tháng',`${fmt(Sm.people!=null?Sm.people:n)} <small>người</small>`,`${n?`<div class="ddbar ovp-tbar">${EV.map(k=>Sm[k]?`<i style="width:${Sm[k]/n*100}%;background:var(${OVK_EV[k][2]})" title="${OVK_EV[k][0]}: ${fmt(Sm[k])}"></i>`:'').join('')}</div>`:''}<div class="ovp-leg">${EV.map(k=>`<span><i style="background:var(${OVK_EV[k][2]})"></i>${OVK_EV[k][0]} <b>${fmt(Sm[k]||0)}</b></span>`).join('')}</div>`));
+  if(CAN.sales)T.push(tile('KPI sale (TB)',ovkPc(Sm.sales_avg),cur?`(tạm tính) · tháng trước ${ovkPc(Sm.sales_avg_p)}`:`${ovkDl(Sm.sales_avg,Sm.sales_avg_p,{pt:1})} (tháng trước ${ovkPc(Sm.sales_avg_p)})`));
+  T.push(tile('KPI năng suất (TB các phòng)',ovkPc(Sm.prod_avg),`${ovkDl(Sm.prod_avg,Sm.prod_avg_p,{pt:1})} (tháng trước ${ovkPc(Sm.prod_avg_p)})`));
+  T.push(tile('Việc quá hạn đang mở',`<span${Sm.overdue?' style="color:var(--bad)"':''}>${fmt(Sm.overdue||0)}</span>`,`${ovkDl(Sm.overdue,Sm.overdue_p,{abs:'việc',inv:1})} (cuối tháng trước ${fmt(Sm.overdue_p)})`));
+  if(CAN.attendance)T.push(tile('Chuyên cần',`${fmt(Sm.late||0)} <small>lần đi muộn</small>`,`${ovkDl(Sm.late,Sm.late_p,{abs:'lần',inv:1})} (cùng kỳ tháng trước ${fmt(Sm.late_p)})<br>nghỉ không phép ${fmt(Sm.absent||0)} ngày ${ovkDl(Sm.absent,Sm.absent_p,{abs:'ngày',inv:1})}`));
+  return `<p class="ovk-head small muted">${cur?`Tháng đang chạy: tính tới ${ovkDate(P.to)} (đã qua ${ovkPc(d.time_pct)} tháng)`:`Cả tháng ${ovkMm(d.ym)}`} · so với tháng ${ovkMm(d.prev_ym)}${H.cur||H.prev?` · ngày lễ (T2–T7): tháng này ${fmt(H.cur||0)}, tháng trước ${fmt(H.prev||0)}`:''}${d.asof?' · số KiotViet lúc '+ovkAt(d.asof):''}</p>
+  ${ovkConcl(d.conclusions)}<div class="grid g${T.length} ovk-tiles">${T.join('')}</div>
+  ${W.length>=2?`<div class="card" style="margin-top:14px"><h3>KPI năng suất theo phòng — tháng này và tháng trước <span class="x">bấm cột để tới phòng đó</span></h3><div class="chart" style="height:240px"><canvas id="ovpC0" role="img" aria-label="Biểu đồ KPI năng suất trung bình từng phòng, tháng này và tháng trước"></canvas></div></div>`:''}
+  ${(d.depts||[]).map(x=>ovpDept(x,d)).join('')||'<div class="card empty" style="margin-top:14px">Chưa có phòng nào để chấm trong tháng này</div>'}
+  ${ovkRules(d.rules)}`}
+// Một phòng: tiêu đề (KPI TB so tháng trước, đếm đánh giá), biểu đồ từng người, danh sách cần chú ý / phát triển, bảng từng người (bấm mới mở)
+function ovpDept(x,d){const S=state.ov,id=ovpId(x.code),sale=x.kind==='sale',cur=d.current,C=x.counts||{},P=x.people||[],open=!!S.dopen[x.code];
+  const ac={SALE:'--s1',KT:'--s3',KHO:'--s4',TM:'--s7',MKT:'--s2',HCNS:'--s5'}[x.code]||'--s6',L=ovpRows(x,d),W=P.filter(p=>p.status==='warn'),G=P.filter(p=>p.status==='grow').slice(0,3);
+  const mt=esc(x.metric||(sale?'KPI tổng hợp':'KPI năng suất')),avg=x.avg==null&&x.avg_p==null?`${mt}: chưa có số cả 2 tháng`:`${mt} TB <b>${ovkPc(x.avg)}</b> ${sale&&cur?'(tạm tính)':ovkDl(x.avg,x.avg_p,{pt:1})} · tháng trước ${ovkPc(x.avg_p)}`;
+  const cnt=['warn','grow','stable','na'].filter(k=>C[k]).map(k=>`<span class="tag ${OVK_EV[k][1]}">${fmt(C[k])} ${OVK_EV[k][0].toLowerCase()}</span>`).join(' ');
+  const ttl=sale?(cur?`Doanh số đạt % chỉ tiêu (đã qua ${ovkPc(d.time_pct)} tháng)`:'KPI tổng hợp — tháng này và tháng trước'):'KPI năng suất — tháng này và tháng trước';
+  const it=p=>`<div class="hoevi ovclick" data-k="${esc(p.key)}" data-t="${sale?'sale':'work'}" onclick="ovpPerson(this.dataset.t,this.dataset.k)" tabindex="0" data-ovkey><b>${esc(p.name)}</b> ${ovkTag(p.status,p.why)}${sale&&p.team?` <span class="small muted">${esc(ovpTeam(p.team))}</span>`:''}<div class="small muted">${esc(ovkWhy1(p.status,p.why))}</div></div>`;
+  return `<section class="ovblk ovp-dept" id="ovpB_${id}" style="--ovc:var(${ac})"><div class="ovsec"><h2><span class="ovico">${ic(sale?'trend':'briefcase')}</span>${esc(x.name)}</h2><span class="small">${avg}${x.goals?` · KPI tháng TB <b>${ovkPc(x.month_avg)}</b> ${ovkDl(x.month_avg,x.month_avg_p,{pt:1})} (tháng trước ${ovkPc(x.month_avg_p)})`:''}</span><span style="flex:1"></span>${cnt}${!sale&&x.approver===false?' <span class="tag warn" title="Phòng chưa có trưởng phòng / leader duyệt việc: việc báo xong chờ Ban giám đốc hoặc quản trị duyệt">Không có người duyệt</span>':''}${x.review_old?` <span class="tag bad" title="Việc đã báo xong, chờ duyệt từ 3 ngày (chưa duyệt thì chưa tính KPI)">${fmt(x.review_old)} việc chờ duyệt quá 3 ngày</span>`:''}</div>
+   <div class="ovp-body"><div class="card"><h3>${ttl}${L.length?' <span class="x">bấm cột để xem từng người</span>':''}</h3>${L.length?`<div class="chart" style="height:${Math.max(180,L.length*26+60)}px"><canvas id="ovpC_${id}" role="img" aria-label="${esc(ttl+' — '+x.name)}"></canvas></div>`:'<p class="small muted">Chưa có số trong tháng</p>'}</div>
+    <div class="card ovp-att"><h3>Cần chú ý${W.length?' · '+fmt(W.length):''}</h3>${W.length?W.map(it).join(''):'<p class="small muted">Không có ai</p>'}${G.length?`<h3 style="margin-top:12px">Phát triển${C.grow?' · '+fmt(C.grow):''}</h3>${G.map(it).join('')}${(C.grow||0)>G.length?`<p class="small muted">và ${fmt(C.grow-G.length)} người khác — xem ở bảng từng người</p>`:''}`:''}</div></div>
+   <div class="row" style="margin-top:10px"><button class="btn small" data-c="${esc(x.code)}" onclick="ovpTgl(this.dataset.c)" aria-expanded="${open}" aria-controls="ovpT_${id}">${open?'Thu gọn ▾':`Xem từng người (${fmt(P.length)}) ▸`}</button></div>
+   <div id="ovpT_${id}">${open?ovpTable(x,d):''}</div></section>`}
+// Người lên biểu đồ của phòng (và chiều cao biểu đồ): sale theo thứ tự team, trưởng nhóm đầu team; phòng nội bộ bỏ người chưa có việc cả 2 tháng
+function ovpRows(x,d,all){const P=x.people||[];if(x.kind!=='sale')return all?P:P.filter(p=>p.kpi!=null&&((p.n_total||0)>0||(p.n_total_p||0)>0));const T=(x.teams||[]).map(t=>t.team),ti=t=>{const i=T.indexOf(t);return i<0?T.length:i},L=P.map((p,i)=>[p,i]).sort((a,b)=>ti(a[0].team)-ti(b[0].team)||(b[0].lead?1:0)-(a[0].lead?1:0)||a[1]-b[1]).map(z=>z[0]);return all?L:L.filter(p=>d.current?p.rev_pct!=null:(p.score!=null||p.score_p!=null))}
+function ovpTable(x,d){const cur=d.current,z='<span class="muted">–</span>',sale=x.kind==='sale',P=ovpRows(x,d,1);if(!P.length)return '<p class="small muted">Chưa có ai trong phòng</p>';
+  const why=p=>`<td class="ovk-why small">${(p.why||[]).map(esc).join('<br>')}</td>`;
+  if(sale){const T=x.teams||[],by={};P.forEach(p=>{(by[p.team||'']=by[p.team||'']||[]).push(p)});const ks=[...new Set([...T.map(t=>t.team),...Object.keys(by)])].filter(k=>by[k]);
+    const gk=x.grp_name||(P.find(p=>p.grp_name)||{}).grp_name||'KPI chấm điểm',gn=esc(gk),ns=p=>p.lead&&(p.why||[]).some(w=>w[0]==='•'&&w.includes(gk));   // trưởng nhóm: máy chủ không so nhóm này (to-do tự ĐẠT) → không hiện ▲▼
+    const row=p=>`<tr class="ovclick" data-k="${esc(p.key)}" onclick="ovpPerson('sale',this.dataset.k)" tabindex="0" data-ovkey><td class="name"><b>${esc(p.name)}</b>${p.lead?' <span class="tag info">leader</span>':''}${p.coverage!=null&&p.coverage<100&&p.score!=null?`<div class="small muted">tính trên ${p.coverage}% trọng số</div>`:''}</td>
+      <td class="r"><b>${ovkPc(p.score)}</b>${cur?'':' '+ovkDl(p.score,p.score_p,{pt:1})}<div class="small muted">tháng trước ${ovkPc(p.score_p)}</div></td>
+      <td class="r">${p.rev_pct==null?'<span class="small muted">chưa đặt chỉ tiêu</span>':`<b>${ovkPc(p.rev_pct)}</b>${cur?`<div class="small muted">đã qua ${ovkPc(d.time_pct)} tháng</div>`:` ${ovkDl(p.rev_pct,p.rev_pct_p,{pt:1})}<div class="small muted">tháng trước ${ovkPc(p.rev_pct_p)}</div>`}`}</td>
+      <td class="r">${p.grp==null?z:`<b>${ovkPc(p.grp)}</b> ${ns(p)?'<span class="small muted">không so</span>':ovkDl(p.grp,p.grp_p,{pt:1})}<div class="small muted">tháng trước ${ovkPc(p.grp_p)}</div>`}</td><td>${ovkTag(p.status,p.why)}</td>${why(p)}</tr>`;
+    return `<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Sale</th><th class="r">KPI tổng hợp</th><th class="r">Doanh số % chỉ tiêu</th><th class="r">${gn}</th><th>Đánh giá</th><th>Lý do</th></tr></thead>${ks.map(k=>{const t=T.find(q=>q.team===k);return `<tbody><tr class="kpiteam"><td colspan="6"><b>${esc(ovpTeam(k))}</b> <span class="small muted">${t?`${fmt(t.n)} người · KPI TB ${ovkPc(t.avg)}${cur?'':' '+ovkDl(t.avg,t.avg_p,{pt:1})} · tháng trước ${ovkPc(t.avg_p)}${t.lead?' · trưởng nhóm '+esc(t.lead)+(t.lead_score!=null?' '+ovkPc(t.lead_score):''):''}`:fmt(by[k].length)+' người'}</span></td></tr>${by[k].map(row).join('')}</tbody>`}).join('')}</table></div>`}
+  const row=p=>`<tr class="ovclick" data-k="${esc(p.key)}" onclick="ovpPerson('work',this.dataset.k)" tabindex="0" data-ovkey><td class="name"><b>${esc(p.name)}</b><div class="small muted">${p.manager?'Quản lý':'Nhân viên'} · ${p.n_total?fmt(p.n_total)+' việc':'chưa có việc'}</div></td>
+    <td class="r"><b>${ovkPc(p.kpi)}</b>${p.rank?' '+esc(p.rank):''} ${ovkDl(p.kpi,p.kpi_p,{pt:1})}<div class="small muted">tháng trước ${ovkPc(p.kpi_p)}</div></td>
+    <td class="r small">${hv(p.hours)} / ${hv(p.khoan)}${p.hours_review?`<div class="muted">+${hv(p.hours_review)} giờ chờ duyệt</div>`:''}</td>
+    <td class="r"><b${p.overdue?' class="wkwarn"':''}>${fmt(p.overdue||0)}</b><div class="small muted">cuối tháng trước ${fmt(p.overdue_p)}</div></td>
+    <td class="r">${ovkPc(p.ontime)}<div class="small muted">tháng trước ${ovkPc(p.ontime_p)}</div></td>
+    ${x.goals?`<td class="r">${p.month==null?z:`<b>${ovkPc(p.month)}</b>${p.goal_rank?`<div class="small muted">${esc(p.goal_rank)}</div>`:''}`}<div class="small muted">tháng trước ${ovkPc(p.month_p)}</div></td>`:''}<td>${ovkTag(p.status,p.why)}</td>${why(p)}</tr>`;
+  return `<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Nhân sự</th><th class="r">KPI năng suất</th><th class="r">Giờ / khoán</th><th class="r">Quá hạn</th><th class="r">% đúng hạn</th>${x.goals?'<th class="r">KPI tháng</th>':''}<th>Đánh giá</th><th>Lý do</th></tr></thead><tbody>${P.map(row).join('')}</tbody></table></div>`}
+function ovpTgl(c){const S=state.ov,d=state.ovpD,x=d&&(d.depts||[]).find(q=>q.code===c);if(!x||!S)return;S.dopen[c]=!S.dopen[c];const id=ovpId(c),el=document.getElementById('ovpT_'+id),b=document.querySelector('[aria-controls="ovpT_'+id+'"]');
+  if(el)el.innerHTML=S.dopen[c]?ovpTable(x,d):'';if(b){b.setAttribute('aria-expanded',String(!!S.dopen[c]));b.textContent=S.dopen[c]?'Thu gọn ▾':`Xem từng người (${fmt((x.people||[]).length)}) ▸`}}
+function ovpCharts(d){const cur=d.current,W=(d.depts||[]).filter(x=>x.kind==='work'&&(x.avg!=null||x.avg_p!=null)),pc=c=>' '+c.dataset.label+': '+ovkPc(c.raw);
+  if(W.length>=2){const o=gridOpt(false);o.scales.y.ticks.callback=v=>v+'%';
+    chart('ovpC0',{type:'bar',data:{labels:W.map(x=>x.name),datasets:[{label:'Tháng này',data:W.map(x=>x.avg),backgroundColor:css('--s5'),borderRadius:4,borderSkipped:'bottom'},{label:'Tháng trước',data:W.map(x=>x.avg_p),backgroundColor:css('--border'),borderRadius:4,borderSkipped:'bottom'}]},
+      options:Object.assign(o,{onClick:(e,el)=>{if(!el.length)return;const b=document.getElementById('ovpB_'+ovpId(W[el[0].index].code));if(b)b.scrollIntoView({behavior:'smooth',block:'start'})},onHover:(e,el)=>{e.native.target.style.cursor=el.length?'pointer':''},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:pc}}}})})}
+  (d.depts||[]).forEach(x=>{const L=ovpRows(x,d);if(!L.length)return;const sale=x.kind==='sale',st=p=>css((OVK_EV[p.status]||OVK_EV.na)[2]);
+    const ds=sale&&cur?[{label:'Doanh số đạt % chỉ tiêu',data:L.map(p=>p.rev_pct),backgroundColor:L.map(p=>css(p.pace==null?'--border':p.pace>=1?'--good':p.pace>=0.9?'--warn':'--bad')),borderRadius:3}]
+      :[{label:'Tháng này',data:L.map(p=>sale?p.score:p.kpi),backgroundColor:L.map(st),borderRadius:3},{label:'Tháng trước',data:L.map(p=>sale?p.score_p:p.kpi_p),backgroundColor:css('--border'),borderRadius:3}];
+    const o=gridOpt(false,true);o.scales.x.ticks.callback=v=>v+'%';
+    chart('ovpC_'+ovpId(x.code),{type:'bar',data:{labels:L.map(p=>p.name),datasets:ds},options:Object.assign(o,{onClick:(e,el)=>{if(el.length)ovpPerson(sale?'sale':'work',L[el[0].index].key)},onHover:(e,el)=>{e.native.target.style.cursor=el.length?'pointer':''},
+      plugins:{legend:{display:ds.length>1,position:'bottom'},tooltip:{callbacks:{label:pc,footer:it=>{const p=L[it[0].dataIndex],w=ovkWhy1(p.status,p.why);return [(OVK_EV[p.status]||[''])[0],w.length>80?w.slice(0,79)+'…':w].filter(Boolean).join(' · ')}}}}})})})}
+// Bấm một người: tải chi tiết (cùng cách chấm như danh sách) — mục KPI tháng này / tháng trước, xu hướng 6 tháng, việc quá hạn / chưa nhận, chuyên cần
+async function ovpPerson(kind,key){const d=state.ovpD;if(!d||!key)return;const tk=state._ovpTk=(state._ovpTk||0)+1,hd=t=>`<div class="row"><h2 id="mTitle" style="margin:0;flex:1">${t}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>`;
+  evModal(hd('Đang tải…')+'<div class="empty">Đang tải…</div>');$('#modalBody').style.width='min(1100px,100%)';
+  let p;try{p=await api(`/dash/person?ym=${encodeURIComponent(d.ym||'')}&kind=${encodeURIComponent(kind)}&who=${encodeURIComponent(key)}`)}
+  catch(e){if(tk===state._ovpTk&&$('#modal.open'))$('#modalBody').innerHTML=hd('Không xem được')+`<p class="empty">${esc(e.message)}</p>`;return}
+  if(tk!==state._ovpTk||!$('#modal.open'))return;const mb=$('#modalBody');mb.innerHTML=ovpPersonHtml(p);mb.setAttribute('aria-labelledby','mTitle');ovpPersonChart(p);const b=mb.querySelector('button');if(b)b.focus()}
+function ovpPersonHtml(p){const sale=p.kind==='sale',cur=p.current,z='–',P=(state.ovpD||{}).period||{},H4=['Chỉ số','Tháng này','Tháng trước','±'];
+  const row=(l,a,b,c)=>`<tr><td class="name">${l}</td><td class="r">${a}</td><td class="r">${b}</td><td class="r">${c||''}</td></tr>`;
+  const tbl=(H,R)=>`<div class="tablewrap"><table><thead><tr>${H.map((h,i)=>`<th${i?' class="r"':''}>${h}</th>`).join('')}</tr></thead><tbody>${R.join('')}</tbody></table></div>`;
+  let head,sub,main,kt,ch='',chH=240,extra='',lk='';
+  if(sale){const I=p.items||[],pg=g=>I.filter(i=>i.group===g).every(i=>i.kind==='pct'),q=(v,i)=>i.unit==='đ'?fmtK(v):fmt(v)+(i.unit?' '+esc(i.unit):''),NS='<span class="small muted">không so (trưởng nhóm)</span>';
+    const ns=g=>!!(p.lead&&g&&(p.why||[]).some(w=>w[0]==='•'&&w.includes(g)));   // nhóm máy chủ không so với tháng trước (VD to-do trưởng nhóm tự ĐẠT)
+    const val=(a,t,c,i)=>a==null&&c==null?z:i.kind==='pct'?ovkPc(a!=null?a:c):`${c==null?'':ovkPc(c)}<div class="small muted">${a==null?z:q(a,i)}${t?' / '+q(t,i):' · chưa đặt chỉ tiêu'}</div>`;
+    head=`${esc(p.name)}${p.lead?' <span class="tag info">leader</span>':''}`;sub=esc(ovpTeam(p.team));
+    main=`KPI tổng hợp <b>${ovkPc(p.score)}</b> ${cur?'(tạm tính)':ovkDl(p.score,p.score_p,{pt:1})} · tháng trước ${ovkPc(p.score_p)}${p.lead&&p.team_avg!=null?` · cá nhân ${ovkPc(p.own)}, trung bình team ${ovkPc(p.team_avg)}`:''}${p.coverage!=null&&p.coverage<100?` · tính trên ${p.coverage}% trọng số`:''}`;
+    kt=tbl(H4,[row('<b>KPI tổng hợp</b>',`<b>${ovkPc(p.score)}</b>`,ovkPc(p.score_p),cur?'<span class="small muted">tạm tính</span>':ovkDl(p.score,p.score_p,{pt:1})),
+      ...(p.groups||[]).map(g=>row('Nhóm '+esc(g.name),ovkPc(g.v),ovkPc(g.v_p),ns(g.name)?NS:cur&&!pg(g.name)?'<span class="small muted">so tiến độ</span>':ovkDl(g.v,g.v_p,{pt:1}))),
+      ...I.map(i=>row(`${esc(i.name)}<div class="small muted">${esc(i.group||'')}${i.weight?' · trọng số '+okrNum(i.weight)+'%':' · chỉ theo dõi'}</div>`,val(i.actual,i.target,i.pct,i),val(i.actual_p,i.target_p,i.pct_p,i),i.kind==='pct'&&ns(i.group)?NS:cur&&i.kind!=='pct'?`<span class="small muted">đã qua ${ovkPc(p.time_pct)} tháng</span>`:ovkDl(i.pct,i.pct_p,{pt:1})))]);
+    const n=I.filter(i=>i.pct!=null||i.pct_p!=null).length;if(n){ch='% đạt từng mục — tháng này và tháng trước';chH=Math.max(200,n*34+60)}
+    lk=[['kpi','#kpi','KPI sale'],['sales','#sales/handover','Chia khách'],['debts','#debts','Công nợ']].filter(x=>canPage(x[0])).map(x=>`<a href="${x[1]}" onclick="closeModal()">${x[2]} ›</a>`).join('')}
+  else{const C=p.cur||{},Q=p.prev||{},G=p.goals,LW=p.links&&p.links.work,late=h=>h>=24?hv(Math.round(h/24*10)/10)+' ngày':hv(h)+' giờ';
+    head=esc(p.name);sub=`${esc(p.dept_name||p.dept||'')}${p.manager?' · quản lý':''}`;
+    main=`KPI năng suất <b>${ovkPc(C.kpi)}</b>${C.rank?' · hạng '+esc(C.rank):''} ${ovkDl(C.kpi,Q.kpi,{pt:1})} · tháng trước ${ovkPc(Q.kpi)}${Q.rank?' ('+esc(Q.rank)+')':''}${G&&G.month!=null?` · KPI tháng <b>${ovkPc(G.month)}</b> ${ovkDl(G.month,G.month_p,{pt:1})}`:''}`;
+    kt=tbl(H4,[row('<b>KPI năng suất</b>',`<b>${ovkPc(C.kpi)}</b>${C.rank?' '+esc(C.rank):''}`,`${ovkPc(Q.kpi)}${Q.rank?' '+esc(Q.rank):''}`,ovkDl(C.kpi,Q.kpi,{pt:1})),
+      row('Giờ đã duyệt <span class="small muted">(tính KPI)</span>',hv(C.hours)+(C.mgr_hours?`<div class="small muted">gồm ${hv(C.mgr_hours)} giờ quản lý</div>`:''),hv(Q.hours)+(Q.mgr_hours?`<div class="small muted">gồm ${hv(Q.mgr_hours)} giờ quản lý</div>`:''),ovkDl(C.hours,Q.hours)),
+      row('Giờ khoán',hv(C.khoan),hv(Q.khoan),''),row('Giờ chờ duyệt <span class="small muted">(chưa tính KPI)</span>',hv(C.hours_review),hv(Q.hours_review),''),
+      row('Tổng việc',fmt(C.n_total),fmt(Q.n_total),ovkDl(C.n_total,Q.n_total,{abs:'việc'})),row('Đã làm · đang làm',`${fmt(C.n_done)} · ${fmt(C.n_doing)}`,`${fmt(Q.n_done)} · ${fmt(Q.n_doing)}`,''),
+      row('Quá hạn đang mở',fmt(C.overdue),fmt(Q.overdue),ovkDl(C.overdue,Q.overdue,{abs:'việc',inv:1})),row('Chưa nhận',fmt(C.not_accepted),fmt(Q.not_accepted),ovkDl(C.not_accepted,Q.not_accepted,{abs:'việc',inv:1})),
+      row('% đúng hạn',`${ovkPc(C.ontime)}<div class="small muted">${fmt(C.tasks)} việc đã duyệt</div>`,`${ovkPc(Q.ontime)}<div class="small muted">${fmt(Q.tasks)} việc đã duyệt</div>`,ovkDl(C.ontime,Q.ontime,{pt:1})),
+      row('Năng lực <span class="small muted">(độ khó TB)</span>',C.level==null?z:hv(C.level),Q.level==null?z:hv(Q.level),'')]);
+    if((p.series||[]).length)ch='KPI năng suất 6 tháng gần nhất';
+    const tl=(t,L,H,f)=>`<div class="ovp-box" style="margin-top:14px"><h3>${t}${L&&L.length?` <span class="x">${fmt(L.length)} việc${L.length>=20?' (20 việc đầu)':''}</span>`:''}</h3>${L&&L.length?`<div class="tablewrap" style="max-height:300px"><table><thead><tr>${H.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${L.map(f).join('')}</tbody></table></div>`:'<p class="small muted">Không có</p>'}</div>`;
+    const tr=x=>`<td class="muted small">${esc(x.code||'')}</td><td class="name">${esc(x.title||'')}</td>`;
+    extra=(G?`<div class="ovp-box" style="margin-top:14px"><h3>KPI tháng <span class="x">chỉ tiêu tuần + năng suất</span></h3><p class="small" style="margin:0 0 8px">KPI tháng <b>${ovkPc(G.month)}</b> ${ovkDl(G.month,G.month_p,{pt:1})} (tháng trước ${ovkPc(G.month_p)}) · chỉ tiêu tuần <b>${ovkPc(G.total)}</b>${G.rank?' · '+esc(G.rank):''} ${ovkDl(G.total,G.total_p,{pt:1})} (tháng trước ${ovkPc(G.total_p)})</p>${(G.items||[]).length?tbl(['Chỉ tiêu','Mục tiêu tuần','TB các tuần','% đạt','Trọng số'],G.items.map(i=>`<tr><td class="name">${esc(i.name)}${i.kind==='info'?' <span class="small muted">(theo dõi)</span>':''}</td><td class="r">${hv(i.target)}${i.unit?' '+esc(i.unit):''}</td><td class="r">${hv(i.avg)}</td><td class="r">${ovkPc(i.pct)}</td><td class="r">${i.weight==null?z:hv(i.weight)+'%'}</td></tr>`)):''}</div>`:'')
+      +tl('Việc quá hạn đang mở',p.over,['Mã','Việc','Người giao','Hạn','Trễ'],x=>`<tr>${tr(x)}<td class="small">${esc(x.assigner_name||'')}</td><td class="small">${dhm(x.due_at)}</td><td class="small wkwarn">${x.late_hours?late(x.late_hours):''}</td></tr>`)
+      +tl('Việc chưa nhận',p.unacc,['Mã','Việc','Người giao','Hạn'],x=>`<tr>${tr(x)}<td class="small">${esc(x.assigner_name||'')}</td><td class="small">${dhm(x.due_at)}</td></tr>`)
+      +((p.done||[]).length?`<details class="tkmorebox"><summary>Việc đã làm trong tháng (${fmt(p.done.length)}${p.done.length>=20?', 20 việc đầu':''})</summary><div class="tablewrap" style="max-height:300px"><table><thead><tr><th>Mã</th><th>Việc</th><th class="r">Giờ tính trong tháng</th><th>Đúng hạn?</th><th>Báo xong</th></tr></thead><tbody>${p.done.map(x=>`<tr>${tr(x)}<td class="r">${hv(x.hours_in)}</td><td class="small">${esc(x.due_state||'')}</td><td class="small">${dhm(x.done_at)}</td></tr>`).join('')}</tbody></table></div></details>`:'');
+    if(LW)lk=`<button class="btn small" data-d="${esc(LW.dept)}" data-f="${esc(LW.from)}" data-t="${esc(LW.to)}" onclick="state.wk=Object.assign(state.wk||{f:'open',who:''},{tab:'kpi',dept:this.dataset.d,period:'custom',from:this.dataset.f,to:this.dataset.t});closeModal();location.hash='#work'">${ic('briefcase')} Mở trong Giao việc & KPI</button>`}
+  const A=p.att,a=A&&A.cur?A.cur:null,b=A&&A.prev?A.prev:{},at=a?`<div class="ovp-box" style="margin-top:14px"><h3>Chuyên cần <span class="x">${cur&&P.att_prev_to?'so với '+ovkDate(P.prev_from)+' → '+ovkDate(P.att_prev_to)+' (cùng số ngày)':'so với tháng trước'}</span></h3>${tbl(H4,[
+      row('Công',tsNum(a.work||0),tsNum(b.work||0),''),row('Đi muộn',`${fmt(a.late_n||0)} lần${a.late?' · '+tsMin(a.late):''}`,`${fmt(b.late_n||0)} lần${b.late?' · '+tsMin(b.late):''}`,ovkDl(a.late_n||0,b.late_n||0,{abs:'lần',inv:1})),
+      row('Về sớm',`${fmt(a.early_n||0)} lần`,`${fmt(b.early_n||0)} lần`,ovkDl(a.early_n||0,b.early_n||0,{abs:'lần',inv:1})),row('Nghỉ phép',tsNum(a.leave||0)+' ngày',tsNum(b.leave||0)+' ngày',''),
+      row('Nghỉ không lương',fmt(a.unpaid||0)+' ngày',fmt(b.unpaid||0)+' ngày',''),row('Nghỉ không phép',fmt(a.absent||0)+' ngày',fmt(b.absent||0)+' ngày',ovkDl(a.absent||0,b.absent||0,{abs:'ngày',inv:1})),
+      row('Chưa chấm công',fmt(a.none||0)+' ngày',fmt(b.none||0)+' ngày',''),row('Làm thêm',a.ot?tsMin(a.ot):'0',b.ot?tsMin(b.ot):'0','')])}</div>`:'';
+  return `<div class="row"><h2 id="mTitle" style="margin:0;flex:1">${head}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <div class="row" style="gap:8px;margin:6px 0 0">${ovkTag(p.status,p.why)}<span class="small muted">${sub} · tháng ${ovkMm(p.ym)}${cur?' (đang chạy)':''} so với tháng ${ovkMm(p.prev_ym)}</span></div>
+   <p style="margin:8px 0 0">${main}</p>
+   ${(p.why||[]).length?`<div class="ovp-box" style="margin-top:12px;border-left:3px solid var(${(OVK_EV[p.status]||OVK_EV.na)[2]})"><h3 style="margin:0">Vì sao</h3>${ovkWl(p.why)}</div>`:''}
+   <div class="${ch?'ovp-body':''}" style="margin-top:14px"><div class="ovp-box"><h3>Tháng này và tháng trước</h3>${kt}</div>${ch?`<div class="ovp-box"><h3>${ch}</h3><div class="chart" style="height:${chH}px"><canvas id="ovpPc" role="img" aria-label="${esc(ch)}"></canvas></div></div>`:''}</div>
+   ${extra}${at}${lk?`<p class="ovk-links">${lk}</p>`:''}`}
+function ovpPersonChart(p){const pc=c=>' '+c.dataset.label+': '+ovkPc(c.raw);
+  if(p.kind==='sale'){const I=(p.items||[]).filter(i=>i.pct!=null||i.pct_p!=null);if(!I.length)return;const o=gridOpt(false,true);o.scales.x.ticks.callback=v=>v+'%';
+    return chart('ovpPc',{type:'bar',data:{labels:I.map(i=>i.name),datasets:[{label:'Tháng này',data:I.map(i=>i.pct),backgroundColor:css('--s1'),borderRadius:3},{label:'Tháng trước',data:I.map(i=>i.pct_p),backgroundColor:css('--border'),borderRadius:3}]},options:Object.assign(o,{plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:pc}}}})})}
+  const L=p.series||[];if(!L.length)return;const rc=x=>css({A:'--s3',B:'--s1',C:'--s4',D:'--s8'}[x.rank]||(x.kpi==null?'--border':x.kpi>=85?'--s3':x.kpi>=65?'--s1':x.kpi>=50?'--s4':'--s8')),hm=L.some(x=>x.month!=null);
+  const ds=[{label:'KPI năng suất',data:L.map(x=>x.kpi),backgroundColor:L.map(rc),borderRadius:4,borderSkipped:'bottom',order:2}];
+  if(hm)ds.push({type:'line',label:'KPI tháng',data:L.map(x=>x.month),borderColor:css('--s5'),backgroundColor:css('--s5'),borderWidth:2,tension:.3,order:1});
+  const o=gridOpt(false);o.scales.y.ticks.callback=v=>v+'%';
+  chart('ovpPc',{type:'bar',data:{labels:L.map(x=>'T'+String(x.ym).slice(5)+'/'+String(x.ym).slice(2,4)),datasets:ds},options:Object.assign(o,{plugins:{legend:{display:hm,position:'bottom'},tooltip:{callbacks:{label:c=>pc(c)+(c.datasetIndex===0&&L[c.dataIndex].rank?' · hạng '+L[c.dataIndex].rank:''),footer:it=>{const x=L[it[0].dataIndex];return x.n_total!=null?fmt(x.n_total)+' việc trong tháng':''}}}}})})}
 
 // Tổng quan · Sổ quỹ: quản trị / BGĐ / kế toán quỹ (quyền "Xem sổ quỹ đầy đủ") thấy mọi phiếu; kế toán khác chỉ phiếu của khách (máy chủ tự lọc)
 const OV_PT={C:'Khách hàng',S:'Nhà cung cấp',U:'Nhân viên',D:'Đối tác giao hàng',O:'Khác','':'Khác'};
@@ -7962,9 +8216,9 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{state.hmFl.splice(+x.dataset.rm,1);draw()});
     $('#cfAdd').onclick=()=>{state.hmFl.push({label:'',group:'Thông tin khác',type:'text',secret:false});draw()};
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
-const LIVE_PAGES={rooms:['tools'],work:['work'],wf:['workflow'],rq:['request'],ts:['timesheet'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
-  events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts'],kpi:['kpi','board'],
-  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks'],todo:['tasks'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+const LIVE_PAGES={rooms:['tools'],work:['work','overview'],wf:['workflow'],rq:['request'],ts:['timesheet','overview'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
+  events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts','overview'],kpi:['kpi','board','overview'],
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks','overview'],todo:['tasks','overview'],wkgoal:['overview'],pos:['overview'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();
@@ -7993,6 +8247,7 @@ function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC
   if(state.page==='workflow'){clearTimeout(LIVE.t);LIVE.t=setTimeout(wfLive,500);return}   // quy trình: cập nhật bảng tại chỗ
   if(state.page==='request'){clearTimeout(LIVE.t);LIVE.t=setTimeout(rqLive,500);return}   // đề xuất: cập nhật tại chỗ
   if(state.page==='tools'&&state._rmOn===state._nav){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,500);return}   // lịch phòng họp: cập nhật tại chỗ
+  if(state.page==='overview'&&!ovLive(ev.area))return;   // Tổng quan: chỉ báo khi khu vực đó có số trên tab đang xem
   liveChip(true)}
 async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return;if(liveBusy()){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,2500);return}
   const D=rmWeekOf(state.rm.day),d=await api(`/rooms?from_d=${D[0]}&to_d=${D[6]}`).catch(()=>null);if(!d)return;
