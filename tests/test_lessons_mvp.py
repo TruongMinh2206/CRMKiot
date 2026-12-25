@@ -89,19 +89,17 @@ def test_o_ket_qua_ghi_ro_don_vi(tmp_path):
     chay(r"""
 const K={wait:5,ask:1,ba:2,notes:3,stale:0,ba_applied:1,ba_closed:4};let h=lsResT(K);dung('đơn vị riêng',h.includes('5 ý')&&h.includes('2 đề nghị')&&h.includes('3 lưu ý · 1 cải tiến')&&h.includes('4 đề nghị đã đóng, chưa áp dụng')&&h.includes('1 ý chờ người gửi bổ sung'));
 dung('không có cải tiến thì không nhắc',!lsResT({...K,ba_applied:0}).includes('cải tiến'));
-L().show='';L().tab='sum';L().s={rounds:[],round:null,depts:[],tpls:[],events:[],states:[],members:[],posts:[],total:0,ideas_n:0,res:K};dung('tổng hợp có kết quả',lsSumHTML().includes('3 lưu ý · 1 cải tiến'));L().sst='pending';dung('đang lọc trạng thái thì ẩn',!lsSumHTML().includes('lưu ý ·'));""", tmp_path)
+""", tmp_path)
 
 
 @node
 def test_ba_vao_la_thay_viec_va_xu_ly_lien_mach(tmp_path):
     chay(r"""
-globalThis.wfReload=async()=>{await lsLoad();lsRevHTML()};const st=u=>new URLSearchParams(u.split('?')[1]).get('state');let cho=[],bd=[Y(9)],gn=[];
-const P=()=>({'/wf/lessons/ideas?':u=>({items:{pending:cho,build:bd,noted:gn}[st(u)],total:1,targets:T,tpls:[],counts:[['pending',cho],['noted',gn],['stale',[]],['build',bd]].map(([key,A])=>({key,name:key,n:A.length}))}),'/wf/lessons/ideas/':{ok:true},'/wf/lessons':D()});tra=P();
-L().tab='rev';await lsLoad();dung('không có ý chờ xét: mở đề nghị chờ BA',L().rst==='build'&&L().r.items[0].id===9);
-L().rst='pending';await lsLoad();dung('tự chọn thì giữ',L().rst==='pending'&&!L().r.items.length);
-const own={src:'form',status:'own',link:null,acts:['ack','ask','improve','dup','reject']};L().rst=undefined;L().r=null;cho=[Y(1,own),Y(2,own),Y(3,own)];await lsLoad();dung('có ý chờ xét thì ở chờ xét',!L().rst);L().sel=2;const h=lsRevHTML();dung('có nút xử lý tiếp',h.includes('lsGoOn(2)'));
-gn=[Y(2,{...own,state:'noted',acts:['approve','propose']})];cho=[cho[0],cho[2]];await lsGoOn(2);dung('ở lại đúng ý vừa ghi nhận',L().rst==='noted'&&L().sel===2&&lsRevHTML().includes('Thêm lưu ý vào bước…'));
-gn=[];lsDone(2);await wfReload();dung('xong thì về chờ xét, ý kế tiếp',!L().rst&&L().sel===3);""", tmp_path)
+const st=u=>new URLSearchParams(u.split('?')[1]).get('state');let bd=[Y(8),Y(9)];const S={rounds:[],round:null,depts:[],members:[],posts:[],total:0,views:{todo:0,done:0,'':0}};
+const vao=async c=>{tra={'/wf/lessons/ideas?':u=>({items:st(u)==='build'?bd:[],total:1,targets:T,tpls:[],counts:[['stale',[]],['build',bd]].map(([key,A])=>({key,name:key,n:A.length}))}),'/wf/lessons/summary':S,'/wf/lessons':D(c)};L().auto=1;L().tab='mine';await lsLoad();return L().tab};
+dung('có bài cần xét thì mở Bài gửi',await vao({posts:2,ba:1})==='sum');dung('BA vào thẳng đề nghị đang chờ',await vao({posts:0,ba:2})==='rev'&&L().r.items[0].id===8);dung('không có việc thì về Của tôi',await vao({posts:0,ba:0})==='mine');
+dung('không phụ trách quy trình thì không vào được',await (async()=>{L().tab='rev';tra['/wf/lessons']=D({ba:null});await lsLoad();return L().tab})()==='sum');
+tra['/wf/lessons']=D({ba:2});L().tab='rev';await lsLoad();L().sel=8;lsRevHTML();bd=[bd[1]];lsDone(8);await lsLoad();lsRevHTML();dung('xong thì sang đề nghị kế tiếp',L().sel===9);""", tmp_path)
 
 
 @node

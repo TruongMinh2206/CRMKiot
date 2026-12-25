@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api")
 FILE_RE = re.compile(r"/api/files/[A-Za-z0-9_-]{20,40}\.(jpg|png|webp)")
 FIELDS = ("phone", "email", "birth", "address", "bio")
 KEEP_DAYS = 30                       # thông báo giữ 30 ngày (không sao lưu từng lần ghi — chỉ nằm trong bản chụp hằng ngày)
-AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "ls": "#workflow/lessons/mine", "lsr": "#workflow/lessons/rev", "rq": "#request", "ts": "#timesheet",
+AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "ls": "#workflow/lessons/mine", "lsr": "#workflow/lessons/rev", "lsp": "#workflow/lessons/sum", "rq": "#request", "ts": "#timesheet",
              "events": "#events", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#tasks",
              "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#tasks"}
 

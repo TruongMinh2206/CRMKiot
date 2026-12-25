@@ -260,3 +260,15 @@ h=ve1(B({status:'done',result:'Xong',applied:true,acts:[],result_to:{hidden:true
 state.wf.lsBf={act:'finish',real:true,tpl:'sk',p:P({})};dung('chưa có bản mới thì hỏi',!!lsBaSame(state.wf.lsBf));state.wf.lsBf.real=false;dung('chỉ đóng thì không hỏi',!lsBaSame(state.wf.lsBf));
 const m=lsBaMy({status:'declined',ba:{times:[{name:'Tiếp nhận',at:'2026-12-24T09:00'}],reply:'Đã có <i>',result:null,applied:false}});dung('người gửi thấy lý do',m.includes('Đã có &lt;i&gt;')&&m.includes('Tiếp nhận 24/12/2026'));
 const d=D();d.posts=[{id:9,kind:'lesson',at:'2026-12-22T10:00',body:'một'}];d.stats={posts:12,ideas:30,noted:7,applied:3};L().d=d;L().my={};h=lsMineHTML();dung('ba số',h.includes('<strong>12</strong>')&&h.includes('<strong>7</strong>')&&h.includes('<strong>3</strong>'));""", tmp_path)
+
+
+def test_ba_ap_dung_thi_bao_nguoi_gop_dong_khong_ap_dung_thi_khong(ba):
+    tin = lambda: [r["text"] for r in db.rows("SELECT text FROM notifications WHERE username='sale1' ORDER BY id")]  # noqa: E731
+    de_nghi(ba, ba.ids[1])
+    for i in ba.ids[:2]:
+        di(ba, i, "accept", "start")
+    truoc = tin()
+    assert xong(ba, ba.ids[0], False).status_code == 200 and tin() == truoc
+    assert xong(ba, ba.ids[1], True, **dich(ba)).status_code == 200
+    moi = tin()[len(truoc):]
+    assert len(moi) == 1 and "Thêm bước chốt file" not in moi[0] and "TPKHO" not in moi[0]

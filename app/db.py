@@ -135,6 +135,11 @@ CREATE TABLE IF NOT EXISTS ls_merges (idea_id INTEGER PRIMARY KEY, into_id INTEG
 -- Hỏi thêm người gửi về một ý (kind: ask | reply), và đề nghị sửa / tạo quy trình đang chờ BA (kind: edit | new; không tự sửa quy trình)
 CREATE TABLE IF NOT EXISTS ls_replies (id INTEGER PRIMARY KEY AUTOINCREMENT, idea_id INTEGER, kind TEXT, body TEXT, at TEXT, by TEXT);
 CREATE INDEX IF NOT EXISTS ix_ls_replies ON ls_replies(idea_id);
+-- Ý đã ghi nhận đi tiếp (app/lessons_share.py): câu chữ chia sẻ trong Thư viện, ý đã đưa vào bài học của sự kiện, lượt Hữu ích, số ý đã báo người góp
+CREATE TABLE IF NOT EXISTS ls_shares (idea_id INTEGER PRIMARY KEY, body TEXT, active INTEGER, at TEXT, by TEXT);
+CREATE TABLE IF NOT EXISTS ls_to_event (idea_id INTEGER PRIMARY KEY, event_id INTEGER, body TEXT, at TEXT, by TEXT);
+CREATE TABLE IF NOT EXISTS ls_useful (idea_id INTEGER, username TEXT, at TEXT, PRIMARY KEY(idea_id, username));
+CREATE TABLE IF NOT EXISTS ls_told (post_id INTEGER PRIMARY KEY, n INTEGER, at TEXT);
 CREATE TABLE IF NOT EXISTS ls_proposals (
   idea_id INTEGER PRIMARY KEY, kind TEXT, tpl TEXT, tver INTEGER, step_id TEXT, step_name TEXT, title TEXT, body TEXT, at TEXT, by TEXT
 );
@@ -635,7 +640,9 @@ def init():
                         ("campaign_entries", ("year_end TEXT",)),
                         ("campaign_transfers", ("lines TEXT",)),
                         ("pos_support", ("src TEXT",)),
-                        ("ls_posts", ("parts TEXT", "link TEXT")),             # các ý theo nhóm, liên kết quy trình / sự kiện (JSON); bài cũ để trống
+                        # parts, link: các ý theo nhóm, liên kết quy trình / sự kiện (JSON), bài cũ để trống; named = người gửi cho hiện tên ở Thư viện
+                        ("ls_posts", ("parts TEXT", "link TEXT", "named INTEGER")),
+                        ("ls_rounds", ("pinged TEXT", "reminded TEXT")),       # lần báo gần nhất cho người tham gia; hạn đã được nhắc trước 1 ngày
                         ("ls_ideas", ("src TEXT", "grp TEXT")),                # src: form = người gửi viết theo nhóm grp, body = cả bài cũ; trống = LB AI tách
                         # BA xử lý đề nghị: status trống = chờ tiếp nhận; back = bước quay lại khi hết hoãn; reply = lý do người góp ý đọc được;
                         # r… = quy trình / bước của kết quả; applied = đã áp dụng thực tế (khác với chỉ đóng đề nghị)

@@ -131,7 +131,7 @@ def test_kho_khong_lo_nguon_va_ngung_thi_mat(dot):
     act(dot, a, "approve", note="Đếm hai lượt")
     assert act(dot, iid(dot.p[3]), "draft", note="Bản nháp kín").status_code == 200
     x, = lib(dot, "kho2")
-    assert set(x) == {"note", "tpl", "tpl_name", "step_id", "step_no", "step_name", "at"}
+    assert set(x) == {"id", "note", "tpl", "tpl_name", "step_id", "step_no", "step_name", "at", "useful", "me", "own"}
     assert (x["note"], x["step_no"], x["step_name"]) == ("Đếm hai lượt", 2, "Kiểm đếm hàng mẫu")
     assert "post_id" not in lib(dot, "sale1")[0] and "post_id" not in lib(dot, "tpkho")[0]     # người viết và quản lý phòng khác cũng không thấy nguồn
     assert lib(dot, "tpsale")[0]["post_id"] == lib(dot, "sep")[0]["post_id"] == dot.p[0]
