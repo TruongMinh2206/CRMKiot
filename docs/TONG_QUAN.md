@@ -87,8 +87,9 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - Khoá bí mật (Claude API, bot Zalo, service account Google) nằm trong bảng `meta`, do quản trị dán trên giao diện.
 - **Tệp Đào tạo** (`app/training.py`): video / tài liệu học nằm ở `<thư mục DB>/training` (VPS: `/opt/lbglobal/data/training`, trong container
   `/app/data/training`), tên trên đĩa là chuỗi ngẫu nhiên, tối đa 2 GB / tệp; chỉ thông tin (bảng `training_courses`, `training_items`) đi theo DB.
-  Không lên Postgres, và theo thiết kế **không nằm trong gói tệp hằng ngày** của `lb-backup.sh` (gói DB + `files/`; script không có trong repo —
-  kiểm lại trên VPS): muốn giữ video thì sao lưu riêng thư mục này, nhớ dung lượng (giữ 14 ngày × số GB). Bản thử chép DB từ bản thật về thì tài
+  Không lên Postgres, **không nằm trong gói tệp hằng ngày** (`files-*.tar.gz`); thay vào đó mỗi lượt sao lưu trên VPS (`lb-backup.sh`, script không
+  có trong repo) giữ một **liên kết cứng** của tệp đã tải xong ở `/opt/lbglobal/backups/training` — cùng ổ nên không tốn thêm dung lượng; tài liệu
+  bị xoá trong CRM thì bản ở đó vẫn còn, giữ thêm 30 ngày. Vẫn chưa có bản ngoài VPS (ổ hỏng là mất). Bản thử chép DB từ bản thật về thì tài
   liệu vẫn hiện nhưng tệp báo "Tệp không còn trên máy chủ". Bộ tự cập nhật `lb-v3` (đang tắt) chép cả `data/` mỗi lần deploy → bật lại thì để ý ổ đĩa.
 
 ## 6. Phân quyền (`app/main_auth.py`)
