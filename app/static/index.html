@@ -5763,11 +5763,11 @@ async function debtSheet(){
   bind()}
 async function debtTask(id){const r=(window._debts||[]).find(x=>x.id===id);if(!r)return;
   const res=await api('/tasks',{method:'POST',body:{customer_id:id,title:'Nhắc công nợ: '+r.name,type:'debt',due_date:iso(new Date()),assigned_to:r.sale==='(Chưa gán)'?'':r.sale,auto_key:'debt:'+id+':'+iso(new Date()).slice(0,7),priority:r.risk?2:1}});
-  toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Tháng này đã có việc nhắc nợ cho khách này')}
+  toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Khách này đã có việc nhắc nợ (đang mở, hoặc đã nhắc trong tháng này)')}
 // Nhắc công nợ tự động (khối trên trang Công nợ, debt_remind.py): CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi
 // khách nợ quá hạn. Quản lý dữ liệu bật / tắt, chọn ngày bắt đầu và người nhận khách chưa có sale; lưu xong chỉ vẽ lại khối này
 async function debtRm(r){let el=document.getElementById('dRemind');if(!el)return;
-  if(!r){try{r=await api('/debts/remind',{mute:true})}catch(e){r=null}
+  if(!r){try{r=await api('/debts/remind',{mute:true})}catch(e){if(e&&e.message==='stale')return;r=null}
     el=document.getElementById('dRemind');if(!el)return;if(!r){el.remove();return}}
   const st=!r.on?'<span class="tag">Đang tắt</span>':r.started?'<span class="tag good">Đang tự nhắc</span>':`<span class="tag warn">Bắt đầu từ ${dmy(r.from)}</span>`;
   const how='CRM tự tạo việc “Nhắc công nợ” trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn';
@@ -5784,7 +5784,7 @@ async function debtRm(r){let el=document.getElementById('dRemind');if(!el)return
    ${bad?'<p class="small" style="color:var(--bad);margin:0 0 4px">Người nhận mặc định đã khoá hoặc đổi tên — chọn lại người nhận.</p>':me&&!me.wide?'<p class="small" style="color:var(--warn);margin:0 0 4px">Người này chỉ xem được khách của mình / team nên không mở được hồ sơ khách chưa gán sale — nên chọn kế toán / quản lý.</p>':''}
    <p class="small muted" style="margin:0">Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển sale thì việc tự chuyển sang người nhận mới. Chỉ tài khoản có trang Công việc mới nhận được việc. CRM tự chạy sau mỗi lần đồng bộ KiotViet${L?` · lần gần nhất ${L.at.slice(11,16)} ${dmy(L.at)}: tạo ${fmt(L.created)}, đóng ${fmt(L.closed)}${L.moved?', chuyển '+fmt(L.moved):''} việc`:''}.</p>`;
   $('#drOn').onchange=e=>debtRmSave({on:e.target.checked});
-  $('#drFrom').onchange=e=>{if(e.target.value)debtRmSave({from:e.target.value});else e.target.value=r.from};
+  $('#drFrom').onchange=e=>{const v=e.target.value;if(/^20\d\d-\d\d-\d\d$/.test(v))debtRmSave({from:v});else if(!v)e.target.value=r.from};   // gõ tay: chưa đủ năm 20xx thì chưa lưu
   $('#drTo').onchange=e=>debtRmSave({to:e.target.value});
   $('#drRun').onclick=e=>debtRmRun(e.currentTarget)}
 async function debtRmSave(body){let r=null;try{r=(await api('/debts/remind',{method:'POST',body})).summary}catch(e){}debtRm(r)}

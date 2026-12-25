@@ -30,6 +30,7 @@ import threading
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from . import config, db, reports, work                  # work.now() gọi qua module (bài kiểm tra vá work.now)
 from .main_auth import current_user, is_mgr
@@ -90,8 +91,9 @@ def _accounts():
 
 
 def seen():
-    """Tên ghi ở assigned_to mà có người thấy ở Việc cần làm (inbox so đúng tên sale / tên hiển thị của tài khoản)."""
-    return {n for u in _accounts() for n in (u["sale_name"], u["display_name"]) if n}
+    """Tên ghi ở assigned_to mà có người thấy ở Việc cần làm (inbox so đúng tên sale / tên hiển thị của tài khoản), kể cả tài khoản
+    quản trị gốc đặt bằng biến môi trường (tên hiển thị "Quản trị", không nằm trong crm_users)."""
+    return {n for u in _accounts() for n in (u["sale_name"], u["display_name"]) if n} | {"Quản trị"}
 
 
 def people():
@@ -155,14 +157,14 @@ def run(auto=False):
     c = cfg()
     if not c["on"]:
         return _skip("off")
-    today = date.today()
+    today = work.now().date()                            # ngày giờ Việt Nam (máy chủ chạy giờ UTC): việc tạo lúc 0h–7h không mang hạn hôm qua
     if today.isoformat() < c["from"]:
         return _skip("wait")
     if not (_lock.acquire(blocking=False) if auto else _lock.acquire(timeout=60)):
         return _skip("busy")
     try:
         p = plan(c)                                       # tính hết trước (chỉ đọc), rồi mới mở giao dịch ghi
-        has_data = bool(db.one("SELECT 1 x FROM customers LIMIT 1"))    # chưa có khách (chưa nạp dữ liệu): không đóng hàng loạt
+        has_data = bool(db.one("SELECT 1 x FROM customers LIMIT 1")) and bool(db.one("SELECT 1 x FROM invoices LIMIT 1"))   # chưa nạp dữ liệu: không đóng hàng loạt
         ym, day, now = today.strftime("%Y-%m"), today.isoformat(), work._iso(work.now())
         over = {r["id"] for r in p["rows"]}
         want, vis = {r["id"]: r["to"] for r in p["rows"] if r["to"]}, seen()
@@ -171,9 +173,9 @@ def run(auto=False):
             con.execute("BEGIN IMMEDIATE")                # đọc việc đang mở và ghi liền một mạch
             opened = con.execute(OPEN_SQL).fetchall()
             busy = {_cid(t) for t in opened}
-            for t in opened:                              # người nhận đã đổi / việc nằm ở tên không ai thấy → chuyển sang người nhận hiện tại
-                to = want.get(_cid(t))
-                if (t["auto_key"] or "").startswith("debt:") and to and t["assigned_to"] != to and (t["created_by"] == BY or t["assigned_to"] not in vis):
+            for t in opened:                              # việc nằm ở tên không ai thấy (sale nghỉ, tên người bán KiotViet…) → chuyển sang người nhận hiện tại;
+                to = want.get(_cid(t))                    # việc đang ở người thấy được thì để yên (kể cả việc ai đó đã giao lại cho người khác)
+                if (t["auto_key"] or "").startswith("debt:") and to and t["assigned_to"] != to and t["assigned_to"] not in vis:
                     con.execute("UPDATE tasks SET assigned_to=? WHERE id=?", (to, t["id"]))
                     moved += 1
             for r in p["rows"]:
@@ -217,7 +219,7 @@ def run(auto=False):
 def summary(user):
     """Khối cài đặt ở trang Công nợ. Người không có quyền quản lý dữ liệu chỉ nhận trạng thái bật / tắt và ngày bắt đầu."""
     c = cfg()
-    out = {"on": c["on"], "from": c["from"], "started": date.today().isoformat() >= c["from"], "can_edit": is_mgr(user)}
+    out = {"on": c["on"], "from": c["from"], "started": work.now().date().isoformat() >= c["from"], "can_edit": is_mgr(user)}
     if not out["can_edit"]:
         return out
     p = plan(c)
@@ -246,10 +248,10 @@ async def remind_post(request: Request, user=Depends(current_user)):
     b = await request.json()
     if not isinstance(b, dict):
         raise HTTPException(400, "Dữ liệu không hợp lệ")
-    if b.get("action") == "run":
-        r = run()
+    if b.get("action") == "run":                         # chạy ở luồng phụ: chờ khoá / tính công nợ không chặn máy chủ
+        r = await run_in_threadpool(run)
         request.state.live = {"area": "tasks"}           # trang Công việc / Công nợ của người khác hiện nút cập nhật
-        return {"ok": True, **r, "summary": summary(user)}
+        return {"ok": True, **r, "summary": await run_in_threadpool(summary, user)}
     c = cfg()
     if "on" in b:
         c["on"] = bool(b["on"])
@@ -264,4 +266,4 @@ async def remind_post(request: Request, user=Depends(current_user)):
             raise HTTPException(400, "Ngày bắt đầu không hợp lệ")
         c["from"] = frm
     db.set_meta("debt_remind", json.dumps(c, ensure_ascii=False))
-    return {"ok": True, "summary": summary(user)}
+    return {"ok": True, "summary": await run_in_threadpool(summary, user)}
