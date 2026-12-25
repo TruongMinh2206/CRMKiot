@@ -1,8 +1,9 @@
 """Chiến dịch banner: sale ghi danh sách khách đã đăng banner — đã gửi content (kèm ảnh minh chứng) và link bài khách đăng.
 
 Mỗi chiến dịch là một tab (VD "Chiến dịch Hàn Quốc T4"), trong tab chia theo team sale như sheet cũ.
-Quyền: sale thấy khách của cả team mình, sửa khách mình phụ trách; trưởng nhóm sửa cả team; quản lý / BGĐ / người điều phối
-(quyền manage, task_all, event_edit) thấy và sửa tất cả, tạo / đóng chiến dịch.
+Quyền: sale thấy khách của cả team mình, sửa khách mình phụ trách; trưởng nhóm sửa cả team; quản lý / BGĐ (quyền manage, task_all)
+và tài khoản phạm vi Tất cả (VD Marketing) thấy và sửa tất cả (full, team_names); tạo / sửa / đóng chiến dịch: manage, task_all hoặc
+event_edit — người điều phối, trưởng nhóm sale (manager).
 """
 import csv
 import io

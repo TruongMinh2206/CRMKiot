@@ -377,6 +377,11 @@ def sync_all(full=False, light=False):
             workflow.ingest()          # đơn mới → phiếu Xử lý đơn hàng (chỉ khi quản lý đã bật tự tạo phiếu)
         except Exception:
             log.exception("workflow ingest failed")
+        try:
+            from . import debt_remind
+            debt_remind.run(auto=True)  # khách nợ quá hạn → việc "Nhắc công nợ" của người phụ trách (sau khi gán sale; bản thử bỏ qua)
+        except Exception:
+            log.exception("debt remind failed")
 
         db.set_meta("last_sync", started.isoformat(timespec="seconds"))
         msg = "OK" if heavy else "OK · lượt nhanh (hàng hoá – tồn kho, sổ quỹ, Base 30 phút / lần)"
@@ -864,6 +869,11 @@ def start_scheduler():
 
     def loop():
         time.sleep(5)
+        try:                                        # nhắc công nợ theo số đang có ngay lúc khởi động (không chờ KiotViet trả lời)
+            from . import debt_remind
+            debt_remind.run(auto=True)
+        except Exception:
+            log.exception("debt remind failed")
         last_work = None
         while True:
             t0 = time.monotonic()

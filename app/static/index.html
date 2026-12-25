@@ -1258,6 +1258,7 @@ heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-
  stamp:'<path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.69 0-3 1-3 3s1 2 1 3.5V13"/>',
  flow:'<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>',
  copy:'<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+ repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
 // Nhớ tạm kết quả báo cáo 3 phút: quay lại trang vừa xem thì hiện ngay, không tải lại. Lưu / sửa / đồng bộ bất kỳ thứ gì thì xoá bộ nhớ tạm.
@@ -1316,11 +1317,11 @@ const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
 const hasPg=k=>isAdmin()||(state.user.pages||[]).includes(k);
-const bnGo=()=>{state.tk=Object.assign(state.tk||{f:'all',more:{}},{tab:'bn'});location.replace('#tasks')};
-const posGo=()=>{state.tk=Object.assign(state.tk||{f:'all',more:{}},{tab:'pos'});location.replace('#tasks')};
+const bnGo=()=>location.replace('#events?tab=banner');   // Chiến dịch banner, Hỗ trợ khách: tab con của Sự kiện → Lặp lại (link #banner, #pos từ thông báo, Ctrl+K, nút Xem ở KPI tổng hợp)
+const posGo=()=>location.replace('#events?tab=pos');
 const gfGo=()=>{state.prodTab='gift';location.replace('#products')};   // Hàng tặng: tab trong trang Hàng hoá (quyền riêng 'gifts', link #gifts từ thông báo)
 const wfFull=()=>(state.user.pages||[]).includes('workflow');   // vào được Quy trình; không thì chỉ dùng Bài Học (ai cũng có)
-const canPage=k=>(k==='tasks'&&(hasPg('banner')||hasPg('pos')))||(k==='products'&&hasPg('gifts'))||k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='request'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền
+const canPage=k=>(k==='events'&&(hasPg('banner')||hasPg('pos')))||(k==='products'&&hasPg('gifts'))||k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='request'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền; Sự kiện: cả người chỉ có Hỗ trợ khách / Chiến dịch banner (tab Lặp lại)
 const PAGES=[['overview','Tổng quan','overview'],['top10','Khách mục tiêu','trophy'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['request','Đề xuất','stamp'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['prices','Giá riêng','tag'],['debts','Công nợ','card'],['products','Hàng hoá','box'],['gifts','Hàng tặng','gift'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
 const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers prices trend leads birthdays debts campaign'],['Công việc','tasks work timesheet hrm events workflow request'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
 const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',prices:'#0e7490',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',events:'#f76b15',workflow:'#2563eb',request:'#7c3aed',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',gifts:'#d6409f',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
@@ -1328,7 +1329,7 @@ const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `
 const navLink=k=>{if(k==='workflow')return wfNavHTML();if(k==='sales')return slNavHTML();const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='request'?'<b class="navn" id="navRq" hidden></b>':''}</a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
-  return out+pages.filter(p=>!done.has(p[0])&&p[0]!=='banner'&&p[0]!=='pos'&&p[0]!=='gifts').map(p=>navLink(p[0])).join('')}   // banner, Hỗ trợ khách: tab trong Công việc; Hàng tặng: tab trong Hàng hoá — không có mục riêng
+  return out+pages.filter(p=>!done.has(p[0])&&p[0]!=='banner'&&p[0]!=='pos'&&p[0]!=='gifts').map(p=>navLink(p[0])).join('')}   // banner, Hỗ trợ khách: tab trong Sự kiện → Lặp lại; Hàng tặng: tab trong Hàng hoá — không có mục riêng
 function render(){
   const root=$('#root');
   if(!state.user){aiUnmount();liveStop();uxUnmount();root.innerHTML=`<div class="login"><div class="card"><div class="logo"><span class="mark"><img src="${LOGO}" alt=""></span>LB Global <small>CRM</small></div>
@@ -1339,6 +1340,7 @@ function render(){
   const pages=PAGES.filter(p=>canPage(p[0]));
   if(!pages.length){root.innerHTML=`<div class="login"><div class="card"><div class="logo"><span class="mark"><img src="${LOGO}" alt=""></span>LB Global <small>CRM</small></div><p>Tài khoản <b>${esc(state.user.display_name)}</b> chưa được cấp quyền xem trang nào. Liên hệ quản trị để được phân quyền.</p><button class="btn" id="logout">Đăng xuất</button></div></div>`;
     $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});state.user=null;render()};return}
+  if(state.page==='tasks'&&!canPage('tasks')&&(hasPg('pos')||hasPg('banner'))){state.page='events';history.replaceState(null,'','#events?tab=lap-lai')}   // link / dấu trang cũ #tasks: Hỗ trợ khách, Chiến dịch banner từng là tab của Công việc
   if(!canPage(state.page)){state.page=pages[0][0];history.replaceState(null,'','#'+state.page)}
   const cur=pages.find(p=>p[0]===state.page)||pages[0];
   let navMin=false;try{navMin=localStorage.getItem('crm-navmin')==='1'}catch(e){}
@@ -2003,9 +2005,40 @@ function evErr(id,msg){const i=$('#'+id);if(!i)return toast(msg);let e=$('#'+id+
 // Khoá nút trong lúc gửi, mở lại nếu lỗi (tránh bấm hai lần)
 async function evRun(btn,fn){if(btn){if(btn.disabled)return;btn.disabled=true;btn.setAttribute('aria-busy','true')}try{await fn()}catch(e){}finally{if(btn&&btn.isConnected){btn.disabled=false;btn.removeAttribute('aria-busy')}}}
 async function evLoad(id){state.ev=await api('/events/'+id);state.evId=id;try{localStorage.setItem('crm-ev',id)}catch{}}
-async function events(){
+// ----- Trang Sự kiện 2 tab: Lặp lại (hoạt động làm đi làm lại quanh năm: Hỗ trợ khách, Chiến dịch banner) · Một lần (sự kiện tổ chức một lần, vd RCD, Hàn Quốc) -----
+// Tab ở state.evk {tab:'lap'|'mot', sub:'pos'|'banner'}, nhớ ở localStorage 'crm-evk': mở lại đúng tab đã chọn lần trước; lần đầu: Lặp lại nếu có Hỗ trợ khách /
+// Chiến dịch banner. Địa chỉ #events?tab=pos|banner|mot-lan (lap-lai = Lặp lại, tab con đã chọn) ghi bằng history.replaceState như Tổng quan: không sinh
+// 'hashchange', không vẽ lại cả khung; đổi tab = một lần loadPage. Tab con theo quyền trang pos / banner, Một lần theo events; chỉ một loại thì không có thanh tab.
+const EVK_TABS=[['lap','Lặp lại','repeat'],['mot','Một lần','calendar']],EVK_SUBS=[['pos','Hỗ trợ khách'],['banner','Chiến dịch banner']];
+const EVK_HELP={pos:'Mỗi lần đi điểm bán, tặng quà trải nghiệm, mời khách lên VP ký HĐ: ghi chi phí và theo dõi doanh số khách mua lại sau đó. Số lần làm trong tháng tính vào KPI tổng hợp của người phụ trách.',
+  banner:'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng. Ảnh minh chứng: bấm vào dòng khách rồi Ctrl+V để dán ảnh chụp màn hình, không cần lưu ra tệp.'};
+function evkSubs(){return EVK_SUBS.filter(t=>hasPg(t[0]))}
+function evkTabs(){return EVK_TABS.filter(t=>t[0]==='mot'?hasPg('events'):evkSubs().length>0)}
+function evkSet(S,t){if(t==='pos'||t==='banner'){S.tab='lap';S.sub=t}else if(t==='lap-lai')S.tab='lap';else if(t==='mot-lan')S.tab='mot'}
+function evkParse(){let S=state.evk;
+  if(!S){S=state.evk={tab:'',sub:''};try{const v=JSON.parse(localStorage.getItem('crm-evk')||'null');if(v&&typeof v==='object'){S.tab=v.tab;S.sub=v.sub}}catch(e){}}
+  if(S._h!==location.hash){S._h=location.hash;const t=new URLSearchParams(location.hash.split('?')[1]||'').get('tab');if(t)evkSet(S,t)}
+  const T=evkTabs().map(t=>t[0]),U=evkSubs().map(t=>t[0]);if(!T.includes(S.tab))S.tab=T[0]||'mot';if(!U.includes(S.sub))S.sub=U[0]||'pos';return S}
+function evkUrl(){const S=state.evk,h=evkSubs().length+(hasPg('events')?1:0)<2?'#events':'#events?tab='+(S.tab==='mot'?'mot-lan':S.sub);
+  if(state.page==='events'&&location.hash!==h)history.replaceState(null,'',h);S._h=location.hash;
+  try{localStorage.setItem('crm-evk',JSON.stringify({tab:S.tab,sub:S.sub}))}catch(e){}}
+function evkTab(k){const S=state.evk;if(S.tab===k)return;S.tab=k;evkUrl();loadPage()}
+function evkSub(k){const S=state.evk;if(S.tab==='lap'&&S.sub===k)return;S.tab='lap';S.sub=k;evkUrl();loadPage()}
+function evkBar(){const T=evkTabs(),on=(state.evk||{}).tab;return T.length<2?'':`<div class="tktabs" role="tablist" aria-label="Loại sự kiện">${T.map(([k,l,i])=>`<button role="tab" aria-selected="${on===k}" class="${on===k?'on':''}" onclick="evkTab('${k}')">${ic(i)}${l}</button>`).join('')}</div>`}
+// Có cập nhật từ người khác: chỉ hiện nút nhỏ khi khu vực đó là phần đang xem — Một lần: sự kiện; Lặp lại: đúng tab con đang mở
+function evkLive(a){const S=state.evk;return !S||(S.tab==='mot'?a==='events':a===S.sub)}
+async function events(){const S=evkParse();evkUrl();return S.tab==='mot'?evkOnce():evkRep()}
+// Lặp lại: vẽ khung (bộ lọc sale chỉ ở Hỗ trợ khách) rồi pos() / bnLoad() vẽ vào #posWrap / #bnWrap như trước; tải mềm (bấm "Có cập nhật mới") giữ nội dung cũ tới khi có số mới
+async function evkRep(){const S=state.evk,U=evkSubs(),k=S.sub,w=k==='pos'?'posWrap':'bnWrap',old=state._soft&&document.getElementById(w);
+  $('#main').innerHTML=topbar('Sự kiện',{dates:false,sale:k==='pos'})+evkBar()+
+    (U.length>1?`<div class="chips" role="tablist" aria-label="Hoạt động lặp lại" style="margin-bottom:14px">${U.map(([x,l])=>`<button class="chip ${k===x?'on':''}" role="tab" aria-selected="${k===x}" onclick="evkSub('${x}')">${l}</button>`).join('')}</div>`:'')+
+    `<p class="tkhelp">${EVK_HELP[k]}</p><div id="${w}">${old?old.innerHTML:'<div class="empty">Đang tải…</div>'}</div>`;
+  bindTopbar();
+  try{await (k==='pos'?pos():bnLoad())}catch(e){if(e.message==='stale'||e.message==='401')throw e;const el=document.getElementById(w);if(el)el.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
+// Một lần: sự kiện liên phòng ban như trước (chọn sự kiện, 6 bước, bàn giao, khách sau sự kiện…); thanh tab Lặp lại / Một lần vẽ cả trong evDraw
+async function evkOnce(){
   const list=await api('/events');const m=$('#main');state.evList=list;
-  if(!list.length){m.innerHTML=topbar('Sự kiện',{dates:false,sale:false})+`<div class="card empty"><h3 style="justify-content:center">Chưa có sự kiện nào</h3><p>Tạo sự kiện (ví dụ RCD 2026): đặt ngày, hashtag và mục tiêu chung. Các phòng ban theo dõi việc từng bước, bàn giao cho nhau và chăm khách sau sự kiện tại đây.</p>${evCanEdit()?'<button class="btn primary" onclick="evForm()">＋ Tạo sự kiện</button>':'<p class="small">Nhờ quản lý tạo sự kiện.</p>'}</div>`;return}
+  if(!list.length){m.innerHTML=topbar('Sự kiện',{dates:false,sale:false})+evkBar()+`<div class="card empty"><h3 style="justify-content:center">Chưa có sự kiện nào</h3><p>Tạo sự kiện (ví dụ RCD 2026): đặt ngày, hashtag và mục tiêu chung. Các phòng ban theo dõi việc từng bước, bàn giao cho nhau và chăm khách sau sự kiện tại đây.</p>${evCanEdit()?'<button class="btn primary" onclick="evForm()">＋ Tạo sự kiện</button>':'<p class="small">Nhờ quản lý tạo sự kiện.</p>'}</div>`;return}
   let want=state.evId;try{want=want||+localStorage.getItem('crm-ev')}catch{}
   if(!list.some(e=>e.id===want))want=list[0].id;
   await evLoad(want);evDraw();
@@ -2014,7 +2047,7 @@ function evDraw(){
   const m=$('#main');const d=state.ev,e=d.event;state.evTab=state.evTab||'tong-quan';
   const tasks=d.tasks,done=tasks.filter(t=>t.status==='done').length,late=tasks.filter(evLate).length,wait=tasks.filter(t=>t.status!=='done'&&t.waiting.length).length;
   const C=d.customers,moi=C.filter(c=>c.kind==='moi').length,posts=C.filter(c=>c.post).length,bought=C.filter(c=>c.rev_after>0).length;
-  m.innerHTML=topbar('Sự kiện',{dates:false,sale:false,extra:`<select id="evPick" aria-label="Chọn sự kiện">${state.evList.map(x=>`<option value="${x.id}" ${x.id===e.id?'selected':''}>${esc(x.name)}${x.date?' · '+dmy(x.date):''}</option>`).join('')}</select>${evCanEdit()?'<button class="btn" onclick="evForm(true)">Sửa sự kiện</button><button class="btn" onclick="evForm()">＋ Sự kiện mới</button>':''}`})+
+  m.innerHTML=topbar('Sự kiện',{dates:false,sale:false,extra:`<select id="evPick" aria-label="Chọn sự kiện">${state.evList.map(x=>`<option value="${x.id}" ${x.id===e.id?'selected':''}>${esc(x.name)}${x.date?' · '+dmy(x.date):''}</option>`).join('')}</select>${evCanEdit()?'<button class="btn" onclick="evForm(true)">Sửa sự kiện</button><button class="btn" onclick="evForm()">＋ Sự kiện mới</button>':''}`})+evkBar()+
   `<div class="row small evmeta"><span>${ic('calendar')} <b>${e.date?dmy(e.date):'Chưa đặt ngày'}</b>${e.place?' · '+esc(e.place):''}</span><span>Hashtag: <b>${esc(e.hashtag||'chưa chốt')}</b></span><span>Đang ở bước: <b style="color:var(--brand)">${EV_PH[e.phase||0][0]}</b></span><span>Việc xong: <b>${done}/${tasks.length}</b>${late?` · <b style="color:var(--bad)">${late} việc trễ hạn</b>`:''}${wait?` · <b style="color:var(--warn-ink)">${wait} việc đang chờ phòng khác</b>`:''}</span><span>Khách: <b>${C.length}</b> (mới ${moi}) · bài hashtag <b>${posts}</b> · đã mua sau sự kiện <b>${bought}</b></span></div>
   ${e.goal?`<div class="card evgoal">${ic('target')} <span><b>Mục tiêu chung:</b> ${esc(e.goal)}</span></div>`:''}
   <div class="chips" role="tablist" aria-label="Các phần của sự kiện" style="margin-bottom:14px">${EV_TABS.map(([k,l])=>`<button class="chip ${state.evTab===k?'on':''}" role="tab" aria-selected="${state.evTab===k}" onclick="state.evTab='${k}';evDraw()">${l}</button>`).join('')}</div><div id="evView" role="tabpanel"></div>`;
@@ -4198,8 +4231,8 @@ const posKTag=(k,l)=>`<span class="poskd" style="--kc:var(${POS_KC[k]||'--muted'
 // đề xuất duyệt chi phí của lần hỗ trợ (Kế toán bán hàng → sếp): bấm để mở đề xuất
 const POS_RQ={pending:['warn','Chờ duyệt'],approved:['good','Đã duyệt chi phí'],returned:['warn','Bị trả lại'],rejected:['bad','Từ chối chi phí'],draft:['','Nháp'],cancelled:['','Đã rút đề xuất']};
 const posRqTag=q=>q?`<a class="tag ${(POS_RQ[q.status]||[''])[0]}" href="#request?r=${q.id}" onclick="event.stopPropagation();closeModal()" title="Đề xuất ${esc(q.code)} — bấm để mở">${(POS_RQ[q.status]||['',esc(q.status_vn)])[1]}${q.status==='pending'&&q.step?': '+esc(q.step.replace(/ duyệt$/,'')):''}</a>`:'';
-async function pos(){   // Hỗ trợ khách: tab trong trang Công việc
-  if(!$('#posWrap'))return posGo();
+async function pos(){   // Hỗ trợ khách: tab con của Sự kiện → Lặp lại (vẽ vào #posWrap). Lưu / xoá từ Việc cần làm (không có #posWrap): không chuyển trang
+  if(!$('#posWrap'))return;
   const sq=new URLSearchParams({sale:state.sale||''});const d=await api('/pos?'+sq);state.posD=d;state.posF=state.posF||{st:'',kind:'',q:''};const m=$('#posWrap');if(!m)return;
   m.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:0 0 12px"><button class="btn primary" onclick="posEdit()">${ic('plus')} Thêm lần hỗ trợ</button>${can('manage')?`<button class="btn" onclick="posImport()">Nhập dữ liệu cũ</button>`:''}${can('export')?`<a class="btn" href="/api/pos/export/xlsx?${sq}" download>⬇ Excel</a>`:''}</div>`+
   `<div class="grid g4" id="posTiles"></div>
@@ -5430,8 +5463,8 @@ function bnProof(id,inp){return bnProofFiles(id,[...inp.files])}
 async function bnProofFiles(id,F){if(!F.length)return;toast('Đang tải ảnh…','busy');
   try{for(const f of F){const url=await fUpload(f,1400,.78);const r=await api(`/banner/row/${id}`,{method:'POST',body:{proof_add:url},quiet:true});const L=state.bnD.rows,i=L.findIndex(x=>x.id===id);if(r.row&&i>=0)L[i]=r.row}toast('Đã lưu ảnh minh chứng')}
   catch(e){toast(e.message||'Không tải được ảnh','err')}bnDraw()}
-// Ctrl+V ở tab Chiến dịch banner: dán thẳng ảnh chụp màn hình (Zalo…) vào dòng khách đang chọn, không phải lưu ra tệp
-document.addEventListener('paste',e=>{if(state.page!=='tasks'||!state.tk||state.tk.tab!=='bn'||!state.bnD||$('#modal').classList.contains('open'))return;
+// Ctrl+V ở tab Chiến dịch banner (Sự kiện → Lặp lại): dán thẳng ảnh chụp màn hình (Zalo…) vào dòng khách đang chọn, không phải lưu ra tệp
+document.addEventListener('paste',e=>{if(state.page!=='events'||!$('#bnWrap')||!state.bnD||$('#modal').classList.contains('open'))return;
   const F=[...((e.clipboardData||{}).files||[])].filter(f=>/^image\//.test(f.type));if(!F.length)return;
   const a=document.activeElement;if(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!/^(checkbox|radio|button|file)$/.test(a.type))))return;   // đang gõ ô chữ: để dán chữ bình thường
   const tr=a&&a.closest&&a.closest('tr[data-bn]'),id=tr?+tr.dataset.bn:state.bn&&state.bn.pick,r=id&&state.bnD.rows.find(x=>x.id===id);
@@ -5848,6 +5881,7 @@ async function debts(){
    <div class="card tile"><h3>Trên 90 ngày</h3><div class="v" style="color:var(--bad)">${fmtK(B.b3)}</div><div class="d">${share(B.b3)} tổng nợ · khó đòi nhất</div></div>
    <div class="card tile"><h3>Nợ quá hạn, đã ngừng mua</h3><div class="v" style="color:var(--warn)">${fmt(d.risk_customers)}</div><div class="d">không mua trên 60 ngày</div></div>
    <div class="card tile"><h3>Khách trả trước</h3><div class="v">${fmt(d.prepaid.n)}</div><div class="d">${d.prepaid.n?'đang dư '+fmtK(d.prepaid.v):'không có'}</div></div></div>
+  <div class="card" id="dRemind" style="margin-top:14px"><div class="small muted">Nhắc công nợ tự động: đang tải…</div></div>
   <section class="ovblk ov-debt"><div class="ovsec"><h2><span class="ovico">${ic('card')}</span>Tỉ lệ công nợ / doanh số</h2><span class="small muted">nợ cuối tháng ÷ doanh số trong tháng · trong hạn – quá hạn theo sale và từng khách</span></div><div id="dRatio"><div class="empty">Đang tải…</div></div></section>
   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Tuổi nợ theo sale <span class="x">top 10</span></h3><div class="legend">${BK.map(b=>`<span><i style="background:${css(b[2])}"></i>${b[1]}</span>`).join('')}</div><div class="chart tall"><canvas id="c1"></canvas></div></div>
    <div class="card"><h3>Theo sale <span class="x">tháng ${mm}</span></h3><div class="tablewrap" style="max-height:380px"><table id="ts"><thead><tr><th>Sale</th><th class="r">KH nợ</th><th class="r">Nợ đầu tháng</th><th class="r">Mua</th><th class="r">Đã thanh toán</th><th class="r">Còn nợ</th><th class="r">Quá hạn</th><th class="r">% quá hạn</th></tr></thead><tbody>${d.by_sale.map(g=>`<tr><td><b>${esc(g.sale)}</b></td><td class="r">${g.customers}</td><td class="r">${z(g.opening)}</td><td class="r">${z(g.bought)}</td><td class="r" style="color:var(--good)">${z(g.paid)}</td><td class="r"><b>${fmt(d.is_current?g.debt:g.closing)}</b></td><td class="r" style="color:${g.overdue?'var(--bad)':'var(--muted)'}">${z(g.overdue)}</td><td class="r">${g.debt?Math.round(g.overdue/g.debt*100)+'%':'–'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có khách nợ</td></tr>'}</tbody></table></div></div></div>
@@ -5864,7 +5898,7 @@ async function debts(){
   const top=d.by_sale.slice(0,10);
   chart('c1',{type:'bar',data:{labels:top.map(g=>g.sale),datasets:BK.map(b=>({label:b[1],data:top.map(g=>g[b[0]]),backgroundColor:css(b[2]),borderRadius:2}))},
     options:{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false}},x:{stacked:true,beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}}},plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}}});
-  debtDash('dRatio',{ym:d.ym});
+  debtDash('dRatio',{ym:d.ym});debtRm();
 }
 // Công nợ / doanh số (Tổng quan và trang Công nợ): nợ cuối tháng ÷ doanh số trong tháng, nợ chia trong hạn / quá hạn,
 // 6 tháng gần nhất, theo team / sale; bấm sale để mở từng khách, bấm khách để xem từng lần mua – trả
@@ -5964,7 +5998,36 @@ async function debtSheet(){
   bind()}
 async function debtTask(id){const r=(window._debts||[]).find(x=>x.id===id);if(!r)return;
   const res=await api('/tasks',{method:'POST',body:{customer_id:id,title:'Nhắc công nợ: '+r.name,type:'debt',due_date:iso(new Date()),assigned_to:r.sale==='(Chưa gán)'?'':r.sale,auto_key:'debt:'+id+':'+iso(new Date()).slice(0,7),priority:r.risk?2:1}});
-  toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Tháng này đã có việc nhắc nợ cho khách này')}
+  toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Khách này đã có việc nhắc nợ (đang mở, hoặc đã nhắc trong tháng này)')}
+// Nhắc công nợ tự động (khối trên trang Công nợ, debt_remind.py): CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi
+// khách nợ quá hạn. Quản lý dữ liệu bật / tắt, chọn ngày bắt đầu và người nhận khách chưa có sale; lưu xong chỉ vẽ lại khối này
+async function debtRm(r){let el=document.getElementById('dRemind');if(!el)return;
+  if(!r){try{r=await api('/debts/remind',{mute:true})}catch(e){if(e&&e.message==='stale')return;r=null}
+    el=document.getElementById('dRemind');if(!el)return;if(!r){el.remove();return}}
+  const st=!r.on?'<span class="tag">Đang tắt</span>':r.started?'<span class="tag good">Đang tự nhắc</span>':`<span class="tag warn">Bắt đầu từ ${dmy(r.from)}</span>`;
+  const how='CRM tự tạo việc “Nhắc công nợ” trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn';
+  if(!r.can_edit){el.innerHTML=`<div class="row"><b>Nhắc công nợ tự động</b>${st}<span class="small muted">${r.on?how+'; khách hết nợ quá hạn thì CRM tự đóng việc.':'Kế toán / quản lý đang tắt phần này.'}</span></div>`;return}
+  const P=r.people||[],bad=!!r.to&&!r.to_ok,L=r.last,me=P.find(p=>p.value===r.to),lb='class="small" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap"';
+  const og=(l,X)=>X.length?`<optgroup label="${l}">${X.map(p=>`<option value="${esc(p.value)}" ${p.value===r.to?'selected':''}>${esc(p.label)}</option>`).join('')}</optgroup>`:'';
+  el.innerHTML=`<h3>Nhắc công nợ tự động ${st}<span class="x">${how}</span></h3>
+   <div class="row"><label ${lb}><input type="checkbox" id="drOn" ${r.on?'checked':''}> Bật tự nhắc</label>
+    <label ${lb}>Bắt đầu từ <input class="f" type="date" id="drFrom" value="${esc(r.from)}"></label>
+    <label ${lb}>Khách chưa có sale / sale không có tài khoản CRM → giao cho <select class="f" id="drTo"><option value="">— chưa chọn (không tạo việc) —</option>${bad?`<option value="${esc(r.to)}" selected>${esc(r.to)} (không còn tài khoản)</option>`:''}${og('Xem được mọi khách',P.filter(p=>p.wide))}${og('Chỉ xem khách của mình / team',P.filter(p=>!p.wide))}</select></label>
+    <button class="btn" id="drRun" ${r.on&&r.started?'':'disabled title="Bật tự nhắc và tới ngày bắt đầu mới tạo được việc"'}>Tạo việc nhắc ngay</button></div>
+   <p style="margin:10px 0 4px"><b>${fmt(r.overdue)}</b> khách nợ quá hạn · <b>${fmt(r.open)}</b> việc nhắc đang mở · <b style="color:${r.no_owner?'var(--bad)':'inherit'}">${fmt(r.no_owner)}</b> khách chưa có người nhận</p>
+   ${r.unmatched.length?`<p class="small muted" style="margin:0 0 4px">${r.to&&r.to_ok?'Giao cho '+esc(r.to_label)+':':'Chưa có người nhận:'} ${r.unmatched.map(u=>esc(u.sale)+' ('+fmt(u.n)+' khách)').join(' · ')}</p>`:''}
+   ${bad?'<p class="small" style="color:var(--bad);margin:0 0 4px">Người nhận mặc định đã khoá hoặc đổi tên — chọn lại người nhận.</p>':me&&!me.wide?'<p class="small" style="color:var(--warn);margin:0 0 4px">Người này chỉ xem được khách của mình / team nên không mở được hồ sơ khách chưa gán sale — nên chọn kế toán / quản lý.</p>':''}
+   <p class="small muted" style="margin:0">Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển sale thì việc tự chuyển sang người nhận mới. Chỉ tài khoản có trang Công việc mới nhận được việc. CRM tự chạy sau mỗi lần đồng bộ KiotViet${L?` · lần gần nhất ${L.at.slice(11,16)} ${dmy(L.at)}: tạo ${fmt(L.created)}, đóng ${fmt(L.closed)}${L.moved?', chuyển '+fmt(L.moved):''} việc`:''}.</p>`;
+  $('#drOn').onchange=e=>debtRmSave({on:e.target.checked});
+  $('#drFrom').onchange=e=>{const v=e.target.value;if(/^20\d\d-\d\d-\d\d$/.test(v))debtRmSave({from:v});else if(!v)e.target.value=r.from};   // gõ tay: chưa đủ năm 20xx thì chưa lưu
+  $('#drTo').onchange=e=>debtRmSave({to:e.target.value});
+  $('#drRun').onclick=e=>debtRmRun(e.currentTarget)}
+async function debtRmSave(body){let r=null;try{r=(await api('/debts/remind',{method:'POST',body})).summary}catch(e){}debtRm(r)}
+function debtRmRun(btn){return evRun(btn,async()=>{const r=await api('/debts/remind',{method:'POST',body:{action:'run'},busy:'Đang tạo việc nhắc công nợ…'});
+  const S={off:'Nhắc công nợ đang tắt',wait:'Chưa tới ngày bắt đầu nhắc',busy:'CRM đang tạo việc nhắc, thử lại sau ít phút'};
+  const did=[r.created?`tạo ${fmt(r.created)} việc nhắc`:'',r.closed?`đóng ${fmt(r.closed)} việc khách đã hết nợ quá hạn`:'',r.moved?`chuyển ${fmt(r.moved)} việc sang người nhận mới`:''].filter(Boolean);
+  toast(S[r.skipped]||(did.length?'Đã '+did.join(', '):'Không có việc mới: khách nợ quá hạn đều đã có việc nhắc'+(r.summary&&r.summary.no_owner?' hoặc chưa có người nhận':'')),r.skipped?'':'ok');
+  debtRm(r.summary)})}
 
 // ============================================================================
 // Thưởng chiến dịch
@@ -6264,7 +6327,7 @@ async function accountsDraw(){const el=$('#acct');if(!el)return;const d=await ap
 function rolesMatrix(d){const R=d.roles,P=PAGES.filter(p=>!['settings','tools','work','okr','timesheet','hrm','request'].includes(p[0])),pl=k=>(PAGES.find(p=>p[0]===k)||[,k])[1];
   const cb=(r,t,k,on,lbl)=>`<td class="rmc"><input type="checkbox" class="rm" data-c="${r.code}" data-t="${t}" data-k="${k}" ${on?'checked':''} ${r.code==='admin'?'disabled':''} aria-label="${esc(r.name)}: ${esc(lbl)}"></td>`;
   const head=`<tr><th>Trang / quyền</th>${R.map(r=>`<th class="rmc">${r.code==='admin'?esc(r.name):`<input class="f rmName" data-c="${r.code}" value="${esc(r.name)}" aria-label="Tên nhóm quyền">`}<div class="small muted" style="font-weight:400">${r.users} tài khoản${r.builtin?'':` · <a href="#" onclick="roleDel('${r.code}');return false">xoá nhóm</a>`}</div></th>`).join('')}</tr>`;
-  const pages=P.map(([k,l,i])=>`<tr><td><span class="rml">${ic(i)} ${l}</span>${k==='workflow'?`<div class="small muted">${d.wf_access?'không tích vẫn gửi được Bài Học':'chưa có hiệu lực, mọi tài khoản đang vào được'}</div>`:k==='gifts'?'<div class="small muted">tab trong trang Hàng hoá · chỉ để theo dõi; sửa luật / cài đặt cần quyền Quản lý dữ liệu</div>':''}</td>${R.map(r=>cb(r,'p',k,r.code==='admin'||r.pages.includes(k),l)).join('')}</tr>`).join('');
+  const pages=P.map(([k,l,i])=>`<tr><td><span class="rml">${ic(i)} ${l}</span>${k==='workflow'?`<div class="small muted">${d.wf_access?'không tích vẫn gửi được Bài Học':'chưa có hiệu lực, mọi tài khoản đang vào được'}</div>`:k==='gifts'?'<div class="small muted">tab trong trang Hàng hoá · chỉ để theo dõi; sửa luật / cài đặt cần quyền Quản lý dữ liệu</div>':k==='pos'||k==='banner'?'<div class="small muted">tab trong trang Sự kiện → Lặp lại</div>':k==='events'?'<div class="small muted">tab Một lần (sự kiện tổ chức một lần, vd RCD, Hàn Quốc); tab Lặp lại hiện theo 2 ô Hỗ trợ khách, Chiến dịch banner</div>':''}</td>${R.map(r=>cb(r,'p',k,r.code==='admin'||r.pages.includes(k),l)).join('')}</tr>`).join('');
   const scope=`<tr><td><b>Phạm vi dữ liệu theo sale</b><div class="small muted">khách, doanh số, công nợ, việc…</div></td>${R.map(r=>`<td class="rmc"><select class="f rmScope" data-c="${r.code}" ${r.code==='admin'?'disabled':''} aria-label="Phạm vi dữ liệu của ${esc(r.name)}">${Object.entries(d.scopes).map(([k,l])=>`<option value="${k}" ${r.scope===k?'selected':''}>${l}</option>`).join('')}</select></td>`).join('')}</tr>`;
   const LV=d.levels||[],inL=new Set(LV.flatMap(g=>g.opts.map(o=>o.code)));   // quyền có mức: mỗi nhóm một ô chọn, lấy mức rộng nhất đang có
   const levels=LV.map((g,i)=>`<tr><td>${esc(g.name)}<div class="small muted">${esc(g.hint)}</div></td>${R.map(r=>{const at=r.code==='admin'?g.opts.at(-1).code:(g.opts.filter(o=>r.perms.includes(o.code)).at(-1)||{}).code||'';
@@ -6355,8 +6418,8 @@ function uxMute(){try{localStorage.setItem('crm-mute',uxMuted()?'0':'1')}catch(e
 function uxBeep(){if(uxMuted())return;try{const C=UXA.ctx||(UXA.ctx=new (window.AudioContext||window.webkitAudioContext)());if(C.state==='suspended')C.resume();const t=C.currentTime;
   [[880,0],[1318.5,.13]].forEach(([f,d])=>{const o=C.createOscillator(),g=C.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.22,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.38);o.connect(g);g.connect(C.destination);o.start(t+d);o.stop(t+d+.42)})}catch(e){}}
 document.addEventListener('pointerdown',()=>{try{if(!UXA.ctx)UXA.ctx=new (window.AudioContext||window.webkitAudioContext)();if(UXA.ctx.state==='suspended')UXA.ctx.resume()}catch(e){}},{once:true});
-const UX_LINK={work:'#work',wkgoal:'#work',rooms:'#tools',tasks:'#tasks',wf:'#workflow',ts:'#timesheet',events:'#events',leads:'#leads',debts:'#debts',campaign:'#campaign',okr:'#okr',banner:'#tasks',todo:'#tasks',camnghi:'#tasks',kpi:'#kpi',brief:'#tasks',pos:'#tasks',rq:'#request'};
-const UX_ICO={work:'briefcase',wkgoal:'target',rooms:'calendar',tasks:'tasks',wf:'flow',ts:'clock',events:'calendar',leads:'lead',debts:'card',okr:'target',kpi:'target',campaign:'gift',brief:'tasks',pos:'gift',rq:'stamp'};
+const UX_LINK={work:'#work',wkgoal:'#work',rooms:'#tools',tasks:'#tasks',wf:'#workflow',ts:'#timesheet',events:'#events?tab=mot-lan',leads:'#leads',debts:'#debts',campaign:'#campaign',okr:'#okr',banner:'#banner',todo:'#tasks',camnghi:'#tasks',kpi:'#kpi',brief:'#tasks',pos:'#pos',rq:'#request'};   // khớp notify.AREA_LINK; #pos, #banner → Sự kiện → Lặp lại (posGo / bnGo)
+const UX_ICO={work:'briefcase',wkgoal:'target',rooms:'calendar',tasks:'tasks',wf:'flow',ts:'clock',events:'calendar',leads:'lead',debts:'card',okr:'target',kpi:'target',campaign:'gift',brief:'tasks',pos:'gift',banner:'image',rq:'stamp'};
 // ---- Thông báo đẩy ra máy tính / điện thoại (Web Push, app/push.py): bật trong menu ảnh đại diện → "Thông báo trên máy này" ----
 const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -7345,7 +7408,7 @@ async function board(){
 // ============================================================================
 // Công việc & nhắc việc
 // ============================================================================
-// Trang Công việc: một danh sách duy nhất + 3 tab (Việc cần làm · Gợi ý từ hệ thống · Đã xong)
+// Trang Công việc: 3 tab (Việc cần làm — gợi ý hệ thống và việc đã xong thu gọn ở cuối · To-do list sale · Cảm nghĩ). Hỗ trợ khách, Chiến dịch banner ở trang Sự kiện → Lặp lại
 const TK_TYPE={call:'Gọi điện',visit:'Ghé thăm',message:'Nhắn tin',birthday:'Chúc sinh nhật',reorder:'Nhắc mua lại',winback:'Kéo lại KH',debt:'Nhắc công nợ',other:'Khác'};
 const TK_RESULTS=['Đã liên hệ được','Không nghe máy','Hẹn gọi lại','Đã đặt hàng','Chưa có nhu cầu'];
 const TK_SUG={debt:['Công nợ quá hạn','Khách đang nợ quá hạn — nhắc khách thanh toán'],birthday:['Sinh nhật trong 7 ngày tới','Gửi lời chúc, giữ quan hệ với khách'],
@@ -7357,30 +7420,27 @@ const tkWho=t=>t.customer_name?`<a href="#" onclick="event.stopPropagation();ope
 const tkAct=(f,id,txt,cls='')=>`<button class="btn small ${cls}" onclick="evRun(this,()=>${f})">${txt}</button>`;
 
 async function tasks(){
-  if(!hasPg('tasks')){const ok=[hasPg('pos')&&'pos',hasPg('banner')&&'bn'].filter(Boolean);state.tk=state.tk||{f:'all',more:{}};if(!ok.includes(state.tk.tab))state.tk.tab=ok[0]||'bn';window._tk=null;window._tkP={people:[]};return tkDraw()}
   const P=window._tkP=await api('/tasks/people'),q=encodeURIComponent(P.me||''),V=tkViewers(P);
   if(state.tkWho===undefined||(state.tkWho!==P.me&&state.tkWho!==''&&!V.some(p=>p.value===state.tkWho))||(state.tkWho===''&&V.length<2))state.tkWho=P.me;
   const who=state.tkWho,mine=who===P.me;
   const [inb,sug,oth]=await Promise.all([api('/tasks/today'),api('/tasks/suggest?sale='+q).catch(()=>[]),mine?null:api('/tasks?status=open&sale='+encodeURIComponent(who))]);   // việc của chính mình: được giao / nhắc + tự sinh từ các trang
   window._tk={open:inb.tasks,sug:sug.filter(x=>!x.exists),q,inb,oth};window._sug=sug;
   if(!state.tk)state.tk={tab:'open',f:'all',more:{}};
-  if(state.tk.tab==='sug'||state.tk.tab==='done')state.tk.tab='open';
+  if(['sug','done','pos','bn'].includes(state.tk.tab))state.tk.tab='open';   // pos, bn: Hỗ trợ khách, Chiến dịch banner đã sang Sự kiện → Lặp lại
   tkDraw()}
 function tkDraw(){
   const K=window._tk||{open:[],sug:[]},S=state.tk,open=K.open,od=open.filter(t=>t.overdue),td=open.filter(t=>t.today&&!t.overdue),up=open.filter(t=>!t.overdue&&!t.today);
-  const tabs=[['open','Việc cần làm',(K.inb||{}).count||null],['cn','Cảm nghĩ',null]],ext=[...(hasPg('pos')?[['pos','Hỗ trợ khách',null]]:[]),...(hasPg('banner')?[['bn','Chiến dịch banner',null]]:[])],T=hasPg('tasks')?[tabs[0],['td','To-do list sale',null],...ext,tabs[1]]:ext;
+  const T=[['open','Việc cần làm',(K.inb||{}).count||null],['td','To-do list sale',null],['cn','Cảm nghĩ',null]];
   let body='';
   if(S.tab==='open')body=tkInbox();
-  else if(S.tab==='bn')body='<div id="bnWrap"><div class="empty">Đang tải…</div></div>';
   else if(S.tab==='td')body='<div id="tdoWrap"><div class="empty">Đang tải…</div></div>';
-  else if(S.tab==='pos')body='<div id="posWrap"><div class="empty">Đang tải…</div></div>';
   else if(S.tab==='cn')body='<div id="cnBody"><div class="empty">Đang tải…</div></div>';
   else body='<div class="card" id="tkHist"><div class="empty">Đang tải…</div></div>';
   const P=window._tkP,V=tkViewers(P),who=V.length>1?`<select id="tkWho" class="f" aria-label="Xem việc của" onchange="state.tkWho=this.value;tasks()"><option value="${esc(P.me)}" ${state.tkWho===P.me?'selected':''}>Việc cần làm của tôi</option><option value="" ${state.tkWho===''?'selected':''}>${P.all?'Việc đang mở của mọi người':'Việc đang mở cả team'}</option>${V.filter(p=>p.value!==P.me).map(p=>`<option value="${esc(p.value)}" ${state.tkWho===p.value?'selected':''}>Việc đang mở: ${esc(p.label)}</option>`).join('')}</select>`:'';
-  $('#main').innerHTML=topbar('Công việc',{dates:false,sale:S.tab==='pos',extra:S.tab==='open'?`${who}<button class="btn primary" onclick="newTask()">＋ ${(K.inb||{}).can_assign?'Thêm / nhắc việc':'Thêm việc'}</button>`:''})+
-    `<p class="tkhelp">${S.tab==='td'?'To-do list hằng ngày của sale: báo việc đã làm kèm ảnh minh chứng, kế toán / trưởng nhóm soát và chấm ĐẠT / CHƯA ĐẠT.':S.tab==='pos'?'Mỗi lần đi điểm bán, tặng quà trải nghiệm, mời khách lên VP ký HĐ: ghi chi phí và theo dõi doanh số khách mua lại sau đó. Số lần làm trong tháng tính vào KPI tổng hợp của người phụ trách.':S.tab==='cn'?'Cảm nghĩ video hằng tuần: sếp gửi video vào nhóm Zalo, sale viết cảm nghĩ (nhắc bot trong nhóm hoặc viết thẳng ở đây).':S.tab==='bn'?'Mỗi chiến dịch một tab: ghi khách đã được gửi content đăng banner (kèm ảnh minh chứng) và link bài khách đã đăng. Ảnh minh chứng: bấm vào dòng khách rồi Ctrl+V để dán ảnh chụp màn hình, không cần lưu ra tệp.':`Việc cần làm hôm nay của bạn, gom từ mọi nơi: việc được giao / nhắc (kế toán, trưởng nhóm…), to-do list, sinh nhật khách, Hỗ trợ khách, đề xuất. Việc được giao làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
+  $('#main').innerHTML=topbar('Công việc',{dates:false,sale:false,extra:S.tab==='open'?`${who}<button class="btn primary" onclick="newTask()">＋ ${(K.inb||{}).can_assign?'Thêm / nhắc việc':'Thêm việc'}</button>`:''})+
+    `<p class="tkhelp">${S.tab==='td'?'To-do list hằng ngày của sale: báo việc đã làm kèm ảnh minh chứng, kế toán / trưởng nhóm soát và chấm ĐẠT / CHƯA ĐẠT.':S.tab==='cn'?'Cảm nghĩ video hằng tuần: sếp gửi video vào nhóm Zalo, sale viết cảm nghĩ (nhắc bot trong nhóm hoặc viết thẳng ở đây).':`Việc cần làm hôm nay của bạn, gom từ mọi nơi: việc được giao / nhắc (kế toán, trưởng nhóm…), to-do list, sinh nhật khách, Hỗ trợ khách, đề xuất. Việc được giao làm xong thì bấm vòng tròn <span class="tkchk tkdemo"></span> để ghi kết quả; bấm vào dòng việc để dời hạn hoặc bỏ.`}</p>
     <div class="tktabs" role="tablist">${T.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="tkTab('${k}')">${l}${n==null?'':`<span class="tkn">${n}</span>`}</button>`).join('')}</div>${body}`;
-  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad();if(S.tab==='bn')bnLoad();if(S.tab==='td')tdoLoad();if(S.tab==='pos')pos()}
+  bindTopbar();if(S.tab==='done')tkHist();if(S.tab==='cn')cnLoad();if(S.tab==='td')tdoLoad()}
 function tkSugHTML(){const K=window._tk||{sug:[]},S=state.tk;
     const keys=Object.keys(TK_SUG).filter(k=>K.sug.some(x=>x.kind===k));
   return `<p class="tkhelp" style="margin-top:0">Hệ thống tự rà dữ liệu bán hàng và đề xuất khách nên liên hệ. Bấm <b>+ Thêm việc</b> để đưa vào danh sách của bạn; không thêm thì không có gì thay đổi.</p>`+
@@ -7625,7 +7685,7 @@ function ktRender(){const d=state.ktD,box=$('#ktBody');if(!d||!box)return;const 
   const body=d.teams.filter(t=>!TM||t.team===TM).map(t=>{const L=R.filter(r=>r.team===t.team).sort((a,b)=>(b.lead-a.lead)||((b.score??-1)-(a.score??-1)));
     return `<tbody><tr class="kpiteam"><td></td><td><b>TEAM ${esc(String(t.team).toUpperCase())}</b> <span class="small muted">trung bình ${t.n} người</span></td><td class="r">${kpsPct(t.avg)}</td>${det?I.map(()=>'<td></td>').join(''):GR.map(g=>gcell(L,g,t.groups[g])).join('')}</tr>`+
       L.map((r,n)=>`<tr class="ovclick" data-s="${esc(r.sale)}" onclick="ktSale(this.dataset.s)" title="Bấm để xem từng mục"><td>${n+1}</td><td><b>${esc(r.sale)}</b>${r.lead?' <span class="tag info">leader</span>':''}</td><td class="r" style="font-size:15px">${kpsPct(r.score)}${r.lead&&r.team_avg!=null?`<div class="small muted">cá nhân ${okrNum(r.own)}% · team ${okrNum(r.team_avg)}%</div>`:''}${r.coverage<100&&r.score!=null?`<div class="small muted">tính trên ${r.coverage}% trọng số</div>`:''}</td>${det?I.map(i=>cell(r,i)).join(''):GR.map(g=>gcell([r],g,r.groups[g],r)).join('')}</tr>`).join('')+'</tbody>'}).join('');
-  const how=`mỗi mục % đạt = thực tế / chỉ tiêu (tính tối đa ${okrNum(cf.cap)}%); mục KPI chấm điểm lấy % tháng ở tab KPI chấm điểm${v2?' (to-do: không tính hôm nay, ngày lễ, ngày nghỉ của sale; việc đã báo chưa đủ hạn chờ soát chưa tính, quá hạn mà chưa ai chấm thì tự tính — xem ⚙ Quy tắc ở tab đó)':''}. KPI cá nhân = Σ trọng số × % đạt ÷ tổng trọng số các mục đã có chỉ tiêu (mục chưa đặt chỉ tiêu / chưa có số thì không tính, ghi "tính trên x% trọng số"). ${v2?'<b>Trưởng nhóm sale không chấm to-do</b> (Trả lời KH, Làm việc nhóm, List công việc): trọng số các mục này chia cho các mục còn lại. ':''}Trưởng nhóm: ${okrNum(100-cf.lead)}% KPI cá nhân + ${okrNum(cf.lead)}% trung bình KPI các thành viên khác trong team; KPI team = trung bình KPI cá nhân các thành viên. ${dv2?'Doanh số = cột TỔNG của Bảng doanh số; KH mới = khách mua lần đầu (hoá đơn > 0đ đầu tiên); KH có mua = khách có hoá đơn > 0đ trong tháng — tính cho người được tính doanh số. ':''}Hỗ trợ khách: số lần trong tháng theo ô Người phụ trách${v2?' — lần có chi phí chỉ tính khi chi phí đã duyệt (đang chờ duyệt ghi "+n chờ duyệt", bị từ chối không tính)':''}; Chiến dịch banner: số khách đã đăng (có link bài) trong tháng, theo sale của khách. Chỉ tiêu từng người đặt ở nút ✎ Đặt chỉ tiêu tháng (doanh số / KH mới / KH có mua cùng số với tab Doanh số & chỉ tiêu)${nb?`: trưởng nhóm sale đặt cho thành viên trong team (không đặt cho chính mình)${ld?`, tháng này tới hết ngày ${String(ld).padStart(2,'0')}`:''}, tháng đã qua chỉ kế toán / BGĐ sửa`:''}; trọng số và chỉ tiêu chung${nb?', mức trần, phần team của trưởng nhóm':''} đặt theo từng tháng ở ⚙ (tháng chưa đặt dùng tháng gần nhất trước đó).${d.close?' <b>Chốt tháng:</b> kế toán / BGĐ chốt KPI từ ngày 03 tháng sau — số giữ nguyên khi trả thưởng, đặt chỉ tiêu / trọng số của tháng đó bị khoá (báo, chấm to-do hay sửa Hỗ trợ khách sau khi chốt không làm đổi số đã chốt); mở lại phải ghi lý do.':''} Việc hằng ngày của sale (to-do list, Hỗ trợ khách, Chiến dịch banner) ghi ở trang Công việc.`;
+  const how=`mỗi mục % đạt = thực tế / chỉ tiêu (tính tối đa ${okrNum(cf.cap)}%); mục KPI chấm điểm lấy % tháng ở tab KPI chấm điểm${v2?' (to-do: không tính hôm nay, ngày lễ, ngày nghỉ của sale; việc đã báo chưa đủ hạn chờ soát chưa tính, quá hạn mà chưa ai chấm thì tự tính — xem ⚙ Quy tắc ở tab đó)':''}. KPI cá nhân = Σ trọng số × % đạt ÷ tổng trọng số các mục đã có chỉ tiêu (mục chưa đặt chỉ tiêu / chưa có số thì không tính, ghi "tính trên x% trọng số"). ${v2?'<b>Trưởng nhóm sale không chấm to-do</b> (Trả lời KH, Làm việc nhóm, List công việc): trọng số các mục này chia cho các mục còn lại. ':''}Trưởng nhóm: ${okrNum(100-cf.lead)}% KPI cá nhân + ${okrNum(cf.lead)}% trung bình KPI các thành viên khác trong team; KPI team = trung bình KPI cá nhân các thành viên. ${dv2?'Doanh số = cột TỔNG của Bảng doanh số; KH mới = khách mua lần đầu (hoá đơn > 0đ đầu tiên); KH có mua = khách có hoá đơn > 0đ trong tháng — tính cho người được tính doanh số. ':''}Hỗ trợ khách: số lần trong tháng theo ô Người phụ trách${v2?' — lần có chi phí chỉ tính khi chi phí đã duyệt (đang chờ duyệt ghi "+n chờ duyệt", bị từ chối không tính)':''}; Chiến dịch banner: số khách đã đăng (có link bài) trong tháng, theo sale của khách. Chỉ tiêu từng người đặt ở nút ✎ Đặt chỉ tiêu tháng (doanh số / KH mới / KH có mua cùng số với tab Doanh số & chỉ tiêu)${nb?`: trưởng nhóm sale đặt cho thành viên trong team (không đặt cho chính mình)${ld?`, tháng này tới hết ngày ${String(ld).padStart(2,'0')}`:''}, tháng đã qua chỉ kế toán / BGĐ sửa`:''}; trọng số và chỉ tiêu chung${nb?', mức trần, phần team của trưởng nhóm':''} đặt theo từng tháng ở ⚙ (tháng chưa đặt dùng tháng gần nhất trước đó).${d.close?' <b>Chốt tháng:</b> kế toán / BGĐ chốt KPI từ ngày 03 tháng sau — số giữ nguyên khi trả thưởng, đặt chỉ tiêu / trọng số của tháng đó bị khoá (báo, chấm to-do hay sửa Hỗ trợ khách sau khi chốt không làm đổi số đã chốt); mở lại phải ghi lý do.':''} To-do list của sale ghi ở trang Công việc; Hỗ trợ khách, Chiến dịch banner ghi ở trang Sự kiện → Lặp lại.`;
   box.innerHTML=ktCloseBar(d)+(TS.length?`<div class="bntools" style="margin:0 0 12px"><span class="bnlbl">Team:</span><div class="chips">${['',...TS].map(t=>`<button class="chip ${TM===t?'on':''}" data-t="${esc(t)}" onclick="state.kpiTeam=this.dataset.t;ktRender()">${t?esc(t):'Tất cả'}</button>`).join('')}</div></div>`:'')+
    `<div class="grid g4"><div class="card tile"><h3>KPI trung bình${TM?' · team '+esc(TM):''}</h3><div class="v">${kpsPct(avg)}</div><div class="d">${R.length} người${d.current?` · tạm tính, đã qua ${d.time_pct}% tháng`:''}${d.closed?' · số đã chốt':''}</div></div>
     <div class="card tile"><h3>Mức đạt</h3><div class="v">${sc.filter(v=>v>=100).length} <span class="small muted">người đạt 100%</span></div><div class="d">${sc.filter(v=>v>=80&&v<100).length} người từ 80% · ${sc.filter(v=>v<80).length} người dưới 80%</div></div>
@@ -8181,7 +8241,7 @@ function cmdOpen(){if(!state.user)return;state.cmdQ='';state.cmdCust=[];state.cm
   $('#cmdQ').onkeydown=e=>{const it=[...document.querySelectorAll('.cmdit')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();state.cmdSel=Math.max(0,Math.min(it.length-1,state.cmdSel+(e.key==='ArrowDown'?1:-1)));cmdMark()}
     else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(it[state.cmdSel])it[state.cmdSel].click()}}}
 function cmdRender(){const n=evNoAcc(state.cmdQ),P=PAGES.filter(p=>canPage(p[0])&&(!n||evNoAcc(p[1]).includes(n))),C=state.cmdCust||[];
-  $('#cmdList').innerHTML=(P.length?'<div class="cmdsec">Trang</div>'+P.map(p=>`<button class="cmdit" role="option" onclick="closeModal();location.hash='#${p[0]}'">${pgIco(p[0])}${p[1]}</button>`).join(''):'')
+  $('#cmdList').innerHTML=(P.length?'<div class="cmdsec">Trang</div>'+P.map(p=>`<button class="cmdit" role="option" onclick="closeModal();location.hash='#${p[0]}'">${pgIco(p[0])}${p[1]}${p[0]==='pos'||p[0]==='banner'?'<span class="small muted">Sự kiện › Lặp lại</span>':''}</button>`).join(''):'')
    +(C.length?'<div class="cmdsec">Khách hàng</div>'+C.map(c=>`<button class="cmdit" role="option" onclick="closeModal();openCustomer(${c.id})">${pgIco('customers')}<span>${esc(c.name)}</span><span class="small muted">${esc([c.code,c.contact_number,c.sale].filter(Boolean).join(' · '))}</span></button>`).join(''):'')
    ||`<div class="cmdempty">${state.cmdQ.trim().length>=2?'Không tìm thấy trang hay khách nào':'Gõ tên trang'+(['customers','sales','overview','debts','leads','board'].some(canPage)?', hoặc từ 2 ký tự tên / SĐT / mã khách':'')}</div>`;cmdMark()}
 function cmdMark(){document.querySelectorAll('.cmdit').forEach((b,i)=>{b.setAttribute('aria-selected',String(i===state.cmdSel));if(i===state.cmdSel)b.scrollIntoView({block:'nearest'})})}
@@ -8925,7 +8985,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],work:['work','overview'],wf:['workflow'],ls:['workflow'],lsr:['workflow'],rq:['request'],ts:['timesheet','overview'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts','overview'],kpi:['kpi','board','overview'],
-  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['tasks','overview'],todo:['tasks','overview'],wkgoal:['overview'],pos:['overview'],gifts:['products'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['events','overview'],todo:['tasks','overview'],wkgoal:['overview'],pos:['events','overview'],gifts:['products'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();
@@ -8955,6 +9015,7 @@ function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC
   if(state.page==='request'){clearTimeout(LIVE.t);LIVE.t=setTimeout(rqLive,500);return}   // đề xuất: cập nhật tại chỗ
   if(state.page==='tools'&&state._rmOn===state._nav){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,500);return}   // lịch phòng họp: cập nhật tại chỗ
   if(state.page==='overview'&&!ovLive(ev.area))return;   // Tổng quan: chỉ báo khi khu vực đó có số trên tab đang xem
+  if(state.page==='events'&&!evkLive(ev.area))return;   // Sự kiện: chỉ báo khi khu vực đó là tab đang xem (Một lần · Hỗ trợ khách · Chiến dịch banner)
   liveChip(true)}
 async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return;if(liveBusy()){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,2500);return}
   const D=rmWeekOf(state.rm.day),d=await api(`/rooms?from_d=${D[0]}&to_d=${D[6]}`).catch(()=>null);if(!d)return;
