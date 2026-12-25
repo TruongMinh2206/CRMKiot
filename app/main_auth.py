@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
-         "debts", "products", "pack", "journey", "birthdays", "workflow", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -72,7 +72,7 @@ API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/kpitotal", "kpi"), ("/api/prices", "prices"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"), ("/api/wf", "workflow"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/kpitotal", "kpi"), ("/api/prices", "prices"), ("/api/gifts", "gifts"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/debts", "debts"), ("/api/wf", "workflow"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
@@ -154,6 +154,13 @@ def seed_roles():
                 if "campaign" in pg and "pos" not in pg:
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["pos"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('pos_page_v1','1')")
+        # Một lần: Hàng tặng (tab trong trang Hàng hoá) cho các nhóm đang xem cả Hàng hoá lẫn Khách hàng (kế toán, BGĐ, trưởng nhóm, sale)
+        if not con.execute("SELECT 1 FROM meta WHERE key='gifts_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "products" in pg and "customers" in pg and "gifts" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["gifts"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('gifts_page_v1','1')")
         # Một lần: Ban giám đốc xem sổ quỹ đầy đủ (kế toán quỹ: quản trị tích quyền này cho nhóm của họ; kế toán khác chỉ thấy phiếu của khách)
         if not con.execute("SELECT 1 FROM meta WHERE key='cashbook_perm_v1'").fetchone():
             r = con.execute("SELECT perms FROM roles WHERE code='bgd'").fetchone()

@@ -856,6 +856,11 @@ def start_scheduler():
             work.autosync()                         # tự giới hạn 30 phút / phòng
         except Exception:
             log.exception("work sheet sync failed")
+        try:                                        # luật hàng tặng: tự đọc lại file chính sách bán hàng (auto_min phút, 7h–21h, luồng nền)
+            from . import gift_rules
+            gift_rules.autosync()
+        except Exception:
+            log.exception("gift rules autosync failed")
 
     def loop():
         time.sleep(5)
