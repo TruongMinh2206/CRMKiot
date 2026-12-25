@@ -583,6 +583,10 @@ def r_product_mix(from_d: str = Query(None, alias="from"), to_d: str = Query(Non
         raise HTTPException(400, "Ngày không hợp lệ")
     if dt < df:
         raise HTTPException(400, "Ngày kết thúc nhỏ hơn ngày bắt đầu")
+    try:
+        df - (dt - df) - timedelta(days=1)          # kỳ trước (cùng số ngày ngay trước, reports._period) phải còn trong lịch
+    except OverflowError:
+        raise HTTPException(400, "Ngày không hợp lệ")
     return reports.product_mix(f, t, sale_scope(user, sale), boss)
 
 

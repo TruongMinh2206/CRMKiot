@@ -182,7 +182,8 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   lẫn ĐQ cũ), **không** áp thiết lập ẩn / đổi nhóm thương hiệu của Khách mục tiêu. Doanh thu = tiền các dòng > 0đ trên hoá đơn hoàn
   thành, chưa trừ hàng trả; số lượng cũng chỉ tính các dòng đó (quà 0đ không tính) — doanh thu nhóm / thương hiệu khớp tab Hàng độc
   quyền (tab đó cộng thêm vài dòng tiền âm hiếm gặp), số lượng thấp hơn tab đó đúng bằng số quà 0đ. Tỉ trọng = phần ÷ tổng mức cha;
-  "điểm" = tỉ trọng kỳ này − kỳ trước (`_period`).
+  "điểm" = tỉ trọng kỳ này − kỳ trước (`_period`); lát "Khác" / "Hàng khác" không có ▲▼ (10 lát lớn chọn theo kỳ này nên phần còn lại
+  gần như luôn "giảm"), kỳ này tổng 0 thì không chia tỉ trọng. Dòng hoá đơn thiếu mã KiotViet (`product_id`) tách theo mã hàng.
 - **Công nợ**: tuổi nợ tính tiền trả cho hoá đơn cũ trước; quá hạn khi quá số ngày được nợ (hạn chung hoặc hạn riêng của
   khách); hạn mức tiền từng khách ở bảng `debt_terms`.
 - **KPI chấm điểm** (`kpi_score.py`): % Công nợ ngày = 1 − khách quá hạn / tổng khách đang nợ; ba phần còn lại (Trả lời KH, Làm

@@ -1165,6 +1165,7 @@ td.ovk-why{white-space:normal;min-width:180px}
 .mxleg{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;min-width:0}.mxleg>li{min-width:0}
 .mxli{box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;font-size:13.5px;color:var(--text-2)}
 .mxli:hover{background:var(--surface-2)}.mxli .mxn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mxli .mxn.w{white-space:normal;line-height:1.3}
+.mxli .mxn.p{white-space:normal;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere}  /* tên mã hàng: 2 dòng, đủ phân biệt các mã gần giống nhau trên điện thoại */
 .mxli>b{font-variant-numeric:tabular-nums;color:var(--text);font-weight:700}.mxli .delta{font-size:12px;padding:1px 6px;white-space:nowrap}
 .mxdot{flex:none;display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}.mxli .mxdot{margin-right:0}
 .mxdet{margin-top:14px;scroll-margin-top:64px}.mxdet[hidden]{display:none}
@@ -4414,10 +4415,12 @@ const mxDark=()=>{const t=document.documentElement.getAttribute('data-theme');re
 // · thương hiệu: mỗi thương hiệu một màu ở mọi biểu đồ (Krlab ở ĐQ mới lẫn ĐQ cũ cùng một màu), cùng họ màu XT_COL của Khách mục tiêu, chỉnh
 //   độ sáng để hai bộ thương hiệu thật (ĐQ mới: Dermaxilic, Krlab, Nghệ, Tiptoe, Wonder Bath · ĐQ cũ: Krlab, Eundan, Medianswer, Enzym, Inner)
 //   qua kiểm tra MỌI cặp ở cả nền sáng lẫn tối (lát xếp theo số nên cặp nào cũng có thể đứng cạnh nhau). [nền sáng, nền tối]
+//   Không để màu thương hiệu nói ngược màu nhóm: thương hiệu lớn của ĐQ mới không dùng xanh dương (màu ĐQ cũ) — Dermaxilic tím —, thương hiệu
+//   ĐQ cũ không dùng xanh lá (màu ĐQ mới) — Enzym tím hồng; Nghệ (ĐQ mới) xanh lá, Inner (ĐQ cũ) xanh dương là cùng chiều với màu nhóm.
 const MX_GCOL={excl_new:['--s3','#058559'],excl_old:['--s1'],normal:['--s5'],slow:['--s4']};
-const MX_BCOL={Dermaxilic:['#3b82f6','#1a73fd'],Krlab:['#ea580c','#b4410f'],'Nghệ':['#19a96d','#179a59'],Eundan:['#d3a31d','#b2880e'],
-  Medianswer:['#ec4899','#ed4197'],Tiptoe:['#3fb6d9','#1a9ec1'],'Wonder Bath':['#b71823','#fe4747'],Enzym:['#169b4a','#1a7644'],
-  Inner:['#8b5cf6','#8c56fe'],Ronas:['#a16207','#a16207'],Arbutin:['#0d9488','#0d9488'],'Khác':['#94a3b8','#64748b']};
+const MX_BCOL={Dermaxilic:['#8b5cf6','#8c56fe'],Krlab:['#ea580c','#b4410f'],'Nghệ':['#19a96d','#179a59'],Eundan:['#d3a31d','#b2880e'],
+  Medianswer:['#ec4899','#ed4197'],Tiptoe:['#3fb6d9','#1a9ec1'],'Wonder Bath':['#b71823','#fe4747'],Enzym:['#a21caf','#b31fc2'],
+  Inner:['#3b82f6','#1a73fd'],Ronas:['#a16207','#a16207'],Arbutin:['#0d9488','#0d9488'],'Khác':['#94a3b8','#64748b']};
 const mxGCol=k=>{const g=MX_GCOL[k];return !g?css('--muted'):mxDark()&&g[1]?g[1]:css(g[0])};
 const mxBCol=(code,ci)=>{const c=MX_BCOL[code];return c?c[mxDark()?1:0]:XT_COL[(ci>=0?ci:11)%XT_COL.length]};
 const mxHex=c=>{c=String(c||'').trim();if(/^#[0-9a-f]{3}$/i.test(c))c='#'+[...c.slice(1)].map(x=>x+x).join('');if(/^#[0-9a-f]{6}$/i.test(c))return c.toLowerCase();
@@ -4437,6 +4440,11 @@ function mxRamp(base,n){base=mxHex(base);const sf=mxHex(css('--surface')||'#ffff
 const mxPc=v=>v==null||!isFinite(v)?'–':(Math.round(v*10)/10).toLocaleString('vi-VN')+'%';
 const mxV=(n,m)=>m==='qty'?fmt(n.qty)+' sp':fmtK(n.rev);
 const mxFull=(v,m)=>fmt(v)+(m==='qty'?' sp':' đ');
+// Tên dài trong gợi ý: ngắt theo từ thành các dòng ≤ w ký tự, tối đa 3 dòng (dòng cuối thêm …); w theo bề rộng khung biểu đồ
+const mxTipW=px=>Math.max(14,Math.min(28,Math.floor(((+px||0)-40)/8)));
+function mxWrap(s,w){const L=[];let cur='';for(const x of String(s||'').split(/\s+/).filter(Boolean)){const y=x.length>w?x.slice(0,w-1)+'…':x;
+    if(!cur)cur=y;else if(cur.length+1+y.length<=w)cur+=' '+y;else{L.push(cur);cur=y}}
+  if(cur)L.push(cur);if(L.length<=3)return L;const o=L.slice(0,3);o[2]=(o[2].length>=w?o[2].slice(0,w-1):o[2])+'…';return o}
 // Cây số liệu từ API: gốc → 4 nhóm (thứ tự cố định) → thương hiệu (nhóm độc quyền) → mã hàng; nút ảo "Hàng độc quyền" = ĐQ mới + ĐQ cũ
 function mxTree(d){const num=o=>({rev:o.rev||0,qty:o.qty||0,prev_rev:o.prev_rev||0,prev_qty:o.prev_qty||0,items:o.items||0});
   const prod=p=>Object.assign({id:'p:'+(p.pid!=null?p.pid:p.code),kind:'prod',label:p.name||p.code||'(không tên)',code:p.code||'',kids:null},num(p));
@@ -4477,19 +4485,27 @@ const MX_PCT={id:'mxPct',afterDatasetsDraw(c){const ds=c.data.datasets[0],x=c.ct
     x.fillStyle=mxCon(bg,'#ffffff')>=mxCon(bg,'#0f172a')?'#ffffff':'#0f172a';x.fillText(Math.round(p)+'%',q.x,q.y)});x.restore()}};
 function mxPie(id,n,m,path,big){const el=document.getElementById(id);if(!el)return;const {slices}=mxSplit(n,m),col=mxCols(n,m),tot=slices.reduce((a,s)=>a+(s[m]||0),0);
   if(!tot){if(state.charts[id]){state.charts[id].destroy();delete state.charts[id]}el.parentNode.classList.add('mxnone');return}
-  const cut=s=>s.length>42?s.slice(0,41)+'…':s;
+  // gợi ý vẽ trong khung biểu đồ: tên xuống dòng theo bề rộng khung (tối đa 3 dòng), số tiền · % ở dòng riêng — không tràn ra ngoài khung
   chart(id,{type:'doughnut',data:{labels:slices.map(s=>s.label),datasets:[{data:slices.map(s=>s[m]||0),backgroundColor:slices.map(col),borderColor:css('--surface'),borderWidth:2,hoverBorderColor:css('--surface'),hoverOffset:big?10:6}]},
     options:{cutout:'56%',layout:{padding:big?12:8},interaction:{mode:'nearest',intersect:true},animation:{duration:450},
-      plugins:{tooltip:{displayColors:false,callbacks:{title:()=>'',label:c=>{const s=slices[c.dataIndex];return `${cut(s.label)} · ${mxFull(s[m]||0,m)} · ${mxPc((s[m]||0)/tot*100)}`}}}},
+      plugins:{tooltip:{displayColors:false,callbacks:{title:a=>a.length?mxWrap(slices[a[0].dataIndex].label,mxTipW(a[0].chart.width)):'',
+        label:c=>{const s=slices[c.dataIndex];return `${mxFull(s[m]||0,m)} · ${mxPc((s[m]||0)/tot*100)}`}}}},
       onHover:(e,a)=>{const t=e.native&&e.native.target;if(t)t.style.cursor=a.length?'pointer':'default'},
       onClick:(e,a)=>{if(!a.length)return;const s=slices[a[0].index];mxOpen(mxTo(path,s),s.kind==='prod'?s.id:null)}},
     plugins:[MX_PCT]})}
-// Chú thích dưới biểu đồ: tên · tỉ trọng · ▲▼ điểm so kỳ trước (trong cùng nút); bấm được như bấm lát
-function mxLegend(n,m,path){const {all,slices}=mxSplit(n,m),col=mxCols(n,m),t=n[m]||0,pt=n['prev_'+m]||0;
-  const R=n.fixed?all.filter(s=>(s[m]||0)||(s['prev_'+m]||0)):slices;
-  if(!R.length)return '<p class="small muted">Không có hàng bán trong kỳ.</p>';
-  return `<ul class="mxleg">${R.map(s=>{const sh=t?(s[m]||0)/t*100:0,ps=pt?(s['prev_'+m]||0)/pt*100:null;
-    return `<li><button type="button" class="mxli" data-mxp="${esc(JSON.stringify(mxTo(path,s)))}"${s.kind==='prod'?` data-mxh="${esc(s.id)}"`:''} title="${esc(s.label)}"><i class="mxdot" style="background:${col(s)}"></i><span class="mxn${s.kind==='prod'?'':' w'}">${esc(s.label)}</span><b>${mxPc(sh)}</b>${ps==null?'':ovkDl(sh,ps,{pt:true})}</button></li>`}).join('')}</ul>`}
+// Chú thích dưới biểu đồ: tên · tỉ trọng · ▲▼ điểm so kỳ trước (trong cùng nút); bấm được như bấm lát.
+// · Dòng con kỳ này 0 mà kỳ trước có bán vẫn hiện (0% ▼ n điểm, chấm rỗng) để thấy phần tỉ trọng mất đi về đâu — khi chưa có lát "Khác"
+//   (có lát "Khác" thì các dòng đó nằm trong "Khác"); mã hàng quá 10 dòng thì gộp thành một dòng "+ n mã chỉ bán kỳ trước" mở bảng chi tiết.
+// · Lát "Khác" không có ▲▼: 10 lát lớn nhất chọn theo kỳ này nên phần còn lại gần như luôn "giảm" so với chính các mã đó kỳ trước (sai lệch chọn mẫu).
+// · Kỳ này không bán gì (tổng 0): không chia tỉ trọng của số 0.
+function mxLegend(n,m,path){const {all,slices,other}=mxSplit(n,m),col=mxCols(n,m),t=n[m]||0,pt=n['prev_'+m]||0;
+  if(!t)return `<p class="small muted">Không có hàng bán trong kỳ này${pt?' (kỳ trước có '+mxV(Object.assign({},n,{rev:n.prev_rev,qty:n.prev_qty}),m)+')':''}.</p>`;
+  let R=n.fixed?all.filter(s=>(s[m]||0)||(s['prev_'+m]||0)):slices,more=0;
+  if(!n.fixed&&!other){const gone=all.filter(s=>!(s[m]||0)&&(s['prev_'+m]||0)),room=n.kidKind==='prod'?Math.max(0,10-R.length):gone.length;R=R.concat(gone.slice(0,room));more=gone.length-Math.min(room,gone.length)}
+  const li=R.map(s=>{const v=s[m]||0,sh=v/t*100,ps=pt&&s.kind!=='other'?(s['prev_'+m]||0)/pt*100:null,c=col(s);
+    return `<li><button type="button" class="mxli" data-mxp="${esc(JSON.stringify(mxTo(path,s)))}"${s.kind==='prod'?` data-mxh="${esc(s.id)}"`:''} title="${esc(s.label)}"><i class="mxdot" style="${v?'background:'+c:'box-shadow:inset 0 0 0 2px '+c}"></i><span class="mxn${s.kind==='prod'?' p':' w'}">${esc(s.label)}</span><b>${mxPc(sh)}</b>${ps==null?'':ovkDl(sh,ps,{pt:true})}</button></li>`});
+  if(more)li.push(`<li><button type="button" class="mxli" data-mxp="${esc(JSON.stringify(path))}"><i class="mxdot" aria-hidden="true"></i><span class="mxn w muted">+ ${fmt(more)} mã chỉ bán kỳ trước — xem bảng chi tiết</span></button></li>`);
+  return `<ul class="mxleg">${li.join('')}</ul>`}
 function mxCard(k,title,n,path,sub){const m=mxState().metric;
   return `<div class="card mxcard"><h3><button type="button" class="mxt" data-mxp="${esc(JSON.stringify(path))}" title="Mở chi tiết">${esc(title)} <span aria-hidden="true">›</span></button></h3>
     <div class="mxsum"><b>${mxV(n,m)}</b>${ovkDl(n[m],n['prev_'+m])}${sub?`<span class="small muted">${sub}</span>`:''}</div>
@@ -4506,14 +4522,18 @@ function mxConcl(T,m){const R=T.root,G=k=>R.kids.find(g=>g.key===k),N=G('excl_ne
     L.push({level:'info',text:k>10?`Top 10 mã hàng thông thường chiếm ${mxPc(sh(tt,C[m]))} ${w} hàng thông thường (${fmt(k)} mã có bán).`:`Hàng thông thường có ${fmt(k)} mã bán trong kỳ, chiếm ${mxPc(sh(C[m],t))} tổng ${w}.`})}
   return L}
 const mxNote=()=>`<p class="small muted" style="margin-top:12px">Doanh thu = tiền hàng trên hoá đơn hoàn thành trong kỳ, chưa trừ hàng trả, không tính dòng 0đ / hàng tặng (số lượng cũng chỉ tính các dòng có tiền). Nhóm hàng theo nhãn hiệu KiotViet (ánh xạ ở Cài đặt), giống tab Hàng độc quyền; thương hiệu nhận từ tên hàng. So với kỳ trước cùng số ngày ngay trước; “điểm” = tỉ trọng kỳ này trừ tỉ trọng kỳ trước.</p>`;
-async function mxPage(){const S=mxState(),boss=state.exBoss||'all';
-  const d=await api('/report/products/mix?'+qs({boss}));const m=$('#main');if(!m)return;
-  state.mxD=d;state.mxT=mxTree(d);
+// Thanh lọc + tab vẽ trước khi tải số: tải lỗi (vd. ngày kết thúc nhỏ hơn ngày bắt đầu) thì báo trong khung, vẫn sửa được ngày / chuyển tab
+async function mxPage(){const S=mxState(),boss=state.exBoss||'all',m=$('#main');if(!m)return;
+  state.mxD=null;state.mxT=null;
   m.innerHTML=topbar('Tỉ trọng hàng hoá',{extra:`<div class="mxseg" role="group" aria-label="Tính tỉ trọng theo">${[['rev','Doanh thu'],['qty','Số lượng']].map(([k,l])=>`<button type="button" class="chip${S.metric===k?' on':''}" data-mxm="${k}" aria-pressed="${S.metric===k}">${l}</button>`).join('')}</div>
-    <select class="f" id="fBoss" aria-label="Nhóm khách"><option value="all">Tất cả khách</option><option value="sale">Chỉ khách sale</option><option value="boss">Chỉ khách sếp</option></select>`})+prodTabs()+'<div id="mxBox"></div>';
+    <select class="f" id="fBoss" aria-label="Nhóm khách"><option value="all">Tất cả khách</option><option value="sale">Chỉ khách sale</option><option value="boss">Chỉ khách sếp</option></select>`})+prodTabs()+'<div id="mxBox"><div class="card empty">Đang tải…</div></div>';
   bindTopbar();$('#fBoss').value=boss;$('#fBoss').onchange=e=>{state.exBoss=e.target.value;loadPage()};
   m.querySelectorAll('[data-mxm]').forEach(b=>b.onclick=()=>mxMetric(b.dataset.mxm));
-  mxDraw()}
+  let d;try{d=await api('/report/products/mix?'+qs({boss}),{mute:true})}
+  catch(e){if(e.message==='stale'||e.message==='401')throw e;const B=$('#mxBox');
+    if(B)B.innerHTML=`<div class="card empty" role="alert">Không tải được tỉ trọng hàng hoá: ${esc(e.message)}${state.from>state.to?' — chọn lại ngày ở trên.':''}</div>`;return}
+  if(!$('#mxBox'))return;
+  state.mxD=d;state.mxT=mxTree(d);mxDraw()}
 function mxMetric(k){const S=mxState();if(S.metric===k||!MX_LBL[k])return;S.metric=k;
   document.querySelectorAll('[data-mxm]').forEach(b=>{const on=b.dataset.mxm===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});mxDraw()}
 function mxDraw(){const B=$('#mxBox'),d=state.mxD,T=state.mxT,S=mxState();if(!B||!d||!T)return;const m=S.metric,R=T.root,G=k=>R.kids.find(g=>g.key===k)||{rev:0,qty:0,prev_rev:0,prev_qty:0,kids:[],kidKind:'prod',kind:'group',key:k,label:k};
@@ -4536,18 +4556,18 @@ function mxDetail(scroll){const S=mxState(),box=$('#mxDet'),T=state.mxT;if(!box|
   const crumb=trail.map((x,i)=>i<trail.length-1?`<button type="button" class="mxcb" data-mxp="${esc(JSON.stringify(P.slice(0,i)))}">${esc(x.label)}</button><span class="muted" aria-hidden="true">›</span>`:`<b aria-current="page">${esc(x.label)}</b>`).join('');
   const cur=k=>k===m?' mxcur':'',z=v=>v?fmt(v):'<span class="muted">–</span>',old=all.filter(s=>!(s.rev||0)&&(s.prev_rev||0)).length;
   const cnt=n.kidKind==='prod'?(old?` · ${fmt(old)} mã chỉ bán kỳ trước`:''):` · ${fmt(all.length)} ${n.kidKind==='brand'?'thương hiệu':'nhóm'}`;
-  const rows=all.map((s,i)=>{const v=s[m]||0,pv=s['prev_'+m]||0,sh=t?v/t*100:0,ps=pt?pv/pt*100:null,go=!!s.kids;
+  const rows=all.map((s,i)=>{const v=s[m]||0,pv=s['prev_'+m]||0,sh=t?v/t*100:null,ps=pt?pv/pt*100:null,go=!!s.kids;
     return `<tr data-id="${esc(s.id)}" class="${go?'ovclick':''}${s.id===S.hl?' mxhl':''}"${go?` tabindex="0" data-ovkey data-mxp="${esc(JSON.stringify(P.concat(s.id)))}"`:''}><td class="r muted">${i+1}</td>
       <td class="name"><i class="mxdot" style="background:${col(s)}"></i>${esc(s.label)}${s.code&&s.kind==='prod'?` <span class="small muted">${esc(s.code)}</span>`:''}${s.kind!=='prod'?` <span class="small muted">· ${fmt(s.items)} mã</span>`:''}${go?' <span class="muted" aria-hidden="true">›</span>':''}</td>
-      <td class="r${cur('rev')}">${z(s.rev)}</td><td class="r${cur('qty')}">${z(s.qty)}</td><td class="r"><b>${mxPc(sh)}</b></td><td class="r muted">${mxPc(rt?v/rt*100:0)}</td>
-      <td class="r muted">${ps==null?'–':mxPc(ps)}</td><td class="r">${ps==null?'':ovkDl(sh,ps,{pt:true})}</td></tr>`}).join('');
+      <td class="r${cur('rev')}">${z(s.rev)}</td><td class="r${cur('qty')}">${z(s.qty)}</td><td class="r"><b>${mxPc(sh)}</b></td><td class="r muted">${rt?mxPc(v/rt*100):'–'}</td>
+      <td class="r muted">${ps==null?'–':mxPc(ps)}</td><td class="r">${ps==null||sh==null?'':ovkDl(sh,ps,{pt:true})}</td></tr>`}).join('');
   box.hidden=false;
   box.innerHTML=`<div class="mxdh"><h3>Chi tiết</h3><div class="mxcrumb" role="navigation" aria-label="Đang xem">${crumb}</div><span style="flex:1"></span>${P.length?'<button type="button" class="btn small" data-mxback>◂ Quay lại</button>':''}<button type="button" class="btn small" data-mxclose aria-label="Đóng chi tiết">✕</button></div>
-    <div class="mxsum"><b>${mxV(n,m)}</b>${ovkDl(t,pt)}<span class="small muted">${n===R?'':mxPc(rt?t/rt*100:0)+' tổng '+MX_LBL[m]+' · '}${fmt(n.items)} mã có bán${cnt}</span></div>
+    <div class="mxsum"><b>${mxV(n,m)}</b>${n.kind==='other'?'':ovkDl(t,pt)}<span class="small muted">${n===R?'':(rt?mxPc(t/rt*100):'–')+' tổng '+MX_LBL[m]+' · '}${fmt(n.items)} mã có bán${cnt}${n.kind==='other'?' · không so kỳ trước (nhóm này chọn theo số kỳ này)':''}</span></div>
     <div class="mxdg"><div class="mxpie big"><canvas id="mxCD" role="img" aria-label="Biểu đồ tròn: ${esc(n.label)}"></canvas></div>${mxLegend(n,m,P)}</div>
     <div class="tablewrap"><table class="mxtbl"><thead><tr><th class="r">#</th><th>Tên</th><th class="r${cur('rev')}">Doanh thu</th><th class="r${cur('qty')}">Số lượng</th><th class="r" title="Trong ${esc(n.label)}, theo ${MX_LBL[m]}">Tỉ trọng trong nhánh</th><th class="r" title="Trong tổng hàng hoá">Tỉ trọng trong tổng</th><th class="r" title="Trong ${esc(n.label)}, kỳ trước">Tỉ trọng kỳ trước</th><th class="r" title="Tỉ trọng trong nhánh kỳ này trừ kỳ trước">▲▼ điểm</th></tr></thead>
       <tbody>${rows||'<tr><td colspan="8" class="empty">Không có dữ liệu</td></tr>'}</tbody>
-      <tfoot><tr><td></td><td>Tổng${n===R?'':' '+esc(n.label)}</td><td class="r${cur('rev')}">${fmt(n.rev)}</td><td class="r${cur('qty')}">${fmt(n.qty)}</td><td class="r">100%</td><td class="r">${mxPc(rt?t/rt*100:0)}</td><td class="r">${pt?'100%':'–'}</td><td></td></tr></tfoot></table></div>`;
+      <tfoot><tr><td></td><td>Tổng${n===R?'':' '+esc(n.label)}</td><td class="r${cur('rev')}">${fmt(n.rev)}</td><td class="r${cur('qty')}">${fmt(n.qty)}</td><td class="r">${t?'100%':'–'}</td><td class="r">${rt?mxPc(t/rt*100):'–'}</td><td class="r">${pt?'100%':'–'}</td><td></td></tr></tfoot></table></div>`;
   mxPie('mxCD',n,m,P,true);
   if(scroll){const r=S.hl?[...box.querySelectorAll('tbody tr[data-id]')].find(x=>x.dataset.id===S.hl):null;(r||box).scrollIntoView({behavior:'smooth',block:r?'center':'start'})}}
 function mxOpen(p,hl){const S=mxState();S.path=Array.isArray(p)?p.map(String):[];S.hl=hl||null;mxDetail(true)}

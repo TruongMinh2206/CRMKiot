@@ -140,6 +140,28 @@ def test_ky_truoc(admin):
     assert admin.get("/api/report/products/mix?from=2026-12-10&to=2026-12-01").status_code == 400
     assert admin.get("/api/report/products/mix?from=2026-13-01&to=2026-12-10").status_code == 400
     assert admin.get("/api/report/products/mix?from=abc&to=2026-12-10").status_code == 400
+    # ngày hợp lệ nhưng kỳ trước (cùng số ngày ngay trước) lùi quá ngày 1/1/1: báo 400, không lỗi máy chủ 500
+    for q in ("from=0001-01-01&to=0001-01-02", "from=0001-01-01&to=0001-01-31", "from=0001-01-01&to=2026-12-25"):
+        r = admin.get("/api/report/products/mix?" + q)
+        assert r.status_code == 400 and r.json()["detail"] == "Ngày không hợp lệ", q
+    assert admin.get("/api/report/products/mix?from=0001-01-02&to=0001-01-02").status_code == 200     # kỳ trước = 1/1/1 vẫn được
+
+
+def test_dong_khong_co_ma_kiotviet_tach_theo_ma_hang(admin):
+    """Dòng hoá đơn thiếu product_id: mỗi mã hàng (product_code) vẫn là một dòng riêng, đúng thương hiệu — không dồn vào một "mã" chung."""
+    _seed()
+    with db.cursor() as con:
+        con.executemany("INSERT INTO invoice_details(invoice_id,line,product_id,product_code,product_name,quantity,sub_total,trade_mark) "
+                        "VALUES(?,?,?,?,?,?,?,?)", [
+            (1, 9, None, "N1", "Serum Dermaxilic Không Mã", 1, 111, "ĐỘC QUYỀN MỚI"),
+            (2, 9, None, "N2", "Tinh Nghệ Không Mã", 2, 222, "ĐỘC QUYỀN MỚI"),
+            (3, 9, None, "N2", "Tinh Nghệ Không Mã", 1, 100, "ĐỘC QUYỀN MỚI")])          # cùng mã N2 ở hai hoá đơn: gộp một dòng
+    d = admin.get(URL + "&_=nopid").json()
+    N = _g(d, "excl_new")
+    rows = {p["code"]: (p["pid"], p["brand"], p["rev"], p["qty"]) for p in N["products"] if p["pid"] is None}
+    assert rows == {"N1": (None, "Dermaxilic", 111, 1), "N2": (None, "Nghệ", 322, 3)}
+    assert (_b(N, "Dermaxilic")["rev"], _b(N, "Nghệ")["rev"]) == (3000 + 111, 500 + 322)
+    assert (N["rev"], N["items"], d["total"]["items"]) == (4500 + 433, 4 + 2, 10 + 2)
 
 
 def test_quyen_sale_va_trang_hang_hoa(client):
@@ -292,7 +314,7 @@ console.log(JSON.stringify(R));""", tmp_path)
     assert r["otherSplit"] is None
     assert r["krlab"] == ["#ea580c", "#ea580c"]                         # cùng thương hiệu cùng màu ở ĐQ mới lẫn ĐQ cũ
     assert r["groups"] == ["#1baf7a", "#2a78d6", "#e87ba4", "#eda100"]  # token --s3 / --s1 / --s5 / --s4
-    assert r["derOne"] == "#3b82f6" and r["ramp1"] == ["#3b82f6"]
+    assert r["derOne"] == "#8b5cf6" and r["ramp1"] == ["#3b82f6"]
     L = r["rampL"]
     assert all(b > a for a, b in zip(L, L[1:])) and r["rampEnd"] >= 2  # lát lớn nhất đậm nhất, sáng dần, lát cuối vẫn ≥ 2:1 với nền
     assert r["normalCols"][-1] == "#64748b" and len(set(r["normalCols"][:10])) == 10
@@ -307,3 +329,123 @@ console.log(JSON.stringify(R));""", tmp_path)
     Ld = r["rampDarkL"]
     assert all(b < a for a, b in zip(Ld, Ld[1:])) and r["rampDarkEnd"] >= 2   # nền tối: lát lớn sáng nhất, nhỏ dần chìm về nền
     assert r["osDark"] is True and r["lightAttr"] is False
+
+
+def _ui(js, tmp_path):
+    """Chạy khối mx… với dữ liệu giả D; $ / api / topbar… là bản giả tối thiểu (khung #mxDet, #main, #mxBox ghi lại innerHTML)."""
+    helpers = "".join(_line(s) for s in ("const fmt=", "const fmtK=", "const esc=", "const dmy=", "function ovkDl(", "const XT_COL="))
+    stub = """const EL={};const mk=id=>EL[id]||(EL[id]={id,innerHTML:'',value:'',hidden:true,onclick:null,onchange:null,querySelectorAll:()=>[],scrollIntoView(){}});
+globalThis.$=s=>mk(s.replace('#',''));document.getElementById=()=>null;
+let API=async()=>({});const api=(...a)=>API(...a);const qs=o=>new URLSearchParams(o).toString();
+const topbar=(t,o)=>`<TB>${t}${o.extra}</TB>`,prodTabs=()=>'<TABS>',bindTopbar=()=>{};let drew=0;
+"""
+    return _node(FAKE + helpers + stub + _mx_block() + "const D=" + json.dumps(_payload(), ensure_ascii=False) + ";\n" + js, tmp_path)
+
+
+@NODE
+def test_giao_dien_chu_thich_khac_ma_mat_va_tong_0(tmp_path):
+    """Lát "Khác" không có ▲▼ (top 10 chọn theo kỳ này → phần còn lại luôn "giảm"); dòng kỳ này 0 nhưng kỳ trước có bán vẫn hiện
+    trong chú thích (chấm rỗng, ▼ điểm); mã quá 10 dòng gộp "+ n mã chỉ bán kỳ trước"; tổng 0 thì không chia tỉ trọng của số 0."""
+    r = _ui("""const R={},D2=structuredClone(D),P=(pid,rev,prev,brand='')=>({pid,code:'SP'+pid,name:'Hàng '+pid,brand,rev,qty:rev?1:0,prev_rev:prev,prev_qty:prev?1:0});
+const O=D2.groups[1];O.brands.push({code:'Eundan',name:'Eundan',ci:3,rev:0,qty:0,items:0,prev_rev:700,prev_qty:7,products:[P(6,0,700,'Eundan')]});
+O.products.push(P(6,0,700,'Eundan'));O.prev_rev+=700;O.prev_qty+=7;
+const S=D2.groups[3];S.products=[P(300,400,100),P(301,200,0)].concat(Array.from({length:12},(_,i)=>P(310+i,0,50+i)));
+['rev','qty','prev_rev','prev_qty'].forEach(k=>S[k]=S.products.reduce((a,x)=>a+x[k],0));S.items=2;
+const T=mxTree(D2),G=k=>T.root.kids.find(g=>g.key===k),li=h=>h.split('<li>').slice(1);
+R.normal=li(mxLegend(G('normal'),'rev',['g:normal']));                                   // 12 mã có bán → 10 lát + Hàng khác
+R.old=li(mxLegend(G('excl_old'),'rev',['g:excl_old']));                                  // Eundan chỉ bán kỳ trước
+R.slow=li(mxLegend(G('slow'),'rev',['g:slow']));                                         // 2 mã có bán + 12 mã chỉ bán kỳ trước
+const Z=structuredClone(D2);Z.groups.forEach(g=>{g.rev=0;g.qty=0;g.brands.forEach(b=>{b.rev=0;b.qty=0;b.products.forEach(p=>{p.rev=0;p.qty=0})});g.products.forEach(p=>{p.rev=0;p.qty=0})});
+Z.total={rev:0,qty:0,items:0};const TZ=mxTree(Z);R.zeroX=mxLegend(TZ.x,'rev',['x']);R.zeroQ=mxLegend(TZ.x,'qty',['x']);R.zeroSlow0=mxLegend(mxTree(D).root.kids[3],'rev',['g:slow']);
+console.log(JSON.stringify(R));""", tmp_path)
+    kh = [x for x in r["normal"] if "Hàng khác" in x]
+    assert len(r["normal"]) == 11 and len(kh) == 1 and "delta" not in kh[0]                # "Khác": tỉ trọng nhưng không ▲▼
+    assert all("delta" in x for x in r["normal"][:10])                                       # mã có tên vẫn có ▲▼ của chính nó
+    eu = [x for x in r["old"] if "Eundan" in x]
+    assert len(r["old"]) == 3 and len(eu) == 1 and "<b>0%</b>" in eu[0] and "delta down" in eu[0] and "box-shadow:inset" in eu[0]
+    assert '"g:excl_old","b:Eundan"' in eu[0].replace("&quot;", '"')                          # bấm vào được như lát
+    assert len(r["slow"]) == 11 and "+ 4 mã chỉ bán kỳ trước" in r["slow"][-1]              # 2 có bán + 8 mã mất + dòng gộp
+    assert sum("box-shadow:inset" in x for x in r["slow"]) == 8 and '"g:slow"' in r["slow"][-1].replace("&quot;", '"')
+    assert r["zeroX"] == '<p class="small muted">Không có hàng bán trong kỳ này (kỳ trước có 2 k).</p>' and "%" not in r["zeroX"]
+    assert "(kỳ trước có 11 sp)" in r["zeroQ"]
+    assert r["zeroSlow0"] == '<p class="small muted">Không có hàng bán trong kỳ này.</p>'
+
+
+@NODE
+def test_giao_dien_khung_chi_tiet_khac_va_tong_0(tmp_path):
+    """Khung Chi tiết: nút "Khác" không có ▲▼ ở dòng tổng (nói rõ lý do); nhánh kỳ này 0 → tỉ trọng "–", không có ▲▼ điểm từng dòng."""
+    r = _ui("""const R={};state.mxT=mxTree(D);state.mx={metric:'rev',path:['g:normal','o'],hl:null};mxDetail(false);
+R.other=EL.mxDet.innerHTML;const D2=structuredClone(D);D2.groups[0].brands[0].products[0].rev=0;D2.groups[0].brands[0].rev=0;
+state.mxT=mxTree(D2);state.mx={metric:'rev',path:['g:excl_new','b:Dermaxilic'],hl:null};mxDetail(false);R.zero=EL.mxDet.innerHTML;R.hidden=EL.mxDet.hidden;
+console.log(JSON.stringify(R));""", tmp_path)
+    head = r["other"].split('<div class="mxdg">')[0]
+    assert "Hàng khác (2 mã)" in head and "delta" not in head and "không so kỳ trước" in head
+    rows = r["other"].split("<tbody>")[1].split("</tbody>")[0]
+    assert rows.count("<tr") == 3                                                            # bảng vẫn đủ mọi dòng của phần "Khác"
+    zero = r["zero"]
+    assert r["hidden"] is False and "Không có hàng bán trong kỳ này (kỳ trước có 800)" in zero
+    zrows = zero.split("<tbody>")[1].split("</tbody>")[0]
+    assert "delta" not in zrows and zrows.count("<b>–</b>") == 2                            # tỉ trọng trong nhánh của số 0: "–"
+    assert '<td class="r">–</td>' in zero.split("<tfoot>")[1]                                # dòng tổng: tỉ trọng trong nhánh "–"
+
+
+@NODE
+def test_giao_dien_loi_tai_van_giu_thanh_loc(tmp_path):
+    """Tải lỗi (vd. ngày ngược) → thanh lọc ngày + tab Hàng hoá vẫn còn để sửa; lỗi hiện trong khung. Tải được thì vẽ bình thường."""
+    r = _ui("""const R={};Object.assign(state,{from:'2026-12-01',to:'2026-11-30',exBoss:'all'});
+API=async(p,o)=>{R.mute=!!(o&&o.mute);R.path=p;throw new Error('Ngày kết thúc nhỏ hơn ngày bắt đầu')};
+await mxPage();R.main=EL.main.innerHTML;R.box=EL.mxBox.innerHTML;R.d=state.mxD;
+API=async()=>{throw new Error('stale')};try{await mxPage();R.stale='no'}catch(e){R.stale=e.message}
+Object.assign(state,{to:'2026-12-10'});let seen='';API=async()=>{seen=EL.main.innerHTML;return D};mxDraw=()=>{drew++};await mxPage();
+R.loading=seen;R.drew=drew;R.tree=!!state.mxT&&state.mxD===D;console.log(JSON.stringify(R));""", tmp_path)
+    assert "<TB>Tỉ trọng hàng hoá" in r["main"] and "<TABS>" in r["main"] and 'id="mxBox"' in r["main"]
+    assert 'role="alert"' in r["box"] and "Ngày kết thúc nhỏ hơn ngày bắt đầu" in r["box"] and "chọn lại ngày ở trên" in r["box"]
+    assert r["mute"] is True and "boss=all" in r["path"] and r["d"] is None
+    assert r["stale"] == "stale"                                                             # chuyển trang giữa chừng: để loadPage bỏ qua
+    assert "Đang tải" in r["loading"] and r["drew"] == 1 and r["tree"] is True
+
+
+@NODE
+def test_giao_dien_goi_y_va_mau_thuong_hieu(tmp_path):
+    """Gợi ý lát: tên ngắt dòng vừa khung (≤ 3 dòng). Màu thương hiệu: ĐQ mới không xanh dương (màu ĐQ cũ), ĐQ cũ không xanh lá (màu ĐQ mới);
+    hai bộ thương hiệu thật khác nhau rõ từng cặp (ΔE OKLab ≥ 15) ở cả nền sáng lẫn tối."""
+    r = _ui("""const R={},long='Kem Dưỡng Trắng Da Nâng Tone B5 Dermaxilic 50ml (100T/TH)(VAT) (D) Hàng Mới Về Đợt Hai Tháng Mười Hai';
+R.w=[mxTipW(321),mxTipW(380),mxTipW(120),mxTipW(0)];R.wrap=mxWrap(long,28);R.short=mxWrap('Krlab',28);R.word=mxWrap('A'.repeat(40)+' B',20);
+const lab=h=>{const [r,g,b]=mxLin(h),l=Math.cbrt(0.4122214708*r+0.5363325363*g+0.0514459929*b),m=Math.cbrt(0.2119034982*r+0.6806995451*g+0.1073969566*b),s=Math.cbrt(0.0883024619*r+0.2817188376*g+0.6299787005*b);
+  return [0.2104542553*l+0.793617785*m-0.0040720468*s,1.9779984951*l-2.428592205*m+0.4505937099*s,0.0259040371*l+0.7827717662*m-0.808675766*s]};
+const hue=h=>{const [,a,b]=lab(h);return (Math.atan2(b,a)*180/Math.PI+360)%360},hd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+const dE=(x,y)=>{const A=lab(x),B=lab(y);return Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2])*100};
+const NEW=['Dermaxilic','Krlab','Nghệ','Tiptoe','Wonder Bath'],OLD=['Krlab','Eundan','Medianswer','Enzym','Inner'];R.m=[];
+for(const th of ['light','dark']){THEME=th;const g=mxGCol('excl_new'),o=mxGCol('excl_old'),c=b=>mxBCol(b,0);
+  const pair=L=>Math.min(...L.flatMap((a,i)=>L.slice(i+1).map(b=>dE(c(a),c(b)))));
+  R.m.push({th,newVsBlue:Math.min(...['Dermaxilic','Krlab','Nghệ'].map(b=>hd(hue(c(b)),hue(o)))),oldVsGreen:Math.min(...OLD.map(b=>hd(hue(c(b)),hue(g)))),
+    pNew:pair(NEW),pOld:pair(OLD),der:c('Dermaxilic')})}
+console.log(JSON.stringify(R));""", tmp_path)
+    assert r["w"] == [28, 28, 14, 14]
+    assert 1 < len(r["wrap"]) <= 3 and all(len(x) <= 28 for x in r["wrap"]) and r["wrap"][-1].endswith("…")
+    assert r["wrap"][0] == "Kem Dưỡng Trắng Da Nâng Tone" and r["short"] == ["Krlab"]
+    assert r["word"] == ["A" * 19 + "…", "B"]                                                 # một từ quá dài cũng bị cắt
+    for m in r["m"]:
+        assert m["newVsBlue"] >= 30 and m["oldVsGreen"] >= 40, m                              # không nói ngược màu nhóm
+        assert m["pNew"] >= 15 and m["pOld"] >= 15, m                                          # mọi cặp phân biệt được
+    assert [m["der"] for m in r["m"]] == ["#8b5cf6", "#8c56fe"]
+
+
+@NODE
+def test_giao_dien_goi_y_lat_va_chu_thich_ma_hang_hai_dong(tmp_path):
+    """Gợi ý của lát: tên ở phần tiêu đề, ngắt dòng vừa bề rộng khung (không vẽ tràn ra ngoài canvas), dòng dưới chỉ có số · %.
+    Chú thích mã hàng xuống 2 dòng (phân biệt được các mã cùng đầu tên trên điện thoại), nhóm / thương hiệu vẫn xuống dòng tự do."""
+    r = _ui("""const R={};let CFG=null;document.getElementById=()=>({parentNode:{classList:{add(){}}}});globalThis.chart=(id,c)=>{CFG=c};
+const T=mxTree(D),N=T.root.kids.find(g=>g.key==='normal');N.kids[0].label='Bông Tẩy Trang Lasoirée Miếng TRÒN (225M/Túi) VAT(30T/TH) (D) Hàng Mới';
+mxPie('mxCD',N,'rev',['g:normal'],true);const cb=CFG.options.plugins.tooltip.callbacks;
+R.t321=cb.title([{dataIndex:0,chart:{width:321}}]);R.t160=cb.title([{dataIndex:0,chart:{width:160}}]);R.none=cb.title([]);R.lab=cb.label({dataIndex:0});
+R.leg=mxLegend(N,'rev',['g:normal']);R.legB=mxLegend(T.root.kids.find(g=>g.key==='excl_new'),'rev',['g:excl_new']);
+console.log(JSON.stringify(R));""", tmp_path)
+    assert 1 < len(r["t321"]) <= 3 and all(len(x) <= 28 for x in r["t321"]) and r["t321"][0] == "Bông Tẩy Trang Lasoirée"
+    assert all(len(x) <= 15 for x in r["t160"]) and r["none"] == ""                         # khung hẹp: dòng ngắn hơn
+    assert r["lab"] == "1.000 đ · 11,5%" and "Bông" not in r["lab"]                            # số · % không kèm tên dài
+    assert r["leg"].count('class="mxn p"') == 10 and 'class="mxn w"' in r["leg"]              # 10 mã: 2 dòng; "Hàng khác": tự do
+    assert 'class="mxn p"' not in r["legB"] and r["legB"].count('class="mxn w"') == 2
+    css = SRC[SRC.index(".mxli .mxn.p{"):]
+    css = css[:css.index("}")]
+    assert "-webkit-line-clamp:2" in css and "white-space:normal" in css

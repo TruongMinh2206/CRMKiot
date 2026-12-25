@@ -354,6 +354,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   các dòng > 0đ trên hoá đơn hoàn thành trong kỳ, chưa trừ hàng trả; số lượng cũng chỉ tính các dòng đó (quà 0đ không tính). Nhóm theo
   nhãn hiệu KiotViet (ánh xạ ở Cài đặt) như tab Hàng độc quyền nên doanh thu nhóm / thương hiệu khớp tab đó; thương hiệu nhận từ tên hàng,
   một thương hiệu có thể có ở cả ĐQ mới lẫn ĐQ cũ (theo nhãn từng mã); không áp thiết lập ẩn / đổi nhóm của trang Khách mục tiêu.
+  Phần "Hàng khác" / "Khác" (ngoài 10 mã lớn nhất kỳ này) không so điểm với kỳ trước: 10 mã chọn theo kỳ này nên phần còn lại
+  gần như luôn "giảm" — muốn nói về phần đuôi thì so tỉ trọng top 10 của từng kỳ.
 - Hàng tặng (tab trong trang Hàng hoá): chỉ để theo dõi quà có tặng đúng sản phẩm không, không tính thưởng / phạt. Dòng 0 đồng trên hoá đơn
   (thành tiền 0, kể cả chiết khấu 100%; hoá đơn Hoàn thành + Đang xử lý) = hàng tặng; quà khớp luật 2 tab của file chính sách bán hàng: tab
   HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRÌNH", tab HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN", không khớp →

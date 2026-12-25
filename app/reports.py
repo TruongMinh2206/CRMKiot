@@ -2354,7 +2354,7 @@ def product_mix(from_d, to_d, sale=None, boss="all"):
         FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
         LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
         WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND d.sub_total > 0 {sf} {bf}
-        GROUP BY 1, 2"""
+        GROUP BY 1, COALESCE(d.product_id, 'code:' || COALESCE(d.product_code, ''))"""   # dòng thiếu mã KiotViet: tách theo mã hàng
     order = [b for b, _ in EXCL_BRANDS] + ["Khác"]
     prods = {k: {} for k, _ in MIX_GROUPS}          # nhóm -> mã hàng -> dòng (một mã có thể nằm ở hai nhóm nếu nhãn từng dòng khác nhau)
     seen = {"": set(), "prev_": set()}               # mã có bán trong từng kỳ (đếm một lần dù nằm ở hai nhóm)
