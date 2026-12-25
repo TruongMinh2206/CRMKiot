@@ -4524,7 +4524,7 @@ function mxPie(id,n,m,path,big){const el=document.getElementById(id);if(!el)retu
       plugins:{tooltip:{displayColors:false,callbacks:{title:a=>a.length?mxWrap(slices[a[0].dataIndex].label,mxTipW(a[0].chart.width)):'',
         label:c=>{const s=slices[c.dataIndex];return `${mxFull(s[m]||0,m)} · ${mxPc((s[m]||0)/tot*100)}`}}}},
       onHover:(e,a)=>{const t=e.native&&e.native.target;if(t)t.style.cursor=a.length?'pointer':'default'},
-      onClick:(e,a)=>{if(!a.length)return;const s=slices[a[0].index];mxOpen(mxTo(path,s),s.kind==='prod'?s.id:null)}},
+      onClick:(e,a)=>{if(!a.length)return;const s=slices[a[0].index];setTimeout(()=>mxOpen(mxTo(path,s),s.kind==='prod'?s.id:null),0)}},   // chờ Chart.js xử lý xong cú bấm rồi mới vẽ lại khung (vẽ lại ngay thì biểu đồ đang bấm bị huỷ giữa chừng → lỗi legend)
     plugins:[MX_PCT]})}
 // Chú thích dưới biểu đồ: tên · tỉ trọng · ▲▼ điểm so kỳ trước (trong cùng nút); bấm được như bấm lát.
 // · Dòng con kỳ này 0 mà kỳ trước có bán vẫn hiện (0% ▼ n điểm, chấm rỗng) để thấy phần tỉ trọng mất đi về đâu — khi chưa có lát "Khác"
