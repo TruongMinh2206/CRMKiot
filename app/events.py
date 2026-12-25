@@ -272,7 +272,11 @@ async def events_save(request: Request, user=Depends(current_user)):
             raise HTTPException(403, "Chỉ quản lý / trưởng nhóm được tạo, sửa hoặc chuyển bước sự kiện")
         if eid and "phase" in b and set(b) <= {"id", "phase", "force"}:
             return _set_phase(con, eid, b, user)
-        if eid and "lessons" in b and set(b) <= {"id", "lessons"}:
+        if eid and "lessons" in b and set(b) <= {"id", "lessons", "was"}:
+            # was = chữ lúc mở trang: mục Bài Học có thể vừa thêm ý vào ô này, không để bản cũ ghi đè mất
+            cur = con.execute("SELECT lessons FROM events WHERE id=?", (eid,)).fetchone()
+            if "was" in b and cur and (cur["lessons"] or "").strip() != (b["was"] or "").strip():
+                raise HTTPException(409, "Bài học của sự kiện vừa có người thêm. Chép phần bạn đang viết, mở lại sự kiện rồi lưu")
             con.execute("UPDATE events SET lessons=? WHERE id=?", ((b.get("lessons") or "").strip(), eid))
             return {"ok": True}
         name = (b.get("name") or "").strip()

@@ -213,5 +213,10 @@ def start():
                 morning_brief()
             except Exception:
                 log.exception("bản tin việc cần làm")
+            try:
+                from . import lessons
+                lessons.remind()                      # đợt góp bài học còn 1 ngày: nhắc người chưa gửi
+            except Exception:
+                log.exception("nhắc hạn góp bài học")
             time.sleep(300)
     threading.Thread(target=loop, daemon=True, name="inbox-brief").start()

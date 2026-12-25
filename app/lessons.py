@@ -21,13 +21,14 @@ Người quản trị một quy trình xem và xét góp ý của quy trình đ�
 """
 import hashlib
 import json
+import re
 import secrets
 import unicodedata
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import backup, db, lessons_form, lessons_link, workflow
+from . import backup, db, lessons_form, lessons_link, live, workflow
 from .main_auth import can, current_user
 
 router = APIRouter(prefix="/api/wf/lessons")
@@ -38,6 +39,12 @@ MAX_ROWS = 300
 
 def _now():
     return workflow._iso(workflow._now())
+
+
+def save_soon():
+    """Hẹn sao lưu cho các API dùng PUT; đã hẹn rồi thì thôi, để nhiều người cùng bấm vẫn sao lưu đúng nhịp."""
+    if not (backup._timer[0] and backup._timer[0].is_alive()):
+        backup.save()
 
 
 def _dept(user):
@@ -173,18 +180,35 @@ def _note(body):
     return v
 
 
+def _due(deadline):
+    """Hạn gửi tới phút (YYYY-MM-DDTHH:MM). Đợt cũ chỉ có ngày: tính tới hết ngày đó."""
+    return deadline if len(deadline or "") > 10 else f"{deadline}T23:59"
+
+
+def _due_text(deadline):
+    d = datetime.fromisoformat(_due(deadline))
+    return f"{d:%H:%M} ngày {d:%d/%m/%Y}"
+
+
+def _past(at, deadline):
+    """Lúc at đã qua hạn chưa; đúng phút của hạn vẫn là còn hạn."""
+    return bool(at and deadline) and at[:16] > _due(deadline)
+
+
 def _deadline(body):
+    """Hạn gửi: ngày kèm giờ; chỉ có ngày thì tính tới hết ngày."""
+    raw = str(body.get("deadline") or "")
     try:
-        d = date.fromisoformat(str(body.get("deadline") or ""))
+        if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", raw):
+            if datetime.fromisoformat(raw) <= workflow._now():
+                raise HTTPException(400, "Hạn gửi phải sau thời điểm hiện tại")
+            return raw
+        d = date.fromisoformat(raw)
     except ValueError:
-        raise HTTPException(400, "Chọn hạn gửi")
+        raise HTTPException(400, "Chọn ngày và giờ hạn gửi")
     if d < workflow._now().date():
         raise HTTPException(400, "Hạn gửi phải từ hôm nay trở đi")
     return d.isoformat()
-
-
-def _late(at, deadline):
-    return bool(at and deadline and at[:10] > deadline)
 
 
 def _posts(rows, tpls=None, user=None):
@@ -194,9 +218,9 @@ def _posts(rows, tpls=None, user=None):
     out, see = [], lessons_link.Viewer(user, tpls)
     for p in rows:
         x = {k: p[k] for k in ("id", "kind", "username", "name", "dept", "at", "body", "round_id")}
-        x["round_title"], x["late"] = p.get("round_title"), _late(p["at"], p.get("deadline"))
+        x["round_title"], x["late"] = p.get("round_title"), _past(p["at"], p.get("deadline"))
         x["parts"] = lessons_form.load(p.get("parts"))              # các ý theo nhóm; None = bài cũ, đọc theo body
-        x["link"] = see.link(lessons_form.load(p.get("link")), p.get("event_id"))
+        x["link"], x["named"] = see.link(lessons_form.load(p.get("link")), p.get("event_id")), bool(p.get("named"))
         if p["kind"] == "improve":
             tp = tpls.get(p["tpl"]) or {}
             now = next((i for i, s in enumerate(tp.get("steps") or []) if s.get("id") == p["step_id"]), None)
@@ -243,12 +267,12 @@ def pending(username):
 
 def _my_rounds(me, extra="", order="r.closed IS NOT NULL, r.deadline, r.id"):
     """Các đợt người này được mời, kèm số bài họ đã gửi. over = quá hạn mà chưa gửi (vẫn gửi được cho tới khi đợt đóng)."""
-    today = workflow._now().date().isoformat()
+    now = _now()
     rounds = db.rows(f"""SELECT * FROM (SELECT r.id, r.title, r.note, r.event_name, r.deadline, r.closed,
                          (SELECT COUNT(*) FROM ls_posts p WHERE p.round_id=r.id AND p.username=m.username) sent
                          FROM ls_members m JOIN ls_rounds r ON r.id=m.round_id WHERE m.username=?) r {extra} ORDER BY {order}""", (me,))
     for r in rounds:
-        r["over"] = not r["closed"] and not r["sent"] and today > r["deadline"]
+        r["over"] = not r["closed"] and not r["sent"] and _past(now, r["deadline"])
     return rounds
 
 
@@ -263,7 +287,7 @@ def mine(user=Depends(current_user)):
     from . import lessons_report, lessons_review     # hai mô-đun này dùng lại lessons nên nạp ở đây
     me = user["username"]
     rounds = _my_rounds(me)
-    scope, create, badge = _scope(user), _can_create(user), lessons_review.badge(user)
+    scope, create, (badge, n_posts, n_ba) = _scope(user), _can_create(user), lessons_review.work(user)
     read = scope != set() or bool(_admin_tpls(user))
     events = db.rows("SELECT id, name, date FROM events ORDER BY COALESCE(NULLIF(date,''),'9999') DESC, id DESC LIMIT 100") \
         if create and "events" in (user.get("pages") or []) else []
@@ -272,8 +296,10 @@ def mine(user=Depends(current_user)):
                      FROM ls_ideas i JOIN ls_posts p ON p.id=i.post_id WHERE i.state='ask' AND p.username=? ORDER BY i.id""", (me,))
     return {"rounds": rounds, "drafts": drafts, "asks": ask, "stats": lessons_report.stats(me), "posts": _posts(db.rows(POST_SQL + " WHERE p.username=? ORDER BY p.id DESC LIMIT ?", (me, MAX_ROWS)), user=user),
             "can": {"create": create, "all": _round_scope(user) is None, "summary": create or read, "dept": _dept(user), "queue": read or badge is not None,
-                    "review": badge},            # số ý chờ người này duyệt; None = không có quyền duyệt
+                    "review": badge,             # số ý chờ người này duyệt; None = không có quyền duyệt
+                    "posts": n_posts, "ba": n_ba},          # số bài còn ý chờ người này xét; số việc BA chờ người này (None = không có mục Đề nghị quy trình)
             "track": True,                                            # máy chủ có GET /mine/{bài}: giao diện hiện nút Xem bài
+            "people": [{k: p[k] for k in ("username", "name", "dept")} for p in workflow.people()] if create else [],     # chọn người tham gia đợt
             "events": events}
 
 
@@ -298,7 +324,7 @@ def draft_save(body: dict, user=Depends(current_user)):
     rid = body.get("round_id") or None
     if rid:
         rid = _member(rid, user)["id"]                        # đợt vừa đóng vẫn lưu được nháp, để không mất phần đang viết
-    data = {"ideas": lessons_form.ideas(body.get("ideas"), MAX_LEN), "link": lessons_link.shape(body.get("link")) or {}}
+    data = {"ideas": lessons_form.ideas(body.get("ideas"), MAX_LEN), "link": lessons_link.shape(body.get("link")) or {}, "named": body.get("named") is True}
     me, key, old, rev, at = user["username"], _draft_key(rid), str(body.get("rev") or ""), secrets.token_hex(8), _now()
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -311,8 +337,7 @@ def draft_save(body: dict, user=Depends(current_user)):
         else:
             con.execute("INSERT OR REPLACE INTO ls_drafts(username,key,round_id,rev,data,at) VALUES(?,?,?,?,?,?)",
                         (me, key, rid, rev, json.dumps(data, ensure_ascii=False), at))
-    if not (backup._timer[0] and backup._timer[0].is_alive()):       # đã hẹn sao lưu thì không hẹn lại: nhiều người cùng viết vẫn sao lưu đúng nhịp
-        backup.save()
+    save_soon()
     return {"ok": True, "rev": rev, "at": at}
 
 
@@ -320,8 +345,8 @@ def draft_save(body: dict, user=Depends(current_user)):
 def send(body: dict, user=Depends(current_user)):
     """Gửi bài theo đợt (round_id) hoặc tự nguyện (không có round_id). Chỉ nội dung là bắt buộc; người gửi, phòng, giờ lấy từ hệ thống.
     Nội dung: `ideas` (ý theo nhóm, cần ít nhất một ý) hoặc `body` (chữ thường, như trước).
-    `link`: bài liên quan đến đâu (app/lessons_link.py), không bắt buộc."""
-    kw, rid = {"draft": _draft_sent(body)}, body.get("round_id")
+    `link`: bài liên quan đến đâu (app/lessons_link.py), không bắt buộc. `named`: cho hiện tên ở Thư viện khi ý được ghi nhận."""
+    kw, rid = {"draft": _draft_sent(body), "named": int(body.get("named") is True)}, body.get("round_id")
     if "ideas" in body:
         parts = lessons_form.filled(lessons_form.ideas(body["ideas"], MAX_LEN))
         if not parts:
@@ -368,7 +393,7 @@ def create_round(body: dict, request: Request, user=Depends(current_user)):
         raise HTTPException(403, "Bạn chưa được phân quyền tạo đợt góp bài học")
     title, note, deadline = _title(body), _note(body), _deadline(body)
     lst = lambda k: {str(x) for x in body[k]} if isinstance(body.get(k), list) else set()  # noqa: E731
-    ppl = [p for p in workflow.people() if p["page"]]                 # người không vào được Quy trình thì không gửi được bài
+    ppl = workflow.people()
     users, depts = lst("users"), {d.strip().upper() for d in lst("depts") if d.strip()}
     if scope is not None and depts - scope or users - {p["username"] for p in ppl if _in_scope(scope, p["dept"])}:
         raise HTTPException(403 if scope is not None else 400, "Có phòng / người ngoài phạm vi bạn được chọn")
@@ -385,33 +410,71 @@ def create_round(body: dict, request: Request, user=Depends(current_user)):
                           (title, note, ev and ev["id"], ev and ev["name"], deadline, _now(), user["username"])).lastrowid
         con.executemany("INSERT INTO ls_members(round_id,username,name,dept) VALUES(?,?,?,?)",
                         [(rid, p["username"], p["name"], p["dept"]) for p in who])
-    workflow._set_live(request, "Có đợt góp bài học mới cần bạn gửi", None, [p["username"] for p in who if p["username"] != user["username"]])
+    workflow.lesson_live(request, f"Mời bạn góp bài học: {title}. Hạn gửi {_due_text(deadline)}", [p["username"] for p in who if p["username"] != user["username"]])
     return {"ok": True, "id": rid, "members": len(who)}
 
 
 @router.post("/rounds/{rid}")
-def edit_round(rid: int, body: dict, user=Depends(current_user)):
-    """Sửa tên, gợi ý, hạn; đóng / mở lại đợt. Người tham gia giữ nguyên như lúc tạo."""
+def edit_round(rid: int, body: dict, request: Request, user=Depends(current_user)):
+    """Sửa tên, gợi ý, hạn; đóng / mở lại đợt. Người tham gia giữ nguyên như lúc tạo. Đổi hạn hoặc mở lại thì báo người chưa gửi."""
     r = _round(rid)
+    was = r["deadline"], r["closed"]
     if not (can(user, "lesson_all") or _can_create(user) and r["created_by"] == user["username"]):
         raise HTTPException(403, "Chỉ người tạo đợt hoặc người quản lý bài học toàn công ty được sửa")
     if "title" in body:
         r["title"] = _title(body)
     if "note" in body:
         r["note"] = _note(body)
-    if "deadline" in body and body["deadline"] != r["deadline"]:
+    if "deadline" in body and _due(str(body["deadline"] or "")) != _due(r["deadline"]):
         r["deadline"] = _deadline(body)
     if "closed" in body:
         r["closed"] = (r["closed"] or _now()) if body["closed"] else None
     with db.cursor() as con:
         con.execute("UPDATE ls_rounds SET title=?, note=?, deadline=?, closed=? WHERE id=?", (r["title"], r["note"], r["deadline"], r["closed"], rid))
+    if not r["closed"] and (r["deadline"], r["closed"]) != was:
+        with db.cursor() as con:
+            con.execute("UPDATE ls_rounds SET pinged=? WHERE id=?", (_now(), rid))
+        workflow.lesson_live(request, f"Đợt góp bài học “{r['title']}” {'mở lại' if was[1] else 'đổi hạn'}: hạn gửi {_due_text(r['deadline'])}",
+                             [u for u in _unsent(rid) if u != user["username"]])
     return {"ok": True}
 
 
+def _unsent(rid):
+    return [m["username"] for m in db.rows("""SELECT username FROM ls_members m WHERE round_id=?
+                AND NOT EXISTS(SELECT 1 FROM ls_posts p WHERE p.round_id=m.round_id AND p.username=m.username) ORDER BY username""", (rid,))]
+
+
+def remind(now=None):
+    """Nhắc trước hạn 1 ngày, chỉ người chưa gửi, mỗi hạn một lần (reminded = hạn đã nhắc; đổi hạn thì nhắc theo hạn mới). Gọi định kỳ từ app/push.py.
+    Chỉ nhắc từ 8h tới 20h, và cách lần báo tạo đợt / đổi hạn gần nhất ít nhất 12 tiếng để không báo dồn. Trả số người đã nhắc."""
+    now, n, did = now or workflow._now(), 0, False
+    if not 8 <= now.hour < 20:
+        return 0
+    live_ = {p["username"] for p in workflow.people()}
+    for r in db.rows("SELECT * FROM ls_rounds WHERE closed IS NULL AND deadline IS NOT NULL AND COALESCE(reminded,'')<>deadline ORDER BY id"):
+        due = datetime.fromisoformat(_due(r["deadline"]))
+        if now >= due or now.date() < due.date() - timedelta(days=1) or now - datetime.fromisoformat(r["pinged"] or r["created"]) < timedelta(hours=12):
+            continue
+        with db.cursor() as con:                      # đánh dấu trước, có sao lưu: khởi động lại không nhắc lần nữa
+            did = con.execute("UPDATE ls_rounds SET reminded=deadline WHERE id=?", (r["id"],)).rowcount > 0
+        left = [u for u in _unsent(r["id"]) if u in live_]
+        if left:
+            live.emit("ls", text=f"Bạn chưa góp bài học: {r['title']}. Hạn gửi {_due_text(r['deadline'])}", notify=left)
+            n += len(left)
+    if did:
+        backup.save()
+    return n
+
+
 @router.get("/summary")
-def summary(show: str = "", dept: str = "", tpl: str = "", event: str = "", state: str = "", user=Depends(current_user)):
+def summary(show: str = "", dept: str = "", tpl: str = "", event: str = "", state: str = "", xet: str = "", user=Depends(current_user)):
+    """xet: 'todo' = bài còn ý chờ xét hoặc chưa tách ý, 'done' = đã xét xong. `views` đếm bài của từng nhóm sau các bộ lọc khác."""
+    if xet not in ("", "todo", "done"):
+        raise HTTPException(400, "Bộ lọc không hợp lệ")
     r = collect(show, dept, user, tpl, event, state)
-    return {**r, "posts": r["posts"][:MAX_ROWS]}
+    todo = [p for p in r["posts"] if p["todo"]]
+    L = r["posts"] if not xet else [p for p in r["posts"] if p["todo"] == (xet == "todo")]
+    return {**r, "posts": L[:MAX_ROWS], "total": len(L), "views": {"todo": len(todo), "done": len(r["posts"]) - len(todo), "": len(r["posts"])}}
 
 
 def collect(show, dept, user, tpl="", event="", state=""):
@@ -434,13 +497,13 @@ def collect(show, dept, user, tpl="", event="", state=""):
     by = {}
     for m in mem:
         by.setdefault(m["round_id"], []).append(m)
-    today, rounds = workflow._now().date().isoformat(), []
+    now, rounds = _now(), []
     for r in db.rows("SELECT * FROM ls_rounds ORDER BY closed IS NOT NULL, id DESC"):
         own = r["id"] in made
         if scope is None or own or r["id"] in by:
             ms = [m for m in by.get(r["id"], []) if not dept or m["dept"] == dept]
             rounds.append({**{k: r[k] for k in ("id", "title", "note", "event_name", "deadline", "closed")}, "total": len(ms),
-                           "sent": sum(1 for m in ms if m["posts"]), "edit": can(user, "lesson_all") or own, "over": not r["closed"] and today > r["deadline"]})
+                           "sent": sum(1 for m in ms if m["posts"]), "edit": can(user, "lesson_all") or own, "over": not r["closed"] and _past(now, r["deadline"])})
     cur, members = None, []
     if show.isdecimal():
         cur = next((r for r in rounds if r["id"] == int(show)), None)
@@ -448,7 +511,7 @@ def collect(show, dept, user, tpl="", event="", state=""):
             raise HTTPException(404, "Không tìm thấy đợt góp bài học")
         live = {p["username"] for p in workflow.people()}
         members = [{"username": m["username"], "name": m["name"], "dept": m["dept"], "sent_at": m["sent_at"], "posts": m["posts"],
-                    "late": _late(m["sent_at"], cur["deadline"]), "off": m["username"] not in live}
+                    "late": _past(m["sent_at"], cur["deadline"]), "off": m["username"] not in live}
                    for m in by.get(cur["id"], []) if not dept or m["dept"] == dept]
     q, a = " WHERE 1=1", []
     if show:
@@ -485,6 +548,9 @@ def collect(show, dept, user, tpl="", event="", state=""):
     for p in posts:
         p["ideas"] = len(idx[p["id"]]) if p["id"] in idx else done.get(p["id"])       # số ý của bài; None = bài cũ chưa tách thành ý
         p["states"] = n_ideas[p["id"]]               # số ý theo trạng thái, chỉ tính ý khớp bộ lọc
+        B = [b for _, b, _ in idx.get(p["id"], [])]
+        p["left"], p["asks"] = B.count("pending"), B.count("ask")
+        p["todo"] = p["ideas"] is None or p["left"] > 0
     return {"rounds": rounds, "round": cur, "members": members, "posts": posts, "total": len(rows), "ideas_n": sum(cnt.values()), "res": lessons_review.results(tpls, got),
             "states": [{"key": k, "name": n, "n": cnt.get(k, 0)} for k, n in lessons_review.STATES.items()], "tpls": _opts(seen_t), "events": _opts(seen_e),
             "depts": [d for d in depts if d], "improve_only": scope == set() and rsc == set(),

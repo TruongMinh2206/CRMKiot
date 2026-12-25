@@ -290,6 +290,8 @@ def pages_for(path):
         return {EXPORT_PAGES.get(path[len("/api/export/"):].split("/")[0], "settings")}
     if path in ("/api/tasks", "/api/work", "/api/rooms", "/api/ts", "/api/rq") or path.startswith(("/api/tasks/", "/api/work/", "/api/rooms/", "/api/ts/", "/api/rq/")):
         return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, request.can_see)
+    if path == "/api/wf/lessons" or path.startswith("/api/wf/lessons/") and not path.startswith("/api/wf/lessons/tickets/"):
+        return None                     # Bài Học: ai cũng gửi được và xem được bài của mình, không cần ô Quy trình; quyền xem / xét / tạo đợt kiểm ở lessons*.py
     if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
         return set(CUSTOMER_PAGES)
     for prefix, pages in API_PAGES:
