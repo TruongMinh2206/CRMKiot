@@ -353,7 +353,9 @@ def build_tong(groups, titles, gids, results, stamp, scope, sep):
             G.put(r, 5, C(label, size=10))
             G.put(r, 6, C((row.get("reward") or "").upper(), size=10))
             G.put(r, 7, C(row.get("registered") or "", size=10, h="RIGHT"))
-            G.put(r, 8, C(serial(start[:10] + " 00:00:00") if start else "", size=10, num="day", h="RIGHT"))
+            st = campaign.norm_start(start)               # giờ riêng (khác 3h sáng mặc định) thì ghi cả giờ
+            G.put(r, 8, C(serial(st[:10] + " 00:00:00" if st[11:] == campaign.START_TIME else st) if st else "", size=10,
+                          num="day" if not st or st[11:] == campaign.START_TIME else "date", h="RIGHT"))
             end = max((e["end_at"] for e in row.get("entries", []) if e.get("end_at")), default="")
             G.put(r, 9, C(serial(end[:10] + " 00:00:00") if end else "", size=10, num="day", h="RIGHT"))
             G.put(r, 10, C(prog_v, size=10, h="RIGHT",
@@ -466,6 +468,13 @@ def _date_of(v):
     return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else ""
 
 
+def _same_start(sheet_day, crm_start):
+    """Ngày bắt đầu cho dòng thêm từ sheet: trống hoặc trùng ngày với dòng đang có thì lấy nguyên ngày + giờ của dòng đó."""
+    if not sheet_day or sheet_day == (crm_start or "")[:10]:
+        return crm_start or sheet_day
+    return sheet_day
+
+
 def _snapshot(groups):
     """Giá trị từng dòng BẢNG TỔNG lúc vừa xuất — để lần sau biết ô nào kế toán đã sửa trên sheet."""
     snap = {}
@@ -522,7 +531,7 @@ def pull(c, sid, by=""):
                 return
             con.execute("""INSERT INTO campaign_entries(grp,stt,customer_code,member,program,start_at,end_at,carry_qty,carry_amount,
                 carry_note,registered,reward,owner,note,paid,year_end) VALUES(?,?,?,?,?,?,?,0,0,'',?,?,?,?,?,?)""",
-                        (grp, stt, code, member, prog, (start + " " + campaign.START_TIME) if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
+                        (grp, stt, code, member, prog, campaign.norm_start(start) if start else None, (row["end"] + " 23:59:59") if row["end"] else None,
                          row["registered"], row["reward"], owner, row["note"], row["paid"], row["year_end"]))
             added.append(f"{grp} · {campaign.PROGRAMS[prog]['name']}" + (f" · {member}" if member else "")
                          + ("" if start else " (chưa có ngày bắt đầu nên chưa tính)"))
@@ -595,11 +604,11 @@ def pull(c, sid, by=""):
                 continue
             for p in progs[1:] + ([progs[0]] if progs[0] != main else []):   # thêm phần cộng chung (Enzym, Retinal) vào dòng đã có
                 if not any(e["program"] == p for e in mine):
-                    insert(grp, stt, mine[0]["customer_code"], p, row["start"] or (mine[0]["start_at"] or "")[:10],
+                    insert(grp, stt, mine[0]["customer_code"], p, _same_start(row["start"], mine[0]["start_at"]),
                            {**row, **{k: "" for k in ROW_FIELDS}}, cur["owner"])
             for code in cur["codes"]:                             # thêm mã khách chạy chung vào team
                 if code in known and code not in have_codes:
-                    insert(grp, stt, code, main, row["start"] or (mine[0]["start_at"] or "")[:10],
+                    insert(grp, stt, code, main, _same_start(row["start"], mine[0]["start_at"]),
                            {**row, **{k: "" for k in ROW_FIELDS}}, cur["owner"], known[code])
             s0 = snap.get(f"{cur['key']}|{main}")
             if not s0:
