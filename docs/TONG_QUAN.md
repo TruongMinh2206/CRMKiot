@@ -55,7 +55,7 @@ KiotViet API ──(sync.py, chu kỳ chọn ở Cài đặt + đồng bộ nhan
                                                           returns, orders, cashbook, cashflow, product_stock, product_batches…)
 Base Workflow ──(base.py / wf_base.py, chỉ đọc)──────────► base_jobs → phiếu ở trang Quy trình
 Người dùng ──(giao diện)──► API FastAPI ──► SQLite (bảng nhập tay) ──(backup.py)──► Postgres
-Google Sheet ◄──(gsheet.py: xuất bảng doanh số, thưởng chiến dịch, công nợ)   ──► (đọc: giao việc phòng, mục cài đặt)
+Google Sheet ◄──(gsheet.py: xuất bảng doanh số, thưởng chiến dịch, công nợ)   ──► (đọc: giao việc phòng, luật hàng tặng, mục cài đặt)
 Bot Zalo ──(webhook camnghi.py)──► cảm nghĩ video;  CRM ──► Zalo (bản tin sáng ai_brief.py)
 Claude API ◄── ai.py (trợ lý hỏi đáp số liệu, chỉ đọc; thao tác phải người dùng xác nhận)
 ```
@@ -78,7 +78,8 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   - vòng chính: đồng bộ KiotViet theo chu kỳ quản trị chọn ở Cài đặt (5 / 10 / 15 / 30 / 60 phút, meta `sync_minutes`; chưa chọn thì
     `SYNC_INTERVAL_MIN` = 30). Chu kỳ < 30 phút: lượt ngắn chỉ lấy khách / hoá đơn / đơn / trả hàng thay đổi; phần nặng (toàn bộ hàng hoá +
     tồn kho, sổ quỹ 40 ngày, Base, gán lại sale gán tay từ bản sao Postgres) vẫn tối đa 30 phút / lần (`HEAVY_EVERY_MIN`). Sinh việc định kỳ,
-    lấy việc từ sheet giao việc giữ nhịp `SYNC_INTERVAL_MIN`;
+    lấy việc từ sheet giao việc giữ nhịp `SYNC_INTERVAL_MIN`; cùng nhịp đó tự đọc lại luật hàng tặng (`gift_rules.autosync`: lần đọc trước
+    cũ hơn `auto_min` phút, mặc định 60, chỉ 7h–21h, luồng nền);
   - vòng nhanh: nhắc check-in OKR, chốt số công nợ cho KPI chấm điểm (mỗi giờ), lấy hoá đơn mới cho trang Quy trình.
 - `/health` trả `last_sync`, `syncing`. Máy chủ khởi động lại mất ~1 phút.
 - Khoá bí mật (Claude API, bot Zalo, service account Google) nằm trong bảng `meta`, do quản trị dán trên giao diện.
@@ -102,6 +103,8 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,
   HCNS, Trưởng phòng, Leader Kho… (quản trị thêm / sửa vai trò trong Cài đặt → Phân quyền).
 - `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
+- Khoá trang không có mục menu riêng (hiện thành tab của trang khác, vẫn bật / tắt riêng cho từng nhóm quyền): `pos` (Hỗ trợ khách, trong
+  Công việc), `gifts` (Hàng tặng, trong Hàng hoá — mặc định cho nhóm có cả Hàng hoá lẫn Khách hàng, bước nâng cấp `gifts_page_v1`).
 - Thêm trang mới: thêm vào `PAGES` (máy chủ) + `PAGES`/`NAV_GROUPS` (giao diện) + `API_PAGES` + một bước nâng cấp
   "một lần" cấp trang cho các vai trò phù hợp.
 
@@ -134,6 +137,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Đề xuất (`request`) | request.py, request_pay.py | Đề xuất theo mẫu và chuỗi duyệt; mẫu có nháp / phiên bản, đề xuất giữ bản chụp lúc gửi; danh mục tài khoản nguồn chi và quy tắc VAT / ngưỡng bật riêng từng mẫu |
 | Kho & hàng hoá | Kho (`pack`) | kho.py | Tồn theo kho, quét mã đóng hàng / giao vận chuyển |
 | | Hàng nhanh / chậm (`products`) | reports.py | Bán nhanh/chậm, hàng độc quyền mới/cũ, cận date, tồn lâu |
+| | Hàng tặng (`gifts`, tab trong Hàng hoá) | gifts.py, gift_rules.py, gifts_core.py | Theo dõi quà có tặng đúng theo sản phẩm không — **chỉ theo dõi, không tính thưởng / phạt**; làm thay phần kế toán gõ tay ở từng tab ngày của file theo dõi hàng tặng (cột KD lên đơn, Ghi chú, KM). Dòng 0 đồng trên hoá đơn KiotViet = hàng tặng (`gifts_core.load_groups`: HĐ chỉ có quà gộp với HĐ cùng khách cùng ngày, đơn sửa `.01` chấm theo luật ngày đơn gốc, trừ hàng trả); luật đọc từ 2 tab của file "HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG" (`gift_rules`: link dán ở ⚙ — meta `gift_sheet_id`, cài đặt `gift_cfg`, service account chỉ cần quyền Xem; ô trống = như dòng trên; tỉ lệ "mua N tặng M"; có phiên bản `valid_from` / `valid_to` vì sheet xoá thẳng chương trình đã hết; tự đọc mỗi giờ 7h–21h nhưng không áp khi sheet mất tab / hơn 30% dòng biến mất, nút **Đọc lại sheet** tối đa 1 lần / phút; trạng thái lần đọc ở meta `gift_rules_sync`), kế toán sửa tay dòng luật (`gift_fixes`). Chấm `gifts_core.check`: Đúng / Tặng thừa / Sai quà / Hết chương trình / Chưa có chương trình / Cần xem. `/api/gifts/day`: **Theo mã hàng** (mỗi mã quà một dòng như tab ngày: SL tặng / trả, KD lên đơn, ghi chú "KD … lên đơn … mua … tặng … (chương trình mua N tặng M)", KM, thuộc quà của hàng nào, kết quả), **Theo hoá đơn** (hàng mua, quà, tối đa, lời giải); `/api/gifts/rules` (Luật tặng, tồn quà); Excel đúng cột tab ngày + cột Kết quả CRM. Kết quả tính lại mỗi lần xem, không lưu; quản lý dữ liệu sửa luật / cài đặt, người khác xem theo phạm vi người bán |
 | | Hành trình đơn (`journey`) | reports.py | Đặt hàng → hoá đơn → giao hàng, ghép Base |
 | Hệ thống | Công cụ ngoại vi (`tools`) | tools.py, rooms.py | Công cụ nhỏ nhúng vào CRM, đặt phòng họp |
 | | Cài đặt (`settings`) | main.py, main_auth.py | Người dùng, vai trò, gộp tên sale, ánh xạ nhãn hàng, Google Sheet, trợ lý ảo… |
@@ -166,6 +170,11 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   ĐẠT; mẫu số chỉ gồm ngày có số liệu; trưởng nhóm sale tự ĐẠT to-do (lo đào tạo team).
 - **Giá riêng** (`prices.py`): giá áp dụng = giá riêng của khách nếu có, không thì theo bảng giá nền (đặt riêng cho khách,
   hoặc theo nhóm khách KiotViet — thuộc nhiều nhóm thì lấy bảng rẻ nhất).
+- **Hàng tặng** (`gifts_core.py`): dòng hoá đơn thành tiền 0 (kể cả giá > 0 chiết khấu 100%), SL > 0, hoá đơn Hoàn thành + Đang xử lý (đổi ở
+  ⚙; mã 0 đồng không phải quà như bao bì / phí khai ở `gift_cfg.ignore`). Được tặng tối đa = Σ sàn(SL mua từng mã ÷ N) × M — **sàn từng mã
+  rồi mới cộng**; các quà của cùng một hàng mua mặc định là chọn 1, chia nhau số mua (VD 34 serum = 3 máy × 8 + 2 cọ × 5); không chia đủ thì
+  Tặng thừa nếu nhóm quà đã xác nhận cách tặng, chưa xác nhận thì Cần xem. KM theo tab luật khớp: HÀNG TẶNG THEO CHƯƠNG TRÌNH / HÀNG TẶNG
+  ĐỘC QUYỀN / CHƯA CÓ CHƯƠNG TRÌNH. KD lên đơn = người bán trên hoá đơn (`reports.inv_seller`).
 - **Bộ nhớ đệm báo cáo** `_RC`: 120 giây theo từng tài khoản; mọi thao tác ghi xoá bộ đệm. Kiểm tra số sau khi ghi thì thêm
   `?_=timestamp`.
 
@@ -196,7 +205,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 |---|---|
 | Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
-| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale) |
+| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale), `gift_rules` (luật hàng tặng đọc từ sheet, theo phiên bản), `gift_fixes` (sửa tay luật hàng tặng) |
 | Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `banner_campaigns`, `banner_rows`, `cn_posts`, `cn_people` |
 | Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools` |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |

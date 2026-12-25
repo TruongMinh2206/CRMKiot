@@ -19,6 +19,7 @@ from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, 
                         PAGES, PERMS, PERM_LEVELS, SCOPES, ROLE_DEPT, wf_strict, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for, cash_scope)
 from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, kpi_total, prices, notify, push
+from . import gift_rules, gifts  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +55,7 @@ async def report_cache(request: Request, call_next):
 app.include_router(extras.router)
 app.include_router(campaign.router)
 app.include_router(pos.router)
+app.include_router(gifts.router)
 app.include_router(events.router)
 from . import files  # noqa: E402
 app.include_router(files.router)
@@ -277,6 +279,9 @@ def gsheet_status(user=Depends(current_user)):
     s["sheets"] = [{"name": "Xuất bảng doanh số", "id": sid(db.get_meta("gsheet_id") or ""), "access": "Người chỉnh sửa", "where": "Khung “Xuất bảng doanh số” ngay dưới"},
                    {"name": "Thưởng chiến dịch – đọc dữ liệu", "id": sid(db.get_meta("campaign_gsheet_id") or ""), "access": "Người xem", "where": "Trang Thưởng chiến dịch"},
                    {"name": "Thưởng chiến dịch – xuất kết quả", "id": sid(db.get_meta("campaign_export_id") or ""), "access": "Người chỉnh sửa", "where": "Trang Thưởng chiến dịch"}]
+    gs = gift_rules.last_sync()
+    s["sheets"].append({"name": "Luật hàng tặng", "id": gift_rules.sheet_id(), "access": "Người xem", "where": "Hàng hoá → Hàng tặng",
+                        "error": gs.get("error"), "at": gs.get("at")})
     for d in work.depts(False):
         ls = work.last_sync(d["code"]) or {}
         s["sheets"].append({"name": f"Giao việc – {d['name']}", "id": d["cfg"].get("sheet_id") or "", "access": "Người xem",

@@ -323,3 +323,50 @@ def read_links(sheet_id, rng):
             return []
         data = ((r.json().get("sheets") or [{}])[0].get("data") or [{}])[0]
         return [_cell_link(((row.get("values") or [{}])[0]) or {}) for row in data.get("rowData") or []]
+
+
+# ---------------------------------------------------------------------------
+# Đọc file bất kỳ đã chia sẻ quyền Xem (luật quà tặng…): tên các tab + nhiều vùng một lần, giá trị thô
+# ---------------------------------------------------------------------------
+def _ro_get(c, url, params, info, what="file"):
+    """GET chỉ đọc; lỗi hay gặp đổi thành câu tiếng Việt như read_values."""
+    r = c.get(url, params=params)
+    if r.status_code == 403:
+        raise ConfigError(f"Chưa chia sẻ file Google Sheet cho {info.get('client_email')} (quyền Xem là đủ).")
+    if r.status_code == 404:
+        raise ConfigError("Không tìm thấy file Google Sheet — kiểm tra lại link.")
+    if r.status_code == 400:
+        raise ConfigError(f"Không đọc được {what} — kiểm tra tên tab. ({r.text[:150]})")
+    if r.status_code == 429:
+        raise ConfigError("Google đang giới hạn số lần đọc — thử lại sau ít phút.")
+    if r.status_code >= 400:
+        raise ConfigError(f"Google từ chối khi đọc file ({r.status_code}): {r.text[:200]}")
+    return r.json()
+
+
+def tab_titles(sheet_id):
+    """Tên các tab theo thứ tự trên file (quyền Xem là đủ)."""
+    info = config_account()
+    with _client(_token(info)) as c:
+        data = _ro_get(c, f"{API}/{sheet_id}", {"fields": "sheets.properties.title"}, info)
+    return [s["properties"]["title"] for s in data.get("sheets") or [] if (s.get("properties") or {}).get("title") is not None]
+
+
+def read_ranges(sheet_id, ranges):
+    """Đọc nhiều vùng trong một lần gọi (batchGet), giá trị thô UNFORMATTED_VALUE: số vẫn là số nên mã vạch 13 chữ số không bị
+    định dạng thành 5,06E+12; ngày ra chữ như trên sheet. Trả về {vùng đúng như chuỗi truyền vào: [[ô, …], …]}."""
+    ranges = list(ranges)
+    if not ranges:
+        return {}
+    info = config_account()
+    out = {}
+    with _client(_token(info)) as c:
+        for i in range(0, len(ranges), 50):
+            part = ranges[i:i + 50]
+            params = [("ranges", r) for r in part] + [("valueRenderOption", "UNFORMATTED_VALUE"),
+                                                      ("dateTimeRenderOption", "FORMATTED_STRING"), ("majorDimension", "ROWS")]
+            data = _ro_get(c, f"{API}/{sheet_id}/values:batchGet", params, info, "vùng " + ", ".join(part))
+            got = data.get("valueRanges") or []
+            for k, rng in enumerate(part):
+                out[rng] = (got[k].get("values") if k < len(got) else None) or []
+    return out

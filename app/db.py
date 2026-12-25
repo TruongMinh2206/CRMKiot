@@ -356,6 +356,18 @@ CREATE TABLE IF NOT EXISTS kpi_day_manual (d TEXT, sale TEXT, part TEXT, pct REA
 CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT,
   ua TEXT, created TEXT);
 CREATE INDEX IF NOT EXISTS ix_push_user ON push_subs(username);
+-- Hàng tặng (chỉ theo dõi, không tính thưởng / phạt): luật đọc từ Google Sheet "chính sách bán hàng" (có phiên bản: chương trình hết
+-- bị xoá khỏi sheet thì đóng ngày kết thúc) + sửa tay trong CRM (gift_fixes: một dòng luật / cách tặng của một nhóm quà).
+-- Kết quả từng ngày tính lại mỗi lần mở trang từ hoá đơn KiotViet, không lưu (app/gifts.py)
+CREATE TABLE IF NOT EXISTS gift_rules (
+  id INTEGER PRIMARY KEY, rkey TEXT NOT NULL, src TEXT NOT NULL, block TEXT NOT NULL, brand TEXT,
+  buy_code TEXT NOT NULL, buy_name TEXT, gift_code TEXT NOT NULL DEFAULT '', gift_name TEXT,
+  n REAL, m REAL, unit TEXT, state TEXT NOT NULL,
+  text TEXT, note TEXT, sheet_row INTEGER, warn TEXT,
+  sig TEXT NOT NULL, valid_from TEXT, valid_to TEXT);
+CREATE INDEX IF NOT EXISTS ix_gift_rules_key ON gift_rules(rkey, valid_to);
+CREATE TABLE IF NOT EXISTS gift_fixes (
+  fkey TEXT PRIMARY KEY, data TEXT NOT NULL, note TEXT, updated TEXT, updated_by TEXT);
 -- KPI tổng hợp: trọng số + chỉ tiêu chung từng mục theo tháng (sale = ''), chỉ tiêu riêng từng sale ghi đè (app/kpi_total.py)
 CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', weight REAL DEFAULT 0, target REAL DEFAULT 0,
   PRIMARY KEY (ym, item, sale));
