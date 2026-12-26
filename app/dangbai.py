@@ -569,22 +569,37 @@ def zalo_due(now=None):
     return zalo.post_due(now)
 
 
-def tick():
+def tick(zalo=True):
     with _lock:
-        for fn in (auto_plan, publish_due, remind_due, zalo_due):
+        for fn in (auto_plan, publish_due, remind_due):
             try:
                 fn()
             except Exception:                          # một phần lỗi không làm dừng phần khác
                 log.exception("dangbai %s", fn.__name__)
+    if zalo:                                           # gửi nhóm Zalo chạy lâu (vài phút / bài): ngoài _lock, không làm trễ đăng fanpage
+        try:
+            zalo_due()
+        except Exception:
+            log.exception("dangbai zalo_due")
 
 
 def start():
     def loop():
         time.sleep(90)
         while True:
-            tick()
+            tick(zalo=False)
+            time.sleep(60)
+
+    def zloop():                                       # luồng riêng gửi bài vào nhóm Zalo (một bài có thể mất vài phút)
+        time.sleep(100)
+        while True:
+            try:
+                zalo_due()
+            except Exception:
+                log.exception("dangbai zalo_due")
             time.sleep(60)
     threading.Thread(target=loop, daemon=True, name="dangbai").start()
+    threading.Thread(target=zloop, daemon=True, name="dangbai-zalo").start()
 
 
 # ---------------------------------------------------------------------------

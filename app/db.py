@@ -741,11 +741,15 @@ def init():
                         ("care_members", ("src TEXT",)),
                         # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
-                        ("zl_daily", ("calls INTEGER DEFAULT 0",)),          # cuộc gọi Zalo đi (bản thử cũ của nhánh chưa có cột)
+                        # calls: cuộc gọi Zalo đi; work_min: phút làm việc của ngày (0 = ngày nghỉ / lễ / CN — không tính vào trung bình)
+                        ("zl_daily", ("calls INTEGER DEFAULT 0", "work_min INTEGER DEFAULT 0")),
+                        ("zl_accounts", ("gone TEXT DEFAULT ''",)),          # lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn
                         # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
                         # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
+                        # zl_ref: mã chống đăng trùng gửi kèm lệnh (externalRef) — giữ lại khi không rõ máy Zalo đã đăng chưa (hết giờ chờ) để gửi lại
+                        # không trùng; zl_try_at: lúc bắt đầu gửi (bài kẹt "đang gửi" quá lâu → báo lỗi)
                         ("fbp_posts", ("zl_account TEXT DEFAULT ''", "zl_groups TEXT DEFAULT ''", "zl_state TEXT DEFAULT ''", "zl_result TEXT DEFAULT ''",
-                                       "zl_at TEXT DEFAULT ''", "zl_error TEXT DEFAULT ''")),
+                                       "zl_at TEXT DEFAULT ''", "zl_error TEXT DEFAULT ''", "zl_ref TEXT DEFAULT ''", "zl_try_at TEXT DEFAULT ''")),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT")),

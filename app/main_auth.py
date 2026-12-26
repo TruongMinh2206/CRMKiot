@@ -57,7 +57,8 @@ _ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho,
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
     ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all", "training_manage"]),
-    ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
+    # Kế toán: không có trang Zalo sale (nội dung tin nhắn khách — chỉ sale / trưởng nhóm / quản lý, BGĐ); KPI Trả lời KH vẫn ở trang KPI
+    ("accountant", "Kế toán", [p for p in _ALL if p != "zalo"], "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
     ("mkt", "Marketing", ["events", "banner", "workflow", "training", "dangbai"], "all", ["export"]),
@@ -216,10 +217,12 @@ def seed_roles():
                 if "dangbai" not in pg and (r["code"] in ("bgd", "mkt", "lead", "sale") or "tasks" in pg):
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["dangbai"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('dangbai_page_v1','1')")
-        # Một lần: trang Zalo sale (tin nhắn khách trên nick Zalo công ty, tốc độ trả lời) cho Ban giám đốc, kế toán, trưởng nhóm sale, sale.
-        # Không cho Marketing / Kho / HCNS / Trưởng phòng (tin nhắn của khách). Quản trị bỏ trang thì không tự thêm lại (dấu zalo_page_v1)
+        # Một lần: trang Zalo sale (tin nhắn khách trên nick Zalo công ty, tốc độ trả lời) cho Ban giám đốc, trưởng nhóm sale, sale — đúng phạm
+        # vi người dùng chốt: sale xem nick của mình, trưởng nhóm cả team, quản lý / BGĐ mọi nick. Không cho Kế toán / Marketing / Kho / HCNS /
+        # Trưởng phòng (nội dung tin nhắn của khách; kế toán vẫn thấy KPI Trả lời KH ở trang KPI). Quản trị thêm / bỏ ở Phân quyền thì không tự
+        # đổi lại (dấu zalo_page_v1)
         if not con.execute("SELECT 1 FROM meta WHERE key='zalo_page_v1'").fetchone():
-            for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('bgd','accountant','lead','sale')").fetchall():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('bgd','lead','sale')").fetchall():
                 pg = json.loads(r["pages"] or "[]")
                 if "zalo" not in pg:
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["zalo"]), r["code"]))

@@ -54,7 +54,9 @@ def test_khoa_cai_dat_dung_trong_code_deu_duoc_sao_luu():
                     # kết quả lần đọc file luật hàng tặng gần nhất (giờ đọc, lỗi, số dòng): trạng thái, đọc lại là có
                     "gift_rules_sync",
                     # Zalo sale: lượt lấy số gần nhất, ngày đã chốt — trạng thái (con trỏ zl_cursor ghi trong giao dịch, không qua set_meta)
-                    "zl_last_pull", "zl_closed_to"}
+                    "zl_last_pull", "zl_closed_to",
+                    # Zalo sale: lần hỏi số thành viên nhóm gần nhất, nick đã báo mất kết nối hôm nay, lần báo "số to-do mới" gần nhất — trạng thái
+                    "zl_members_at", "zl_offline_alert", "zl_todo_emit"}
     missing = sorted(k for k in used if k not in backup.SETTING_KEYS and k not in NOT_SETTINGS)
     assert not missing, f"Khoá meta chưa sao lưu (thêm vào backup.SETTING_KEYS hoặc NOT_SETTINGS): {missing}"
 

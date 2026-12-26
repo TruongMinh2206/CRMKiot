@@ -42,7 +42,7 @@ _hooks = []
 AREA_PAGES = {
     "training": {"training"}, "dangbai": {"dangbai"}, "zalo": {"zalo"},
     "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": {"workflow"}, "ls": {"workflow"}, "lsr": {"workflow"}, "lsp": {"workflow"}, "rq": None,
-    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"},
+    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"}, "todo": {"tasks", "overview"},
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"}, "gifts": {"gifts"},

@@ -189,6 +189,10 @@ async def report(request: Request, user=Depends(current_user)):
             why = zalo.todo_locked(day, sale, item, b.get("value"))
             if why:
                 raise HTTPException(409, why)
+    tag = ""
+    if "value" in b:
+        from . import zalo
+        tag = zalo.manual_tag(day, sale, item)           # đọc trước khi mở giao dịch ghi
     with db.cursor() as con:
         r = _check(con, day, sale, item)
         vals = {}
@@ -211,7 +215,7 @@ async def report(request: Request, user=Depends(current_user)):
             except ValueError:
                 raise HTTPException(400, "Số đã làm không hợp lệ")
             if vals["value"] != r["value"]:
-                vals["auto_src"] = ""                    # người nhập số: CRM không tự điền đè nữa
+                vals["auto_src"] = tag                   # người nhập số: CRM không tự điền đè nữa; việc ⚡ ngày nick mất kết nối → đánh dấu báo tay
         if "note" in b:
             vals["note"] = str(b.get("note") or "")[:2000]
         if not vals:

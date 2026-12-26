@@ -253,6 +253,7 @@ def _daily_v2(sales, y, m, final=False):
         f"SELECT d, sale, part, pct FROM kpi_day_manual WHERE d IN ({q}) AND sale IN ({qs})", (*ds, *sales))}
     from . import zalo
     zr = zalo.reply_days(sales, ds) if zalo.kpi_applies(f"{y:04d}-{m:02d}") else {}
+    zg = zalo.reply_gaps(sales, ds) if zr else {}                           # lượt thiếu dữ liệu, phút mất kết nối (hiện cạnh %)
     zs = {s for s, _ in zr}                                                 # sale có nick Zalo đã ghép trong tháng: Trả lời KH theo Zalo
     t0 = today.isoformat()
     out = {}
@@ -296,7 +297,8 @@ def _daily_v2(sales, y, m, final=False):
                         row[k] = manual[(s, d, k)]
             if s in zs and not (na or row.get("today") or row.get("off")):
                 ok, n = zr.get((s, d), (0, 0))                              # % lượt khách trả lời đúng hạn (zalo.py); ngày không có lượt = None
-                row.update(reply=(ok / n) if n else None, reply_ok=ok, reply_n=n, reply_src="zalo")
+                nd, offm = zg.get((s, d), (0, 0))
+                row.update(reply=(ok / n) if n else None, reply_ok=ok, reply_n=n, reply_src="zalo", reply_nodata=nd, reply_off=offm)
             out.setdefault(s, {})[d] = row
     return out, days
 
@@ -384,7 +386,8 @@ def _month_report_v2(sales, ym, final=False):
         if zd:                                                              # Trả lời KH theo Zalo: tổng lượt đúng hạn / tổng lượt cả tháng
             ok, n = sum(v["reply_ok"] for v in zd), sum(v["reply_n"] for v in zd)
             r.update(reply=round(ok / n * 100, 1) if n else None, reply_days=sum(1 for v in zd if v["reply_n"]), reply_src="zalo",
-                     reply_ok=ok, reply_n=n)
+                     reply_ok=ok, reply_n=n, reply_nodata=sum(v.get("reply_nodata") or 0 for v in zd),
+                     reply_off=sum(v.get("reply_off") or 0 for v in zd))
         r["wait"] = sum(v.get("wait") or 0 for v in per.values())
         r["auto"] = sum(v.get("auto") or 0 for v in per.values())
         r["off_days"] = sum(1 for v in per.values() if v.get("off") == "leave")
@@ -527,7 +530,8 @@ def sale_detail(sale: str, ym: str = None, user=Depends(current_user)):
                          "owing": v.get("owing"), "overdue": v.get("overdue"), "kpi": None if kd is None else round(kd * 100, 1),
                          "off": v.get("off"), "today": bool(v.get("today")), "na": bool(v.get("na")),
                          "wait": v.get("wait") or 0, "auto": v.get("auto") or 0,
-                         **({"reply_ok": v["reply_ok"], "reply_n": v["reply_n"]} if v.get("reply_src") == "zalo" else {})})
+                         **({"reply_ok": v["reply_ok"], "reply_n": v["reply_n"], "reply_nodata": v.get("reply_nodata") or 0,
+                             "reply_off": v.get("reply_off") or 0} if v.get("reply_src") == "zalo" else {})})
             continue
         kd = sum(c["weights"][k] * (v.get(k) or 0) / 100 for k, _ in PARTS)
         rows.append({"d": d.isoformat(), **{k: (None if v.get(k) is None else round(v[k] * 100, 1)) for k, _ in PARTS},

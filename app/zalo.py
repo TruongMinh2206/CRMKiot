@@ -6,8 +6,9 @@ Máy Zalo (ZL-CRM, chạy ẩn trên cùng VPS, không có tên miền, không a
 nội dung tin; người được xem mở hội thoại thì CRM lấy nội dung từ máy Zalo lúc đó và trả thẳng cho trình duyệt.
 
 * Vòng nền (không chạy ở bản thử): mỗi 5 phút trong khung giờ kéo số (mặc định 06:30–22:00) lấy danh sách nick, lịch kết nối, tin mới
-  (con trỏ lưu ở meta zl_cursor), bạn mới; gom hết vào bộ nhớ rồi mới ghi (không giữ khoá ghi SQLite khi gọi mạng). 06:30 chốt ngày hôm
-  qua: lấy lại đủ tin của ngày đó (tin đến muộn), tính lần cuối số to-do.
+  LƯU từ lần trước (capturedAfter = mốc lưu lần trước − 2 phút, giờ gửi tới 7 ngày trước — tin máy Zalo nạp bù sau khi nick kết nối lại
+  vẫn được đọc và ngày của nó được tính lại; mốc lưu ở meta zl_cursor), bạn mới; gom hết vào bộ nhớ rồi mới ghi (không giữ khoá ghi SQLite
+  khi gọi mạng). 06:30 chốt ngày hôm qua: lấy lại đủ tin của ngày đó, tính lần cuối số to-do. Nick bị gỡ khỏi máy Zalo: đánh dấu gone.
 * Lượt khách: chat 1-1, tin đầu tiên của khách sau tin của nick (hoặc đầu hội thoại); trả lời = tin đầu tiên sau đó do sale gửi
   (senderType self, sentVia user — tin tự động không tính). Độ trễ tính bằng PHÚT LÀM VIỆC của sale: ca ở Bảng công (hoặc giờ cố định ở
   ⚙), trừ nghỉ trưa, bỏ ngày lễ / ngày nghỉ cả ngày, nghỉ nửa ngày thì chỉ nửa còn lại; khách nhắn ngoài giờ thì đồng hồ chạy từ lúc vào
@@ -25,6 +26,7 @@ import json
 import logging
 import re
 import threading
+import uuid
 import time as _time
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -46,10 +48,17 @@ OPEN_DAYS = 3                  # tối đa 3 ngày chưa chốt được tính l
 CLOSE_AT = "06:30"             # chốt ngày hôm qua
 EVERY = 300                    # vòng nền 5 phút
 PAGE = 1000
-MAX_PAGES = 40                 # mỗi lượt tối đa 40 trang × 1000 tin
+MAX_PAGES = 40                 # mỗi lượt tối đa 40 trang × 1000 tin (còn nữa thì lượt sau đọc tiếp từ con trỏ)
+LATE_DAYS = 7                  # tin lưu muộn có giờ gửi tới 7 ngày trước vẫn được đọc, ngày đó được tính lại
+CAP_OVERLAP = 120              # giây: đọc lại phần lưu sát mốc lần trước (máy Zalo ghi xong giao dịch chậm vài giây)
+MEMBERS_EVERY = 30             # phút: hỏi Zalo số thành viên mới nhất của nhóm ghép to-do (giữa hai lần chỉ đọc số máy Zalo đã lưu)
+TODO_EMIT_EVERY = 30           # phút: báo "có số to-do mới" cho trình duyệt tối đa 30 phút / lần (lấy số tay / chốt ngày thì báo ngay)
+SENDING_STALE = 20             # phút: bài kẹt "đang gửi" quá lâu (máy chủ khởi động lại giữa chừng) → báo lỗi, gửi lại không trùng
+MIN_KEY = 24                   # khoá máy Zalo tối thiểu 24 ký tự (máy Zalo từ chối khoá ngắn hơn)
 HORIZON = 21                   # tìm giờ làm việc kế tiếp trong 21 ngày (sale nghỉ dài)
 LATE_HOURS = 3                 # bài Zalo quá giờ hẹn 3 tiếng (máy chủ tắt) thì không đăng bù
 ENGINE_MAX_GROUPS = 50
+CONV_DAYS = 90                 # danh sách hội thoại ở tab Tin nhắn: 90 ngày gần nhất
 POST_OK = ("approved", "posting", "posted", "failed")     # bài đã duyệt (fanpage đăng lỗi vẫn gửi nhóm Zalo — hai nơi đăng độc lập)
 POST_SQL = ",".join(f"'{x}'" for x in POST_OK)
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
@@ -69,6 +78,7 @@ ZSRC = {"greet": "Số khách khác nhau sale tự nhắn trong ngày (chat 1-1 
 ZMODE = {"call": "min", "fanpage": "min"}        # "min": số tự đếm là tối thiểu, sale ghi số lớn hơn được; còn lại: sale không sửa số
 GROUP_SRC = ("members", "photo")                 # cần quản lý ghép nhóm Zalo cho từng sale × việc (zl_todo_groups)
 ZMETA = {k: {"mode": ZMODE.get(k, "lock"), "from": "Đăng bài" if k == "fanpage" else "Zalo", "groups": k in GROUP_SRC} for k in ZSRC}
+NODATA_FREE = ("members", "fanpage")             # số không phụ thuộc nick đang kết nối (số thành viên nhóm, bài fanpage): nick mất kết nối vẫn tự điền
 AUTO_TAGS = ("zalo", "dangbai")                  # todo_checks.auto_src: số do CRM tự điền
 
 
@@ -82,6 +92,37 @@ DEFAULT_CFG = {"threshold": 30, "lunch": "12:00-13:30", "hours_src": "timesheet"
                "group_gap": 30, "photo_gap": 5, "pull_hours": "06:30-22:00",
                "post_on": 1, "post_cap": 3, "post_max_groups": 20, "post_gap": 60}
 MIN_KPI_FROM = "2027-01"       # tháng 12/2026 trở về trước giữ cách chấm cũ
+MIN_TODO_FROM = "2027-01-01"   # tự điền to-do không chạm tháng 12/2026 (tháng đang mở, chấm theo cách cũ)
+# Loại tin của khách không cần trả lời (cài đặt chọn bằng ô tích) — mã của máy Zalo → chữ hiện cho người dùng
+SKIP_TYPES = {"sticker": "Sticker", "call": "Cuộc gọi", "reminder": "Nhắc hẹn", "gif": "Ảnh động GIF", "image": "Ảnh", "video": "Video",
+              "voice": "Tin nhắn thoại", "file": "Tệp", "link": "Link", "location": "Vị trí", "contact_card": "Danh thiếp", "poll": "Bình chọn",
+              "rich": "Tin có định dạng", "note": "Ghi chú nhóm"}
+# Mã lỗi máy Zalo → câu tiếng Việt cho nhân viên văn phòng (Đăng bài, hộp quét QR, thông báo)
+ERR_VI = {
+    "account_not_connected": "Nick Zalo đang mất kết nối – quét lại QR (Zalo sale › Nick Zalo) rồi gửi lại",
+    "account_not_found": "Máy Zalo không còn nick này (đã gỡ) – chọn nick khác",
+    "account_archived": "Nick này đã bị gỡ khỏi máy Zalo",
+    "too_soon": "Nick vừa đăng xong – chờ vài phút rồi gửi lại",
+    "daily_limit": "Nick đã đủ số lượt đăng nhóm hôm nay của máy Zalo – mai gửi tiếp",
+    "busy": "Nick đang đăng một bài khác – chờ vài phút rồi gửi lại",
+    "engine_busy": "Máy Zalo đang đăng bài khác – chờ vài phút rồi gửi lại",
+    "duplicate_in_progress": "Máy Zalo đang gửi chính bài này – chờ vài phút, CRM tự cập nhật kết quả",
+    "unknown_groups": "Nick không còn trong (một số) nhóm đã chọn – sửa lại nhóm của bài",
+    "empty_post": "Bài không có chữ cũng không có ảnh",
+    "group_post_disabled": "Máy Zalo đang tắt đăng bài nhóm (quản trị máy chủ)",
+    "too_many_groups": "Quá số nhóm cho một lượt đăng",
+    "too_many_images": "Bài quá 10 ảnh",
+    "image_too_large": "Ảnh quá lớn cho máy Zalo",
+    "invalid_image_type": "Ảnh không phải jpg / png / webp",
+    "invalid_image_url": "Link ảnh không phải https",
+    "text_too_long": "Bài quá dài (tối đa 5000 ký tự)",
+    "post_failed": "Máy Zalo không tải được ảnh của bài",
+    "already_connected": "Nick đang kết nối – bấm Quét lại QR để thay phiên",
+    "reconnecting": "Nick đang tự kết nối lại – chờ 1–2 phút rồi bấm Quét lại QR",
+    "too_many_qr_sessions": "Đang có nhiều phiên quét QR cùng lúc – đóng bớt rồi thử lại",
+    "invalid_name": "Tên nick tối đa 80 ký tự",
+    "monitor_only": "Máy Zalo chỉ giám sát, không làm thao tác này",
+}
 _pull_lock = threading.Lock()
 _post_lock = threading.Lock()
 
@@ -210,7 +251,7 @@ def _clean_cfg(c, strict=False):
         if strict:
             raise HTTPException(400, "Ngày bắt đầu tự điền to-do dạng 2027-01-01")
         tf = out["todo_from"]
-    out["todo_from"] = tf
+    out["todo_from"] = max(tf, MIN_TODO_FROM)                # không tự điền vào tháng 12/2026 (tháng đang mở, chấm theo cách cũ)
     return out
 
 
@@ -234,23 +275,37 @@ def _http(timeout=30):
     return httpx.Client(timeout=timeout)
 
 
-def _call(method, path, key, params=None, body=None, timeout=30):
+def err_vi(code, extra=None):
+    """Mã lỗi máy Zalo → câu tiếng Việt (mã lạ: giữ nguyên, kèm chữ "Máy Zalo báo")."""
+    code = str(code or "").strip()
+    if code in ERR_VI:
+        return ERR_VI[code] + (f": {extra}" if extra else "")
+    return f"Máy Zalo báo lỗi: {code[:200]}" if code else "Máy Zalo báo lỗi không rõ"
+
+
+def _call(method, path, key, params=None, body=None, timeout=30, raw=False):
+    """raw=True: trả (mã HTTP, JSON) thay vì báo lỗi khi máy Zalo trả 4xx/5xx (trừ 401). Lỗi mạng: EngineError, .sent = có thể máy Zalo
+    đã nhận lệnh (hết giờ chờ trả lời) hay chắc chắn chưa (không kết nối được)."""
     if not key:
         raise EngineError("Chưa nhập khoá " + ("đọc" if method == "GET" else "gửi") + " của máy Zalo (Zalo sale › ⚙ Cài đặt)")
     try:
         with _http(timeout) as cli:
             r = cli.request(method, base_url() + API + path, params=params, json=body, headers={"X-API-Key": key})
     except httpx.HTTPError as e:
-        raise EngineError(f"Không kết nối được máy Zalo ({base_url()}): {e.__class__.__name__}") from e
+        err = EngineError(f"Không kết nối được máy Zalo ({base_url()}): {e.__class__.__name__}")
+        err.sent = not isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+        raise err from e
     try:
         j = r.json()
     except ValueError:
         j = None
     if r.status_code == 401:
         raise EngineError("Máy Zalo từ chối khoá (401) – kiểm tra khoá đọc / khoá gửi ở ⚙ Cài đặt")
+    if raw:
+        return r.status_code, j if isinstance(j, (dict, list)) else {}
     if r.status_code >= 400:
-        msg = (j or {}).get("error") or (j or {}).get("message") or (j or {}).get("detail") if isinstance(j, dict) else None
-        raise EngineError(f"Máy Zalo báo lỗi {r.status_code}" + (f": {str(msg)[:300]}" if msg else ""))
+        code = ((j or {}).get("error") or (j or {}).get("message") or (j or {}).get("detail")) if isinstance(j, dict) else None
+        raise EngineError(err_vi(code) if code else f"Máy Zalo báo lỗi {r.status_code}")
     return j
 
 
@@ -258,10 +313,10 @@ def _get(path, params=None, timeout=30):
     return _call("GET", path, db.get_meta("zl_read_key"), params={k: v for k, v in (params or {}).items() if v is not None}, timeout=timeout)
 
 
-def _post(path, body, timeout=120):
+def _post(path, body, timeout=120, raw=False):
     if config.TEST_MODE:
         raise EngineError("Bản thử: không gửi lệnh sang máy Zalo (không đăng nhóm, không quét QR)")
-    return _call("POST", path, db.get_meta("zl_send_key"), body=body, timeout=timeout)
+    return _call("POST", path, db.get_meta("zl_send_key"), body=body, timeout=timeout, raw=raw)
 
 
 # ---------------------------------------------------------------------------
@@ -302,7 +357,8 @@ class Hours:
         p = self.person.get(user)
         row = (self.days.get((p["id"], ds)) if p else None) or {}
         kind = row.get("kind") or ""
-        reg = (self.reg.get((p["id"], ds)) if p else None) if not kind else None
+        # đăng ký ở lịch làm chỉ dùng khi HCNS chưa đặt loại ngày — riêng P2 (nghỉ nửa ngày) vẫn đọc đăng ký để biết nghỉ buổi nào
+        reg = (self.reg.get((p["id"], ds)) if p else None) if not kind or kind == "P2" else None
         se = None
         if ds not in self.hol and kind != "OFF" and reg not in self.reg_off:
             sid = (row.get("shift_id") or p.get("shift_id")) if p else None
@@ -319,7 +375,11 @@ class Hours:
         if se and se[1] > se[0] and not leave:
             a, b = se
             mid = (self.lunch[0], self.lunch[1]) if self.lunch and a < self.lunch[0] < b else ((a + b) // 2, (a + b) // 2)
-            segs = [(a, mid[0])] if reg in ("S", "PC") else [(mid[1], b)] if reg in ("C", "PS") else [(a, b)]
+            half = reg if reg in ("S", "PC", "C", "PS") else None
+            if kind == "P2" and not half:                          # nghỉ nửa ngày, không rõ buổi: theo giờ chấm công, không có thì buổi sáng
+                cin, cout = _hm(str(row.get("cin") or "")[-5:]), _hm(str(row.get("cout") or "")[-5:])
+                half = "C" if (cin is not None and cin >= mid[0]) or (cin is None and cout is not None and cout > mid[1] + 60) else "S"
+            segs = [(a, mid[0])] if half in ("S", "PC") else [(mid[1], b)] if half in ("C", "PS") else [(a, b)]
             if self.lunch:
                 ls, le = self.lunch
                 segs = [x for s, e in segs for x in ((s, min(e, ls)), (max(s, le), e))]
@@ -405,7 +465,7 @@ def _overlap(spans, t1, t2):
 # ---------------------------------------------------------------------------
 def build_turns(msgs, skip_types, cur=None):
     """msgs của một hội thoại 1-1 (đã sắp theo giờ) → [{in_id, in_at, out_at}]. Lượt mở ở tin đầu tiên của khách (loại tin cần trả lời,
-    chưa thu hồi) khi chưa có lượt đang mở; đóng ở tin đầu tiên sau đó do sale gửi (self + user). cur = lượt cũ chưa trả lời của hội
+    chưa thu hồi) khi chưa có lượt đang mở; đóng ở tin đầu tiên sau đó do sale gửi (self + user, chưa thu hồi). cur = lượt cũ chưa trả lời của hội
     thoại này (khách nhắn trước khoảng đang tính): tin khách tiếp theo là cùng lượt đó, không mở lượt mới."""
     out = []
     cur = {"in_id": cur["in_id"], "in_at": cur["in_at"], "out_at": None} if cur else None
@@ -413,8 +473,8 @@ def build_turns(msgs, skip_types, cur=None):
         if m["sender"] == "contact":
             if cur is None and not m.get("deleted") and (m.get("ctype") or "") not in skip_types:
                 cur = {"in_id": m["id"], "in_at": m["at"], "out_at": None}
-        elif m["sender"] == "self" and (m.get("via") or "user") == "user":
-            if cur is not None:
+        elif m["sender"] == "self" and (m.get("via") or "user") == "user" and not m.get("deleted"):
+            if cur is not None:                                    # tin sale đã thu hồi không tính là trả lời
                 cur["out_at"] = m["at"]
                 out.append(cur)
                 cur = None
@@ -462,18 +522,29 @@ def rounds(times, gap_min):
 
 
 def _accounts():
-    """{account_id: nick kèm username / sale đang ghép}."""
+    """{account_id: nick kèm username / sale đang ghép}. gone = lúc nick biến mất khỏi máy Zalo (đã gỡ / lưu trữ): số các ngày trước đó vẫn
+    tính cho sale, từ ngày sau đó không tính nữa; không chọn để đăng nhóm."""
     out = {}
     for r in db.rows("""SELECT a.*, TRIM(COALESCE(u.sale_name,'')) sale, COALESCE(NULLIF(u.display_name,''), u.username, '') uname
                         FROM zl_accounts a LEFT JOIN crm_users u ON u.username=a.username"""):
         if not r["active"] or not r["username"]:
             r["sale"] = ""
+        r["gone"] = r.get("gone") or ""
         out[r["account_id"]] = r
     return out
 
 
-def recompute(now, days_from, final_days=()):
-    """Tính lại lượt khách và số từng ngày [days_from .. hôm nay] từ metadata đã lưu, rồi ghi một giao dịch ngắn."""
+def _sale_on(a, d):
+    """Sale được tính số của nick a ngày d (nick đã gỡ khỏi máy Zalo: chỉ các ngày tới hôm gỡ)."""
+    if not a or (a.get("gone") and d > a["gone"][:10]):
+        return ""
+    return a.get("sale") or ""
+
+
+def recompute(now, days_from, final_days=(), keep_before=None):
+    """Tính lại lượt khách và số từng ngày [days_from .. hôm nay] từ metadata đã lưu, rồi ghi một giao dịch ngắn. keep_before: ngày trước
+    mốc này đã chốt (tính lại chỉ vì có tin lưu muộn) — giữ sale lúc đó (nick chuyển người khác không đổi số cũ)."""
+    keep = (keep_before or days_from).isoformat()
     c = cfg()
     thr, today = c["threshold"], now.date()
     acc = _accounts()
@@ -508,7 +579,8 @@ def recompute(now, days_from, final_days=()):
         user = a.get("username") if a.get("active") else ""
         touched.add(cid)
         for t in build_turns(L, skip, open_old.get(cid)):
-            t.update(account_id=aid, conv_id=cid, sale=a.get("sale") or "", **judge(t, user, H, thr, off.get(aid, []), now))
+            t.update(account_id=aid, conv_id=cid, **judge(t, user, H, thr, off.get(aid, []), now))
+            t["sale"] = _sale_on(a, t["d"])
             turns.append(t)
     # số từng ngày theo nick
     d0 = datetime.combine(days_from, time())
@@ -553,7 +625,7 @@ def recompute(now, days_from, final_days=()):
             k = (t["account_id"], t["conv_id"], t["in_id"])
             keys.add(k)
             o = old.get(k)
-            if o and o["d"] and o["d"] < days_from.isoformat():
+            if o and o["d"] and o["d"] < keep:
                 t["sale"] = o["sale"]                                 # ngày đã chốt: giữ sale lúc đó (nick chuyển người khác không đổi số cũ)
             if o and (o["sale"], o["d"], o["in_at"], o["due_at"], o["out_at"], o["wmin"], o["state"]) == \
                     (t["sale"], t["d"], t["in_at"], t["due_at"], t["out_at"], t["wmin"], t["state"]):
@@ -567,13 +639,17 @@ def recompute(now, days_from, final_days=()):
             con.execute(f"DELETE FROM zl_turns WHERE id IN ({','.join('?' * len(stale[i:i + 500]))})", tuple(stale[i:i + 500]))
         for (d, aid), x in daily.items():
             a = acc.get(aid) or {}
-            offm = _offline_minutes(H.day(a.get("username") if a.get("active") else "", date.fromisoformat(d)), off.get(aid, []), now)
-            con.execute("""INSERT INTO zl_daily(d,account_id,sale,greet,rounds,friends,calls,msg_in,msg_out,offline_min,final,at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                           ON CONFLICT(d,account_id) DO UPDATE SET sale=excluded.sale, greet=excluded.greet, rounds=excluded.rounds,
+            spans = H.day(a.get("username") if a.get("active") else "", date.fromisoformat(d))
+            offm = _offline_minutes(spans, off.get(aid, []), now)
+            wmin = sum((e - s).total_seconds() for s, e in spans) / 60          # phút làm việc của ngày (0 = ngày nghỉ / lễ / CN)
+            con.execute("""INSERT INTO zl_daily(d,account_id,sale,greet,rounds,friends,calls,msg_in,msg_out,offline_min,work_min,final,at)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                           ON CONFLICT(d,account_id) DO UPDATE SET sale=CASE WHEN zl_daily.d<? THEN zl_daily.sale ELSE excluded.sale END,
+                           greet=excluded.greet, rounds=excluded.rounds,
                            friends=excluded.friends, calls=excluded.calls, msg_in=excluded.msg_in, msg_out=excluded.msg_out,
-                           offline_min=excluded.offline_min, final=MAX(final, excluded.final), at=excluded.at""",
-                        (d, aid, a.get("sale") or "", len(x["greet"]), rounds(x["grp"], c["group_gap"]), x["friends"], len(x["calls"]), x["in"],
-                         x["out"], int(round(offm)), 1 if d in final_days else 0, at))
+                           offline_min=excluded.offline_min, work_min=excluded.work_min, final=MAX(final, excluded.final), at=excluded.at""",
+                        (d, aid, _sale_on(a, d), len(x["greet"]), rounds(x["grp"], c["group_gap"]), x["friends"], len(x["calls"]), x["in"],
+                         x["out"], int(round(offm)), int(round(wmin)), 1 if d in final_days else 0, at, keep))
         con.execute("UPDATE zl_group_days SET posts=0 WHERE d>=?", (days_from.isoformat(),))
         for (d, aid, gid), ts in gposts.items():                 # bài sale đăng vào nhóm đã ghép cho to-do (Nhóm tư liệu ảnh…)
             con.execute("""INSERT INTO zl_group_days(d,account_id,group_id,posts,at) VALUES(?,?,?,?,?)
@@ -613,11 +689,11 @@ def window_from(today, closed_to=None):
     return max(closed_to + timedelta(days=1), today - timedelta(days=OPEN_DAYS - 1))
 
 
-def _fetch(params, after=None, max_pages=MAX_PAGES):
-    """Đọc /messages theo trang → (tin, con trỏ cuối, tin cuối). Con trỏ mờ của máy Zalo; trang cuối không có next thì giữ con trỏ
-    vừa dùng (lần sau đọc lại trang đó, trùng thì bỏ)."""
-    out, last = [], None
-    for _ in range(max_pages):
+def _fetch(params, after=None, max_pages=None):
+    """Đọc /messages theo trang → (tin, con trỏ, còn trang). Còn trang (quá MAX_PAGES) thì lượt sau đọc tiếp từ con trỏ với đúng tham số
+    này. Máy Zalo trả next cả ở trang cuối cũng không lặp vô hạn (trang rỗng / next không đổi là hết)."""
+    out = []
+    for _ in range(max_pages or MAX_PAGES):
         p = dict(params)
         if after:
             p["after"] = after
@@ -625,13 +701,11 @@ def _fetch(params, after=None, max_pages=MAX_PAGES):
         r = r if isinstance(r, dict) else {}
         items = [m for m in (r.get("items") or []) if isinstance(m, dict)]
         out += items
-        if items:
-            last = items[-1]
         nxt = r.get("next")
         if not items or not nxt or nxt == after:
-            break
+            return out, after, False
         after = nxt
-    return out, after, last
+    return out, after, True
 
 
 def _msg_row(m):
@@ -670,30 +744,52 @@ def _pull(now, close_days, by):
     accounts = _get("/accounts") or []
     status = _get("/status-log", {"from": to_utc(d0 - timedelta(days=1)), "to": to_utc(now)}) or []
     friends = _get("/friends", {"from": to_utc(d0), "to": to_utc(now)}) or []
-    members = _member_counts()
+    members = _member_counts(now, force=bool(close_days))
+    # Tin mới LƯU kể từ lần trước (capturedAfter): gồm cả tin máy Zalo lưu muộn có giờ gửi cũ (nạp bù sau khi nick kết nối lại, quét lại
+    # nhóm) — đọc theo giờ gửi thì tin đó nằm sau con trỏ, bị bỏ sót tới lúc chốt ngày. Mốc lưu = lúc bắt đầu lượt đọc (đồng hồ VPS chung),
+    # lần sau đọc lùi CAP_OVERLAP giây; trùng thì ON CONFLICT bỏ. Lượt đọc chưa hết (quá MAX_PAGES): lần sau đọc tiếp từ con trỏ, cùng tham số.
     cur = _j(db.get_meta("zl_cursor"), {}) or {}
-    last = from_utc(cur.get("last"))                              # giờ tin cuối đã đọc (VN)
-    after = cur.get("after") if cur.get("after") and last and last >= d0 else None
-    base = {"from": to_utc(d0 if after or not last or last < d0 else last), "to": to_utc(now + timedelta(minutes=1)), "limit": PAGE, "withContent": 0}
-    items, after, last_item = _fetch(base, after)
-    for d in close_days:                                          # chốt ngày: đọc lại đủ tin của ngày đó (tin đến muộn, nạp bù)
+    cap = from_utc(cur.get("cap"))
+    after = None
+    if cur.get("seq") and cur.get("after") and cur.get("from"):
+        started, after = from_utc(cur["seq"]) or now, cur["after"]
+        base = {"from": cur["from"], "capturedAfter": cur.get("ca")}
+    else:
+        started = now
+        if cap:
+            frm = max(cap - timedelta(days=LATE_DAYS), now - timedelta(days=30))
+            base = {"from": to_utc(frm), "capturedAfter": to_utc(cap - timedelta(seconds=CAP_OVERLAP))}
+        else:
+            base = {"from": to_utc(d0)}                         # lần đầu: cả khoảng chưa chốt
+    base.update({"to": to_utc(now + timedelta(minutes=1)), "limit": PAGE, "withContent": 0, "groupSelfOnly": 1})
+    items, after, more = _fetch(base, after)
+    for d in close_days:                                          # chốt ngày: đọc lại đủ tin của ngày đó
         a = datetime.combine(d, time())
-        more, _, _ = _fetch({"from": to_utc(a), "to": to_utc(a + timedelta(days=1)), "limit": PAGE, "withContent": 0})
-        items += more
-    lt = from_utc((last_item or {}).get("sentAt")) or last
-    new_cur = {"after": after, "last": to_utc(lt) if lt else None}
+        x, _, _ = _fetch({"from": to_utc(a), "to": to_utc(a + timedelta(days=1)), "limit": PAGE, "withContent": 0, "groupSelfOnly": 1})
+        items += x
+    new_cur = ({"cap": cur.get("cap"), "seq": to_utc(started), "after": after, "from": base["from"], "ca": base.get("capturedAfter")}
+               if more else {"cap": to_utc(started)})
     rows = [x for x in (_msg_row(m) for m in items if isinstance(m, dict)) if x]
+    # ngày có tin lưu muộn (trước khoảng chưa chốt, tối đa LATE_DAYS ngày): tính lại cả ngày đó
+    late = min((r["at"][:10] for r in rows if r["at"][:10] < days_from.isoformat()), default=None)
+    rc_from = max(date.fromisoformat(late), today - timedelta(days=LATE_DAYS)) if late else days_from
+    rc_from = min(rc_from, days_from)
     t = _s(now)
+    listed = []
     with db.cursor() as con:
         for a in accounts if isinstance(accounts, list) else []:
             aid = str(a.get("id") or "")[:80]
             if not ID_RE.match(aid):
                 continue
-            con.execute("""INSERT INTO zl_accounts(account_id,name,phone,zalo_uid,status,last_connected,active,seen,updated) VALUES(?,?,?,?,?,?,1,?,?)
+            listed.append(aid)
+            con.execute("""INSERT INTO zl_accounts(account_id,name,phone,zalo_uid,status,last_connected,active,seen,updated,gone) VALUES(?,?,?,?,?,?,1,?,?,'')
                            ON CONFLICT(account_id) DO UPDATE SET name=excluded.name, phone=excluded.phone, zalo_uid=excluded.zalo_uid,
-                           status=excluded.status, last_connected=excluded.last_connected, seen=excluded.seen""",
+                           status=excluded.status, last_connected=excluded.last_connected, seen=excluded.seen, gone=''""",
                         (aid, str(a.get("name") or "")[:120], str(a.get("phone") or "")[:30], str(a.get("zaloUid") or "")[:80],
                          str(a.get("status") or "")[:30], _s(from_utc(a.get("lastConnectedAt"))) or "", t, t))
+        if listed:                                                # nick không còn trên máy Zalo (đã gỡ / lưu trữ, QR mới không thành)
+            con.execute(f"""UPDATE zl_accounts SET gone=?, status='removed' WHERE COALESCE(gone,'')='' AND account_id NOT IN ({','.join('?' * len(listed))})""",
+                        (t, *listed))
         for s in status if isinstance(status, list) else []:
             st = from_utc(s.get("startedAt"))
             if not st or not s.get("accountId"):
@@ -730,35 +826,76 @@ def _pull(now, close_days, by):
         if close_days:
             con.execute("DELETE FROM zl_msgs WHERE at<?", (_s(now - timedelta(days=KEEP_DAYS)),))
             con.execute("DELETE FROM zl_status WHERE ended IS NOT NULL AND ended<?", (_s(now - timedelta(days=KEEP_DAYS)),))
-    res = recompute(now, days_from, {d.isoformat() for d in close_days})
-    n_todo = todo_fill(now, days_from, {d.isoformat() for d in close_days})
+    res = recompute(now, rc_from, {d.isoformat() for d in close_days}, keep_before=days_from)
+    n_todo = todo_fill(now, rc_from, {d.isoformat() for d in close_days})
+    alerts = _offline_alerts(now)
     state = {"at": t, "ok": True, "msgs": len(rows), "accounts": len(accounts) if isinstance(accounts, list) else 0, "turns": res["turns"],
-             "todo": n_todo, "from": days_from.isoformat(), "by": by}
+             "todo": n_todo, "from": rc_from.isoformat(), "by": by, "more": more, "offline_alerts": len(alerts)}
     db.set_meta("zl_last_pull", json.dumps(state, ensure_ascii=False))
     if rows or n_todo or close_days:
         live.emit("zalo", who=None if by == "tự động" else by, data={"pull": t})   # người bấm Lấy số ngay: trang tự vẽ lại, không hiện nút "cập nhật mới"
-        if n_todo:
-            live.emit("todo", who="zalo")
+    if n_todo and _todo_emit_due(now, by != "tự động" or bool(close_days)):
+        live.emit("todo", who="zalo")
     return state
 
 
-def _member_counts():
-    """Số thành viên hiện tại của các nhóm Zalo đã ghép cho to-do (GET /groups của từng nick, chỉ đọc) → [(nick, nhóm, số)].
-    Một nick lỗi thì bỏ qua nick đó (lần sau chụp lại), không làm hỏng cả lượt lấy số."""
+def _todo_emit_due(now, force=False):
+    """Báo trình duyệt "có số to-do mới" tối đa TODO_EMIT_EVERY phút / lần (mỗi 5 phút lấy số là số chào hàng lại tăng)."""
+    last = _p(db.get_meta("zl_todo_emit"))
+    if not force and last and last <= now and (now - last).total_seconds() < TODO_EMIT_EVERY * 60:
+        return False
+    db.set_meta("zl_todo_emit", _s(now))
+    return True
+
+
+def _offline_alerts(now):
+    """Nick đã ghép đang mất kết nối, hôm nay mất quá offline_max phút làm việc → báo sale + trưởng nhóm (một lần / nick / ngày): lúc mất kết
+    nối CRM không đo được trả lời khách (lượt khách thành "thiếu dữ liệu", không vào KPI) và to-do Zalo không tự điền."""
+    from . import dangbai
+    c, today = cfg(), now.date().isoformat()
+    sent = {k: v for k, v in (_j(db.get_meta("zl_offline_alert"), {}) or {}).items() if v == today}
+    out = []
+    for r in db.rows("""SELECT d.account_id, d.offline_min, a.name, a.username, a.status FROM zl_daily d JOIN zl_accounts a ON a.account_id=d.account_id
+                        WHERE d.d=? AND d.sale<>'' AND a.active=1 AND COALESCE(a.username,'')<>'' AND COALESCE(a.gone,'')=''
+                        AND COALESCE(a.status,'')<>'connected' AND d.offline_min>?""", (today, c["offline_max"])):
+        if r["account_id"] in sent:
+            continue
+        who = {r["username"]} | set(dangbai.approvers_of("group", r["username"]))
+        live.emit("zalo", text=(f"Nick Zalo {r['name'] or r['account_id']} mất kết nối {r['offline_min']} phút trong giờ làm – quét lại QR (Zalo sale › "
+                                f"Nick Zalo). Lúc mất kết nối CRM không đo được trả lời khách, to-do Zalo không tự điền.")[:300], notify=sorted(who))
+        sent[r["account_id"]] = today
+        out.append(r["account_id"])
+    if out:
+        db.set_meta("zl_offline_alert", json.dumps(sent))
+    return out
+
+
+def _member_counts(now, force=False):
+    """Số thành viên hiện tại của các nhóm Zalo đã ghép cho to-do (GET /groups của từng nick, chỉ đọc) → [(nick, nhóm, số)]. Mỗi
+    MEMBERS_EVERY phút (và lúc chốt ngày) hỏi Zalo số mới nhất (refresh=1, chỉ các nhóm đã ghép — số trong máy Zalo chỉ đổi khi nhóm có tin
+    mới nên nhóm im lặng bị cũ); giữa hai lần chỉ đọc số máy Zalo đã lưu. Một nick lỗi thì bỏ qua nick đó, không hỏng cả lượt lấy số."""
     want = {}
     for r in db.rows("SELECT DISTINCT account_id, group_id FROM zl_todo_groups"):
         want.setdefault(r["account_id"], set()).add(r["group_id"])
+    if not want:
+        return []
+    last = _p(db.get_meta("zl_members_at"))
+    refresh = force or not last or last > now or (now - last).total_seconds() >= MEMBERS_EVERY * 60
     out = []
     for aid, gids in sorted(want.items()):
-        try:
-            L = _get("/groups", {"accountId": aid}, timeout=60)
-        except EngineError as e:
-            log.warning("zalo: không lấy được số thành viên nhóm của nick %s: %s", aid, e)
-            continue
-        for g in L if isinstance(L, list) else []:
-            gid, n = str(g.get("groupId") or ""), g.get("membersCount")
-            if gid in gids and isinstance(n, (int, float)) and not isinstance(n, bool) and n >= 0:
-                out.append((aid, gid, int(n)))
+        ids = sorted(gids)
+        for i in range(0, len(ids), 50):
+            try:
+                L = _get("/groups", {"accountId": aid, "groupIds": ",".join(ids[i:i + 50]), "refresh": 1 if refresh else None}, timeout=60)
+            except EngineError as e:
+                log.warning("zalo: không lấy được số thành viên nhóm của nick %s: %s", aid, e)
+                break
+            for g in L if isinstance(L, list) else []:
+                gid, n = str(g.get("groupId") or ""), g.get("membersCount")
+                if gid in gids and isinstance(n, (int, float)) and not isinstance(n, bool) and n >= 0:
+                    out.append((aid, gid, int(n)))
+    if refresh:
+        db.set_meta("zl_members_at", _s(now))
     return out
 
 
@@ -788,6 +925,7 @@ def tick(now=None):
 
 
 def start():
+    reset_sending()                     # tiến trình vừa khởi động: không còn lượt gửi nào đang chạy
     def loop():
         _time.sleep(120)
         while True:
@@ -858,7 +996,10 @@ def _group_vals(d1, d2, sales, its):
     trước trong 3 ngày, không có thì − lần chụp đầu trong ngày; không âm; ngày chưa chụp được số thành viên = chưa có số);
     photo = số bài sale đăng (lượt cách nhau ≤ photo_gap phút)."""
     want = {k: src for k, src in its if src in GROUP_SRC}
-    maps = {key: L for key, L in todo_groups(sales).items() if key[1] in want}
+    acc = _accounts()
+    # chỉ nhóm của nick đang ghép với đúng sale đó (nick chuyển sang người khác thì nhóm cũ không tính cho ai)
+    maps = {key: [g for g in L if (acc.get(g["account_id"]) or {}).get("sale") == key[0]] for key, L in todo_groups(sales).items() if key[1] in want}
+    maps = {k: L for k, L in maps.items() if L}
     if not maps:
         return {}
     pairs = sorted({(g["account_id"], g["group_id"]) for L in maps.values() for g in L})
@@ -996,7 +1137,7 @@ def todo_fill(now, days_from, final_days=()):
                         continue
                 elif r and r["value"] is not None and not mine:
                     continue                                       # số do người nhập
-                elif v["nodata"] and kpi not in (None, "") and val < float(kpi):
+                elif v["nodata"] and src not in NODATA_FREE and kpi not in (None, "") and val < float(kpi):
                     if mine:                                       # nick mất kết nối: bỏ số tự điền, để sale báo tay
                         _clear(con, r)
                         n += 1
@@ -1048,7 +1189,7 @@ def todo_locked(d, sale, item_key, value=None):
             return (f"Số đã làm không nhỏ hơn {v:g} – số CRM tự đếm từ {frm}"
                     + (" (gọi thêm bằng điện thoại thì ghi tổng số, lớn hơn)" if src == "call" else " (đăng thêm ngoài CRM thì ghi tổng số, lớn hơn)"))
         return None
-    if info["nodata"]:
+    if info["nodata"] and src not in NODATA_FREE:
         return None
     return f"Số của việc này tự lấy từ {frm} (nick công ty) – không sửa tay; vẫn thêm ghi chú / ảnh được"
 
@@ -1059,10 +1200,21 @@ def todo_auto_keys(sale, d):
     if not sale:
         return set()
     info = todo_info(d, [sale]).get(sale)
-    if not info or info["nodata"]:
+    if not info:
         return set()
     src = {it["k"]: zsrc(it) for it in todo.items() if zsrc(it)}
-    return {k for k in info["vals"] if ZMODE.get(src.get(k)) != "min"}
+    return {k for k in info["vals"] if ZMODE.get(src.get(k)) != "min" and (not info["nodata"] or src.get(k) in NODATA_FREE)}
+
+
+def manual_tag(d, sale, item_key):
+    """Sale tự nhập số của việc ⚡ "khoá" vào ngày nick mất kết nối (CRM không tự điền được): đánh dấu để người chấm biết là số báo tay."""
+    from . import todo
+    it = next((i for i in todo.items() if i.get("k") == item_key), None)
+    src = zsrc(it)
+    if not src or ZMODE.get(src) == "min" or src in NODATA_FREE or d < cfg()["todo_from"]:
+        return ""
+    info = todo_info(d, [sale]).get(sale)
+    return "nodata" if info and info["nodata"] else ""
 
 
 # ---------------------------------------------------------------------------
@@ -1085,6 +1237,17 @@ def reply_days(sales, ds):
         if (r["sale"], r["d"]) in out:
             out[(r["sale"], r["d"])] = [r["ok"] or 0, r["n"] or 0]
     return {k: tuple(v) for k, v in out.items()}
+
+
+def reply_gaps(sales, ds):
+    """{(sale, ngày): (lượt thiếu dữ liệu, phút mất kết nối trong giờ làm)} — hiện cạnh % Trả lời KH (lượt thiếu dữ liệu không vào KPI)."""
+    if not sales or not ds:
+        return {}
+    out = {}
+    for r in db.rows(f"""SELECT sale, d, SUM(nodata) nd, MAX(offline_min) off FROM zl_daily WHERE d IN ({','.join('?' * len(ds))})
+                         AND sale IN ({','.join('?' * len(sales))}) GROUP BY 1, 2""", (*ds, *sales)):
+        out[(r["sale"], r["d"])] = (r["nd"] or 0, r["off"] or 0)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1158,9 +1321,9 @@ def overview(request: Request, user=Depends(current_user)):
             known.add(a["sale"])
     nicks = {}
     for a in acc.values():
-        nicks.setdefault(a["sale"] or "", []).append({"account_id": a["account_id"], "name": a["name"], "phone": a["phone"], "status": a["status"],
-                                                      "last_connected": a["last_connected"]})
-    day = {}
+        nicks.setdefault(a["sale"] or "", []).append({"account_id": a["account_id"], "name": a["name"], "phone": a["phone"],
+                                                      "status": "removed" if a["gone"] else a["status"], "last_connected": a["last_connected"]})
+    day, t0 = {}, now.date().isoformat()
     for r in db.rows("SELECT * FROM zl_daily WHERE d BETWEEN ? AND ?", (d1.isoformat(), d2.isoformat())):
         if r["account_id"] not in acc:
             continue
@@ -1168,11 +1331,15 @@ def overview(request: Request, user=Depends(current_user)):
         if k is None:
             continue
         x = day.setdefault(k, {"greet": 0, "group": 0, "friend": 0, "call": 0, "msg_in": 0, "msg_out": 0, "ontime": 0, "slow": 0, "wait": 0, "nodata": 0,
-                               "exempt": 0, "offline_min": 0, "days": set()})
+                               "exempt": 0, "offline_min": 0, "days": set(), "wdays": set(), "avg": {"greet": 0, "group": 0, "friend": 0, "call": 0}})
         for f, g in (("greet", "greet"), ("group", "rounds"), ("friend", "friends"), ("call", "calls"), ("msg_in", "msg_in"), ("msg_out", "msg_out"),
                      ("ontime", "ontime"), ("slow", "slow"), ("wait", "wait"), ("nodata", "nodata"), ("exempt", "exempt"), ("offline_min", "offline_min")):
             x[f] += r[g] or 0
         x["days"].add(r["d"])
+        if (r["work_min"] or 0) > 0 and r["d"] < t0:              # trung bình: chỉ ngày làm việc đã qua (bỏ CN, lễ, ngày nghỉ, hôm nay)
+            x["wdays"].add(r["d"])
+            for f, g in (("greet", "greet"), ("group", "rounds"), ("friend", "friends"), ("call", "calls")):
+                x["avg"][f] += r[g] or 0
     waiting = {}
     for r in db.rows("""SELECT t.sale, t.account_id, t.in_at, t.due_at FROM zl_turns t WHERE t.out_at IS NULL AND t.exempt=0 AND t.state='slow'
                         AND t.in_at>=?""", (_s(now - timedelta(days=7)),)):
@@ -1189,9 +1356,10 @@ def overview(request: Request, user=Depends(current_user)):
     rows = []
     for s in sales + ([{"sale": "", "team": ""}] if see is None and "" in (set(day) | set(nicks) | set(waiting)) else []):
         x = day.get(s["sale"]) or {}
-        n_days = len(x.get("days") or ())
+        n_days, wd = len(x.get("days") or ()), len(x.get("wdays") or ())
         counted = (x.get("ontime") or 0) + (x.get("slow") or 0)
         rows.append({"sale": s["sale"], "team": s["team"], "lead": s["sale"] in leads, "nicks": nicks.get(s["sale"], []), "days": n_days,
+                     "wdays": wd, "avg": {f: round(v / wd, 1) for f, v in (x.get("avg") or {}).items()} if wd else None,
                      **{k: x.get(k, 0) for k in ("greet", "group", "friend", "call", "msg_in", "msg_out", "ontime", "slow", "wait", "nodata", "exempt", "offline_min")},
                      "pct": round(100 * x["ontime"] / counted, 1) if counted else None,
                      "waiting": (waiting.get(s["sale"]) or {}).get("n", 0), "waiting_oldest": (waiting.get(s["sale"]) or {}).get("oldest")})
@@ -1275,8 +1443,9 @@ def convs(request: Request, user=Depends(current_user)):
         lim = max(1, min(200, int(q.get("limit") or 100)))
     except ValueError:
         lim = 100
-    try:
-        L = _get("/conversations", {"accountId": aid, "limit": lim})
+    now = _now()
+    try:                                                      # 90 ngày gần nhất (máy Zalo mặc định chỉ 7 ngày)
+        L = _get("/conversations", {"accountId": aid, "limit": lim, "from": to_utc(now - timedelta(days=CONV_DAYS)), "to": to_utc(now + timedelta(minutes=1))})
     except EngineError as e:
         raise HTTPException(502, str(e))
     out = []
@@ -1360,9 +1529,16 @@ def setup_get(user=Depends(current_user)):
         sug, why = (None, None) if a["username"] else _suggest(a, users, phones)
         out.append({k: a[k] for k in ("account_id", "name", "phone", "zalo_uid", "status", "last_connected", "username", "active", "seen", "updated")}
                    | {"sale": a["sale"], "user_name": a["uname"], "suggest": sug, "suggest_why": why})
+    health = None
+    if configured():
+        try:
+            h = _get("/health", timeout=5) or {}
+            health = {k: h.get(k) for k in ("ok", "version", "monitorOnly", "groupPostEnabled", "accounts")}
+        except EngineError as e:
+            health = {"ok": False, "error": str(e)[:300]}
     return {"cfg": cfg(), "defaults": DEFAULT_CFG, "base_url": base_url(), "has_read": bool(db.get_meta("zl_read_key")),
             "has_send": bool(db.get_meta("zl_send_key")), "accounts": out, "users": cand, "engine": _engine_state(), "admin": is_admin(user),
-            "closed_to": db.get_meta("zl_closed_to") or ""}
+            "closed_to": db.get_meta("zl_closed_to") or "", "health": health, "skip_types": SKIP_TYPES, "min_key": MIN_KEY}
 
 
 @router.post("/setup")
@@ -1380,8 +1556,8 @@ async def setup_save(request: Request, user=Depends(current_user)):
         if b.get("clear_" + k):
             db.set_meta(meta, "")
         elif v:
-            if len(v) < 16 or len(v) > 300 or re.search(r"\s", v):
-                raise HTTPException(400, "Khoá phải từ 16 ký tự, không có dấu cách")
+            if len(v) < MIN_KEY or len(v) > 300 or re.search(r"\s", v):
+                raise HTTPException(400, f"Khoá phải từ {MIN_KEY} ký tự, không có dấu cách (đúng khoá LB_READ_KEY / LB_SEND_KEY của máy Zalo)")
             db.set_meta(meta, v)
     if isinstance(b.get("cfg"), dict):
         db.set_meta("zl_cfg", json.dumps(_clean_cfg({**cfg(), **b["cfg"]}, strict=True), ensure_ascii=False))
@@ -1399,10 +1575,15 @@ async def account_map(request: Request, user=Depends(current_user)):
     un = str(b.get("username") or "").strip()
     if un and not db.one("SELECT 1 FROM crm_users WHERE username=? AND COALESCE(active,1)=1", (un,)):
         raise HTTPException(400, "Tài khoản CRM không tồn tại / đã khoá")
+    active = 0 if b.get("active") in (0, False, "0") else 1
+    old = db.one("SELECT username, active FROM zl_accounts WHERE account_id=?", (aid,))
     with db.cursor() as con:
         con.execute("UPDATE zl_accounts SET username=?, active=?, updated=?, updated_by=? WHERE account_id=?",
-                    (un, 0 if b.get("active") in (0, False, "0") else 1, work._iso(_now()), user["username"], aid))
-    return {"ok": True}
+                    (un, active, work._iso(_now()), user["username"], aid))
+        n = 0
+        if (old["username"] or "") != un or not active:     # nick đổi người / bỏ ghép / thôi theo dõi: nhóm to-do đã ghép theo nick này bỏ luôn
+            n = con.execute("DELETE FROM zl_todo_groups WHERE account_id=?", (aid,)).rowcount
+    return {"ok": True, "groups_removed": n}
 
 
 def refresh_local(now=None):
@@ -1446,7 +1627,7 @@ def todo_groups_get(user=Depends(current_user)):
            for it in todo.items() if zsrc(it) in GROUP_SRC]
     nicks = {}
     for a in _accounts().values():
-        if a["active"] and a["sale"]:
+        if a["active"] and a["sale"] and not a["gone"]:
             nicks.setdefault(a["sale"], []).append({"account_id": a["account_id"], "name": a["name"], "status": a["status"]})
     sales = todo._sales(None)
     known = {s["sale"] for s in sales}
@@ -1471,7 +1652,7 @@ async def todo_groups_put(request: Request, user=Depends(current_user)):
     it = next((i for i in todo.items() if i.get("k") == item), None)
     if zsrc(it) not in GROUP_SRC:
         raise HTTPException(400, "Việc này không tính theo nhóm Zalo (To-do list › ⚙ Danh sách việc › cột ⚡)")
-    mine = {aid for aid, a in _accounts().items() if a["active"] and a["sale"] == sale}
+    mine = {aid for aid, a in _accounts().items() if a["active"] and not a["gone"] and a["sale"] == sale}
     groups, seen = [], set()
     for g in b.get("groups") or []:
         aid, gid = str((g or {}).get("account_id") or ""), str((g or {}).get("group_id") or "")
@@ -1511,7 +1692,8 @@ def pull_now(user=Depends(current_user)):
 
 @router.post("/qr")
 async def qr_start(request: Request, user=Depends(current_user)):
-    """Bắt đầu đăng nhập nick bằng QR: account_id = quét lại nick đang có; name = tên nick mới."""
+    """Bắt đầu đăng nhập nick bằng QR: account_id = quét lại nick đang có (thay phiên đang chạy, force); name = tên nick mới.
+    allow_change = quản lý xác nhận nick này đổi sang một tài khoản Zalo khác (máy Zalo báo different_account ở lần quét trước)."""
     _need_mgr(user)
     b = await request.json()
     aid, name = str(b.get("account_id") or "").strip(), str(b.get("name") or "").strip()[:80]
@@ -1519,23 +1701,57 @@ async def qr_start(request: Request, user=Depends(current_user)):
         raise HTTPException(404, "Không thấy nick này")
     if not aid and not name:
         raise HTTPException(400, "Đặt tên cho nick mới (VD: Zalo sale – Team A – 01)")
+    body = ({"accountId": aid, "force": True, **({"allowAccountChange": True} if b.get("allow_change") else {})} if aid else {"name": name})
     try:
-        r = _post("/accounts/qr", {"accountId": aid} if aid else {"name": name}, timeout=60) or {}
+        r = _post("/accounts/qr", body, timeout=60) or {}
     except EngineError as e:
         raise HTTPException(409 if config.TEST_MODE else 502, str(e))
     nid = str(r.get("accountId") or aid)
     if not ID_RE.match(nid):
         raise HTTPException(502, "Máy Zalo không trả mã nick")
     with db.cursor() as con:
-        con.execute("""INSERT INTO zl_accounts(account_id,name,status,active,updated,updated_by) VALUES(?,?,'qr_pending',1,?,?)
+        con.execute("""INSERT INTO zl_accounts(account_id,name,status,active,updated,updated_by,gone) VALUES(?,?,'qr_pending',1,?,?,'')
                        ON CONFLICT(account_id) DO UPDATE SET status='qr_pending', updated=excluded.updated, updated_by=excluded.updated_by""",
                     (nid, name, work._iso(_now()), user["username"]))
+    log.info("zalo: %s mở phiên quét QR cho nick %s", user["username"], nid)
     return {"ok": True, "account_id": nid}
+
+
+QR_TERMINAL = ("connected", "expired", "declined", "error", "none")
+
+
+def _qr_text(st, err, scanned, other):
+    """Trạng thái phiên quét QR của máy Zalo → câu tiếng Việt."""
+    who = f" («{scanned}»)" if scanned else ""
+    if st == "connected":
+        return "Đã kết nối" + (f" bằng Zalo «{scanned}»" if scanned else "")
+    if st == "scanned":
+        return f"Đã quét bằng Zalo{who} – bấm Đăng nhập / Xác nhận trên điện thoại"
+    if st == "qr_ready":
+        return "Mở Zalo trên điện thoại của nick này → biểu tượng quét mã QR → quét mã bên trên"
+    if st in ("starting", ""):
+        return "Đang tạo mã QR…"
+    if st == "expired":
+        return "Mã QR đã hết hạn – đóng hộp và bấm Quét lại QR"
+    if st == "declined":
+        return "Điện thoại đã từ chối đăng nhập – đóng hộp và bấm Quét lại QR nếu muốn thử lại"
+    if st == "none":
+        return "Máy Zalo không còn phiên quét QR này (có thể vừa khởi động lại) – đóng hộp và bấm Quét lại QR"
+    if err == "wrong_account":
+        return (f"Zalo vừa quét{who} đang là nick «{other or 'khác'}» trên máy Zalo – nick này giữ nguyên (nick «{other or 'kia'}» được kết nối lại "
+                f"bằng phiên vừa quét). Quét bằng điện thoại của đúng nick này.")
+    if err == "different_account":
+        return (f"Zalo vừa quét{who} không phải tài khoản Zalo đang gắn với nick này – nick giữ nguyên. Nếu nick này đã đổi sang số Zalo mới, "
+                f"bấm «Đổi nick sang Zalo này» rồi quét lại.")
+    if err == "timeout":
+        return "Quá lâu không quét – đóng hộp và bấm Quét lại QR"
+    return "Quét QR lỗi" + (f": {err}" if err else "") + " – đóng hộp và thử lại"
 
 
 @router.get("/qr/{aid}")
 def qr_poll(aid: str, user=Depends(current_user)):
-    """Ảnh QR / trạng thái đăng nhập của nick (trình duyệt hỏi lại vài giây một lần khi đang mở hộp quét QR)."""
+    """Ảnh QR / trạng thái đăng nhập của nick (trình duyệt hỏi lại vài giây một lần khi hộp quét QR còn mở, dừng khi done). Chỉ ghi
+    trạng thái nick khi đã kết nối (trạng thái phiên QR không phải trạng thái kết nối của nick)."""
     _need_mgr(user)
     if not ID_RE.match(aid) or not db.one("SELECT 1 FROM zl_accounts WHERE account_id=?", (aid,)):
         raise HTTPException(404, "Không thấy nick này")
@@ -1545,27 +1761,63 @@ def qr_poll(aid: str, user=Depends(current_user)):
         raise HTTPException(502, str(e))
     img = str(r.get("qrImage") or "")
     st = str(r.get("status") or "")[:30]
-    if st:
+    nid = str(r.get("accountId") or aid)
+    nid = nid if ID_RE.match(nid) else aid
+    scanned, err = str(r.get("scannedName") or "")[:120], str(r.get("error") or "")[:200]
+    other = str(r.get("otherName") or r.get("otherAccountId") or "")[:120]
+    merged = st == "connected" and nid != aid
+    if st == "connected":
+        t = work._iso(_now())
         with db.cursor() as con:
-            con.execute("UPDATE zl_accounts SET status=? WHERE account_id=?", (st, aid))
-    return {"status": st, "qr": img if img.startswith("data:image/") and len(img) < 400000 else None,
-            "expires": _s(from_utc(r.get("expiresAt")))}
+            if merged:                                       # nick mới (chỗ trống) quét bằng Zalo của nick có sẵn → máy Zalo gộp vào nick đó
+                con.execute("""INSERT INTO zl_accounts(account_id,name,status,active,updated,gone) VALUES(?,'','connected',1,?,'')
+                               ON CONFLICT(account_id) DO UPDATE SET status='connected', gone=''""", (nid, t))
+                row = con.execute("SELECT username FROM zl_accounts WHERE account_id=?", (aid,)).fetchone()
+                if row and not row["username"] and not con.execute("SELECT 1 FROM zl_msgs WHERE account_id=? LIMIT 1", (aid,)).fetchone():
+                    con.execute("DELETE FROM zl_accounts WHERE account_id=?", (aid,))
+                    con.execute("DELETE FROM zl_daily WHERE account_id=?", (aid,))
+                else:
+                    con.execute("UPDATE zl_accounts SET gone=?, status='removed' WHERE account_id=?", (t, aid))
+            else:
+                con.execute("UPDATE zl_accounts SET status='connected', gone='' WHERE account_id=?", (aid,))
+    return {"status": st, "qr": img if st == "qr_ready" and img.startswith("data:image/") and len(img) < 400000 else None,
+            "expires": _s(from_utc(r.get("expiresAt"))), "text": _qr_text(st, err, scanned, other), "done": st in QR_TERMINAL,
+            "account_id": nid, "merged": merged, "scanned": scanned, "can_change": st == "error" and err == "different_account"}
 
 
 # ---------------------------------------------------------------------------
 # Đăng bài → nhóm Zalo
 # ---------------------------------------------------------------------------
 def _usable(u):
-    """Nick người này được chọn để đăng nhóm: người duyệt / soạn bài (Đăng bài) mọi nick đang theo dõi; sale nick của mình."""
+    """Nick người này được chọn để đăng nhóm (nick đang theo dõi, chưa gỡ khỏi máy Zalo): quản trị / quản lý dữ liệu — mọi nick; trưởng
+    nhóm — nick của team (như phạm vi xem tin nhắn); người khác (sale, người duyệt fanpage) — nick ghép với chính mình."""
     from . import dangbai
-    acc = {k: a for k, a in _accounts().items() if a["active"]}
-    if dangbai.staff(u):
+    acc = {k: a for k, a in _accounts().items() if a["active"] and not a["gone"]}
+    if dangbai.full(u):
         return acc
+    if (u.get("scope") or "") == "team":
+        vis = visible_accounts(u)
+        return {k: a for k, a in acc.items() if k in vis}
     return {k: a for k, a in acc.items() if a["username"] == u["username"]}
 
 
-def _https(images):
-    return [i for i in images or [] if isinstance(i, str) and re.match(r"^https://\S+$", i)][:10]
+def _post_images(images):
+    """Ảnh của bài → (link https, ảnh gửi kèm [{dataBase64}], lỗi). Ảnh tải lên CRM (/api/files/…) không có link công khai cho máy Zalo
+    tải về → gửi kèm nội dung tệp (như đăng fanpage). Ảnh không còn trên máy chủ thì báo lỗi, không lặng lẽ bỏ ảnh."""
+    import base64
+    from . import files
+    urls, inline = [], []
+    for i in [x for x in images or [] if isinstance(x, str)][:10]:
+        if re.match(r"^https://\S+$", i):
+            urls.append(i)
+            continue
+        m = re.fullmatch(r"/api/files/([A-Za-z0-9_-]{20,40}\.(?:jpg|png|webp))", i)
+        if m:
+            f = files.DIR / m.group(1)
+            if not f.is_file():
+                return urls, inline, "Ảnh tải lên của bài không còn trên máy chủ – sửa bài, chọn lại ảnh rồi gửi lại"
+            inline.append({"dataBase64": base64.b64encode(f.read_bytes()).decode()})
+    return urls, inline, ""
 
 
 @post_router.get("")
@@ -1573,7 +1825,7 @@ def post_home(user=Depends(current_user)):
     c = cfg()
     return {"on": bool(c["post_on"]) and bool(db.get_meta("zl_send_key")), "configured": configured(), "test_mode": config.TEST_MODE,
             "cap": c["post_cap"], "max_groups": c["post_max_groups"], "gap": c["post_gap"],
-            "nicks": [{"account_id": a["account_id"], "name": a["name"], "status": a["status"], "sale": a["sale"]}
+            "nicks": [{"account_id": a["account_id"], "name": a["name"], "status": a["status"], "sale": a["sale"], "username": a["username"]}
                       for a in sorted(_usable(user).values(), key=lambda x: (x["name"] or "").lower())]}
 
 
@@ -1593,8 +1845,8 @@ def post_groups(request: Request, user=Depends(current_user)):
 
 @post_router.put("/post/{pid}")
 async def post_target(pid: int, request: Request, user=Depends(current_user)):
-    """Đặt / bỏ nơi đăng "Nhóm Zalo" của một bài: account_id + groups [{id, name}] (trống = bỏ). Người không được duyệt bài sửa bài
-    đã duyệt thì bài về lại Chờ duyệt (như sửa nội dung)."""
+    """Đặt / bỏ nơi đăng "Nhóm Zalo" của một bài: account_id + groups [{id, name}] (trống = bỏ). Bài nhóm của sale: chỉ nick của chính sale
+    đó (trừ quản trị / quản lý dữ liệu). Người không được duyệt bài sửa bài đã duyệt thì bài về lại Chờ duyệt (như sửa nội dung)."""
     from . import dangbai
     p = dangbai._get(pid, user)
     if not dangbai.can_edit(user, p):
@@ -1609,15 +1861,19 @@ async def post_target(pid: int, request: Request, user=Depends(current_user)):
     aid = str(b.get("account_id") or "")
     c = cfg()
     if groups:
-        if aid not in _usable(user):
+        usable = _usable(user)
+        if aid not in usable:
             raise HTTPException(403, "Bạn không dùng được nick này")
+        if p["kind"] == "group" and not dangbai.full(user) and usable[aid]["username"] != p["target"]:
+            raise HTTPException(403, "Bài nhóm của sale nào thì đăng bằng nick Zalo của chính sale đó")
         if len(groups) > c["post_max_groups"]:
             raise HTTPException(400, f"Mỗi lượt tối đa {c['post_max_groups']} nhóm (đổi ở Zalo sale › ⚙)")
     status = p["status"]
     if p["status"] == "approved" and not dangbai.can_approve(user, p):
         status = "draft"
     with db.cursor() as con:
-        con.execute("""UPDATE fbp_posts SET zl_account=?, zl_groups=?, zl_state=?, zl_result='', zl_error='', status=?, updated=?, updated_by=? WHERE id=?""",
+        con.execute("""UPDATE fbp_posts SET zl_account=?, zl_groups=?, zl_state=?, zl_result='', zl_error='', zl_ref='', status=?, updated=?, updated_by=?
+                       WHERE id=?""",
                     (aid if groups else "", json.dumps(groups, ensure_ascii=False) if groups else "", "wait" if groups else "", status,
                      work._iso(_now()), user["username"], pid))
     return {"ok": True, "status": status}
@@ -1629,8 +1885,14 @@ def _cap_left(con, aid, now, c):
     return c["post_cap"] - n, last
 
 
+TRANSIENT = ("busy", "engine_busy", "too_soon", "duplicate_in_progress")      # máy Zalo bận / vừa đăng: thử lại sau, không tính lượt
+
+
 def send_post(pid, now=None, by="tự động", manual=False):
-    """Gửi bài pid vào các nhóm Zalo đã chọn. Trả (trạng thái, lỗi). Giữ chỗ bằng UPDATE … WHERE zl_state để không gửi trùng."""
+    """Gửi bài pid vào các nhóm Zalo đã chọn. Trả (trạng thái, lỗi). Giữ chỗ bằng UPDATE … WHERE zl_state để không gửi trùng; khoá _post_lock
+    chỉ giữ lúc kiểm tra / ghi kết quả (không giữ trong lúc chờ máy Zalo đăng — người khác bấm gửi bài khác không bị treo).
+    Mỗi lượt gửi kèm externalRef (zl_ref): máy Zalo chưa trả lời kịp (có thể đã đăng) thì giữ mã, lần gửi lại máy Zalo trả kết quả cũ thay
+    vì đăng trùng. Máy Zalo từ chối hẳn (nick mất kết nối, đủ lượt…) thì không tính vào lượt / nick / ngày."""
     now, c = now or _now(), cfg()
     with _post_lock:
         p = db.one("SELECT * FROM fbp_posts WHERE id=?", (pid,))
@@ -1655,39 +1917,69 @@ def send_post(pid, now=None, by="tự động", manual=False):
             return fail("blocked", "Quản trị đang tắt đăng bài nhóm Zalo (Zalo sale › ⚙ Cài đặt)")
         if not groups:
             return fail("failed", "Chưa chọn nhóm Zalo")
+        a = _accounts().get(p["zl_account"])
+        if not a or a["gone"]:
+            return fail("failed", "Nick Zalo của bài đã bị gỡ khỏi máy Zalo – chọn nick khác")
         with db.cursor() as con:
             left, last = _cap_left(con, p["zl_account"], now, c)
         if left <= 0:
             return fail("failed", f"Nick đã đăng đủ {c['post_cap']} lượt nhóm hôm nay (giới hạn ở Zalo sale › ⚙)")
         if not manual and last and _p(last) and (now - _p(last)).total_seconds() < c["post_gap"] * 60:
             return "wait", "Chờ đủ khoảng cách giữa hai lượt đăng của nick"
+        urls, inline, ierr = _post_images(_j(p["images"], []))
+        if ierr:
+            return fail("failed", ierr)
+        ref = p.get("zl_ref") or f"crm-{pid}-{uuid.uuid4().hex[:10]}"
         with db.cursor() as con:
-            if not con.execute("UPDATE fbp_posts SET zl_state='sending' WHERE id=? AND zl_state=?", (pid, p["zl_state"])).rowcount:
+            if not con.execute("UPDATE fbp_posts SET zl_state='sending', zl_ref=?, zl_try_at=? WHERE id=? AND zl_state=?",
+                               (ref, t, pid, p["zl_state"])).rowcount:
                 return None, "Bài đang được gửi"
-        body = {"accountId": p["zl_account"], "groupIds": [g["id"] for g in groups], "text": p["text"] or "", "imageUrls": _https(_j(p["images"], []))}
-        names = {g["id"]: g["name"] for g in groups}
-        try:
-            r = _post("/groups/post", body, timeout=60 + 15 * len(groups)) or {}
+    body = {"accountId": p["zl_account"], "groupIds": [g["id"] for g in groups], "text": p["text"] or "", "imageUrls": urls, "externalRef": ref}
+    if inline:
+        body["images"] = inline
+    names = {g["id"]: g["name"] for g in groups}
+    res, err, code, ecode = [], "", None, ""
+    sent = keep_ref = False                  # sent: máy Zalo đã nhận lệnh (tính lượt); keep_ref: chưa rõ đã đăng → gửi lại dùng mã cũ
+    try:
+        code, j = _post("/groups/post", body, timeout=60 + 20 * len(groups), raw=True)
+    except EngineError as e:
+        j = {}
+        sent = keep_ref = bool(getattr(e, "sent", False))
+        err = ("Máy Zalo chưa trả lời kịp (có thể đã đăng) – xem nhóm Zalo; bấm Gửi Zalo ngay sẽ không đăng trùng nhóm đã nhận"
+               if sent else str(e))
+    if code is not None:
+        ecode = str((j or {}).get("error") or "")
+        if code == 200 or (code == 409 and ecode == "duplicate"):
+            sent = True                       # 409 duplicate: lệnh lần trước (cùng mã) đã đăng xong — lấy kết quả đó, không đăng lại
             res = [{"id": str(x.get("groupId") or ""), "name": names.get(str(x.get("groupId") or ""), ""), "ok": bool(x.get("ok")),
-                    "error": str(x.get("error") or "")[:300]} for x in r.get("results") or [] if isinstance(x, dict)]
-            err = ""
-        except EngineError as e:
-            res, err = [], str(e)
-        if p["zl_state"] == "part":
-            keep = [x for x in _j(p["zl_result"], []) or [] if x.get("ok")]
-            res = keep + res
-        ok = sum(1 for x in res if x["ok"])
-        total = len(_j(p["zl_groups"], []) or [])
-        state = "done" if res and ok >= total else "part" if ok else "failed"
-        if not err and state != "done":
-            err = "; ".join(f"{x['name'] or x['id']}: {x['error'] or 'lỗi'}" for x in res if not x["ok"])[:500] or "Máy Zalo không trả kết quả"
-        t2 = work._iso(_now())
-        with db.cursor() as con:
-            con.execute("UPDATE fbp_posts SET zl_state=?, zl_result=?, zl_error=?, zl_at=?, updated=? WHERE id=?",
-                        (state, json.dumps(res, ensure_ascii=False), err, t2, t2, pid))
-            if res or not err.startswith("Không kết nối"):
-                con.execute("INSERT INTO zl_posts(post_id,account_id,d,at,groups,ok,result,by_user) VALUES(?,?,?,?,?,?,?,?)",
-                            (pid, p["zl_account"], now.date().isoformat(), _s(now), len(groups), ok, json.dumps(res, ensure_ascii=False)[:20000], by))
+                    "error": str(x.get("error") or "")[:300]} for x in (j or {}).get("results") or [] if isinstance(x, dict)]
+        elif code in (409, 429) and ecode in TRANSIENT:
+            keep_ref = ecode == "duplicate_in_progress"                  # máy Zalo đang đăng đúng bài này: lần sau hỏi lại bằng cùng mã
+            back = "wait" if not manual else p["zl_state"]
+            with _post_lock, db.cursor() as con:
+                con.execute("UPDATE fbp_posts SET zl_state=?, zl_error=?, zl_ref=?, updated=? WHERE id=?",
+                            (back, err_vi(ecode)[:500], ref if keep_ref else "", work._iso(_now()), pid))
+            return "wait", err_vi(ecode)
+        else:
+            sent = keep_ref = code >= 500                                 # 5xx: không rõ máy Zalo đã đăng chưa
+            extra = ", ".join(names.get(g) or g for g in (j or {}).get("groupIds") or []) if ecode == "unknown_groups" else None
+            err = err_vi(ecode, extra) if ecode else f"Máy Zalo báo lỗi {code}"
+    if p["zl_state"] == "part":
+        keep = [x for x in _j(p["zl_result"], []) or [] if x.get("ok")]
+        res = keep + res
+    ok = sum(1 for x in res if x["ok"])
+    total = len(_j(p["zl_groups"], []) or [])
+    state = "done" if res and ok >= total else "part" if ok else "blocked" if ecode == "group_post_disabled" else "failed"
+    if not err and state != "done":
+        err = "; ".join(f"{x['name'] or x['id']}: {x['error'] or 'lỗi'}" for x in res if not x["ok"])[:500] or "Máy Zalo không trả kết quả"
+    t2 = work._iso(_now())
+    with _post_lock, db.cursor() as con:
+        con.execute("UPDATE fbp_posts SET zl_state=?, zl_result=?, zl_error=?, zl_at=?, zl_ref=?, updated=? WHERE id=?",
+                    (state, json.dumps(res, ensure_ascii=False), err, t2, ref if keep_ref and not res else "", t2, pid))
+        dup = code == 409 and con.execute("SELECT 1 FROM zl_posts WHERE post_id=? AND d=?", (pid, now.date().isoformat())).fetchone()
+        if sent and not dup:                                         # máy Zalo đã nhận lệnh (hoặc có thể đã đăng): tính vào lượt / nick / ngày
+            con.execute("INSERT INTO zl_posts(post_id,account_id,d,at,groups,ok,result,by_user) VALUES(?,?,?,?,?,?,?,?)",
+                        (pid, p["zl_account"], now.date().isoformat(), _s(now), len(groups), ok, json.dumps(res, ensure_ascii=False)[:20000], by))
     if state != "done":
         from . import dangbai
         live.emit("dangbai", text=f"Đăng bài vào nhóm Zalo {'chưa đủ' if state == 'part' else 'lỗi'}: {err}"[:300],
@@ -1695,11 +1987,24 @@ def send_post(pid, now=None, by="tự động", manual=False):
     return state, err
 
 
+def reset_sending(older_than=None):
+    """Bài kẹt "đang gửi" (máy chủ khởi động lại / tắt giữa lúc gửi; chạy lúc khởi động và trong vòng gửi với bài quá SENDING_STALE phút)
+    → "Gửi lỗi – không rõ đã xong chưa". Mã chống trùng (zl_ref) giữ nguyên: bấm Gửi Zalo ngay, máy Zalo trả kết quả cũ nếu đã đăng."""
+    q, a = "UPDATE fbp_posts SET zl_state='failed', zl_error=? WHERE zl_state='sending'", [
+        "Không rõ đã gửi xong chưa (máy chủ khởi động lại lúc đang gửi) – xem nhóm Zalo rồi bấm Gửi Zalo ngay; nhóm đã nhận không bị đăng trùng"]
+    if older_than:
+        q += " AND COALESCE(zl_try_at,'')<?"
+        a.append(work._iso(older_than))
+    with db.cursor() as con:
+        return con.execute(q, a).rowcount
+
+
 def post_due(now=None):
-    """Vòng nền Đăng bài (mỗi phút): gửi bài đã duyệt tới giờ vào nhóm Zalo; quá LATE_HOURS thì báo lỗi, không đăng bù."""
+    """Vòng gửi nhóm Zalo (luồng riêng, mỗi phút): gửi bài đã duyệt tới giờ; quá LATE_HOURS thì báo lỗi, không đăng bù; bài kẹt "đang gửi"."""
     now = now or _now()
     if config.TEST_MODE:
         return 0
+    reset_sending(now - timedelta(minutes=SENDING_STALE))
     with db.cursor() as con:
         con.execute(f"""UPDATE fbp_posts SET zl_state='failed', zl_error=? WHERE zl_state='wait' AND status IN ({POST_SQL}) AND at<?""",
                     (f"Quá giờ đăng hơn {LATE_HOURS} tiếng (máy chủ tắt?) – bấm Gửi Zalo ngay nếu vẫn muốn đăng", work._iso(now - timedelta(hours=LATE_HOURS))))

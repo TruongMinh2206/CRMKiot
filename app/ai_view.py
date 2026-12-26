@@ -178,7 +178,8 @@ VIEWS = {
                   "nay) — nick và trạng thái kết nối (connected / disconnected / qr_pending), to-do Zalo tự đếm: greet = số khách 1-1 khác "
                   "nhau sale tự nhắn, group = số lượt đăng nhóm, friend = bạn mới, call = số khách sale gọi qua Zalo (so kpi); lượt khách nhắn: ontime đúng hạn, slow chậm, wait chưa "
                   "tới hạn, nodata thiếu dữ liệu (nick mất kết nối), exempt được miễn; pct = % đúng hạn; waiting = khách đang chờ quá 30 phút làm "
-                  "việc mà chưa trả lời (waiting_oldest = tin lâu nhất); offline_min = phút mất kết nối trong giờ làm; days = số ngày có số",
+                  "việc mà chưa trả lời (waiting_oldest = tin lâu nhất); offline_min = phút mất kết nối trong giờ làm; days = số ngày có số; "
+                  "wdays = số ngày làm việc đã qua, avg = trung bình to-do / ngày làm việc (khoảng nhiều ngày); nick status removed = đã gỡ khỏi máy Zalo",
                   ["from", "to"]),
     "thong_ke_dang_bai": ("/api/dangbai/stats", "Thống kê đăng bài: mỗi sale được giao / đã đăng / bỏ lỡ (đã duyệt, quá giờ chưa đăng) / "
                           "chờ duyệt; mỗi fanpage lên lịch / đã đăng / lỗi trong khoảng ngày", ["from", "to"]),
@@ -417,12 +418,13 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   phải được duyệt rồi CRM tự đăng đúng giờ qua API Meta; bài nhóm Facebook sale tự đăng tay (Meta không cho API đăng vào nhóm / trang cá nhân),
   tới giờ CRM nhắc, sale dán link bài để được tính. Bỏ lỡ = đã duyệt, quá giờ mà chưa dán link. Trưởng nhóm duyệt bài sale cùng team.
 - Zalo sale (zalo_sale; nhóm menu Mạng xã hội cùng Đăng bài): sale dùng nick Zalo công ty cấp, máy Zalo chạy ẩn trên VPS, CRM chỉ lưu
-  giờ nhắn / ai gửi / tên khách, không lưu nội dung (quản lý / BGĐ xem mọi nick, trưởng nhóm nick của team, sale nick của mình; nội dung chỉ
-  hiện khi mở hội thoại). Lượt khách = tin đầu tiên của khách sau tin của sale (chat 1-1, không tính nhóm, sticker / cuộc gọi / nhắc hẹn,
+  giờ nhắn / ai gửi / tên khách, không lưu nội dung (quản lý / BGĐ xem mọi nick, trưởng nhóm nick của team, sale nick của mình; kế toán không
+  có trang này; nội dung chỉ hiện khi mở hội thoại). Lượt khách = tin đầu tiên của khách sau tin của sale (chat 1-1, không tính nhóm, sticker / cuộc gọi / nhắc hẹn,
   hội thoại giữa các nick công ty); trả lời = tin đầu tiên sale tự gửi sau đó (tin tự động không tính). Đúng hạn = trả lời trong 30 phút LÀM
   VIỆC: ca của sale ở Bảng công (hoặc giờ cố định ở ⚙), trừ nghỉ trưa (mặc định 12:00–13:30), bỏ ngày lễ / ngày nghỉ, nghỉ nửa ngày chỉ
   tính nửa còn lại; khách nhắn ngoài giờ thì tính từ đầu ca kế tiếp; quá hạn mà chưa trả lời cũng là chậm; nick mất kết nối lúc khách chờ =
-  thiếu dữ liệu (không tính chậm); quản lý / trưởng nhóm miễn được một lượt (ghi lý do). Từ 01/2027 (⚙ tháng bắt đầu) KPI "Trả lời KH" của
+  thiếu dữ liệu (không tính chậm, không vào KPI — CRM báo sale + trưởng nhóm khi nick mất kết nối quá lâu trong giờ làm); tin sale đã thu
+  hồi không tính là trả lời; quản lý / trưởng nhóm miễn được một lượt (ghi lý do). Từ 01/2027 (⚙ tháng bắt đầu) KPI "Trả lời KH" của
   sale có nick = tổng lượt đúng hạn / tổng lượt cả tháng (bỏ lượt miễn, chưa tới hạn, thiếu dữ liệu); tháng đã chốt giữ số chốt; tháng
   12/2026 trở về trước không đổi. To-do ⚡ tự điền: Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày, Nhóm cộng đồng Zalo =
   số lượt đăng nhóm (tin cách nhau ≤ 30 phút là một lượt), Kết bạn Zalo = số bạn mới, Nhóm sỉ riêng / Nhóm content = số thành viên tăng
