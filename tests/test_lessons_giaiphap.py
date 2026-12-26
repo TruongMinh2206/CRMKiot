@@ -38,7 +38,7 @@ def test_chi_dem_de_xuat(bai):  # noqa: F811
     assert d["ideas"][3]["read"] is False and {"ack", "ask", "dup", "reject"} <= set(d["ideas"][3]["acts"]) and d["unread"] is False
     assert doc(bai, bai.pid).status_code == 409                                              # còn đề xuất chưa xét
     assert lam(bai, bai.ids[3], "ack").json()["ok"]
-    assert ds(bai, "todo")["posts"] == [] and [p["id"] for p in ds(bai, "done")["posts"]] == [bai.pid]
+    assert ds(bai, "todo")["posts"] == [] and [p["id"] for p in ds(bai, "ok")["posts"]] == [bai.pid]
     assert [t for t, _ in chuong("sale1")] == ["Bài học bạn gửi đã được xem, 1 ý được duyệt"]
     x = login(bai, "sale1").get(f"{L}/mine/{bai.pid}").json()["ideas"]
     assert [i["label"] for i in x] == ["Đã xem", "Đã xem", "Đã xem", "Đã duyệt"]
@@ -76,13 +76,13 @@ def test_y_chua_tot_da_hoi_tu_truoc_thi_van_chi_de_doc(bai):  # noqa: F811
 
 
 # ---------------------------------------------------------------------------
-# Đã xử lý: gộp theo sự kiện; Thư viện: mục Từ chối
+# Đã duyệt: gộp theo sự kiện; Thư viện: mục Từ chối
 # ---------------------------------------------------------------------------
 def gop_(c, who="tpsale", **q):
-    return login(c, who).get(f"{L}/summary", params={"xet": "done", **q}).json()["groups"]
+    return login(c, who).get(f"{L}/summary", params={"xet": "ok", **q}).json()["groups"]
 
 
-def test_da_xu_ly_gop_theo_su_kien(sk):  # noqa: F811
+def test_da_duyet_gop_theo_su_kien(sk):  # noqa: F811
     c = sk
     assert gop_(c, "qly") == [] and ds(c, "todo", "qly")["groups"] is None
     p2 = gui(login(c, "sale2"), {"fix": ["Mời sớm hơn hai tuần", "Thuê thêm xe"]}).json()["id"]
@@ -93,19 +93,19 @@ def test_da_xu_ly_gop_theo_su_kien(sk):  # noqa: F811
     g = gop_(c, "qly")
     assert [(x["name"], x["people"]) for x in g] == [("Ngày hội", 1), ("Khác", 2)]                     # Khác luôn nằm cuối
     hoi = {x["id"]: x for x in g[0]["ideas"]}
-    assert [hoi[i]["label"] for i in c.ids[:4]] == [None, None, None, "Đã duyệt"] and hoi[c.ids[3]]["post_id"] == c.pid
-    assert {(x["text"], x["label"]) for x in g[1]["ideas"] if x["grp"] == "fix"} == {("Mời sớm hơn hai tuần", "Trùng ý khác"), ("Thuê thêm xe", "Từ chối")}   # ý gốc ở nhóm khác thì không nhập
+    assert [hoi[i]["label"] for i in c.ids[:4]] == [None] * 4 and hoi[c.ids[3]]["post_id"] == c.pid
+    assert {(x["text"], x["label"]) for x in g[1]["ideas"] if x["grp"] == "fix"} == {("Mời sớm hơn hai tuần", "Trùng ý khác")}   # ý gốc ở nhóm khác thì không nhập; ý bị từ chối nằm ở mục riêng
     assert "Tốn kém" not in json.dumps(g, ensure_ascii=False)
 
 
-def test_da_xu_ly_y_trung_nhap_mot_dong(env):  # noqa: F811
+def test_da_duyet_y_trung_nhap_mot_dong(env):  # noqa: F811
     p1, p2 = (gui(login(env, w), {"fix": [t]}).json()["id"] for w, t in (("sale1", "Mời sớm"), ("sale2", "Mời khách sớm")))
     a, b = rows(p1)[0]["id"], rows(p2)[0]["id"]
     lam(env, a, "ack")
     lam(env, b, "dup", into=a)
     x, = gop_(env)[0]["ideas"]
-    assert (x["id"], len(x["by"]), x["label"]) == (a, 2, "Đã duyệt")
-    assert gop_(env, "tpkho") == [] and login(env, "sale1").get(f"{L}/summary", params={"xet": "done"}).status_code == 403     # ngoài phạm vi
+    assert (x["id"], len(x["by"]), x["label"]) == (a, 2, None)
+    assert gop_(env, "tpkho") == [] and login(env, "sale1").get(f"{L}/summary", params={"xet": "ok"}).status_code == 403     # ngoài phạm vi
 
 
 def test_thu_vien_tu_choi_chi_quan_ly(bai):  # noqa: F811
@@ -260,12 +260,12 @@ const x={id:1,text:'Câu',grp:'fix',at:'2026-12-24',event:{id:5,name:'Hội'},us
 
 
 @node
-def test_giao_dien_da_xu_ly_va_tu_choi(tmp_path):
+def test_giao_dien_da_duyet_va_tu_choi(tmp_path):
     chay(r"""
-L().tab='sum';L().xet='done';L().d=D({posts:0,ba:null});const g=(o)=>({id:1,post_id:9,grp:'fix',text:'Mời <b>sớm</b>',by:['An','Bình'],ok:true,label:'Đã duyệt',...o});
-L().s={rounds:[],round:null,depts:[],members:[],posts:[{id:9}],total:1,views:{todo:1,done:1,'':2},groups:[{key:'e5',name:'Ngày hội',people:2,ideas:[g(),g({id:2,grp:'bad',by:['An'],label:null,text:'Thiếu ghế'})]}]};let h=lsSumHTML();
-dung('thứ tự ba mục',h.indexOf('Tất cả (2)')<h.indexOf('Chờ duyệt (1)')&&h.indexOf('Chờ duyệt (1)')<h.indexOf('Đã xử lý (1)'));dung('gộp theo sự kiện',h.includes('Ngày hội')&&h.includes('2 người góp')&&h.includes('An, Bình · 2 người')&&h.split('lsOpen(9)').length===3&&!h.includes('lspr"'));
-dung('chặn HTML, bỏ nhóm trống',!h.includes('<b>sớm')&&!h.includes('Làm tốt')&&h.split('Đã duyệt<').length===2);
+L().tab='sum';L().xet='ok';L().d=D({posts:0,ba:null});const g=(o)=>({id:1,post_id:9,grp:'fix',text:'Mời <b>sớm</b>',by:['An','Bình'],label:null,...o});
+L().s={rounds:[],round:null,depts:[],members:[],posts:[{id:9}],total:1,views:{todo:1,ok:1,no:3,'':2},groups:[{key:'e5',name:'Ngày hội',people:2,ideas:[g({id:2,grp:'bad',by:['An'],text:'Thiếu ghế'}),g()]}]};let h=lsSumHTML();
+dung('thứ tự bốn mục',['Tất cả (2)','Chờ duyệt (1)','Đã duyệt (1)','Từ chối (3)'].map(t=>h.indexOf(t)).every((v,i,A)=>v>0&&(!i||v>A[i-1])));dung('đề xuất nằm trên cùng',h.indexOf('Đề xuất đã duyệt')>0&&h.indexOf('Đề xuất đã duyệt')<h.indexOf('Thiếu ghế'));dung('gộp theo sự kiện',h.includes('Ngày hội')&&h.includes('2 người góp')&&h.includes('An, Bình · 2 người')&&h.split('lsOpen(9)').length===3&&!h.includes('lspr"'));
+dung('chặn HTML, bỏ nhóm trống',!h.includes('<b>sớm')&&!h.includes('Làm tốt')&&!h.includes('>Đã duyệt<'));
 L().tab='lib';const x={id:1,text:'Câu 1',grp:'fix',at:'2026-12-24',by:null,event:null,useful:0};L().lib={items:[x],left:{},rejected:null};dung('nhân viên không thấy mục Từ chối',!lsLibHTML().includes('Từ chối'));
 L().lrj=true;dung('không có quyền thì vẫn là mục Đã duyệt',lsLibHTML().includes('Câu 1'));L().lib.rejected=[{id:2,text:'Thuê <i>xe</i>',grp:'fix',dept:'SALE',at:'2026-12-24',by:'An',event:null,post_id:9,reason:'Tốn kém'}];h=lsLibHTML();
 dung('mục Từ chối tách riêng',h.includes('Đã duyệt (1)')&&h.includes('Từ chối (1)')&&h.includes('Lý do: Tốn kém')&&h.includes('lsOpen(9)')&&!h.includes('Câu 1')&&!h.includes('<i>xe'));lsLibT(false);dung('quay lại',lsLibHTML().includes('Câu 1')&&!lsLibHTML().includes('Tốn kém'));""", tmp_path)

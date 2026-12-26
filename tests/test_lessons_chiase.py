@@ -341,8 +341,8 @@ def test_danh_sach_can_xet_va_da_xet(bai):  # noqa: F811
     lam(bai, rows(p2)[0]["id"], "ack")
     lam(bai, bai.ids[0], "ack")
     r = s("todo")
-    assert [(p["id"], p["left"], p["ideas"]) for p in r["posts"]] == [(bai.pid, 1, 4)] and r["views"] == {"todo": 1, "done": 1, "": 2} and r["total"] == 1
-    assert [p["id"] for p in s("done")["posts"]] == [p2] and s()["total"] == 2
+    assert [(p["id"], p["left"], p["ideas"]) for p in r["posts"]] == [(bai.pid, 1, 4)] and r["views"] == {"todo": 1, "ok": 1, "no": 0, "": 2} and r["total"] == 1
+    assert [p["id"] for p in s("ok")["posts"]] == [p2] == [p["id"] for p in s("done")["posts"]] and s()["total"] == 2   # done: trang mở từ bản trước
     assert login(bai, "tpsale").get(f"{L}/summary", params={"xet": "bậy"}).status_code == 400
     can = login(bai, "tpsale").get(L).json()["can"]
     assert (can["review"], can["posts"], can["ba"]) == (1, 1, None)
@@ -356,7 +356,7 @@ def test_tong_ket_su_kien_bao_con_thieu_cho_nguoi_quan_ly(sk):
 
 
 def test_bang_moi_co_sao_luu_tro_ly_khong_doc():
-    for t in ("ls_shares", "ls_to_event", "ls_useful", "ls_told"):
+    for t in ("ls_shares", "ls_to_event", "ls_useful", "ls_told", "ls_trash"):
         assert t in backup.TABLES and t in ai.DENY_TABLES
     assert "lsp" in live.AREA_PAGES
 
@@ -422,8 +422,8 @@ L().p=DP([F(1)]);dung('bài một ý: hiện nút luôn, không cần chọn',ls
 def test_giao_dien_bai_gui_va_thu_vien(tmp_path):
     chay(r"""
 const p=(id,o)=>({id,name:'Người '+id,dept:'SALE',kind:'lesson',at:'2026-12-24T10:00',body:'chữ '+id,ideas:3,left:2,asks:0,states:{},...o}),S=(P,o={})=>({rounds:[{id:1,title:'Đợt A',sent:1,total:4,deadline:'2099-01-01'}],round:null,depts:[],members:[],posts:P,total:P.length,views:{todo:1,done:1,'':2},...o});
-L().tab='sum';L().xet='todo';L().d=D({posts:1,ba:null});L().s=S([p(1),p(2,{ideas:null}),p(3,{left:0})]);let h=lsSumHTML();
-dung('mỗi bài một dòng',h.split('class="lspr"').length===4&&h.includes('Còn 2 ý')&&h.includes('Chưa duyệt')&&h.includes('Đã xử lý')&&h.includes('Bài tự gửi'));dung('bỏ ô số to',!h.includes('lsst'));dung('đợt đang mở vẫn thấy',h.includes('Đã gửi <b>1/4</b>'));
+L().tab='sum';L().xet='todo';L().d=D({posts:1,ba:null});L().s=S([p(1),p(2,{ideas:null}),p(3,{left:0,ok:true})]);let h=lsSumHTML();
+dung('mỗi bài một dòng',h.split('class="lspr"').length===4&&h.includes('Còn 2 ý')&&h.includes('Chưa duyệt')&&h.includes('>Đã duyệt</span>')&&h.includes('Bài tự gửi'));dung('bỏ ô số to',!h.includes('lsst'));dung('đợt đang mở vẫn thấy',h.includes('Đã gửi <b>1/4</b>'));
 dung('bộ lọc gom vào một nút',!h.includes('<select'));L().fl=true;dung('mở lọc',lsSumHTML().includes('Lọc theo đợt'));L().s=S([]);dung('hết bài cần xét',lsSumHTML().includes('Không còn bài nào chờ duyệt'));
 h=lsHTML();dung('thẻ theo quyền',h.includes('Bài gửi (1)')&&!h.includes('Đề nghị quy trình')&&h.includes('Thư viện'));L().d=D({posts:0,ba:2});dung('BA có mục riêng',lsHTML().includes('Đề nghị quy trình (2)'));
 const x=(id,o)=>({id,text:'Câu '+id,grp:'good',dept:'SALE',at:'2026-12-24',by:null,event:{id:5,name:'Ngày hội'},useful:0,me:false,own:false,...o});L().tab='lib';L().lib={items:[x(1),x(2,{grp:'bad',event:null,text:'<img>'}),x(3,{grp:'fix',own:true})],left:{5:{wait:2,off:1}}};
