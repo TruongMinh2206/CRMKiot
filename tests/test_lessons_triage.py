@@ -59,7 +59,7 @@ def test_gui_xong_co_ngay_tung_y(bai):
         (1, "good", Y["good"][0], "pending"), (2, "bad", Y["bad"][0], "pending"), (3, "bad", Y["bad"][1], "pending"), (4, "fix", Y["fix"][0], "pending")]
     assert bai.calls == []
     q = hang(bai)
-    assert (q["total"], q["posts"]) == (4, 1) and login(bai, "tpsale").get(L).json()["can"]["review"] == 4
+    assert (q["total"], q["posts"]) == (1, 1) and login(bai, "tpsale").get(L).json()["can"]["review"] == 1     # chỉ đề xuất phải xét
     before = rows(bai.pid)
     lessons_review.fill()
     lessons_review.fill()
@@ -94,20 +94,20 @@ def test_mot_bai_nhieu_y_xu_ly_khac_nhau(bai):
 
 
 def test_hoi_them_roi_bo_sung(bai):
-    b = bai.ids[1]
+    b = bai.ids[3]
     assert lam(bai, b, "ask", reason=" ").status_code == 400
     assert lam(bai, b, "ask", reason="Muộn mấy ngày?").status_code == 200
     c = login(bai, "sale1")
     assert [(x["id"], x["ask"]) for x in c.get(L).json()["asks"]] == [(b, "Muộn mấy ngày?")] and c.get("/api/wf").json()["lessons"] >= 1
-    x = c.get(f"{L}/mine/{bai.pid}").json()["ideas"][1]
+    x = c.get(f"{L}/mine/{bai.pid}").json()["ideas"][3]
     u = f"{L}/mine/ideas/{b}"
     assert login(bai, "tpkho").post(u, json={"body": "x", "rev": x["rev"]}).status_code == 404       # không phải bài của mình
     c = login(bai, "sale1")
     assert c.post(u, json={"body": " ", "rev": x["rev"]}).status_code == 400 and c.post(u, json={"body": "x", "rev": 99}).status_code == 409
     assert c.post(u, json={"body": "Muộn 2 ngày", "rev": x["rev"]}).status_code == 200
     assert c.post(u, json={"body": "Muộn 2 ngày", "rev": x["rev"]}).status_code == 409                # bấm hai lần chỉ ghi một
-    r = rows(bai.pid)[1]
-    assert (r["state"], r["quote"]) == ("pending", Y["bad"][0]) and c.get(L).json()["asks"] == []     # chữ gốc giữ nguyên
+    r = rows(bai.pid)[3]
+    assert (r["state"], r["quote"]) == ("pending", Y["fix"][0]) and c.get(L).json()["asks"] == []     # chữ gốc giữ nguyên
     t = next(i for i in hang(bai)["items"] if i["id"] == b)["thread"]
     assert [(m["kind"], m["body"]) for m in t] == [("ask", "Muộn mấy ngày?"), ("reply", "Muộn 2 ngày")]
     assert lam(bai, b, "ack").status_code == 200
@@ -153,7 +153,7 @@ def test_loc_dem_bai_va_y_khong_dem_trung(bai):
     with db.cursor() as con:
         con.execute("INSERT INTO events(id,name,date,phase,created,created_by) VALUES(7,'Sự kiện thử','2026-12-20',0,'2026-12-01','admin')")
     lk = {"procs": [{"tpl": bai.code, "steps": []}, {"tpl": k2, "steps": []}], "event": 7}
-    r = gui(login(bai, "sale1"), {"good": ["Ý chung"], "bad": ["Ý riêng"]}, link=lk)
+    r = gui(login(bai, "sale1"), {"good": ["Ý chung"], "fix": ["Ý riêng"]}, link=lk)
     assert r.status_code == 200, r.text
     i1 = rows(r.json()["id"])[0]["id"]
     assert lam(bai, i1, "ack").status_code == 200
@@ -165,7 +165,7 @@ def test_loc_dem_bai_va_y_khong_dem_trung(bai):
     assert login(bai, "sep").get(f"{L}/summary", params={"state": "la"}).status_code == 400
     q = hang(bai, tpl=k2)
     assert (q["total"], q["posts"]) == (1, 1) and {t["code"] for t in q["tpls"]} >= {bai.code, k2}
-    assert hang(bai, dept="KHO")["total"] == 0 and hang(bai, show="free")["total"] == 5 and hang(bai, show="improve")["total"] == 0
+    assert hang(bai, dept="KHO")["total"] == 0 and hang(bai, show="free")["total"] == 2 and hang(bai, show="improve")["total"] == 0
 
 
 def test_dua_bai_cu_vao_xu_ly(env):  # noqa: F811
@@ -294,9 +294,9 @@ def test_nut_theo_quyen_va_trang_thai(tmp_path):
 L().tab='rev';L().d=D({review:2});const S={src:'form',grp:'bad',status:'own',link:null,note:'',reason:'',thread:[],prop:null,dup:null};
 const A=Y(1,{...S,can_edit:false,can_close:false,acts:['ack','ask','improve','dup','reject']}),B=Y(2,{...S,state:'noted',can_edit:true,acts:['approve','ask','dup','reject','reopen','propose']});
 L().r=R([A,B],{viewable:T,posts:1});let h=lsIdea(A);
-dung('ý mới: đủ việc ban đầu',['Ghi nhận','Hỏi lại người gửi…','Đề nghị cải tiến…','Trùng ý khác…','Không áp dụng…'].every(x=>h.includes(x)));dung('chưa cho thêm lưu ý',!h.includes('Thêm lưu ý vào bước…')&&!h.includes('lsPre('));
+dung('ý mới: đủ việc ban đầu',['Duyệt','Hỏi lại người gửi…','Trùng ý khác…','Từ chối…'].every(x=>h.includes(x))&&!h.includes('cải tiến'));dung('chưa cho thêm lưu ý',!h.includes('Thêm lưu ý vào bước…')&&!h.includes('lsPre('));
 h=lsIdea(B);dung('ý đã xét: ba hướng đi tiếp',['Thêm lưu ý vào bước…','Đề nghị sửa quy trình…','Đề nghị tạo quy trình mới…'].every(x=>h.includes(x)));
-lsFm(B).open=true;dung('mở ô chọn bước',lsIdea(B).includes('data-k="step"'));lsFm(A).mode='ask';dung('ô hỏi thêm',lsIdea(A).includes('Bạn muốn hỏi người gửi điều gì?'));
+lsFm(B).open=true;dung('mở ô chọn bước',lsIdea(B).includes('data-k="step"'));lsWhy('ask',[1]);dung('ô hỏi thêm',state.wf.lsWy.act==='ask'&&state.wf.lsWy.items[0].id===1);
 dung('không có quyền thì không có nút',!/evRun|lsUp/.test(lsIdea(Y(3,{...S,can_edit:false,can_close:false,acts:[]}))));
 const P=lsIdea(Y(4,{...S,state:'build',acts:[],ba_only:true,prop:{kind:'edit',label:'Đề nghị sửa quy trình',title:'<img>',body:'b',by:'x',at:'2026-12-24',tpl_name:'Sự kiện',ver:1,ver_now:2,step_no:1,step_name:'Một',status:'wait',status_name:'Chờ tiếp nhận',acts:[],times:[]}}));
 dung('đề nghị cho BA',P.includes('quy trình đã đổi từ lúc đề nghị')&&P.includes('Bài gốc chỉ mở được khi')&&!P.includes('<img>'));""", tmp_path)

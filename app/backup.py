@@ -13,9 +13,9 @@ from . import db
 log = logging.getLogger("backup")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes", "kpi_targets", "tasks", "leads", "teams", "campaign_entries", "campaign_transfers", "user_profiles",
-          "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts",
+          "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts", "event_lessons",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
-          "training_courses", "training_items",
+          "training_courses", "training_items", "fbp_pages", "fbp_people", "fbp_products", "fbp_posts",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",
           "ts_shifts", "ts_people", "ts_days", "ts_holidays", "ts_requests", "ts_reg",
           "cust_profiles", "care_campaigns", "care_members", "care_fb", "care_fb_touch", "care_touch", "ai_brief", "kpi_goals", "kpi_vals", "dept_docs", "kpi_logs", "kpi_board",
@@ -24,16 +24,16 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "wf_templates", "wf_tickets", "wf_log", "wf_files", "pack_scans", "okr_cycles", "okr_objectives", "okr_krs", "okr_checkins", "okr_alignments", "okr_milestones", "okr_approvals", "okr_revisions",
           "okr_comments", "okr_evidence", "okr_support", "okr_reminders", "okr_snapshots", "okr_audit", "okr_delegations", "okr_weekly", "banner_campaigns", "banner_rows", "todo_checks", "kpi_debt_daily", "kpi_day_manual", "kpi_plan", "kpi_close", "kpi_close_log", "push_subs",
           "ls_rounds", "ls_members", "ls_posts", "ls_drafts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges", "ls_replies", "ls_proposals",
-          "ls_shares", "ls_to_event", "ls_useful", "ls_told",
+          "ls_shares", "ls_to_event", "ls_useful", "ls_told", "ls_trash",
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes"]
 
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "debt_remind", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "kpi_total_cfg", "push_vapid", "push_brief_day", "sync_minutes", "gift_sheet_id", "gift_cfg", "gift_alias", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",
                 "work_name_map", "work_recur_from_HCNS", "cn_token", "cn_hook_key", "cn_hook_on", "cn_bot_name", "cn_chat_id",
                 "ai_key", "ai_model", "ai_users", "ai_block", "seller_rules", "ai_limit", "ai_rules", "ts_grace", "post_bosses",
-                "training_page_v1",
+                "training_page_v1", "dangbai_page_v1", "fbp_cfg", "fbp_app", "fbp_user_token", "fbp_planned_day",
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
-                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "rq_roles", "rq_accounts"]
+                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "wf_access_old", "rq_roles", "rq_accounts"]
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.

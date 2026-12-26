@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import config, db, work
-from .main_auth import WF_ACCESS, can, current_user, is_admin as is_root, resolve, roles_list
+from .main_auth import LEVEL_KEEP, LEVEL_PERMS, LEVELS, WF_ACCESS, can, current_user, is_admin as is_root, level_of, resolve, roles_list, set_levels
 
 router = APIRouter(prefix="/api/wf")
 
@@ -992,13 +992,25 @@ def overview(user=Depends(current_user)):
                        for p in ppl]}
 
 
-# ---- Bật / tắt hiệu lực của ô Quy trình ở Phân quyền ----
-def _access_view():
-    """Nếu ô Quy trình có hiệu lực thì ai bị ảnh hưởng: nhóm chưa tích, người đang có phiếu chờ, người mất quyền xem toàn bộ, phạm vi thiếu dữ liệu."""
-    ppl, tps = people(), {t["code"]: t for t in templates()}
-    us = [u for u in (resolve(p["username"]) for p in ppl) if u]
+# ---- Bảng quyền Quy trình / Bài Học (Cài đặt → Phân quyền): xem trước ai bị đổi quyền, cho có hiệu lực, quay lại bảng cũ ----
+WF_OLD = "wf_access_old"     # khoá meta: trang + quyền của mô-đun này ở từng nhóm, chụp ngay trước khi bảng có hiệu lực
+
+
+def _level(key, u):
+    """(mã mức, chữ hiện) thực tế của một tài khoản, đã tính cả lúc bảng chưa có hiệu lực (ai cũng vào được Quy trình)."""
+    v = "none" if key == "wf" and no_page(u) else level_of(key, u["pages"], u["perms"])
+    return v, "Quyền đặt riêng" if v == LEVEL_KEEP else next(n for c, n, _ in LEVELS[key][2] if c == v)
+
+
+def _access_view(plan=None):
+    """Bảng quyền có hiệu lực với các mức trong plan ({mã nhóm: {wf, ls}}; None = giữ mức hiện tại) thì ai bị ảnh hưởng: tài khoản đổi mức,
+    nhóm không vào được, người đang có phiếu chờ, người mất quyền xem toàn bộ, người thiếu phòng / team."""
+    ppl, tps, plan = people(), {t["code"]: t for t in templates()}, plan or {}
+    now = [u for u in (resolve(p["username"]) for p in ppl) if u]
     roles = roles_list()
-    ticked = {r["code"] for r in roles if r["code"] == "admin" or "workflow" in r["pages"]}
+    new = {r["code"]: set_levels(r["pages"], r["perms"], plan.get(r["code"]) or {}) for r in roles if r["code"] != "admin"}
+    us = [{**u, "wf_strict": True, **({"pages": new[u["role"]][0], "perms": new[u["role"]][1]} if u["role"] in new else {})} for u in now]
+    ticked = {r["code"] for r in roles if r["code"] == "admin" or "workflow" in new[r["code"]][0]}
     out = [u for u in us if u["role"] not in ticked]
     busy = {}
     if out:
@@ -1013,11 +1025,46 @@ def _access_view():
         if r["code"] not in ticked:
             groups.append({"code": r["code"], "name": r["name"], "users": len(L),
                            "busy": [{"name": u["display_name"], "n": busy[u["username"]]} for u in L if u["username"] in busy]})
+    rank = {"none": 0, "work": 1, "give": 1, "dept": 2, "design": 2, "manage": 3, "all": 3}
+    changes = {}
+    for a, b in zip(now, us):
+        for key in LEVELS if not is_root(a) else ():
+            (x, xn), (y, yn) = _level(key, a), _level(key, b)
+            if x != y:
+                d = rank[y] - rank[x] if x in rank and y in rank else 0
+                changes.setdefault((a["role_name"], LEVELS[key][0], xn, yn, (d > 0) - (d < 0)), []).append(a["display_name"])
     boss = [u["display_name"] for u in us if u["role"] in ticked and (u["dept"] or "").upper() == BOSS and not can(u, "wf_view_all") and not is_manager(u)]
     lack = [{"name": u["display_name"], "need": "team"} for u in us if not team_users(u) and (view_level(u) == "team" or can(u, "lesson_view_team") and not is_root(u))] + \
            [{"name": u["display_name"], "need": "phòng"} for u in us if not u["dept"] and not is_root(u) and
             (view_level(u) == "dept" or any(can(u, k) for k in ("lesson_view_dept", "lesson_round_dept", "lesson_manage")))]
-    return {"on": db.get_meta(WF_ACCESS) == "on", "groups": groups, "blocked": len(out), "boss": boss, "lack": lack}
+    return {"on": db.get_meta(WF_ACCESS) == "on", "groups": groups, "blocked": len(out), "boss": boss, "lack": lack,
+            "changes": [{"group": k[0], "part": k[1], "from": k[2], "to": k[3], "dir": k[4], "users": v} for k, v in changes.items()]}
+
+
+def access_keep(con):
+    """Cho bảng quyền có hiệu lực, trong giao dịch của bên gọi; chụp lại quyền đang có để quay lại được. Đang có hiệu lực rồi thì thôi."""
+    if (con.execute("SELECT value FROM meta WHERE key=?", (WF_ACCESS,)).fetchone() or {"value": ""})["value"] == "on":
+        return
+    mod = set().union(*LEVEL_PERMS.values())
+    old = {r["code"]: {"page": "workflow" in json.loads(r["pages"] or "[]"), "perms": [p for p in json.loads(r["perms"] or "[]") if p in mod]}
+           for r in con.execute("SELECT code, pages, perms FROM roles WHERE code<>'admin'").fetchall()}
+    con.executemany("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [(WF_OLD, json.dumps(old)), (WF_ACCESS, "on")])
+
+
+def _access_back(con):
+    """Quay lại bảng cũ: chỉ trả lại trang và quyền của Quy trình / Bài Học, phần khác của nhóm giữ nguyên; nhóm tạo sau đó không đổi."""
+    r = con.execute("SELECT value FROM meta WHERE key=?", (WF_OLD,)).fetchone()
+    mod = set().union(*LEVEL_PERMS.values())
+    for code, o in json.loads(r["value"] if r and r["value"] else "{}").items():
+        x = con.execute("SELECT pages, perms FROM roles WHERE code=?", (code,)).fetchone()
+        if x:
+            pages, perms = json.loads(x["pages"] or "[]"), json.loads(x["perms"] or "[]")
+            if ("workflow" in pages) != o["page"]:
+                pages = [p for p in pages if p != "workflow"] + (["workflow"] if o["page"] else [])
+            if {p for p in perms if p in mod} != set(o["perms"]):
+                perms = [p for p in perms if p not in mod] + o["perms"]
+            con.execute("UPDATE roles SET pages=?, perms=? WHERE code=?", (json.dumps(pages), json.dumps(perms), code))
+    con.executemany("INSERT INTO meta(key,value) VALUES(?,'') ON CONFLICT(key) DO UPDATE SET value=''", [(WF_OLD,), (WF_ACCESS,)])
 
 
 @router.get("/access")
@@ -1027,9 +1074,20 @@ def access(user=Depends(current_user)):
     return _access_view()
 
 
+@router.post("/access/preview")
+def access_preview(body: dict, user=Depends(current_user)):
+    """Xem trước, không lưu gì. levels: {mã nhóm: {wf, ls}} đang chọn trên bảng."""
+    if not is_root(user):
+        raise HTTPException(403, "Chỉ quản trị xem được phần này")
+    lv = body.get("levels")
+    if not isinstance(lv, dict) or not all(isinstance(v, dict) for v in lv.values()):
+        raise HTTPException(400, "Thiếu các mức đang chọn")
+    return _access_view(lv)
+
+
 @router.post("/access")
 def access_set(body: dict, user=Depends(current_user)):
-    """Bật (on=true) hoặc quay lại cách cũ (on=false). Không đổi ô tích hay quyền của nhóm nào nên quay lại là đúng như trước."""
+    """Bật (on=true) giữ nguyên mức của các nhóm, hoặc quay lại bảng cũ (on=false): trả đúng quyền Quy trình / Bài Học như trước khi bật."""
     if not is_root(user):
         raise HTTPException(403, "Chỉ quản trị đổi được phần này")
     on = body.get("on")
@@ -1037,8 +1095,10 @@ def access_set(body: dict, user=Depends(current_user)):
         raise HTTPException(400, "Chọn bật hoặc tắt")
     v = _access_view()
     if on and v["blocked"] and body.get("confirm") is not True:
-        raise HTTPException(409, f"Còn {v['blocked']} tài khoản thuộc nhóm chưa tích Quy trình, bật lên thì họ không vào được. Tích ô cho nhóm đó hoặc xác nhận")
-    db.set_meta(WF_ACCESS, "on" if on else "")
+        raise HTTPException(409, f"Còn {v['blocked']} tài khoản thuộc nhóm đang để Không vào, bật lên thì họ không vào được Quy trình. Chọn mức khác cho nhóm đó hoặc xác nhận")
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        (access_keep if on else _access_back)(con)
     _pcache.clear()
     return {"ok": True, "on": on}
 

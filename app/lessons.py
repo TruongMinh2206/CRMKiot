@@ -10,7 +10,7 @@
     lưu hoặc gửi bằng rev cũ thì máy chủ không ghi đè mà trả bản đang có (conflict) để người viết chọn.
   - Liên kết (cột `link`, app/lessons_link.py): bài liên quan quy trình / bước, sự kiện, công việc chung nào; không bắt buộc.
 
-Bài gửi giữ nguyên văn: không có API sửa / xoá, không cắt bớt chữ. Gửi trùng (cùng người, cùng chỗ, cùng nội dung) chỉ giữ một bài.
+Bài gửi giữ nguyên văn: không có API sửa, không cắt bớt chữ; chỉ bài đã bị từ chối mới xoá được (app/lessons_trash.py). Gửi trùng (cùng người, cùng chỗ, cùng nội dung) chỉ giữ một bài.
 Góp ý chỉ được lưu lại; không tự đưa vào hướng dẫn của bước. Không dùng chung với events.lessons (bài học chung của sự kiện).
 
 Quyền (kiểm ở máy chủ), xem và thao tác tách riêng; ai cũng gửi được bài và xem được bài của mình:
@@ -468,19 +468,57 @@ def remind(now=None):
 
 @router.get("/summary")
 def summary(show: str = "", dept: str = "", tpl: str = "", event: str = "", state: str = "", xet: str = "", user=Depends(current_user)):
-    """xet: 'todo' = bài còn ý chờ xét hoặc chưa tách ý, 'done' = đã xét xong. `views` đếm bài của từng nhóm sau các bộ lọc khác."""
-    if xet not in ("", "todo", "done"):
+    """xet: 'todo' = bài chưa xét xong (gồm bài đang chờ người gửi trả lời), 'ok' = đã duyệt hoặc đã đọc, 'no' = từ chối. `views` đếm bài của từng
+    mục sau các bộ lọc khác; bài vừa có ý được duyệt vừa có ý bị từ chối thì nằm ở cả 'ok' và 'no'.
+    Với 'ok', `groups` gộp ý của mọi bài theo sự kiện, không có sự kiện thì theo đợt. Với 'no', `refused` là các ý bị từ chối theo từng bài,
+    `trash` là bài đã xoá còn khôi phục được (chỉ người được xoá). 'done' = 'ok', cho trang mở từ bản CRM trước."""
+    xet = "ok" if xet == "done" else xet
+    if xet not in ("", "todo", "ok", "no"):
         raise HTTPException(400, "Bộ lọc không hợp lệ")
-    r = collect(show, dept, user, tpl, event, state)
-    todo = [p for p in r["posts"] if p["todo"]]
-    L = r["posts"] if not xet else [p for p in r["posts"] if p["todo"] == (xet == "todo")]
-    return {**r, "posts": L[:MAX_ROWS], "total": len(L), "views": {"todo": len(todo), "done": len(r["posts"]) - len(todo), "": len(r["posts"])}}
+    r = collect(show, dept, user, tpl, event, state, xet)
+    L = [p for p in r["posts"] if not xet or xet in p["tabs"]]
+    return {**r, "posts": L[:MAX_ROWS], "total": len(L), "views": {"": len(r["posts"]), **{k: sum(k in p["tabs"] for p in r["posts"]) for k in ("todo", "ok", "no")}}}
 
 
-def collect(show, dept, user, tpl="", event="", state=""):
+def _where(see, p):
+    """Bài thuộc sự kiện nào, không có thì đợt nào: (khoá, tên). Tên sự kiện chỉ khi người xem được biết."""
+    from . import lessons_share
+    eid, ev = lessons_share.event_id(p), refs(see, p)[1]
+    return (f"e{eid}", ev[eid]) if eid in ev else (f"r{p['round_id']}", p["round_title"] or "Đợt góp bài học") if p["round_id"] else ("", "")
+
+
+def _groups(rows, hits, see):
+    """Mục Đã duyệt: ý của các bài đã xét, gộp theo sự kiện / đợt, không gồm ý bị từ chối. Ý trùng nhập vào ý gốc cùng nhóm.
+    rows: bài, mới nhất trước; hits: {số bài: [(trạng thái, ý)]}. label chỉ có khi ý chưa phải là ý được duyệt (trùng ý ở nhóm khác…)."""
+    from . import lessons_review, lessons_share
+    out, into = {}, {r["idea_id"]: r["into_id"] for r in db.rows("SELECT * FROM ls_merges")}
+    for p in rows:
+        key, name = _where(see, p)
+        g = out.setdefault(key, {"key": key, "name": name or "Khác", "who": set(), "ideas": []})
+        g["who"].add(p["username"])
+        base = {"post_id": p["id"], "who": {p["username"]: p["name"]}}
+        for b, r in hits[p["id"]]:
+            if r["refused"]:
+                continue
+            ok = b in lessons_share.KEPT or b == "stale"
+            g["ideas"].append({**base, "who": dict(base["who"]), "id": r["id"], "grp": r["grp"] or "", "text": r["quote"], "dup": into.get(r["id"]) if b == "dup" else None,
+                               "label": None if ok or r["grp"] in ("good", "bad") else lessons_review.STATES[b]})
+        if not hits[p["id"]]:                    # bài không có ý cụ thể vẫn phải thấy
+            g["ideas"].append({**base, "id": 0, "grp": "", "text": p["body"], "dup": None, "label": None})
+    for g in out.values():
+        by = {x["id"]: x for x in g["ideas"]}
+        for x in g["ideas"]:
+            if x["dup"] in by:
+                by[x["dup"]]["who"].update(x["who"])
+        g["people"] = len(g.pop("who"))
+        g["ideas"] = [{**{k: x[k] for k in ("id", "post_id", "grp", "text", "label")}, "by": list(x["who"].values())} for x in g["ideas"] if x["dup"] not in by]
+    return sorted(out.values(), key=lambda g: g["key"] == "")      # nhóm Khác nằm cuối
+
+
+def collect(show, dept, user, tpl="", event="", state="", tab=""):
     """Tổng hợp trong phạm vi được xem. show: '' = tất cả, 'free' = tự nguyện, 'improve' = góp ý cải tiến, hoặc số của một đợt.
     tpl / event / state lọc thêm bài và ý: `total` đếm BÀI, `ideas_n` đếm Ý, mỗi bài và mỗi ý tính một lần dù gắn nhiều quy trình."""
-    from . import lessons_review     # lessons_review dùng lại lessons nên nạp ở đây
+    from . import lessons_review, lessons_trash     # hai mô-đun này dùng lại lessons nên nạp ở đây
     if state and state != "none" and state not in lessons_review.STATES:
         raise HTTPException(400, "Bộ lọc không hợp lệ")
     scope, adm, me, rsc = _scope(user), _admin_tpls(user), user["username"], _round_scope(user)
@@ -526,7 +564,7 @@ def collect(show, dept, user, tpl="", event="", state=""):
         sorted({d for d in scope if d[0] != "@"} | {x["dept"] for x in (*rows, *mem) if x["dept"]})
     tpls = lessons_review._all_tpls()
     see, idx = lessons_link.Viewer(user, tpls), lessons_review.index(tpls)
-    seen_t, seen_e, keep, n_ideas, cnt, got = {}, {}, [], {}, {}, []
+    seen_t, seen_e, keep, n_ideas, cnt, got, hits = {}, {}, [], {}, {}, [], {}
     for p in rows:
         t0, ev = refs(see, p)
         mine_ = [(b, refs(see, p, c)[0], r) for r, b, c in idx.get(p["id"], [])]
@@ -538,20 +576,31 @@ def collect(show, dept, user, tpl="", event="", state=""):
         if event and event not in {str(k) for k in ev} or not L and (tpl and tpl not in t0 or state == "none" and mine_ or state not in ("", "none")):
             continue
         keep.append(p)
+        hits[p["id"]] = hit
         got += [r for _, r in hit]
         n_ideas[p["id"]] = {b: L.count(b) for b in lessons_review.STATES if b in L}
         for b in L:
             cnt[b] = cnt.get(b, 0) + 1
     rows = keep
-    posts = _posts(rows, tpls, user)
+    posts, seen = _posts(rows, tpls, user), lessons_review.told()
     done = {r["post_id"]: r["n"] for r in db.rows("SELECT post_id, (SELECT COUNT(*) FROM ls_ideas i WHERE i.post_id=a.post_id) n FROM ls_ai a WHERE status='done'")}
     for p in posts:
         p["ideas"] = len(idx[p["id"]]) if p["id"] in idx else done.get(p["id"])       # số ý của bài; None = bài cũ chưa tách thành ý
         p["states"] = n_ideas[p["id"]]               # số ý theo trạng thái, chỉ tính ý khớp bộ lọc
         B = [b for _, b, _ in idx.get(p["id"], [])]
         p["left"], p["asks"] = B.count("pending"), B.count("ask")
-        p["todo"] = p["ideas"] is None or p["left"] > 0
+        p["unread"] = lessons_review.unread(B, p["id"], seen)
+        p["todo"] = p["ideas"] is None or p["left"] > 0 or p["unread"]
+        must, hit = [r for r, b, _ in idx.get(p["id"], []) if b != "read"], [r["refused"] for _, r in hits[p["id"]]]
+        p["no"], p["ok"] = bool(must) and all(r["refused"] for r in must), any(not r["refused"] for r in must)
+        p["tabs"] = ["todo"] if p["todo"] or p["asks"] else ["no"] if p["no"] else [k for k, on in (("ok", not all(hit) or not hit), ("no", any(hit))) if on]
+    in_ = {p["id"] for p in posts if tab in p["tabs"]}
+    shown = [p for p in rows if p["id"] in in_]
+    whole = {p["id"] for p in posts if p["no"]}
     return {"rounds": rounds, "round": cur, "members": members, "posts": posts, "total": len(rows), "ideas_n": sum(cnt.values()), "res": lessons_review.results(tpls, got),
             "states": [{"key": k, "name": n, "n": cnt.get(k, 0)} for k, n in lessons_review.STATES.items()], "tpls": _opts(seen_t), "events": _opts(seen_e),
             "depts": [d for d in depts if d], "improve_only": scope == set() and rsc == set(),
+            "groups": _groups(shown, hits, see) if tab == "ok" else None,
+            "refused": lessons_trash.refused(user, shown[:MAX_ROWS], hits, see, tpls, whole) if tab == "no" else None,
+            "trash": lessons_trash.listing() if tab == "no" and lessons_trash.allowed(user) else [],
             "read": scope != set() or bool(adm)}          # False: chỉ tạo đợt, thấy tiến độ gửi nhưng không đọc bài

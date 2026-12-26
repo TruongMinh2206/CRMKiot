@@ -34,9 +34,13 @@ from .main_auth import current_user
 router = APIRouter(prefix="/api/wf/lessons")
 
 NOTE_LEN, REASON_LEN, MAX_ROWS = 500, 1000, 100
-STATES = {"pending": "Chờ xét", "ask": "Chờ bổ sung", "noted": "Đã ghi nhận", "improve": "Đề nghị cải tiến", "stale": "Cần xác minh lại", "build": "Chờ BA xử lý",
+STATES = {"pending": "Chờ duyệt", "read": "Để đọc", "ask": "Chờ bổ sung", "noted": "Đã duyệt", "improve": "Đề nghị cải tiến", "stale": "Cần xác minh lại", "build": "Chờ BA xử lý",
           "done": "BA đã hoàn thành", "declined": "BA từ chối",
-          "approved": "Đã duyệt", "merged": "Đã gộp", "dup": "Trùng ý khác", "rejected": "Không áp dụng"}
+          "approved": "Đang áp dụng", "merged": "Đã gộp", "dup": "Trùng ý khác", "rejected": "Từ chối"}
+# read: không phải trạng thái lưu trong ls_ideas mà suy ra từ pending (lessons_form.READ); chỉ Đề xuất, và ý không thuộc nhóm nào, mới phải xét
+# NO: ý bị từ chối, kể cả ý trùng với một ý đã bị từ chối
+NO = """i.state='rejected' OR i.state='dup' AND EXISTS(SELECT 1 FROM ls_merges m JOIN ls_ideas o ON o.id=m.into_id WHERE m.idea_id=i.id AND o.state='rejected')"""
+IDEAS = f"SELECT i.*, ({lessons_form.READ}) rd, ({NO}) refused FROM ls_ideas i"
 OPEN = ("pending", "noted", "improve")               # chưa có kết quả cuối
 SEEN = ("noted", "improve")                          # đã xét, đi tiếp được
 KINDS = {"edit": "Đề nghị sửa quy trình", "new": "Đề nghị tạo quy trình mới"}
@@ -199,7 +203,7 @@ def results(tpls, ideas):
     Đề nghị đã đóng mà chưa áp dụng đếm riêng (ba_closed). Ý gộp / trùng không đếm thêm."""
     notes, props = _by_all("ls_notes"), _by_all("ls_proposals")
     n = lambda f: sum(bool(f(r)) for r in ideas)  # noqa: E731
-    return {"wait": n(lambda r: r["state"] == "pending"), "ask": n(lambda r: r["state"] == "ask"), "ba": n(lambda r: r["state"] == "build"),
+    return {"wait": n(lambda r: r["state"] == "pending" and not r["rd"]), "ask": n(lambda r: r["state"] == "ask"), "ba": n(lambda r: r["state"] == "build"),
             "notes": n(lambda r: r["state"] == "approved" and _live(tpls, notes.get(r["id"]))), "stale": n(lambda r: _bucket(r, notes.get(r["id"]), tpls) == "stale"),
             "ba_applied": n(lambda r: r["state"] == "done" and real(tpls, props.get(r["id"]))),
             "ba_closed": n(lambda r: r["state"] == "done" and not real(tpls, props.get(r["id"])))}
@@ -222,6 +226,7 @@ def _shown(ac, js):
 def cards(rows, posts, ac):
     """Các ý để hiển thị: đề xuất gốc của AI, bản nháp, kết quả và người đang xem được làm gì. rows: ls_ideas; posts: {id: bài}."""
     ids = [r["id"] for r in rows]
+    rd = {r["id"] for r in db.rows(f"SELECT i.id FROM ls_ideas i WHERE i.id IN ({','.join('?' * len(ids))}) AND {lessons_form.READ}", tuple(ids))} if ids else set()
     rvs, notes, names, logs = _by("ls_reviews", ids), _by("ls_notes", ids), workflow._names(), {}
     if ids:
         for a in db.rows(f"SELECT * FROM ls_audit WHERE idea_id IN ({','.join('?' * len(ids))}) ORDER BY id", tuple(ids)):
@@ -245,7 +250,7 @@ def cards(rows, posts, ac):
             out.append(_ba_card(ac, r, rv, prop, names, logs.get(r["id"], [])))
             continue
         x, mine = lessons_ai._idea(r, ac.tpls, ac.user), ac.manage(post)
-        x.update(post_id=r["post_id"], rev=rv["rev"] if rv else 0, can_edit=ac.edit(post, cur), can_close=ac.close(post, cur), hidden=False,
+        x.update(post_id=r["post_id"], read=r["id"] in rd, look=r["src"] == "form" and r["grp"] in ("good", "bad"), rev=rv["rev"] if rv else 0, can_edit=ac.edit(post, cur), can_close=ac.close(post, cur), hidden=False,
                  draft=None, applied=None, reason_out=None, history=[], thread=[], prop=None, dup=None, acts=[], share=None, can_share=False, event=None,
                  ok_at=next((a["at"] for a in reversed(logs.get(r["id"], [])) if a["action"] in ("approve", "verify")), None))
         tp = ac.tpls.get(cur)
@@ -261,6 +266,8 @@ def cards(rows, posts, ac):
             x["reason_out"] = rv["reason"]
         x["thread"], x["prop"] = thread.get(r["id"], []), _prop(ac, prop, names) if prop else None
         x["acts"] = [a for a in ACTS if _can(ac, a, r, post, cur, prop) and _fit(a, r, note, ac.tpls, prop)]
+        if x["read"]:                                          # Làm tốt / Chưa tốt chỉ để đọc
+            x["acts"] = []
         marks.add(x, r, post, mine)
         if r["id"] in dups:
             o = orig.get(dups[r["id"]])
@@ -327,14 +334,24 @@ def _targets_for(ac):
 
 
 def _bucket(r, note, tpls):
-    return "stale" if r["state"] == "approved" and note and note["active"] and _stale(tpls, note) else r["state"]
+    return "stale" if r["state"] == "approved" and note and note["active"] and _stale(tpls, note) else "read" if r["rd"] else r["state"]
+
+
+def told():
+    """Các bài đã báo người gửi là đã xem."""
+    return {r["post_id"] for r in db.rows("SELECT post_id FROM ls_told")}
+
+
+def unread(buckets, pid, seen):
+    """Bài không có ý nào phải xét: chờ người quản lý đọc rồi bấm Đã đọc."""
+    return bool(buckets) and pid not in seen and all(b == "read" for b in buckets)
 
 
 def index(tpls):
     """Mọi ý theo bài: {số bài: [(ý, nhóm trạng thái, quy trình đang gắn)]}. Người gọi tự lọc bài theo quyền."""
     posts = {p["id"]: p for p in db.rows("SELECT id, kind, tpl FROM ls_posts")}
     rvs, notes, out = _by_all("ls_reviews"), _by_all("ls_notes"), {}
-    for r in db.rows("SELECT * FROM ls_ideas ORDER BY post_id, no"):
+    for r in db.rows(IDEAS + " ORDER BY i.post_id, i.no"):
         if r["post_id"] in posts:
             n = notes.get(r["id"])
             out.setdefault(r["post_id"], []).append((r, _bucket(r, n, tpls), _cur(r, rvs.get(r["id"]), n, posts[r["post_id"]])))
@@ -350,7 +367,7 @@ def _queue(ac, view=False):
     [(ý, bài, nhóm trạng thái, quy trình đích)]."""
     if not ac.any and ac.scope == set():
         return [], {}
-    rows = db.rows("SELECT * FROM ls_ideas ORDER BY post_id DESC, no")
+    rows = db.rows(IDEAS + " ORDER BY i.post_id DESC, i.no")
     posts = {p["id"]: p for p in db.rows(lessons.POST_SQL + " WHERE p.id IN (SELECT post_id FROM ls_ideas)")}
     rvs, notes, props = (_by_all(t) for t in ("ls_reviews", "ls_notes", "ls_proposals"))
     out = []
@@ -372,12 +389,15 @@ def work(user):
     ba = sum(b == "stale" and c in ac.adm or b == "build" and r["id"] in props and ac.ba(props[r["id"]]) and
              ((props[r["id"]]["status"] or "wait") == "wait" or props[r["id"]]["owner"] == user["username"] and props[r["id"]]["status"] != "hold")
              for r, _, b, c in Q)
-    wait = [p["id"] for _, p, b, _ in Q if b == "pending"]
-    return len(wait) + ba, len(set(wait)) + len(_raw(ac)), ba if ac.adm or ac.new or ac.mgr else None
+    wait, by, seen = [p["id"] for _, p, b, _ in Q if b == "pending"], {}, told()
+    for _, p, b, _ in Q:
+        by.setdefault(p["id"], []).append(b)
+    new = sum(unread(B, pid, seen) for pid, B in by.items())
+    return len(wait) + new + ba, len(set(wait)) + new + len(_raw(ac)), ba if ac.adm or ac.new or ac.mgr else None
 
 
 def badge(user):
-    """Số trên menu: ideas = số ý; lswait = số bài còn ý chờ xét + số đề nghị chờ BA, bằng tổng hai con số ở mục Bài gửi và Đề nghị quy trình.
+    """Số trên menu: ideas = số ý; lswait = số bài còn ý chờ xét + số đề nghị chờ BA, bằng tổng hai con số trên tab Bài gửi và Đề nghị quy trình.
     Trang mở từ bản CRM trước vẫn đọc ideas."""
     n, posts, ba = work(user)
     return {"ideas": n, "lswait": None if n is None else posts + (ba or 0)}
@@ -600,7 +620,7 @@ def _dup_into(con, ac, idea, body):
     if o["state"] in ("dup", "merged"):
         raise HTTPException(409, "Ý đó cũng đã được đánh dấu trùng. Chọn ý gốc của nó")
     if con.execute("SELECT 1 FROM ls_merges WHERE into_id=?", (iid,)).fetchone():
-        raise HTTPException(409, "Đang có ý khác trùng với ý này nên ý này là ý gốc. Đánh dấu ngược lại, hoặc đưa các ý kia về chờ xét trước")
+        raise HTTPException(409, "Đang có ý khác trùng với ý này nên ý này là ý gốc. Đánh dấu ngược lại, hoặc đưa các ý kia về chờ duyệt trước")
     return {"id": into, "issue": o["issue"], "quote": o["quote"], "post_name": o["name"]}
 
 
@@ -667,6 +687,7 @@ def _log(con, iid, who, now, action, before, after, reason=""):
 def decide(iid: int, body: dict, user=Depends(current_user), request: Request = None):
     """Xử lý ban đầu: ack (ghi nhận) | ask (hỏi thêm người gửi) | improve (đề nghị cải tiến) | dup (trùng ý into) | reject (không áp dụng) | reopen.
     Đi tiếp từ ý đã xét: propose (kind edit / new, chờ BA). Duyệt thành lưu ý: draft | approve | reject | build | reopen | verify (xác minh lại lưu ý) | stop (ngừng áp dụng) | merge (gộp vào lưu ý của ý into).
+    ack kèm event = true, task (số việc, trống = chung): đưa luôn vào giải pháp của sự kiện mà bài gắn với, cùng câu chữ text.
     ack kèm share = true, text: chia sẻ luôn câu chữ đó ở Thư viện; chữ có vẻ còn thông tin riêng thì chưa lưu mà trả found, gửi lại kèm pii_ok.
     dry = true với approve / verify / merge / dup / propose: chỉ kiểm tra và trả nội dung xem trước, không lưu."""
     with db.cursor() as con:
@@ -676,18 +697,48 @@ def decide(iid: int, body: dict, user=Depends(current_user), request: Request = 
 
 @router.post("/posts/{pid}/ack")
 def ack_all(pid: int, body: dict, user=Depends(current_user), request: Request = None):
-    """Ghi nhận nhiều ý của một bài trong một lượt: items = [{id, rev, share, text}]. Một ý không được thì không ghi ý nào."""
+    """Ghi nhận nhiều ý của một bài trong một lượt: items = [{id, rev, share, text}]."""
+    return _many(pid, "ack", body, user, request)
+
+
+@router.post("/posts/{pid}/reject")
+def reject_all(pid: int, body: dict, user=Depends(current_user), request: Request = None):
+    """Không áp dụng nhiều ý của một bài với cùng lý do và phản hồi: items = [{id, rev}], reason, reply."""
+    return _many(pid, "reject", body, user, request)
+
+
+@router.post("/posts/{pid}/reopen")
+def reopen_all(pid: int, body: dict, user=Depends(current_user), request: Request = None):
+    """Đưa nhiều ý của một bài về chờ duyệt: items = [{id, rev}]."""
+    return _many(pid, "reopen", body, user, request)
+
+
+@router.post("/posts/{pid}/read")
+def read_post(pid: int, request: Request, user=Depends(current_user)):
+    """Bài chỉ có điểm tốt / chưa tốt: đánh dấu đã đọc và báo người gửi một lần."""
+    post = lessons_ai._post(pid, user, act=True)
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute(f"SELECT COUNT(*) n FROM ls_ideas i WHERE i.post_id=? AND NOT ({lessons_form.READ})", (pid,)).fetchone()["n"]:
+            raise HTTPException(409, "Bài này còn ý chờ duyệt. Tải lại để xem")
+        if con.execute("INSERT OR IGNORE INTO ls_told(post_id,n,at) VALUES(?,0,?)", (pid, lessons._now())).rowcount:
+            lessons_share.note_sender(request, post, user["username"], "Bài học bạn gửi đã được xem")
+    return {"ok": True}
+
+
+def _many(pid, act, body, user, request):
+    """Xử lý nhiều ý của một bài. Một ý không được thì không ghi ý nào."""
     lessons_ai._post(pid, user, act=True)
     items = body.get("items")
     if not isinstance(items, list) or not items or len(items) > 100 or not all(isinstance(x, dict) and type(x.get("id")) is int for x in items):
-        raise HTTPException(400, "Chọn ít nhất một ý để ghi nhận")
+        raise HTTPException(400, "Chọn ít nhất một ý")
+    same = {k: body.get(k) for k in ("pii_ok", "reason", "reply")}
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
         have = {r["id"] for r in con.execute("SELECT id FROM ls_ideas WHERE post_id=?", (pid,))}
         if {x["id"] for x in items} - have:
             raise HTTPException(400, "Có ý không thuộc bài này")
-        found = {str(x["id"]): r["found"] for x in items
-                 if (r := _decide(con, x["id"], {**x, "action": "ack", "pii_ok": body.get("pii_ok")}, user, request)).get("found")}
+        found = {str(x["id"]): r["found"] for x in items if (r := _decide(con, x["id"], {**x, "action": act, **same}, user, request)).get("found")}
         if found:
             con.rollback()                           # còn chữ cần xem lại: chưa ghi nhận ý nào
             request.state.live = None
@@ -701,10 +752,11 @@ def _decide(con, iid, body, user, request):
         raise HTTPException(400, "Thao tác không hợp lệ")
     publish = act in ("approve", "verify")
     text = _str(body, "note", NOTE_LEN, "Nhập lưu ý cho người làm" if publish else "")
-    reason = _str(body, "reason", REASON_LEN, {"reject": "Nhập lý do không áp dụng", "ask": "Nhập điều cần người gửi bổ sung", "build": "Nhập ghi chú cho người xây dựng quy trình",
+    reason = _str(body, "reason", REASON_LEN, {"reject": "Nhập lý do từ chối", "ask": "Nhập điều cần người gửi bổ sung", "build": "Nhập ghi chú cho người xây dựng quy trình",
                                                 "stop": "Nhập lý do ngừng áp dụng"}.get(act, ""))
     reply = _str(body, "reply", REASON_LEN)          # chỉ với reject: phản hồi người gửi đọc được; reason vẫn là ghi chú nội bộ
-    share = _str(body, "text", lessons_share.LEN, "Nhập nội dung chia sẻ") if act == "ack" and body.get("share") is True else ""
+    pub, to_ev = (act == "ack" and body.get(k) is True for k in ("share", "event"))
+    share = _str(body, "text", lessons_share.LEN, "Nhập nội dung chia sẻ") if pub or to_ev else ""
     found = _personal(text or share) if publish or share else []
     who, now = user["username"], lessons._now()
     idea, rv, note, post, fresh = _open(con, iid, body)
@@ -714,7 +766,7 @@ def _decide(con, iid, body, user, request):
         raise HTTPException(403, "Bạn không có quyền xét ý này")
     st = idea["state"]
     if fresh and act == "approve" and st == "pending" and idea["src"]:
-        raise HTTPException(409, "Ghi nhận ý này trước, rồi mới thêm lưu ý vào bước")
+        raise HTTPException(409, "Duyệt ý này trước, rồi mới thêm lưu ý vào bước")
     if fresh and _locked(idea, prop):
         raise HTTPException(409, "BA đã tiếp nhận đề nghị này nên không rút hay đổi được nữa")
     if not fresh or not _fit(act, idea, note, ac.tpls, prop):
@@ -760,10 +812,12 @@ def _decide(con, iid, body, user, request):
         con.execute("DELETE FROM ls_merges WHERE idea_id=?", (iid,))
         con.execute("DELETE FROM ls_proposals WHERE idea_id=?", (iid,))
         con.execute("UPDATE ls_shares SET active=0 WHERE idea_id=?", (iid,))     # ghi nhận lại thì người xét chọn lại có chia sẻ hay không
+        lessons_share.drop_event(con, iid)
     elif act == "ack" and share:
         if found and body.get("pii_ok") is not True:
             return {"ok": False, "found": found}
-        lessons_share.put(con, iid, share, True, who, now)
+        if pub:
+            lessons_share.put(con, iid, share, True, who, now)
     elif act == "stop":
         con.execute("UPDATE ls_notes SET active=0, stopped=?, stopped_by=?, stop_reason=? WHERE idea_id=?", (now, who, reason, iid))
     new = {"draft": st, "approve": "approved", "verify": "approved", "stop": "approved", "reject": "rejected", "build": "build", "reopen": "pending", "merge": "merged",
@@ -781,6 +835,9 @@ def _decide(con, iid, body, user, request):
     if act == "propose":
         after.update(kind=pr["kind"], ptpl=pr["tpl"], title=pr["title"])
     _log(con, iid, who, now, act, before, after, reason)
+    if to_ev:
+        lessons_share.put_event(con, iid, post, share, user, body.get("task"))
+        _log(con, iid, who, now, "event", after, after, share)
     if st in ("pending", "ask") and new not in ("pending", "ask"):
         lessons_share.tell(con, request, post, who)
     if act == "approve":

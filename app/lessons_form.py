@@ -38,6 +38,10 @@ def compose(d):
     return "\n\n".join("\n".join([name, *(f"{i}. {x}" for i, x in enumerate(d[g], 1))]) for g, name in GROUPS if d.get(g))
 
 
+# Ý chỉ để đọc, không phải xét: người gửi viết ở Làm tốt / Chưa tốt và chưa ai xử lý. i = ls_ideas
+READ = """i.state='pending' AND i.src='form' AND i.grp IN ('good','bad')"""
+
+
 def title(text):
     """Dòng tiêu đề của một ý do người gửi viết; chữ đầy đủ vẫn nằm ở trích dẫn."""
     t = " ".join(text.split())

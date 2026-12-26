@@ -17,7 +17,7 @@ import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from . import db, lessons, lessons_ai, lessons_review, lessons_share, workflow
+from . import db, lessons, lessons_ai, lessons_form, lessons_review, lessons_share, workflow
 from .main_auth import current_user
 
 router = APIRouter(prefix="/api/wf/lessons")
@@ -71,12 +71,14 @@ def _join(groups, into):
 # ---------------------------------------------------------------------------
 # Báo cáo đợt
 # ---------------------------------------------------------------------------
-STATES = {**{k: lessons_review.STATES[k] for k in ("pending", "ask", "noted", "improve")}, "approved": "Đang áp dụng",
+STATES = {**{k: lessons_review.STATES[k] for k in ("pending", "read", "ask", "noted", "improve")}, "approved": "Đang áp dụng",
           **{k: lessons_review.STATES[k] for k in ("stale", "merged", "dup", "build", "done", "declined", "rejected")}, "stopped": "Ngừng áp dụng"}
 
 
 def _state(x):
     ap = x["applied"]
+    if x.get("read"):
+        return "read"
     return x["state"] if x["state"] != "approved" or not ap else "stopped" if not ap["active"] else "stale" if ap["target"]["stale"] else "approved"
 
 
@@ -160,15 +162,15 @@ def library(user=Depends(current_user)):
             out[n["idea_id"]].update(x)
             continue
         out[n["idea_id"]] = {"id": n["idea_id"], **x, "at": n["at"][:10], **({"post_id": p["id"]} if p and ac.source(p) else {})}
-    return {"items": lessons_share.useful(user, list(out.values())), "left": lessons_share.left_by_event(ac)}
+    return {"items": lessons_share.useful(user, list(out.values())), "left": lessons_share.left_by_event(ac), "rejected": lessons_share.rejected(user, ac)}
 
 
 # ---------------------------------------------------------------------------
 # Bài của tôi: từng ý đi tới đâu
 # ---------------------------------------------------------------------------
-MINE = {"sent": "Đã gửi", "pending": "Chờ xét", "applied": "Đã áp dụng", "merged": "Đã gộp", "build": "Chờ BA xử lý", "rejected": "Chưa áp dụng",
+MINE = {"sent": "Đã gửi", "pending": "Chờ duyệt", "read": "Đã xem", "applied": "Đã áp dụng", "merged": "Đã gộp", "build": "Chờ BA xử lý", "rejected": "Từ chối",
         "got": "BA đã tiếp nhận", "doing": "BA đang thực hiện", "hold": "BA tạm hoãn", "done": "BA đã xử lý xong", "ba_applied": "Đã áp dụng vào quy trình", "declined": "BA không thực hiện",
-        "ask": "Cần bạn bổ sung", "noted": "Đã ghi nhận", "improve": "Đang đề nghị cải tiến", "dup": "Trùng ý khác",
+        "ask": "Cần bạn bổ sung", "noted": "Đã duyệt", "improve": "Đang đề nghị cải tiến", "dup": "Trùng ý khác",
         "paused": "Tạm ngừng, chờ kiểm tra lại", "stopped": "Ngừng áp dụng"}
 
 
@@ -204,9 +206,10 @@ def my_post(pid: int, user=Depends(current_user)):
     tpls = lessons_review._all_tpls()
     seen = {n["idea_id"] for n in _visible(user, tpls)}
     run, out = db.one("SELECT status FROM ls_ai WHERE post_id=?", (pid,)), []
-    L = db.rows("""SELECT i.id, i.no, i.quote, i.state, i.grp, m.into_id, (SELECT rev FROM ls_reviews v WHERE v.idea_id=i.id) rev
+    L = db.rows(f"""SELECT i.id, i.no, i.quote, i.state, i.grp, ({lessons_form.READ}) rd, m.into_id, (SELECT rev FROM ls_reviews v WHERE v.idea_id=i.id) rev
                    FROM ls_ideas i LEFT JOIN ls_merges m ON m.idea_id=i.id WHERE i.post_id=? ORDER BY i.no""", (pid,))
     props, pub, evs = (lessons_review._by(t, [r["id"] for r in L]) for t in ("ls_proposals", "ls_shares", "ls_to_event"))
+    seen_post = pid in lessons_review.told()
     done = bool(L) or bool(run) and run["status"] == "done"
     for r in L:
         n = db.one("SELECT * FROM ls_notes WHERE idea_id=?", (r["into_id"] or r["id"],)) if r["state"] in ("approved", "merged") else None
@@ -215,6 +218,8 @@ def my_post(pid: int, user=Depends(current_user)):
         p = props.get(r["id"]) if st in lessons_review.BA_STATES else None
         if p and p["status"] and p["status"] != "wait":
             st = "ba_applied" if lessons_review.real(tpls, p) else p["status"]
+        if r["rd"]:                                  # điểm tốt / chưa tốt chỉ để đọc, không có kết quả xét
+            st = "read" if seen_post else "sent"
         x = {"no": r["no"], "quote": r["quote"], "status": st, "label": MINE[st]}
         if p and p["status"] and p["status"] != "wait":
             x["ba"] = _ba_for_sender(user, tpls, p)

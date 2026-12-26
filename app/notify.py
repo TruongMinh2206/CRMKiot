@@ -19,7 +19,7 @@ FIELDS = ("phone", "email", "birth", "address", "bio")
 KEEP_DAYS = 30                       # thông báo giữ 30 ngày (không sao lưu từng lần ghi — chỉ nằm trong bản chụp hằng ngày)
 AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "ls": "#workflow/lessons/mine", "lsr": "#workflow/lessons/rev", "lsp": "#workflow/lessons/sum", "rq": "#request", "ts": "#timesheet",
              "events": "#events?tab=mot-lan", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#banner",
-             "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos"}
+             "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos", "dangbai": "#dangbai"}
 # Hỗ trợ khách, Chiến dịch banner là tab con của trang Sự kiện → Lặp lại: giao diện tự chuyển #pos / #banner tới đúng tab (posGo / bnGo);
 # sự kiện liên phòng ban ở tab Một lần. Khớp UX_LINK trong index.html.
 

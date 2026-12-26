@@ -377,7 +377,7 @@ def detail(pid: int, user=Depends(current_user)):
     ideas = lessons_review.cards(rows, {pid: p}, ac)
     return {"post": lessons._posts([p], ac.tpls, user)[0], "targets": ac.targets(), "viewable": lessons_review.viewable(ac), "mode": mode(), "admin": is_admin(user), "review": ac.manage(p),
             "ai": a and {**{k: a[k] for k in ("status", "at", "done", "error", "dropped")}, "mock": bool(a["mock"])},
-            "ideas": ideas, "todo": sum(i["status"] != "linked" and i["state"] == "pending" for i in ideas)}
+            "unread": lessons_review.unread(["read" if i.get("read") else i["state"] for i in ideas], pid, lessons_review.told()), "ideas": ideas, "todo": sum(i["status"] != "linked" and i["state"] == "pending" for i in ideas)}
 
 
 @router.post("/posts/{pid}/analyze")

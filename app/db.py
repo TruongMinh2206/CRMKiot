@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS ls_shares (idea_id INTEGER PRIMARY KEY, body TEXT, ac
 CREATE TABLE IF NOT EXISTS ls_to_event (idea_id INTEGER PRIMARY KEY, event_id INTEGER, body TEXT, at TEXT, by TEXT);
 CREATE TABLE IF NOT EXISTS ls_useful (idea_id INTEGER, username TEXT, at TEXT, PRIMARY KEY(idea_id, username));
 CREATE TABLE IF NOT EXISTS ls_told (post_id INTEGER PRIMARY KEY, n INTEGER, at TEXT);
+-- Bài bị từ chối đã xoá (app/lessons_trash.py): giữ nguyên vẹn trong data (JSON) để khôi phục trong 30 ngày
+CREATE TABLE IF NOT EXISTS ls_trash (post_id INTEGER PRIMARY KEY, at TEXT, by TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS ls_proposals (
   idea_id INTEGER PRIMARY KEY, kind TEXT, tpl TEXT, tver INTEGER, step_id TEXT, step_name TEXT, title TEXT, body TEXT, at TEXT, by TEXT
 );
@@ -291,6 +293,13 @@ CREATE TABLE IF NOT EXISTS event_tasks (
   done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_event_tasks ON event_tasks(event_id);
+-- Giải pháp đã chốt của sự kiện (from_id trống) và giải pháp mang sang từ sự kiện trước (from_id = dòng gốc, src = tên sự kiện gốc).
+-- task_id = việc áp dụng, trống = chung cả sự kiện; tid, task = mã và chữ của việc lúc gắn, để tìm lại đúng việc ở sự kiện khác
+CREATE TABLE IF NOT EXISTS event_lessons (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, task_id INTEGER, tid TEXT, task TEXT, body TEXT,
+  from_id INTEGER, src TEXT, idea_id INTEGER, at TEXT, by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_event_lessons ON event_lessons(event_id);
 CREATE TABLE IF NOT EXISTS event_budget (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, dept TEXT, item TEXT, planned REAL DEFAULT 0,
   actual REAL DEFAULT 0, note TEXT, updated TEXT, updated_by TEXT
@@ -597,6 +606,21 @@ CREATE TABLE IF NOT EXISTS ai_brief (id INTEGER PRIMARY KEY AUTOINCREMENT, d TEX
 CREATE INDEX IF NOT EXISTS ix_ai_brief ON ai_brief(username, d);
 CREATE TABLE IF NOT EXISTS ai_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, tool TEXT, summary TEXT, method TEXT, path TEXT,
   body TEXT, status TEXT DEFAULT 'pending', result TEXT, created TEXT, done_at TEXT);
+
+-- Đăng bài (app/dangbai.py): fanpage công ty (token page là khoá bí mật, không trả ra giao diện), người đăng bài nhóm,
+-- ghi chú / nhãn sản phẩm cho AI, lịch bài. kind: page = CRM tự đăng fanpage · group = sale tự đăng vào nhóm Facebook
+CREATE TABLE IF NOT EXISTS fbp_pages (page_id TEXT PRIMARY KEY, name TEXT, token TEXT, active INTEGER DEFAULT 0, slots TEXT DEFAULT '09:00,20:00',
+  topic TEXT DEFAULT '', style TEXT DEFAULT '', footer TEXT DEFAULT '', approvers TEXT DEFAULT '', updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS fbp_people (username TEXT PRIMARY KEY, active INTEGER DEFAULT 1, slots TEXT DEFAULT '09:30,15:30', topic TEXT DEFAULT '',
+  signature TEXT DEFAULT '', groups TEXT DEFAULT '', updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS fbp_products (code TEXT PRIMARY KEY, note TEXT DEFAULT '', tags TEXT DEFAULT '', off INTEGER DEFAULT 0,
+  images TEXT DEFAULT '[]', updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS fbp_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, target TEXT, d TEXT, at TEXT, product TEXT DEFAULT '',
+  text TEXT DEFAULT '', images TEXT DEFAULT '[]', status TEXT DEFAULT 'draft', ai INTEGER DEFAULT 0, fb_id TEXT DEFAULT '', link TEXT DEFAULT '',
+  error TEXT DEFAULT '', reminded TEXT DEFAULT '', created TEXT, created_by TEXT, approved TEXT DEFAULT '', approved_by TEXT DEFAULT '',
+  posted TEXT DEFAULT '', updated TEXT DEFAULT '', updated_by TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_fbp_posts_d ON fbp_posts(d);
+CREATE INDEX IF NOT EXISTS ix_fbp_posts_due ON fbp_posts(status, at);
 """
 
 
@@ -647,6 +671,8 @@ def init():
         if "trade_mark" not in pcols:
             con.execute("ALTER TABLE products ADD COLUMN trade_mark TEXT")
             con.execute("DELETE FROM meta WHERE key='trade_mark_filled'")
+        if "images" not in pcols:
+            con.execute("ALTER TABLE products ADD COLUMN images TEXT")         # link ảnh sản phẩm KiotViet (JSON) – trang Đăng bài
         ccols = [r[1] for r in con.execute("PRAGMA table_info(customers)")]
         if "is_boss" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN is_boss INTEGER DEFAULT 0")

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import ai_brief, config, db, files, push, sync, timesheet, work  # noqa: E402
+from app import ai_brief, config, dangbai, db, files, push, sync, timesheet, work  # noqa: E402
 from app.main import app  # noqa: E402
 from app.main_auth import hash_pw  # noqa: E402
 
@@ -46,6 +46,7 @@ def client(tmp_path, monkeypatch, clock):
     monkeypatch.setattr(sync, "reapply_async", lambda: "started")
     monkeypatch.setattr(ai_brief, "start", lambda: None)
     monkeypatch.setattr(push, "start", lambda: None)          # luồng bản tin 8h: không chạy ngầm ghi thông báo vào DB của bài kiểm tra khác
+    monkeypatch.setattr(dangbai, "start", lambda: None)       # vòng Đăng bài: không tự soạn / đăng trong bài kiểm tra
     with TestClient(app) as c:
         yield c
 
