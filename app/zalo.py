@@ -24,6 +24,7 @@ nội dung tin; người được xem mở hội thoại thì CRM lấy nội du
 Khoá đọc / khoá gửi do quản trị dán (meta), không bao giờ trả ra giao diện."""
 import json
 import logging
+import os
 import re
 import threading
 import uuid
@@ -261,11 +262,20 @@ def cfg():
 
 
 def base_url():
-    return (db.get_meta("zl_base_url") or DEFAULT_BASE).rstrip("/")
+    return (db.get_meta("zl_base_url") or os.environ.get("ZL_BASE_URL", "").strip() or DEFAULT_BASE).rstrip("/")
+
+
+def read_key():
+    """Khoá đọc của máy Zalo: quản trị dán ở ⚙ Cài đặt, hoặc đặt sẵn biến môi trường ZL_READ_KEY trên máy chủ (không hiện ra giao diện)."""
+    return db.get_meta("zl_read_key") or os.environ.get("ZL_READ_KEY", "").strip() or None
+
+
+def send_key():
+    return db.get_meta("zl_send_key") or os.environ.get("ZL_SEND_KEY", "").strip() or None
 
 
 def configured():
-    return bool(db.get_meta("zl_read_key"))
+    return bool(read_key())
 
 
 # ---------------------------------------------------------------------------
@@ -310,13 +320,13 @@ def _call(method, path, key, params=None, body=None, timeout=30, raw=False):
 
 
 def _get(path, params=None, timeout=30):
-    return _call("GET", path, db.get_meta("zl_read_key"), params={k: v for k, v in (params or {}).items() if v is not None}, timeout=timeout)
+    return _call("GET", path, read_key(), params={k: v for k, v in (params or {}).items() if v is not None}, timeout=timeout)
 
 
 def _post(path, body, timeout=120, raw=False):
     if config.TEST_MODE:
         raise EngineError("Bản thử: không gửi lệnh sang máy Zalo (không đăng nhóm, không quét QR)")
-    return _call("POST", path, db.get_meta("zl_send_key"), body=body, timeout=timeout, raw=raw)
+    return _call("POST", path, send_key(), body=body, timeout=timeout, raw=raw)
 
 
 # ---------------------------------------------------------------------------
@@ -1536,8 +1546,8 @@ def setup_get(user=Depends(current_user)):
             health = {k: h.get(k) for k in ("ok", "version", "monitorOnly", "groupPostEnabled", "accounts")}
         except EngineError as e:
             health = {"ok": False, "error": str(e)[:300]}
-    return {"cfg": cfg(), "defaults": DEFAULT_CFG, "base_url": base_url(), "has_read": bool(db.get_meta("zl_read_key")),
-            "has_send": bool(db.get_meta("zl_send_key")), "accounts": out, "users": cand, "engine": _engine_state(), "admin": is_admin(user),
+    return {"cfg": cfg(), "defaults": DEFAULT_CFG, "base_url": base_url(), "has_read": bool(read_key()),
+            "has_send": bool(send_key()), "accounts": out, "users": cand, "engine": _engine_state(), "admin": is_admin(user),
             "closed_to": db.get_meta("zl_closed_to") or "", "health": health, "skip_types": SKIP_TYPES, "min_key": MIN_KEY}
 
 
@@ -1823,7 +1833,7 @@ def _post_images(images):
 @post_router.get("")
 def post_home(user=Depends(current_user)):
     c = cfg()
-    return {"on": bool(c["post_on"]) and bool(db.get_meta("zl_send_key")), "configured": configured(), "test_mode": config.TEST_MODE,
+    return {"on": bool(c["post_on"]) and bool(send_key()), "configured": configured(), "test_mode": config.TEST_MODE,
             "cap": c["post_cap"], "max_groups": c["post_max_groups"], "gap": c["post_gap"],
             "nicks": [{"account_id": a["account_id"], "name": a["name"], "status": a["status"], "sale": a["sale"], "username": a["username"]}
                       for a in sorted(_usable(user).values(), key=lambda x: (x["name"] or "").lower())]}

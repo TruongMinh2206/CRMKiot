@@ -7006,6 +7006,7 @@ function zsOpenConv(acc,conv){const S=zsS();S.acc=acc;S.conv=conv;S.tab='msg';za
 
 // ---- Tin nhắn: hội thoại của nick trong phạm vi xem; nội dung lấy từ máy Zalo lúc mở ----
 function zsAccs(){return zsS().d.rows.flatMap(r=>r.nicks.map(n=>({...n,sale:r.sale})))}
+const ZS_TYPE={image:'ảnh',photo:'ảnh',sticker:'nhãn dán',gif:'ảnh động',voice:'ghi âm',video:'video',link:'liên kết',file:'tệp',call:'cuộc gọi',reminder:'nhắc hẹn',todo:'việc cần làm',contact_card:'danh thiếp',location:'vị trí',poll:'bình chọn',system:'thông báo'};
 async function zsMsg(){const S=zsS(),b=$('#zsBody');if(!b)return;const A=zsAccs();if(!A.some(a=>a.account_id===S.acc)){S.acc=(A[0]||{}).account_id||'';S.conv=''}
   b.innerHTML=`<p class="tkhelp">Nội dung tin lấy thẳng từ máy Zalo lúc bạn mở, CRM không lưu. Phạm vi xem: sale — nick của mình; trưởng nhóm — nick của team; quản lý / BGĐ — mọi nick (kế toán không có trang này). Danh sách: hội thoại 90 ngày gần nhất.</p>
     ${A.length?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><select class="f" id="zsAcc" onchange="zsS().acc=this.value;zsS().conv='';zsMsg()" aria-label="Nick Zalo">${A.map(a=>`<option value="${esc(a.account_id)}" ${a.account_id===S.acc?'selected':''}>${esc(a.name||a.account_id)}${a.sale?' · '+esc(a.sale):''}</option>`).join('')}</select>
@@ -7013,8 +7014,9 @@ async function zsMsg(){const S=zsS(),b=$('#zsBody');if(!b)return;const A=zsAccs(
     <div class="zsmsg"><div class="card zsconv" id="zsConvs"><div class="empty">Đang tải…</div></div><div class="card zsthr"><div id="zsHead" class="small muted">Chọn một hội thoại</div><div class="zsthread" id="zsThread"></div></div></div>`
     :'<div class="card empty">Chưa có nick Zalo nào trong phạm vi của bạn.</div>'}`;
   if(!A.length)return;
-  try{S.convs=(await api('/zalo/convs?account='+encodeURIComponent(S.acc),{mute:true})).convs}catch(e){const c=$('#zsConvs');if(c)c.innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
-  zsConvDraw();if(S.conv)zsConvOpen(S.conv)}
+  const acc=S.acc;let cv;try{cv=(await api('/zalo/convs?account='+encodeURIComponent(acc),{mute:true})).convs}catch(e){if(zsS().acc!==acc)return;const c=$('#zsConvs');if(c)c.innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
+  if(zsS().acc!==acc)return;   // đã chọn nick khác trong lúc chờ: bỏ danh sách về muộn của nick cũ
+  S.convs=cv;zsConvDraw();if(S.conv)zsConvOpen(S.conv)}
 function zsConvDraw(){const S=zsS(),el=$('#zsConvs');if(!el)return;const q=cbxFold(S.q||'').trim(),L=S.convs.filter(c=>!q||cbxFold(c.name).includes(q));
   el.innerHTML=L.map(c=>`<button class="${c.id===S.conv?'on':''}" onclick="zsConvOpen('${esc(c.id)}')"><b>${esc(c.name||'(không rõ tên)')}</b>${c.thread==='group'?' <span class="tag">nhóm</span>':''}${c.unread?` <span class="tag warn">${c.unread} chưa đọc</span>`:''}<div class="small muted">${zsWhen(c.last_at)}</div></button>`).join('')||'<div class="empty">Không có hội thoại.</div>'}
 async function zsConvOpen(id,older){const S=zsS();S.conv=id;zsConvDraw();const th=$('#zsThread');if(!th)return;
@@ -7026,7 +7028,7 @@ async function zsConvOpen(id,older){const S=zsS();S.conv=id;zsConvDraw();const t
   $('#zsHead').innerHTML=`<b>${esc(c.name||'(không rõ tên)')}</b>${c.phone?' · '+esc(c.phone):''} <span class="muted">· nick ${esc(c.nick)}</span>`;
   const fl=m=>(m.files||[]).map(f=>f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(f.name||f.type||'tệp')}</a>`:`📎 ${esc(f.name||f.type||'tệp')}`).join(' ');
   $('#zsThread').innerHTML=(r.messages.length>=60||older?`<button class="btn small" style="align-self:center" onclick="zsConvOpen('${esc(id)}',1)">Tải tin cũ hơn</button>`:'')+
-    S.msgs.map(m=>`<div class="zsb ${m.self?'me':''}">${m.type==='text'||!m.type?esc(m.content):`<i>[${esc(m.type)}]</i> ${esc(m.content)}`}${m.files.length?'<div>'+fl(m)+'</div>':''}<small>${m.self?'Sale':esc(m.sender||'Khách')} · ${zsWhen(m.at)}</small></div>`).join('')||'<div class="empty">Chưa có tin.</div>';
+    S.msgs.map(m=>`<div class="zsb ${m.self?'me':''}">${m.type==='text'||!m.type?esc(m.content):`<i>[${esc(ZS_TYPE[m.type]||'tin khác')}]</i> ${esc(m.content)}`}${m.files.length?'<div>'+fl(m)+'</div>':''}<small>${m.self?'Sale':esc(m.sender||'Khách')} · ${zsWhen(m.at)}</small></div>`).join('')||'<div class="empty">Chưa có tin.</div>';
   if(!older)$('#zsThread').scrollTop=1e9}
 
 // ---- Nick Zalo (quản lý): ghép nick ↔ tài khoản CRM, theo dõi, quét QR ----

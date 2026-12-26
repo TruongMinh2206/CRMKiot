@@ -1133,3 +1133,17 @@ def test_tro_ly_doc_so_zalo_khong_co_noi_dung():
     v = ai_view.VIEWS["zalo_sale"]
     assert v[0] == "/api/zalo" and v[2] == ["from", "to"] and "zalo_sale" not in ai_view.INTERNAL
     assert "Zalo sale" in ai_view.SO_TAY and "30 phút LÀM" in ai_view.SO_TAY
+
+
+def test_khoa_va_dia_chi_lay_tu_bien_moi_truong_khi_chua_dan(client, monkeypatch):
+    """Trên VPS khoá máy Zalo đặt sẵn trong biến môi trường (không ai phải dán khoá vào giao diện); khoá dán ở ⚙ vẫn được ưu tiên."""
+    monkeypatch.setenv("ZL_BASE_URL", "http://zl-engine:3000/")
+    monkeypatch.setenv("ZL_READ_KEY", "doc-" + "x" * 30)
+    monkeypatch.setenv("ZL_SEND_KEY", "gui-" + "y" * 30)
+    assert zalo.base_url() == "http://zl-engine:3000"
+    assert zalo.read_key() == "doc-" + "x" * 30 and zalo.send_key() == "gui-" + "y" * 30
+    assert zalo.configured()
+    db.set_meta("zl_read_key", "dan-tren-giao-dien-" + "z" * 20)
+    assert zalo.read_key().startswith("dan-tren-giao-dien-")
+    monkeypatch.delenv("ZL_SEND_KEY")
+    assert zalo.send_key() is None
