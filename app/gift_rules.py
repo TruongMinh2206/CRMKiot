@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import threading
+import time
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -22,21 +23,23 @@ from datetime import date, datetime, timedelta
 from fastapi import HTTPException
 
 from . import backup, db, gsheet, live, work
+from . import gifts_core as gc
 
 log = logging.getLogger("gift_rules")
 
 DEF_CFG = {"statuses": [1, 3], "auto_min": 60, "tabs": {"hang": "", "dq": ""}, "ignore": [],
-           "vp": [], "sep": []}       # mã khách "hàng mang sang VP" / "sếp tặng khách" (ngoài cách nhận theo tên khách)
+           "vp": [], "sep": [],       # mã khách "hàng mang sang VP" / khách sếp (ngoài cách nhận theo tên khách)
+           "nick": {}}                # tên người bán KiotViet → tên kế toán ghi trong ghi chú / cột KD lên đơn ("Sales X" → "X")
 SRCS = ("hang", "dq")
 SRC_VN = {"hang": "HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG", "dq": "HÀNG TẶNG ĐỘC QUYỀN"}
 STATUSES = (1, 2, 3, 5)            # hoá đơn: 1 Hoàn thành, 2 Đã huỷ, 3 Đang xử lý, 5 Không giao được
-GRPS = ("A", "B", "C", "D")
+GRPS = tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 RANGE = "A1:Z1000"
 GUARD = 0.3                        # tự đọc: hơn 30 % dòng đang chạy biến mất khỏi sheet → không áp, chờ bấm "Đọc lại"
 AUTO_BY = "tự động"
-# chỉ để biết, không tính vào "cần xem": giới hạn số quà (chưa đếm); nhiều quà cho 1 hàng (không chia đủ số mua thì đơn tự ra Cần xem,
-# xác nhận cách tặng của khối — block fix — là tuỳ chọn, không bắt buộc)
-INFO_WARN = {"quota", "nhieu_qua"}
+# chỉ để biết, không tính vào "cần xem": giới hạn số quà (chưa đếm); nhiều quà cho 1 hàng (CRM tự hiểu cách tặng từ chữ chương trình,
+# không hiểu được thì đơn tự ra Cần xem — xác nhận cách tặng của khối là tuỳ chọn); "Mua Tặng 1 X" không ghi số mua (tính mỗi 1 hàng)
+INFO_WARN = {"quota", "nhieu_qua", "khong_so_mua"}
 # sửa dòng đã áp = kế toán đã xem dòng đó → bỏ các cảnh báo của riêng dòng (thiếu mã chỉ bỏ khi sửa có ghi mã)
 FIX_CLEARS = {"khong_doc_duoc", "khong_so_mua", "m_chia", "trung_dong", "don_vi", "note", "ke_thua_qua_dong_trong"}
 UNIT_VN = {"cap": "cặp", "thung": "thùng"}
@@ -178,6 +181,23 @@ def cfg():
     out["tabs"] = {s: _cell(tb.get(s)).replace("\n", " ") for s in SRCS}
     out["ignore"] = _code_list(v.get("ignore"))
     out["vp"], out["sep"] = _code_list(v.get("vp")), _code_list(v.get("sep"))
+    out["nick"] = _nicks(v.get("nick"))
+    return out
+
+
+def _nicks(v):
+    """Tên gọi người bán trong ghi chú: {tên KiotViet: tên gọi} hoặc chữ nhiều dòng "Sales Nhân Viên A = NVA" → dict sạch (bỏ dòng hỏng)."""
+    if isinstance(v, str):
+        pairs = [ln.split("=", 1) for ln in v.replace("\r", "").split("\n") if "=" in ln]
+    elif isinstance(v, dict):
+        pairs = list(v.items())
+    else:
+        pairs = []
+    out = {}
+    for a, b in pairs:
+        a, b = _cell(a).replace("\n", " ")[:60], _cell(b).replace("\n", " ")[:40]
+        if a and b:
+            out[a] = b
     return out
 
 
@@ -223,6 +243,8 @@ def save_cfg(d):
     for k in ("vp", "sep"):
         if d.get(k) is not None:
             out[k] = _code_list(d[k])
+    if d.get("nick") is not None:
+        out["nick"] = _nicks(d["nick"])
     db.set_meta("gift_cfg", json.dumps(out, ensure_ascii=False))
     return cfg()
 
@@ -682,6 +704,7 @@ def _sync(sid, by, manual):
           "tabs": {s: tabs.get(s) or "" for s in SRCS}, "manual": bool(manual)}
     _save_st(st)
     if plan["add"] or plan["change"] or plan["close"] or plan["touch"]:
+        _ALIAS.clear()
         backup.save()
         live.emit("gifts")
     return st
@@ -786,7 +809,7 @@ def _clean_block_fix(block, d):
     for k, v in (d.get("grp") or {}).items() if isinstance(d.get("grp"), dict) else ():
         g = str(v or "").strip().upper()
         if g not in GRPS:
-            raise HTTPException(400, "Nhóm quà chỉ chọn A, B, C hoặc D")
+            raise HTTPException(400, "Nhóm quà là một chữ cái A–Z (VD A, B, C)")
         if str(k).strip():
             grp[str(k).strip()] = g
     for k, v in (d.get("set") or {}).items() if isinstance(d.get("set"), dict) else ():
@@ -844,6 +867,113 @@ def _row_fix(x, fx):
     x["warn"], x["fixed"] = list(w), True
 
 
+def _letters():
+    """A, B, …, Z, AA, AB … (tên nhóm quà tự đặt)."""
+    k = 0
+    while True:
+        s, n = "", k
+        while True:
+            s = chr(65 + n % 26) + s
+            n = n // 26 - 1
+            if n < 0:
+                break
+        yield s
+        k += 1
+
+
+_MUA = re.compile(r"\bmua\s*\d*\s*(?:cap|thung)?\b")
+
+
+def _phrase(p):
+    """Một vế chữ chương trình → tên quà: bỏ "mua N", "tặng", số lượng đầu vế. "mua 1 tang 1 u toc 120ml" → "u toc 120ml"."""
+    p = _MUA.sub(" ", p)
+    p = re.sub(r"\btang\b", " ", p)
+    p = re.sub(r"^\s*\d+(?:[.,]\d+)?\s*", "", p.strip())
+    return re.sub(r"\s+", " ", p).strip(" .,;:-")
+
+
+def _structure(text, names):
+    """Cách tặng nhiều quà của một hàng theo chữ chương trình. names = {khoá quà: tên quà} (≥ 2 quà).
+    Xuống dòng / "hoặc" = các phương án chọn 1; "+" = tặng kèm (một bộ); "/" trong một vế = chọn 1 trong vế đó.
+      "Mua 1 Tặng 1 Ủ Tóc 120ml+ Hộp Quà Trong\\nMua 1 Tặng 1 sữa tắm" → (Ủ Tóc + Hộp Quà) hoặc Sữa tắm: cùng nhóm, bộ "Ủ Tóc + Hộp";
+      "Mua Tặng 1 Test 50ml /Gội 300ml + Hộp Quà" → (Test hoặc Gội 300ml) + Hộp: Test, Gội nhóm 0 (chọn 1), Hộp nhóm 1 (tặng thêm);
+      "Mua 1 tặng 1 test" cho 2 mã test → chọn 1 trong 2 mã.
+    → {khoá quà: (số thứ tự nhóm, tên bộ)}; không ghép được quà với chữ (thiếu tên, trùng nghĩa) → None (để quản lý xác nhận)."""
+    alts = []
+    for a in (y for x in str(text or "").split("\n") for y in re.split(r"\bhoac\b", _fold(x))):
+        comps = [[o for o in (_phrase(x) for x in c.split("/")) if o] for c in a.split("+")]
+        comps = [c for c in comps if c]
+        if comps:
+            alts.append(comps)
+    phrases = [(ai, ci, o) for ai, comps in enumerate(alts) for ci, opts in enumerate(comps) for o in opts]
+    if len(phrases) <= 1:
+        return {k: (0, k) for k in names} if phrases else None
+    pts = [gc.ptoks(o) for _, _, o in phrases]
+    pick = {}
+    for k, nm in names.items():
+        gt, gs = gc.ptoks(gc.note_name(nm))
+        sc = []
+        for pt, ps in pts:
+            s = len(pt & gt) / len(pt) if pt else 0.0
+            if ps and gs:
+                s = s + 0.5 if ps & gs else s - 1
+            sc.append(s)
+        best = max(sc)
+        if best <= 0 or sc.count(best) > 1:
+            return None
+        pick[k] = phrases[sc.index(best)]
+    if len(alts) == 1:                              # một phương án: mỗi vế "+" một nhóm (tặng kèm), "/" trong vế = chọn 1
+        return {k: (ci, k) for k, (_, ci, _) in pick.items()}
+    out, members = {}, defaultdict(list)
+    for k, (ai, _, _) in pick.items():              # nhiều phương án (chọn 1): cùng nhóm, mỗi phương án nhiều vế là một bộ
+        comps = alts[ai]
+        if len(comps) > 1 and any(len(c) > 1 for c in comps):
+            return None
+        members[ai].append(k)
+    for ai, ks in members.items():
+        lbl = "Bộ " + " + ".join(gc.note_name(names[k]) or k for k in ks) if len(alts[ai]) > 1 and len(ks) > 1 else None
+        for k in ks:
+            out[k] = (0, lbl or k)
+    return out
+
+
+def _auto(xs):
+    """Cách tặng mặc định của một khối khi quản lý chưa sửa nhóm quà (đặt grp / set cho từng dòng) → True nếu hiểu được hết.
+    Tab độc quyền: mỗi quà là một chương trình riêng — các quà của cùng hàng mua tặng chồng, không chia nhau số mua (như kế toán:
+    10 kem → 2 bông tắm (5:1) và 3 hộp quà (3:1)). Tab các hãng: mỗi chữ chương trình riêng là một chương trình; một chữ cho nhiều quà
+    thì đọc "+" / "/" / xuống dòng (_structure); không đọc được thì các quà chọn 1, chia nhau số mua và cần xác nhận (False)."""
+    let, ok = _letters(), True
+
+    def letter(L, k):
+        if k not in L:
+            L[k] = next(let)
+        return L[k]
+    if xs and xs[0]["src"] == "dq":
+        L = {}
+        for x in xs:
+            gk = x["gift_code"] or x["rkey"]
+            x["grp"], x["set"] = letter(L, gk), gk
+        return True
+    grp = defaultdict(list)
+    for x in xs:
+        grp[(x["buy_code"] or x["rkey"].split("|")[1], x["text"] or "")].append(x)
+    for (_, text), rs in grp.items():
+        names = {}
+        for x in rs:
+            if x["state"] in ("on", "manual"):
+                names.setdefault(x["gift_code"] or x["rkey"], x["gift_name"] or x["gift_code"] or "")
+        st = _structure(text, names) if len(names) > 1 else {k: (0, k) for k in names}
+        if st is None:
+            ok = False
+            st = {k: (0, k) for k in names}
+        L = {}
+        for x in rs:
+            gk = x["gift_code"] or x["rkey"]
+            ci, lbl = st.get(gk, (("x", gk), gk))
+            x["grp"], x["set"] = letter(L, ci), lbl
+    return ok
+
+
 def _rules(rows, F):
     out = []
     for r in rows:
@@ -862,23 +992,30 @@ def _rules(rows, F):
         blk[x["block"]].append(x)
     for b, xs in blk.items():
         bf = F.get("block:" + b) or {}
+        need = defaultdict(set)
+        for x in xs:
+            if x["state"] in ("on", "manual"):
+                need[x["buy_code"] or x["rkey"].split("|")[1]].add(x["gift_code"] or x["rkey"])
+        multi = any(len(v) > 1 for v in need.values())
+        if not bf:                                  # chưa sửa nhóm quà: CRM tự hiểu cách tặng (auto) — xem _auto
+            ok = _auto(xs)
+            for x in xs:
+                x["ok"], x["auto"] = ok or not multi, multi and ok
+            continue
         G = {_nk(k): str(v).upper() for k, v in (bf.get("grp") or {}).items() if str(v).upper() in GRPS}
         S = {_nk(k): _cell(v).replace("\n", " ") for k, v in (bf.get("set") or {}).items() if _cell(v)}
-        ok, labels, need, grp = bool(bf.get("ok")), {}, defaultdict(set), {}
+        ok, labels, grp = bool(bf.get("ok")), {}, {}
         for x in xs:
             gk = x["gift_code"] or x["rkey"]
             lbl = S.get(_nk(gk)) or gk
             x["set"] = labels.setdefault(_nk(lbl), lbl)     # cùng tên bộ (không phân biệt hoa thường) = một bộ
-            if x["state"] in ("on", "manual"):
-                need[x["buy_code"] or x["rkey"].split("|")[1]].add(gk)
         for x in xs:                                # cả bộ một nhóm: lấy nhóm khai báo đầu tiên của bộ
             g = G.get(_nk(x["gift_code"] or x["rkey"])) or G.get(_nk(x["set"]))
             if g:
                 grp.setdefault(x["set"], g)
-        multi = any(len(v) > 1 for v in need.values())
         for x in xs:
             x["grp"] = grp.get(x["set"], "A")
-            x["ok"] = ok or not multi
+            x["ok"], x["auto"] = ok or not multi, False
             if ok and "nhieu_qua" in x["warn"]:
                 x["warn"].remove("nhieu_qua")
     for x in out:
@@ -932,15 +1069,17 @@ def blocks(rules):
             z["_m"].add(r.get("m"))
             b["_need"][bk].add(gk)
         b["_ok"] = b["_ok"] and bool(r.get("ok", True))
+        b["_auto"] = b.get("_auto", False) or bool(r.get("auto"))
     for b in out:
-        multi, ok = any(len(v) > 1 for v in b.pop("_need").values()), b.pop("_ok")
+        multi, ok, auto = any(len(v) > 1 for v in b.pop("_need").values()), b.pop("_ok"), b.pop("_auto")
         buys = list(b["buys"].values())
         b["title"] = b["brand"] if b["src"] == "dq" and b["brand"] else (buys[0]["name"] or buys[0]["code"]) if buys else b["block"]
         b["buys"] = [{"code": y["code"], "name": y["name"], "n": next(iter(y["_n"])) if len(y["_n"]) == 1 else None} for y in buys]
         b["gifts"] = [{"key": z["key"], "code": z["code"], "name": z["name"], "m": next(iter(z["_m"])) if len(z["_m"]) == 1 else None,
                        "grp": z["grp"], "set": z["set"], "active": bool(z["_st"] & {"on", "manual"}),
                        "state": min(z["_st"], key=lambda s: _STATE_RANK.get(s, 9))} for z in b["gifts"].values()]
-        b.update(multi=multi, ok=ok or not multi, confirmed=multi and ok, needs_confirm=multi and not ok)
+        b.update(multi=multi, ok=ok or not multi, confirmed=multi and ok and not auto, needs_confirm=multi and not ok,
+                 auto=multi and ok and auto)
     return out
 
 
@@ -961,3 +1100,251 @@ def status():
     act = [r for r in load()["active"] if r["valid_to"] is None]
     s.update(configured=bool(sheet_id()), rows=len(act), review=sum(1 for r in act if needs_review(r)))
     return s
+
+
+# ---------------------------------------------------------------------------
+# Mã tương đương: mã cũ trong file luật ↔ mã đang bán (thường là bản "Mẫu Mới" — sheet quên đổi mã)
+#   Tự dò (detect_aliases, hàm thuần): mã hàng mua trong luật đã ngừng kinh doanh / không bán ALIAS_DAYS ngày ↔ mã đang bán có tên giống
+#   nhất (không phụ thuộc thứ tự từ, bỏ "Mẫu Mới", dung tích, quy cách, VAT; KCN = Kem Chống Nắng, HAB5 = HA B5…); chỉ nhận khi giống
+#   ≥ ALIAS_MIN, hơn cặp thứ hai ≥ ALIAS_GAP và cùng nhóm hàng. Dòng luật chỉ có tên (thiếu mã) ↔ mã đang bán duy nhất có đủ các từ của
+#   tên (và tên thương hiệu của khối độc quyền). Quản lý bỏ cặp sai / thêm cặp tay (meta gift_alias, sao lưu cùng cài đặt).
+#   Áp dụng (with_aliases): luật ghi cho mã nào cũng áp cho mã kia, cả hai chiều, mọi ngày — kết quả ghi rõ "khớp qua mã cũ".
+# ---------------------------------------------------------------------------
+ALIAS_DAYS, ALIAS_MIN, ALIAS_GAP = 60, 0.75, 0.15
+_ALIAS = {}                        # bộ nhớ đệm cặp mã (xoá khi đọc lại sheet / sửa cặp)
+_ALIAS_TTL = 600
+
+
+def alias_cfg():
+    """meta gift_alias → {"add": [[mã cũ, mã mới]], "reject": [[mã cũ, mã mới]]} (mã cũ có thể là "ten:<tên>" của dòng thiếu mã)."""
+    try:
+        v = json.loads(db.get_meta("gift_alias") or "{}")
+    except ValueError:
+        v = {}
+    v = v if isinstance(v, dict) else {}
+    out = {}
+    for k in ("add", "reject"):
+        out[k] = [[str(x[0]), str(x[1])] for x in v.get(k) or () if isinstance(x, (list, tuple)) and len(x) == 2 and x[0] and x[1]]
+    return out
+
+
+def detect_aliases(rule_buys, prods, last, today, days=ALIAS_DAYS):
+    """Hàm thuần. rule_buys = [{"key", "code", "name", "brand"}] (hàng mua trong luật; code "" = dòng chỉ có tên, key = "ten:…");
+    prods = {mã: {"name", "active", "cat"}}; last = {mã: ngày bán có tiền gần nhất "YYYY-MM-DD"}; today = date.
+    → [{"old", "new", "old_name", "new_name", "score", "how": "ma_cu" | "ten"}]."""
+    cutoff = (today - timedelta(days=days)).isoformat()
+    fresh = {c: gc.ptoks(p.get("name")) for c, p in prods.items() if p.get("active", True) and (last.get(c) or "") >= cutoff}
+    out, seen = [], set()
+    listed = {rb.get("code") for rb in rule_buys if rb.get("code")}
+    by_name = defaultdict(list)                     # mã đang bán chưa có trong luật, theo tên đã chuẩn hoá (bản móp, bản đóng gói khác…)
+    for c, (ft, fs) in fresh.items():
+        if c not in listed and ft:
+            by_name[(frozenset(ft), frozenset(fs))].append(c)
+    for rb in rule_buys:                            # 1) mã trong luật ↔ mã đang bán trùng hẳn tên (bỏ Mẫu Mới, móp, quy cách, VAT)
+        o = rb.get("code") or ""
+        p = prods.get(o)
+        if not o or p is None or ("same", o) in seen:
+            continue
+        seen.add(("same", o))
+        ot, os_ = gc.ptoks(p.get("name"))
+        for c in by_name.get((frozenset(ot), frozenset(os_)), ()):
+            if c != o and (not p.get("cat") or not prods[c].get("cat") or p["cat"] == prods[c]["cat"]):
+                out.append({"old": o, "new": c, "old_name": p.get("name") or "", "new_name": prods[c].get("name") or "",
+                            "score": 1.0, "how": "cung_ten"})
+    for rb in rule_buys:                            # 2) mã cũ trong luật (ngừng kinh doanh / lâu không bán) ↔ mã đang bán giống nhất
+        o = rb.get("code") or ""
+        key = o or rb.get("key") or ""
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        if o:
+            p = prods.get(o)
+            if p is None or (p.get("active", True) and (last.get(o) or "") >= cutoff):
+                continue                            # mã không có trên KiotViet / vẫn đang bán: không phải mã cũ
+            ot = [gc.ptoks(p.get("name"))] + ([gc.ptoks(rb["name"])] if rb.get("name") else [])
+            sc = sorted(((max(gc.psim(t, ft) for t in ot), c) for c, ft in fresh.items()
+                         if c != o and (not p.get("cat") or not prods[c].get("cat") or p["cat"] == prods[c]["cat"])), reverse=True)
+            if not sc or sc[0][0] < ALIAS_MIN:
+                continue
+            top = [x for x in sc if x[0] >= sc[0][0] - 0.01]
+            if len(top) > 1 and (sc[0][0] < 0.95 or len(top) > 3):
+                continue                            # nhiều mã giống ngang nhau: chỉ nhận khi tên trùng hẳn (bản thường + bản móp…)
+            rest = sc[len(top)] if len(sc) > len(top) else None
+            if rest is not None and rest[0] > sc[0][0] - ALIAS_GAP:
+                continue
+            for s, c in top:
+                out.append({"old": o, "new": c, "old_name": p.get("name") or rb.get("name") or "",
+                            "new_name": prods[c].get("name") or "", "score": round(s, 2), "how": "ma_cu"})
+        else:
+            rt = gc.ptoks(rb.get("name"))[0]
+            bt = gc.ptoks(rb.get("brand"))[0]
+            if len(rt) < 2:
+                continue
+            hit = [c for c, (ft, _) in fresh.items() if rt <= ft and bt <= ft]
+            if len(hit) == 1:
+                out.append({"old": key, "new": hit[0], "old_name": rb.get("name") or "", "new_name": prods[hit[0]].get("name") or "",
+                            "score": 1.0, "how": "ten"})
+    uniq = {}
+    for x in out:
+        uniq.setdefault((x["old"], x["new"]), x)
+    return list(uniq.values())
+
+
+def _alias_inputs():
+    rb = [{"key": r["rkey"].split("|")[1], "code": r["buy_code"] or "", "name": r["buy_name"] or "",
+           "brand": r["brand"] if r["src"] == "dq" else ""}
+          for r in db.rows("SELECT rkey, src, buy_code, buy_name, brand FROM gift_rules WHERE state IN ('on','manual') ORDER BY id")]
+    prods = {}
+    for r in db.rows("SELECT code, name, is_active, category_name FROM products WHERE code IS NOT NULL AND code<>''"):
+        prods[_nk(r["code"])] = {"name": r["name"] or "", "active": r["is_active"] is None or bool(r["is_active"]),
+                                 "cat": r["category_name"] or ""}
+    last = {r["c"]: (r["d"] or "")[:10] for r in db.rows(
+        """SELECT UPPER(TRIM(d.product_code)) c, MAX(i.purchase_date) d FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+           WHERE d.sub_total>0 AND i.status IN (1,3) GROUP BY 1""")}
+    return rb, prods, last
+
+
+def aliases():
+    """{"pairs": cặp đang áp [{old, new, old_name, new_name, score, how, auto, rules}], "rejected": cặp quản lý đã bỏ}. Có bộ nhớ đệm."""
+    n = db.one("SELECT COUNT(*) n, COALESCE(MAX(id),0) m FROM gift_rules") or {}
+    k = (work.now().date().isoformat(), db.get_meta("gift_alias") or "", n.get("n"), n.get("m"))
+    hit = _ALIAS.get("v")
+    if hit and hit[0] == k and hit[1] > time.monotonic():
+        return hit[2]
+    rb, prods, last = _alias_inputs()
+    A = alias_cfg()
+    rej = {tuple(x) for x in A["reject"]}
+    auto = [dict(x, auto=True) for x in detect_aliases(rb, prods, last, work.now().date()) if (x["old"], x["new"]) not in rej]
+    names = {x["key"]: x["name"] for x in rb}
+    have = {(x["old"], x["new"]) for x in auto}
+    man = [{"old": o, "new": nw, "old_name": (prods.get(o) or {}).get("name") or names.get(o, ""),
+            "new_name": (prods.get(nw) or {}).get("name") or "", "score": None, "how": "tay", "auto": False}
+           for o, nw in A["add"] if (o, nw) not in have and (o, nw) not in rej]
+    used = Counter(x["key"] for x in rb)
+    pairs = [dict(x, rules=used.get(x["old"], 0)) for x in auto + man]
+    out = {"pairs": pairs, "rejected": [{"old": o, "new": nw, "old_name": (prods.get(o) or {}).get("name") or names.get(o, ""),
+                                         "new_name": (prods.get(nw) or {}).get("name") or ""} for o, nw in A["reject"]]}
+    _ALIAS["v"] = (k, time.monotonic() + _ALIAS_TTL, out)
+    return out
+
+
+def set_alias(old, new, action, by=""):
+    """Quản lý sửa cặp mã: action "add" (thêm cặp tay), "reject" (không phải cùng hàng — bỏ cặp tự dò / cặp tay), "restore" (dùng lại
+    cặp đã bỏ). Sai dữ liệu → HTTPException 400."""
+    o = str(old or "").strip()
+    o = o if o.startswith("ten:") else _nk(o)
+    n = _nk(new)
+    if not o or not n or o == n:
+        raise HTTPException(400, "Nhập mã cũ trong file luật và mã đang bán (hai mã khác nhau)")
+    if action not in ("add", "reject", "restore"):
+        raise HTTPException(400, "Thao tác không hợp lệ")
+    if action == "add" and not db.one("SELECT 1 x FROM products WHERE UPPER(TRIM(code))=?", (n,)):
+        raise HTTPException(400, f"Không thấy mã {n} trên KiotViet")
+    A = alias_cfg()
+    pair = [o, n]
+    A["add"] = [x for x in A["add"] if x != pair]
+    A["reject"] = [x for x in A["reject"] if x != pair]
+    if action == "add":
+        A["add"].append(pair)
+    elif action == "reject":
+        A["reject"].append(pair)
+    db.set_meta("gift_alias", json.dumps(A, ensure_ascii=False))
+    _ALIAS.clear()
+    log.info("cặp mã hàng tặng %s %s → %s (%s)", action, o, n, by)
+    backup.save()
+
+
+def with_aliases(R, pairs):
+    """Luật của ngày (load) + bản sao luật cho mã tương đương: dòng ghi mã cũ áp cho mã mới và ngược lại (mọi ngày, kể cả trước khi
+    sheet đổi mã). Bản sao: id "<id>~<mã>", buy_code = mã kia, alias_of = mã ghi trên sheet (dòng chỉ có tên: "chưa có mã: <tên>")."""
+    eq = defaultdict(set)
+    for p in pairs or ():
+        eq[p["old"]].add(p["new"])
+        eq[p["new"]].add(p["old"])
+    if not eq:
+        return R
+
+    def key(r):                                     # mã hàng mua; dòng chỉ có tên → "ten:<tên>" như trong rkey
+        return _nk(r.get("buy_code")) or (str(r.get("rkey") or "").split("|") + ["", ""])[1]
+
+    act = list(R.get("active") or [])
+    have = {(r.get("block"), key(r), _nk(r.get("gift_code"))) for r in act}
+    extra = []
+    for r in act:
+        for other in sorted(eq.get(key(r), ())):
+            kk = (r.get("block"), other, _nk(r.get("gift_code")))
+            if other.startswith("ten:") or kk in have:
+                continue                            # chỉ áp sang mã thật; mã kia đã có dòng riêng thì giữ dòng đó
+            have.add(kk)
+            extra.append(dict(r, id=f"{r.get('id')}~{other}", buy_code=other,
+                              alias_of=_nk(r.get("buy_code")) or f"chưa có mã: {r.get('buy_name') or ''}".strip()))
+    return {**R, "active": act + extra}
+
+
+# ---------------------------------------------------------------------------
+# Thay đổi luật gần đây (phiên bản theo ngày): "Chương trình mới — áp dụng từ hôm nay" (mặc định, giữ lịch sử) hoặc
+# "Sửa nhầm trong file — áp dụng cho cả các ngày trước" (backdate: dòng mới lấy valid_from của dòng cũ, dòng cũ xoá khỏi lịch sử).
+# ---------------------------------------------------------------------------
+CHANGE_DAYS = 30
+
+
+def _rule_brief(r):
+    return {"id": r["id"], "src": r["src"], "sheet_row": r["sheet_row"], "buy_code": r["buy_code"] or "", "buy_name": r["buy_name"] or "",
+            "gift_code": r["gift_code"] or "", "gift_name": r["gift_name"] or "", "n": _num(r["n"]), "m": _num(r["m"]),
+            "text": r["text"] or "", "state": r["state"], "valid_from": r["valid_from"], "valid_to": r["valid_to"]}
+
+
+def changes(days=CHANGE_DAYS):
+    """Các thay đổi do đọc sheet trong `days` ngày gần đây, chưa áp cho ngày trước:
+    [{key, kind: change (đổi tỉ lệ / chữ) | replace (dòng sheet đổi mã → dòng mới thay dòng cũ) | add | close, day, new, old}]."""
+    since = (work.now().date() - timedelta(days=days)).isoformat()
+    rows = [dict(r) for r in db.rows("SELECT * FROM gift_rules WHERE valid_from>=? OR valid_to>=? ORDER BY id", (since, since))]
+    new = [r for r in rows if r["valid_from"] and r["valid_from"] >= since]
+    old = [r for r in rows if r["valid_to"] and r["valid_to"] >= since]
+    used, out = set(), []
+    for b in new:
+        prev = (date.fromisoformat(b["valid_from"]) - timedelta(days=1)).isoformat()
+        a = next((r for r in old if r["id"] not in used and r["id"] != b["id"] and r["rkey"] == b["rkey"]
+                  and r["valid_to"] in (prev, b["valid_from"])), None)
+        kind = "change" if a else ""
+        if not a:                                   # cùng dòng sheet, cùng quà (hoặc cùng hàng mua), đổi mã → dòng mới thay dòng cũ
+            a = next((r for r in old if r["id"] not in used and r["src"] == b["src"] and r["sheet_row"] == b["sheet_row"]
+                      and r["valid_to"] == b["valid_from"] and r["rkey"] != b["rkey"]
+                      and (_nk(r["gift_code"]) == _nk(b["gift_code"]) or _nk(r["buy_code"]) == _nk(b["buy_code"]))), None)
+            kind = "replace" if a else "add"
+        if a:
+            used.add(a["id"])
+        out.append({"key": f"{kind}:{b['id']}" + (f":{a['id']}" if a else ""), "kind": kind, "day": b["valid_from"],
+                    "new": _rule_brief(b), "old": _rule_brief(a) if a else None})
+    open_keys = {r["rkey"] for r in rows if r["valid_to"] is None}
+    for a in old:
+        if a["id"] in used or a["rkey"] in open_keys:
+            continue
+        out.append({"key": f"close:{a['id']}", "kind": "close", "day": a["valid_to"], "new": None, "old": _rule_brief(a)})
+    out.sort(key=lambda x: (x["day"] or "", x["key"]), reverse=True)
+    return out
+
+
+def backdate(keys, by=""):
+    """Quản lý chọn "Sửa nhầm trong file — áp dụng cho cả các ngày trước" cho các thay đổi `keys` (khoá trong changes(); "all" = tất cả).
+    change / replace: dòng mới lấy valid_from của dòng cũ, dòng cũ xoá; add: dòng mới áp từ đầu (valid_from trống); close: xoá dòng
+    (không áp cho ngày nào). → số thay đổi đã áp."""
+    cur = {c["key"]: c for c in changes()}
+    pick = list(cur) if keys == "all" else [k for k in (keys or ()) if k in cur]
+    if not pick:
+        raise HTTPException(400, "Không còn thay đổi nào để áp cho các ngày trước — bấm Đọc lại sheet rồi chọn lại")
+    with db.cursor() as con:
+        for k in pick:
+            c = cur[k]
+            if c["kind"] in ("change", "replace"):
+                con.execute("UPDATE gift_rules SET valid_from=? WHERE id=?", (c["old"]["valid_from"], c["new"]["id"]))
+                con.execute("DELETE FROM gift_rules WHERE id=?", (c["old"]["id"],))
+            elif c["kind"] == "add":
+                con.execute("UPDATE gift_rules SET valid_from=NULL WHERE id=?", (c["new"]["id"],))
+            else:
+                con.execute("DELETE FROM gift_rules WHERE id=?", (c["old"]["id"],))
+    log.info("luật hàng tặng: %s thay đổi áp cho cả ngày trước (%s)", len(pick), by)
+    _ALIAS.clear()
+    backup.save()
+    live.emit("gifts")
+    return len(pick)

@@ -3,8 +3,10 @@
 Làm thay phần kế toán đang gõ tay ở từng tab ngày của file "THEO DÕI HÀNG TẶNG" (cột KD lên đơn, Ghi chú, KM):
   * dòng 0 đồng trên hoá đơn KiotViet trong ngày = hàng tặng (gifts_core.load_groups gom hoá đơn có quà thành nhóm);
   * tra 2 tab "HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG" / "HÀNG TẶNG ĐỘC QUYỀN" của file "HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG"
-    (gift_rules, luật theo ngày) xem quà thuộc chương trình của sản phẩm nào, tặng đúng / thừa / sai (gifts_core.check);
-  * mỗi mã quà một dòng như tab ngày: KD lên đơn, ghi chú "KD … lên đơn … mua … tặng … (chương trình …)", nhóm KM; xuất Excel đúng cột.
+    (gift_rules, luật theo ngày + mã tương đương) xem quà thuộc chương trình của sản phẩm nào, tặng đúng / thừa / cần xem (gifts_core.check);
+  * mỗi mã quà một dòng như tab ngày (HĐ có 2 mã quà → 2 dòng, cả ở Theo hoá đơn): KD lên đơn, ghi chú
+    "KD NVA lên đơn HD1 mua 4 Gội X 1000ml MẪU MỚI tặng 4 Ủ Tóc Y 120ml (CT mua 1 tặng 1)" (chỉ hàng mua mà quà thuộc về, tên gọn như
+    kế toán, tên gọi người bán ở Cài đặt), KM đúng chữ của file; xuất Excel đúng cột. Kết quả CRM (tặng thừa, cần xem…) để cột riêng.
 Chỉ để theo dõi: không tính thưởng / phạt, không lưu kết quả — mỗi lần xem tính lại từ hoá đơn + luật (CRM chỉ đọc KiotViet / sheet).
 Quyền: trang `gifts` (main_auth.API_PAGES chặn sẵn). Quản lý dữ liệu / xem việc mọi người thấy mọi hoá đơn; người khác thấy nhóm hoá đơn có
 người bán trong phạm vi của mình (scope). Sửa luật, cài đặt: quản lý dữ liệu (is_mgr). Xuất Excel: quyền export. "Đọc lại sheet": ai có trang.
@@ -12,7 +14,7 @@ người bán trong phạm vi của mình (scope). Sửa luật, cài đặt: qu
 import re
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from urllib.parse import quote
 
@@ -28,8 +30,7 @@ MAX_DAYS = 93                      # khoảng ngày tối đa một lần xem / 
 SYNC_GAP = 60                      # giây: nút "Đọc lại sheet" tối đa một lần / phút (mỗi tiến trình)
 EXPIRED_DAYS = 90                  # tab Luật tặng: hiện cả luật đã hết trong 90 ngày gần đây
 INV_STATUS = {1: "Hoàn thành", 2: "Đã huỷ", 3: "Đang xử lý", 5: "Không giao được"}
-NOTE_VERDICT = ("wrong", "ended", "review")   # ghi chú thêm "→ <kết quả>" (Tặng thừa ghi kèm số thừa; Chưa có CT đã ghi trong ngoặc)
-_sync_at = [None]                  # lúc bấm "Đọc lại sheet" gần nhất (time.monotonic)
+_sync_at = [None, ""]              # lần bấm "Đọc lại sheet" gần nhất: (time.monotonic, giờ VN "HH:MM")
 _sync_gate = threading.Lock()
 
 
@@ -104,120 +105,185 @@ def _count(rows):
 # Theo ngày: nhóm hoá đơn (Theo hoá đơn) + mỗi mã quà một dòng như tab ngày của kế toán (Theo mã hàng)
 # ---------------------------------------------------------------------------
 def _rules(day, cache):
-    """Luật của ngày chấm (gift_rules.load) + bảng id → dòng luật (cả luật đã hết) để biết quà khớp dòng nào."""
+    """Luật của ngày chấm (gift_rules.load) + bản sao cho mã tương đương (gift_rules.with_aliases) + bảng id → dòng luật."""
+    if "_pairs" not in cache:
+        cache["_pairs"] = gift_rules.aliases()["pairs"]
     if day not in cache:
-        R = gift_rules.load(day)
+        R = gift_rules.with_aliases(gift_rules.load(day), cache["_pairs"])
         idx = {r["id"]: r for r in R["expired"]}
         idx.update({r["id"]: r for r in R["active"]})
         cache[day] = (R, idx)
     return cache[day]
 
 
-def _ratio(r):
-    """Tỉ lệ của dòng luật để ghi chú: "mua 3 tặng 1" / "mua 1 cặp tặng 1"; luật chưa đọc được tỉ lệ → dòng đầu chữ chương trình."""
-    if r.get("state") in ("on", "ended") and r.get("n") and r.get("m"):
-        u = f" {r['unit']}" if r.get("unit") else ""
-        return f"mua {gc._q(r['n'])}{u} tặng {gc._q(r['m'])}"
-    if r.get("state") == "manual":
-        return gc._line1(r.get("text"), 60)
-    return ""
-
-
-def _qn(v):
-    """"4 Gội X" (số lượng trên hoá đơn) + "(đã trả 1)" khi khách trả lại một phần."""
-    s = f"{gc._q(v.get('sold', v.get('qty')))} {gc._short(v.get('name')) or ''}".strip()
-    return s + (f" (đã trả {gc._q(v['returned'])})" if v.get("returned") else "")
-
-
 _SALES = re.compile(r"^\s*sales\s+", re.I)        # "Sales Bình" → "Bình" (tên KiotViet có tiền tố "Sales ")
-SPECIAL_NOTE = {"vp": "hàng mang sang VP", "sep": "sếp tặng khách"}
 
 
 def _sn(name):
-    """Tên người bán gọn như kế toán ghi ở cột KD lên đơn: bỏ chữ "Sales " đầu tên KiotViet."""
+    """Tên người bán gọn: bỏ chữ "Sales " đầu tên KiotViet."""
     return _SALES.sub("", name or "").strip() or (name or "")
 
 
-def _note(sellers, invs, buys, gift, x, progs):
-    """Một dòng cột "Ghi chú" như kế toán đang ghi:
-    KD <người bán> lên đơn <HĐ>[+<HĐ>] mua <SL> <hàng>[, …] tặng <SL> <quà> (chương trình mua N tặng M | chưa có chương trình)[ → kết quả]."""
-    s = f"KD {', '.join(sellers) or '(Không rõ)'} lên đơn {'+'.join(invs)}"
-    if buys:
-        s += " mua " + ", ".join(_qn(b) for b in buys)
-    tag = SPECIAL_NOTE.get(x.get("km"))
-    s += f" tặng {_qn(gift)} ({tag or ('chương trình ' + ', '.join(progs) if progs else 'chưa có chương trình')})"
+def _nicker(C):
+    """Hàm tên người bán KiotViet → (đầu dòng ghi chú, tên ở cột KD lên đơn) như kế toán ghi:
+    sale ("Sales …") → ("KD <tên gọi>", "<tên gọi>"); người khác (KT …, Phòng …) → ("<tên>", "<tên>"). Tên gọi đặt ở Cài đặt (nick),
+    chưa đặt thì bỏ chữ "Sales "."""
+    nicks = {gc._fold(k): v for k, v in (C.get("nick") or {}).items()}
+
+    def nick(name):
+        raw = (name or "").strip()
+        n = nicks.get(gc._fold(raw)) or _sn(raw) or "(Không rõ)"
+        return (f"KD {n}" if _SALES.match(raw) else n), n
+    return nick
+
+
+def _num_txt(x):
+    return gc._q(x)
+
+
+def _prog(ties):
+    """Chữ chương trình như kế toán ghi trong ngoặc: "CT mua 1 tặng 1"; nhiều hàng mua khác số mua → "CT mua 20,5 tặng 1" (số mua
+    khác nhau theo thứ tự hàng); khác cả số tặng → "CT mua 3 tặng 1, mua 2 tặng 2"; luật cần xem tay → dòng đầu chữ chương trình."""
+    rat = [(t["n"], t["m"], t.get("unit") or "") for t in ties if t.get("n") and t.get("m")]
+    if not rat:
+        txt = next((t["text"] for t in ties if t.get("text")), "")
+        return "CT m" + txt[1:] if gc._fold(txt).startswith("mua") else txt
+    ms, us = list(dict.fromkeys(m for _, m, _ in rat)), list(dict.fromkeys(u for _, _, u in rat))
+    if len(ms) == 1 and len(us) == 1:
+        ns = ",".join(dict.fromkeys(_num_txt(n) for n, _, _ in rat))
+        return f"CT mua {ns}{' ' + us[0] if us[0] else ''} tặng {_num_txt(ms[0])}"
+    return "CT " + ", ".join(dict.fromkeys(f"mua {_num_txt(n)}{' ' + u if u else ''} tặng {_num_txt(m)}" for n, m, u in rat))
+
+
+def _useful(ties, buys):
+    """Bỏ khỏi ghi chú các hàng mua không góp được suất quà nào (cùng tỉ lệ cộng chung vẫn dưới N, VD 2 mặt nạ khi mua 10 tặng 1) nếu
+    hàng khác của quà đã góp — kế toán chỉ ghi hàng làm ra quà."""
+    pool = defaultdict(float)
+    for t in ties:
+        if t.get("n") and t.get("m"):
+            pool[(t["n"], t["m"])] += gc._num((buys.get(t["buy"]) or {}).get("qty"))
+    ok = {k for k, q in pool.items() if gc._fl(q / k[0]) > 0}
+    if not ok:
+        return ties
+    return [t for t in ties if not (t.get("n") and t.get("m")) or (t["n"], t["m"]) in ok]
+
+
+def _reason(invs):
+    """Lý do cho dòng không theo chương trình: dòng đầu ghi chú KiotViet của các HĐ (≤ 100 chữ)."""
+    for i in invs:
+        s = gc._line1(i.get("desc"), 100)
+        if s:
+            return s
+    return ""
+
+
+def _remark(x, gname):
+    """Ghi chú của CRM (cột Kết quả, ngoài phần chép sang file theo dõi): tặng thừa, cần xem vì sao, khớp qua mã cũ."""
+    out = []
     if x["verdict"] == "over":
-        s += f" → Tặng thừa {gc._q(x['over'])}"
-    elif x["verdict"] in NOTE_VERDICT:
-        s += f" → {gc.VERDICT_VN[x['verdict']]}"
-    return s
+        out.append(f"Tặng thừa {gc._q(x['over'])} {gname}")
+    elif x["verdict"] == "review":
+        if x.get("missing"):
+            out.append("Cần xem — file luật chưa có " + ", ".join(f"{gc.note_name(m['name'])} ({m['code']})" for m in x["missing"]))
+        elif "file luật chưa có" in (x.get("why") or ""):
+            out.append("Cần xem — " + x["why"].split(" — ")[0])
+        else:
+            out.append("Cần xem")
+    elif x["verdict"] in ("wrong", "ended", "none") and x.get("why"):
+        out.append(gc._line1(x["why"], 90))
+    olds = list(dict.fromkeys(a["old"] for a in x.get("alias") or ()))
+    if olds:
+        out.append("khớp luật qua mã cũ " + ", ".join(olds) + " (file luật chưa đổi mã)")
+    if any(t.get("via") == "name" for t in x.get("ties") or ()):
+        out.append("theo tên hàng KiotViet — file luật chưa có chương trình này")
+    return " · ".join(out)
 
 
-def _gift_rows(g, res, idx):
-    """Hàng tặng của một nhóm: kết quả chấm + thuộc quà của hàng mua nào (for), người lên đơn, ghi chú."""
+def _gift_rows(g, res, idx, nick):
+    """Hàng tặng của một nhóm, mỗi mã quà một dòng như file theo dõi: thuộc quà của hàng mua nào (for), người lên đơn, ghi chú
+    "<KD X> lên đơn <HĐ> mua <SL> <hàng>[+ <SL> <hàng>] tặng <SL> <quà> (CT mua N tặng M)" (chỉ hàng mua mà quà thuộc về, tên gọn như
+    kế toán), KM, kết quả + ghi chú riêng của CRM (remark: không lẫn vào phần chép)."""
     rmap = {x["code"]: x for x in res["gifts"]}
-    seller_of = {i["code"]: i["seller"] for i in g["invoices"]}
+    by_code = {i["code"]: i for i in g["invoices"]}
+    order = {p: k for k, p in enumerate(g["buys"])}
     out = []
     for code, v in g["gifts"].items():
         x = rmap.get(code)
         if x is None:                               # mã 0 đồng không phải quà (Cài đặt) → không theo dõi
             continue
-        rs = [idx[i] for i in x.get("rules") or () if i in idx]
-        fc, progs = [], []
-        for r in rs:                                # các dòng luật quà này khớp, chỉ lấy hàng mua có trong nhóm
-            p = gc._code(r.get("buy_code"))
-            if p not in g["buys"] or r.get("state") == "off":     # dòng đã tắt: quà không thuộc hàng này
-                continue
-            if p not in fc:
-                fc.append(p)
-            t = _ratio(r)
-            if t and t not in progs:
-                progs.append(t)
-        listed = fc or list(g["buys"])              # quà không thuộc hàng nào đã mua: ghi mọi hàng mua của nhóm
-        invs = set(v.get("invoices") or ()) | {c for p in listed for c in g["buys"][p].get("invoices") or ()}
-        sellers = list(dict.fromkeys(_sn(seller_of[c]) for c in v.get("invoices") or () if seller_of.get(c)))
-        out.append({"code": code, "name": v.get("name") or code, "qty": x["qty"], "sold": v.get("sold", x["qty"]),
+        ties = sorted((t for t in x.get("ties") or () if t["buy"] in g["buys"]), key=lambda t: order.get(t["buy"], 99))
+        ties = _useful(ties, g["buys"])
+        fc = list(dict.fromkeys(t["buy"] for t in ties))
+        gi = [by_code[c] for c in v.get("invoices") or () if c in by_code]
+        invs = set(v.get("invoices") or ()) | {c for p in fc for c in g["buys"][p].get("invoices") or ()}
+        line_inv = [i["code"] for i in g["invoices"] if i["code"] in invs]
+        heads = list(dict.fromkeys(nick(i["seller"]) for i in gi or g["invoices"][:1]))
+        if heads and all(h[0].startswith("KD ") for h in heads):
+            head = "KD " + ", ".join(h[1] for h in heads)
+        else:
+            head = ", ".join(h[0] for h in heads) or "(Không rõ)"
+        gname = gc.note_name(v.get("name") or code)
+        s = f"{head} lên đơn {'+'.join(line_inv)}"
+        if fc:
+            s += " mua " + "+ ".join(f"{gc._q(g['buys'][p]['sold'])} {gc.note_name(g['buys'][p].get('name') or p)}" for p in fc)
+            s += f" tặng {gc._q(v.get('sold', x['qty']))} {gname}"
+            pg = _prog(ties)
+            if pg:
+                s += f" ({pg})"
+        else:                                       # không theo chương trình (VP, sếp tặng, HĐ chỉ có quà, chưa có luật)
+            s += f" {gc._q(v.get('sold', x['qty']))} {gname}"
+            rs = _reason(gi)                        # lý do = ghi chú KiotViet, chỉ khi là quà ngoài chương trình thật (không phải địa chỉ ship)
+            if rs and (x["km"] in ("vp", "sep") or not g["buys"] or gc._TANG.search(gc._fold(rs))):
+                s += f" - {rs}"
+        out.append({"code": code, "name": v.get("name") or code, "short": gname, "qty": x["qty"], "sold": v.get("sold", x["qty"]),
                     "returned": v.get("returned") or 0, "unit_cost": v.get("cost"), "km": x["km"], "km_vn": x["km_vn"],
                     "verdict": x["verdict"], "verdict_vn": x["verdict_vn"], "max": x["max"], "over": x["over"],
-                    "for": [gc._short(g["buys"][p].get("name")) or p for p in fc], "for_codes": fc, "why": x["why"],
-                    "sellers": sellers, "invoices": list(v.get("invoices") or ()),
-                    "note": _note(sellers, [i["code"] for i in g["invoices"] if i["code"] in invs],
-                                  [g["buys"][p] for p in listed], v, x, progs)})
+                    "for": [gc.note_name(g["buys"][p].get("name")) or p for p in fc], "for_codes": fc,
+                    "for_qty": [g["buys"][p]["sold"] for p in fc], "why": x["why"], "remark": _remark(x, gname),
+                    "alias": x.get("alias") or [], "missing": x.get("missing") or [],
+                    "sellers": [h[1] for h in heads], "invoices": list(v.get("invoices") or ()), "line_invoices": line_inv,
+                    "note": s})
     return out
 
 
-def _group_out(g, res, idx):
-    gifts = _gift_rows(g, res, idx)
+def _group_out(g, res, idx, nick):
+    gifts = _gift_rows(g, res, idx, nick)
     return {"key": g["key"], "day": g["day"], "time": g["time"], "rule_day": g["rule_day"], "edited": g["edited"],
             "invoices": [{"code": i["code"], "day": i["day"], "time": i["time"], "status": i["status"],
-                          "status_vn": INV_STATUS.get(i["status"], str(i["status"])), "seller": _sn(i["seller"]), "branch": i["branch"],
-                          "gift": i["gift"]} for i in g["invoices"]],
-            "customer": dict(g["customer"]), "branch": g["branch"], "seller": _sn((g["sellers"] or [""])[0]),
-            "sellers": [_sn(s) for s in g["sellers"]],
+                          "status_vn": INV_STATUS.get(i["status"], str(i["status"])), "seller": nick(i["seller"])[1], "branch": i["branch"],
+                          "gift": i["gift"], "desc": gc._line1(i.get("desc"), 160)} for i in g["invoices"]],
+            "customer": dict(g["customer"]), "branch": g["branch"], "seller": nick((g["sellers"] or [""])[0])[1],
+            "sellers": list(dict.fromkeys(nick(s)[1] for s in g["sellers"])),
             "buys": [{"code": p, "name": b.get("name") or p, "qty": b["qty"], "sold": b["sold"], "returned": b["returned"],
-                      "program": p in res["programs"]} for p, b in g["buys"].items()],
+                      "program": p in res["programs"] or any(p in x["for_codes"] for x in gifts)} for p, b in g["buys"].items()],
             "gifts": gifts, "verdict": res["verdict"], "verdict_vn": res["verdict_vn"], "explain": res["explain"],
             "spare": res["spare"], "block_todo": res["block_todo"], "block_titles": res["block_titles"],
             "note": "\n".join(x["note"] for x in gifts), "lines": g["lines"], "returns": g["returns"]}
 
 
 def _codes(groups, results, outs):
-    """Mỗi mã quà một dòng (như tab ngày của file theo dõi): số liệu gifts_core.summary + KD lên đơn, ghi chú, thuộc quà của."""
+    """Mỗi mã quà một dòng (như tab ngày của file theo dõi): số liệu gifts_core.summary + KD lên đơn (tên gọi theo thứ tự dòng ghi chú),
+    ghi chú (một HĐ một dòng; nhiều dòng thì mỗi dòng "- "), KM (các nhãn khác nhau theo thứ tự dòng, cách nhau ", "), thuộc quà của."""
     ext = {}
     for go in outs:                                 # nhóm đã xếp theo giờ → ghi chú theo thứ tự hoá đơn
         for x in go["gifts"]:
-            e = ext.setdefault(x["code"], {"sellers": [], "lines": [], "for": [], "for_codes": []})
+            e = ext.setdefault(x["code"], {"sellers": [], "lines": [], "for": [], "for_codes": [], "km": [], "remarks": []})
             e["sellers"] += [s for s in x["sellers"] if s not in e["sellers"]]
             e["lines"].append(x["note"])
+            if x["km_vn"] and x["km_vn"] not in e["km"]:
+                e["km"].append(x["km_vn"])
+            if x["remark"] and x["remark"] not in e["remarks"]:
+                e["remarks"].append(x["remark"])
             for n, c in zip(x["for"], x["for_codes"]):
                 if c not in e["for_codes"]:
                     e["for"].append(n)
                     e["for_codes"].append(c)
     rows = []
     for b in gc.summary(groups, results, {}, [])["gifts"]:
-        e = ext.get(b["code"]) or {"sellers": [], "lines": [], "for": [], "for_codes": []}
+        e = ext.get(b["code"]) or {"sellers": [], "lines": [], "for": [], "for_codes": [], "km": [], "remarks": []}
         ls = e["lines"]
         rows.append({**b, "sellers": e["sellers"], "for": e["for"], "for_codes": e["for_codes"],
+                     "km_text": ", ".join(e["km"]) or b["km_vn"], "remark": " · ".join(e["remarks"][:3]),
                      "note": ls[0] if len(ls) == 1 else "\n".join("- " + s for s in ls)})
     return rows
 
@@ -233,12 +299,12 @@ def _day(user, frm, to, sale=None, branch=None, q=None):
     branches = sorted({i["branch"] for g in raw for i in g["invoices"] if i["branch"]} | ({branch} if branch else set()))
     if branch:
         raw = [g for g in raw if any(i["branch"] == branch for i in g["invoices"])]
-    cache, results, outs = {}, [], []
+    cache, results, outs, nick = {}, [], [], _nicker(C)
     for g in raw:
         R, idx = _rules(g["rule_day"], cache)
         r = gc.check(g, R, C)
         results.append(r)
-        outs.append(_group_out(g, r, idx))
+        outs.append(_group_out(g, r, idx, nick))
     codes = _codes(raw, results, outs)
     toks = _toks(q)
     if toks:                                        # tìm mã / tên hàng, mã HĐ, khách, người bán: mỗi bảng lọc dòng của mình
@@ -256,6 +322,8 @@ def gifts_day(from_d: str = Query(None, alias="from"), to_d: str = Query(None, a
     d = _day(user, from_d, to_d, sale, branch, q)
     st = gift_rules.status()
     d.update(rules=st, configured=bool(st.get("configured")), can_export=can(user, "export"), can_fix=is_mgr(user))
+    if not d["configured"]:                         # chưa nối file luật: cho biết email CRM để chia sẻ file (quà nào cũng "Chưa có CT")
+        d["sa_email"] = gsheet.status().get("client_email", "")
     return d
 
 
@@ -302,28 +370,54 @@ def gifts_rules(q: str = "", only: str = "", user=Depends(current_user)):
     toks, only = _toks(q), (only or "").strip()
     rows = [r for r in rows if _only(r, only) and (not toks or _match(
         [r["buy_code"], r["buy_name"], r["gift_code"], r["gift_name"], r["brand"], r["text"], r["note"], r["block"]], toks))]
+    A = gift_rules.aliases()
     return {"status": gift_rules.status(), "rows": rows, "blocks": gift_rules.blocks([r for r in L["active"] if r["valid_to"] is None]),
-            "can_fix": is_mgr(user)}
+            "aliases": A["pairs"], "aliases_rejected": A["rejected"], "changes": gift_rules.changes(), "can_fix": is_mgr(user)}
 
 
 @router.post("/rules/sync")
 def gifts_rules_sync(user=Depends(current_user)):
-    """Nút "Đọc lại sheet": đọc ngay 2 tab luật (áp cả khi sheet đổi nhiều). Tối đa một lần / phút."""
+    """Nút "Đọc lại sheet": đọc ngay 2 tab luật (áp cả khi sheet đổi nhiều). Tối đa một lần / phút: bấm lại sớm → 429 "Vừa đọc lúc HH:MM,
+    thử lại sau N giây". Trả về trạng thái + các thay đổi hôm nay (changes) để quản lý chọn "chương trình mới" hay "sửa nhầm"."""
     if not gift_rules.sheet_id():
         raise HTTPException(400, "Chưa dán link file luật quà tặng — bấm ⚙ ở tab Hàng tặng để dán link file HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG.")
     with _sync_gate:
         now = time.monotonic()
         if _sync_at[0] is not None and now - _sync_at[0] < SYNC_GAP:
-            raise HTTPException(429, "Vừa đọc xong, thử lại sau ít phút")
-        prev, _sync_at[0] = _sync_at[0], now
+            wait = max(1, int(SYNC_GAP - (now - _sync_at[0]) + 0.999))
+            raise HTTPException(429, f"Vừa đọc lúc {_sync_at[1]}, thử lại sau {wait} giây")
+        prev, _sync_at[:] = list(_sync_at), [now, work.now().strftime("%H:%M")]
     try:
         gift_rules.sync_rules(by=_who(user), manual=True)
     except gsheet.ConfigError as e:
         with _sync_gate:                            # không đọc được (chưa chia sẻ, sai link…): sửa xong bấm lại ngay, không phải chờ 1 phút
             if _sync_at[0] == now:
-                _sync_at[0] = prev
+                _sync_at[:] = prev
         raise HTTPException(400, str(e))
-    return {**gift_rules.status(), "ok": True}
+    today = work.now().date().isoformat()
+    return {**gift_rules.status(), "ok": True, "changes": [c for c in gift_rules.changes() if c["day"] == today]}
+
+
+@router.post("/rules/backdate")
+async def gifts_rules_backdate(request: Request, user=Depends(current_user)):
+    """{keys: [khoá thay đổi] | "all"}: "Sửa nhầm trong file — áp dụng cho cả các ngày trước" (gift_rules.backdate). Quản lý dữ liệu."""
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ quản lý dữ liệu (kế toán / quản trị) được đổi ngày áp dụng của luật hàng tặng")
+    b = await _body(request)
+    keys = b.get("keys")
+    if keys != "all" and not isinstance(keys, list):
+        raise HTTPException(400, "Chọn thay đổi cần áp cho các ngày trước")
+    return {"ok": True, "n": gift_rules.backdate(keys, by=_who(user))}
+
+
+@router.post("/rules/alias")
+async def gifts_rules_alias(request: Request, user=Depends(current_user)):
+    """{old, new, action: add | reject | restore}: thêm cặp mã tương đương bằng tay / bỏ cặp sai / dùng lại cặp đã bỏ. Quản lý dữ liệu."""
+    if not is_mgr(user):
+        raise HTTPException(403, "Chỉ quản lý dữ liệu (kế toán / quản trị) được sửa cặp mã tương đương")
+    b = await _body(request)
+    gift_rules.set_alias(b.get("old"), b.get("new"), str(b.get("action") or ""), by=_who(user))
+    return {"ok": True, **gift_rules.aliases()}
 
 
 @router.post("/rules/fix")
@@ -340,10 +434,19 @@ async def gifts_rules_fix(request: Request, user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # Cài đặt: link file luật + gift_cfg
 # ---------------------------------------------------------------------------
+def _sellers(C):
+    """Người bán có hoá đơn 60 ngày gần đây (nhiều hoá đơn trước) + tên gọi đang dùng trong ghi chú — cho ô Tên gọi ở Cài đặt."""
+    since = (work.now().date() - timedelta(days=60)).isoformat()
+    nick = _nicker(C)
+    return [{"name": r["s"], "nick": nick(r["s"])[1], "kd": nick(r["s"])[0].startswith("KD ")} for r in db.rows(
+        """SELECT TRIM(sold_by_name) s, COUNT(*) n FROM invoices WHERE purchase_date>=? AND COALESCE(TRIM(sold_by_name),'')<>''
+           GROUP BY 1 ORDER BY 2 DESC LIMIT 60""", (since,))]
+
+
 def _cfg_out(user):
-    sid = gift_rules.sheet_id()
+    sid, C = gift_rules.sheet_id(), gift_rules.cfg()
     return {"sheet_id": sid, "sheet_url": f"https://docs.google.com/spreadsheets/d/{sid}/edit" if sid else "",
-            "sa_email": gsheet.status().get("client_email", ""), "cfg": gift_rules.cfg(), "can_edit": is_mgr(user)}
+            "sa_email": gsheet.status().get("client_email", ""), "cfg": C, "sellers": _sellers(C), "can_edit": is_mgr(user)}
 
 
 @router.get("/config")
@@ -375,8 +478,10 @@ def _dmy(d):
 
 
 def _crm(r):
-    """Cột "Kết quả CRM": kết quả nặng nhất của mã quà, kèm số hoá đơn chưa đúng khi mã có nhiều hoá đơn."""
-    return r["verdict_vn"] + (f" ({r['bad']}/{r['invoices']} HĐ)" if r["bad"] and r["invoices"] > 1 else "")
+    """Cột "Kết quả CRM": kết quả nặng nhất của mã quà, kèm số hoá đơn chưa đúng khi mã có nhiều hoá đơn và ghi chú của CRM
+    (tặng thừa / cần xem vì sao / khớp qua mã cũ) — để ngoài cột Ghi chú cho kế toán chép nguyên cột."""
+    s = r["verdict_vn"] + (f" ({r['bad']}/{r['invoices']} HĐ)" if r["bad"] and r["invoices"] > 1 else "")
+    return s + (f" — {r['remark']}" if r.get("remark") else "")
 
 
 @router.get("/export/xlsx")
@@ -388,25 +493,27 @@ def gifts_export(from_d: str = Query(None, alias="from"), to_d: str = Query(None
     M = excel.MONEY
     rows = [{"group": r["group"], "code": r["code"], "name": r["name"], "brand": r["brand"], "qty": r["qty"], "rev": 0,
              "ret": r["returned"], "ret_val": 0, "net_rev": 0, "cost": r["cost"], "profit": None if r["cost"] is None else 0 - r["cost"],
-             "rate": "---", "sellers": ", ".join(r["sellers"]), "note": r["note"], "km": r["km_vn"], "crm": _crm(r)} for r in d["codes"]]
+             "rate": "---", "sellers": ", ".join(r["sellers"]), "note": r["note"], "km": r.get("km_text") or r["km_vn"], "crm": _crm(r)}
+            for r in d["codes"]]
     cols = [("group", "Nhóm hàng"), ("code", "Mã hàng"), ("name", "Tên hàng"), ("brand", "Thương hiệu"), ("qty", "SL Bán"),
             ("rev", "Doanh thu", M), ("ret", "SL Trả"), ("ret_val", "Giá trị trả", M), ("net_rev", "Doanh thu thuần", M),
             ("cost", "Tổng giá vốn", M), ("profit", "Lợi nhuận", M), ("rate", "Tỷ suất"), ("sellers", "KD lên đơn"),
             ("note", "Ghi chú", None, {"wrap": True, "width": 90}), ("km", "KM"), ("crm", "Kết quả CRM")]
     det = []
-    for go in d["groups"]:
+    for go in d["groups"]:                          # mỗi mã quà của một hoá đơn một dòng (HĐ có 2 mã quà → 2 dòng)
         c = go["customer"]
         cust = " · ".join(x for x in (c.get("code"), c.get("name")) if x)
-        buys = "; ".join(f"{gc._q(b['qty'])} {b['name']}" for b in go["buys"])
         for x in go["gifts"]:
-            det.append({"day": _dmy(go["day"]), "time": go["time"], "inv": " + ".join(i["code"] for i in go["invoices"]),
+            buys = "; ".join(f"{gc._q(q)} {n}" for q, n in zip(x["for_qty"], x["for"]))
+            det.append({"day": _dmy(go["day"]), "time": go["time"], "inv": "+".join(x["line_invoices"]),
                         "branch": go["branch"], "seller": ", ".join(x["sellers"]) or go["seller"], "cust": cust, "buys": buys,
                         "code": x["code"], "name": x["name"], "qty": x["sold"], "ret": x["returned"], "max": x["max"],
-                        "for": ", ".join(x["for"]), "km": x["km_vn"], "verdict": x["verdict_vn"], "why": x["why"], "note": x["note"]})
+                        "km": x["km_vn"], "verdict": x["verdict_vn"], "remark": x["remark"], "why": x["why"], "note": x["note"]})
     dcols = [("day", "Ngày"), ("time", "Giờ"), ("inv", "Hoá đơn"), ("branch", "Chi nhánh"), ("seller", "KD lên đơn"), ("cust", "Khách"),
-             ("buys", "Hàng mua", None, {"wrap": True, "width": 45}), ("code", "Mã quà"), ("name", "Tên quà"), ("qty", "SL tặng"),
-             ("ret", "SL trả"), ("max", "Tối đa được tặng"), ("for", "Thuộc quà của"), ("km", "KM"), ("verdict", "Kết quả CRM"),
-             ("why", "Lời giải", None, {"wrap": True, "width": 60}), ("note", "Ghi chú", None, {"wrap": True, "width": 70})]
+             ("buys", "Hàng mua của quà", None, {"wrap": True, "width": 45}), ("code", "Mã quà"), ("name", "Tên quà"), ("qty", "SL tặng"),
+             ("ret", "SL trả"), ("max", "Tối đa được tặng"), ("km", "KM"), ("verdict", "Kết quả CRM"),
+             ("remark", "Ghi chú CRM", None, {"wrap": True, "width": 50}), ("why", "Lời giải", None, {"wrap": True, "width": 60}),
+             ("note", "Ghi chú", None, {"wrap": True, "width": 70})]
     buf = excel.to_xlsx([("Theo dõi hàng tặng", cols, rows), ("Chi tiết hoá đơn", dcols, det)])
     f, t = d["from"], d["to"]
     span = f"{t[8:10]}{t[5:7]}{t[:4]}" if f == t else f"{f[8:10]}{f[5:7]}-{t[8:10]}{t[5:7]}{t[:4]}"

@@ -41,14 +41,17 @@ NGAY = """const d=gfPrep({from:'2026-12-24',to:'2026-12-24',
    note:'KD Sale B lên đơn HD1 mua 34 Serum giả tặng 3 Máy là tóc giả (chương trình mua 8 tặng 1)',km:'dq',km_vn:'HÀNG TẶNG ĐỘC QUYỀN',km_all:['dq'],for:['Serum giả'],verdict:'ok',bad:0},
   {group:'Quà tặng',code:'QUA2',name:'Cọ giả',brand:'Hãng B',qty:5,returned:1,invoices:2,sellers:['Sale C','Sale B'],
    note:'- KD Sale C lên đơn HD2+HD3.01 mua 10 Kem giả tặng 4 Cọ giả (chương trình mua 2 tặng 1)\\n- KD Sale B lên đơn HD4 tặng 1 Cọ giả (chưa có chương trình)',
-   km:'hang',km_vn:'HÀNG TẶNG THEO CHƯƠNG TRÌNH',km_all:['hang','dq'],for:['Kem giả'],verdict:'over',bad:1},
+   km:'hang',km_vn:'HÀNG TẶNG THEO CHƯƠNG TRÌNH',km_all:['hang','dq'],km_text:'HÀNG TẶNG THEO CHƯƠNG TRÌNH, HÀNG TẶNG ĐỘC QUYỀN',remark:'Tặng thừa 1 Cọ giả',
+   for:['Kem giả'],verdict:'over',bad:1},
   {code:'QUA3',name:'Túi giả',qty:1,sellers:'Sale C',km:'none',verdict:'none'}],
  groups:[{key:'i:HD1',day:'2026-12-24',time:'09:15',invoices:[{code:'HD1',status:1,seller:'Sale B'}],customer:{code:'KH1',name:'Đại lý Miền Trung'},seller:'Sale B',
    buys:[{code:'SPA1',name:'Serum giả',qty:34,program:true}],gifts:[{code:'QUA1',name:'Máy là tóc giả',qty:3,max:4,km:'dq',verdict:'ok',for:['Serum giả']}],verdict:'ok',
    note:'KD Sale B lên đơn HD1 mua 34 Serum giả tặng 3 Máy là tóc giả (chương trình mua 8 tặng 1)'},
   {key:'i:HD2',day:'2026-12-24',time:'10:05',invoices:[{code:'HD2',status:3,seller:'Sale C'},{code:'HD3.01',status:1,seller:'Sale B'}],customer:{code:'KH2',name:'Khách 2'},seller:'Sale C',
    buys:[{code:'SPB2',name:'Kem giả',qty:10,program:true},{code:'SPZ9',name:'Không CT',qty:2,program:false}],
-   gifts:[{code:'qua2 ',name:'Cọ giả',qty:4,max:5,km:'hang',verdict:'over'},{code:'QUA3',name:'Túi giả',qty:1,km:'none',verdict:'none'}],verdict:'over',explain:'10 Kem giả ÷ 2 = tối đa 5'},
+   gifts:[{code:'qua2 ',name:'Cọ giả',qty:4,max:5,km:'hang',km_vn:'HÀNG TẶNG THEO CHƯƠNG TRÌNH',verdict:'over',sellers:['Sale C'],line_invoices:['HD2','HD3.01'],
+     note:'Sale C lên đơn HD2+HD3.01 mua 10 Kem giả tặng 4 Cọ giả (CT mua 2 tặng 1)',remark:'Tặng thừa 1 Cọ giả'},
+    {code:'QUA3',name:'Túi giả',qty:1,km:'none',verdict:'none',sellers:['Sale B'],line_invoices:['HD3.01'],note:'Sale B lên đơn HD3.01 1 Túi giả'}],verdict:'over',explain:'10 Kem giả ÷ 2 = tối đa 5'},
   {key:'i:HD4',day:'2026-12-24',time:'11:00',invoices:[{code:'HD4'}],customer:null,seller:'Sale B',gifts:[{code:'QUA2',name:'Cọ giả',qty:1,verdict:'none'}],verdict:'none'}]});
 const tim=(L,q)=>L.filter(x=>gfHas(x._h,evNoAcc(q))).map(x=>x.code||x.key);"""
 
@@ -100,7 +103,9 @@ R.luc=[gfAt('2026-12-24T08:05:00'),gfAt(''),gfAt('2026-12-24 21:30:00')];""", tm
 def test_dong_bang_theo_ma_va_theo_hoa_don(tmp_path):
     r = chay(NGAY + """
 R.ma=gfCodeRow(d.codes[1]);R.ma1=gfCodeRow(d.codes[0]);R.esc=gfCodeRow(gfPrep({codes:[{code:'Q"1',name:'<b>x</b>',note:'a<script>',verdict:'ok'}]}).codes[0]);
-R.hd=gfInvRow(d.groups[1],true,'QUA2');R.hd0=gfInvRow(d.groups[0],false,'');R.hd1=gfInvRow(d.groups[2],false,'');
+R.hd=gfInvRow(d.groups[1],d.groups[1].gifts[0],true,'QUA2');R.hd_b=gfInvRow(d.groups[1],d.groups[1].gifts[1],true,'QUA2');
+R.hd0=gfInvRow(d.groups[0],d.groups[0].gifts[0],false,'');R.hd1=gfInvRow(d.groups[2],d.groups[2].gifts[0],false,'');
+R.items=gfInvItems(d,'',evNoAcc('')).map(x=>[x.g.key,x.x.code,x.verdict]);R.items_ma=gfInvItems(d,'QUA2',evNoAcc('')).map(x=>x.g.key);
 R.the=[gfVTag('ok'),gfVTag('over'),gfVTag('wrong'),gfVTag('none','Chưa có chương trình'),gfVTag('ended'),gfVTag('review'),gfVTag('x','Lạ'),gfVTag('')];
 R.km=[gfKm('hang'),gfKm('dq'),gfKm('none'),gfKm('HÀNG TẶNG ĐỘC QUYỀN'),gfKm('')];R.kms=gfKms(d.codes[1]);R.kms1=gfKms({km:'',km_all:[]});
 R.nm=[gfNM({n:3,m:2}),gfNM({n:null,m:1}),gfNM({n:1,m:1,unit:'cặp'})];R.ghi=[gfNoteOf(d.groups[0]),gfNoteOf(d.groups[2])];""", tmp_path)
@@ -109,25 +114,32 @@ R.nm=[gfNM({n:3,m:2}),gfNM({n:null,m:1}),gfNM({n:1,m:1,unit:'cặp'})];R.ghi=[gf
     assert '<td class="small gfkd">Sale C, Sale B</td>' in m
     assert '<td class="gfnote">- KD Sale C lên đơn HD2+HD3.01 mua 10 Kem giả tặng 4 Cọ giả (chương trình mua 2 tặng 1)\n- KD Sale B lên đơn HD4' in m
     assert '<span class="tag bad" title="Tặng thừa">Tặng thừa</span>' in m and "thuộc quà của: Kem giả" in m and "1/2 HĐ chưa đúng" in m
-    assert m.index(">Theo CT<") < m.index(">Độc quyền<")                     # khớp cả 2 tab: KM chính trước
+    assert '<span class="gfl small gfbad">Tặng thừa 1 Cọ giả</span>' in m                  # kết quả CRM để riêng, ngoài cột Ghi chú
+    assert m.index(">HÀNG TẶNG THEO CHƯƠNG TRÌNH<") < m.index(">HÀNG TẶNG ĐỘC QUYỀN<")     # KM đúng chữ của file, theo thứ tự dòng ghi chú
     m1 = r["ma1"]
     assert 'class="tag good"' in m1 and "HĐ chưa đúng" not in m1 and '<td class="r"><span class="muted">–</span></td>' in m1
     assert "<b>x</b>" not in r["esc"] and "&lt;b&gt;x&lt;/b&gt;" in r["esc"] and 'data-c="Q&quot;1"' in r["esc"] and "<script>" not in r["esc"]
+    # Theo hoá đơn: mỗi mã quà của một nhóm hoá đơn một dòng, với ghi chú / KM / kết quả của riêng mã đó
+    assert r["items"] == [["i:HD1", "QUA1", "ok"], ["i:HD2", "qua2 ", "over"], ["i:HD2", "QUA3", "none"], ["i:HD4", "QUA2", "none"]]
+    assert r["items_ma"] == ["i:HD2", "i:HD4"]
     h = r["hd"]
-    assert 'data-k="i:HD2"' in h and "24/12<br>10:05" in h and "<b>HD3.01</b> <span" in h and "đơn sửa" in h and ">Đang xử lý<" in h
-    assert '<td class="small">Sale C, Sale B</td>' in h and "Khách 2" in h and "KH2" in h
-    assert "10 Kem giả" in h and "Không CT" not in h and "+ 1 mã khác" in h            # hàng mua có chương trình trước, còn lại gộp
-    assert 'class="gfl gfhit"><b class="gfbad"' in h and ">4/5</b> Cọ giả" in h and 'class="gfwarn"' in h   # mã đang lọc tô sáng
-    assert ">Tặng thừa<" in h and "10 Kem giả ÷ 2 = tối đa 5" in h
+    assert 'data-k="i:HD2"' in h and 'data-c="qua2 "' in h and "24/12<br>10:05" in h and "<b>HD3.01</b> <span" in h and "đơn sửa" in h
+    assert ">Đang xử lý<" in h and '<td class="small">Sale C</td>' in h and "Khách 2" in h and "KH2" in h
+    assert 'class="gfl gfhit"><b class="gfbad"' in h and ">4/5</b> Cọ giả" in h                 # mã đang lọc tô sáng
+    assert '<td class="gfnote">Sale C lên đơn HD2+HD3.01 mua 10 Kem giả tặng 4 Cọ giả (CT mua 2 tặng 1)</td>' in h
+    assert '<span class="tag gfkm info">HÀNG TẶNG THEO CHƯƠNG TRÌNH</span>' in h and ">Tặng thừa<" in h and "Tặng thừa 1 Cọ giả" in h
+    b = r["hd_b"]                                                                                 # cùng HĐ, mã quà thứ hai: dòng riêng
+    assert "<b>HD2</b>" not in b and "<b>HD3.01</b>" in b and "Sale B lên đơn HD3.01 1 Túi giả" in b and ">CHƯA CÓ CHƯƠNG TRÌNH<" in b
+    assert "gfhit" not in b and '<b class="gfwarn"' in b
     assert "<br>" not in r["hd0"] and ">3/4</b>" in r["hd0"] and "gfhit" not in r["hd0"] and "Đại lý Miền Trung" in r["hd0"]
-    assert "Khách lẻ" in r["hd1"] and "chỉ có quà" in r["hd1"] and '<b class="gfwarn" title="đã tặng">1</b>' in r["hd1"]
+    assert "Khách lẻ" in r["hd1"] and '<b class="gfwarn" title="đã tặng">1</b>' in r["hd1"]
     t = r["the"]
     assert [re.search(r'class="tag ?(\w*)"', x).group(1) for x in t[:7]] == ["good", "bad", "bad", "warn", "warn", "info", ""]
     assert [re.search(r">([^<]+)</span>", x).group(1) for x in t[:7]] == ["Đúng", "Tặng thừa", "Sai quà", "Chưa có CT", "Hết CT", "Cần xem", "Lạ"]
     assert 'title="Chưa có chương trình"' in t[3] and t[7] == ""
-    k = r["km"]
-    assert 'class="tag gfkm info"' in k[0] and ">Theo CT<" in k[0] and 'title="HÀNG TẶNG THEO CHƯƠNG TRÌNH"' in k[0]
-    assert ">Độc quyền<" in k[1] and 'class="tag gfkm"' in k[2] and ">Chưa có CT<" in k[2] and ">Độc quyền<" in k[3] and k[4] == ""
+    k = r["km"]                                                                   # KM hiện đúng chữ cột KM của file theo dõi
+    assert k[0] == '<span class="tag gfkm info">HÀNG TẶNG THEO CHƯƠNG TRÌNH</span>' and ">HÀNG TẶNG ĐỘC QUYỀN<" in k[1]
+    assert 'class="tag gfkm"' in k[2] and ">CHƯA CÓ CHƯƠNG TRÌNH<" in k[2] and ">HÀNG TẶNG ĐỘC QUYỀN<" in k[3] and k[4] == ""
     assert r["kms"].count("gfkm") == 2 and r["kms1"] == ""
     assert r["nm"][0] == "3:2" and "?" in r["nm"][1] and r["nm"][2] == '1:1 <span class="small muted">cặp</span>'
     assert r["ghi"] == ["KD Sale B lên đơn HD1 mua 34 Serum giả tặng 3 Máy là tóc giả (chương trình mua 8 tặng 1)",
@@ -153,8 +165,10 @@ gfDraw();R.tong=sum();state.gf.code='QUA2';gfDraw();R.loc=sum();""", tmp_path)
     assert "Các dòng trên hoá đơn (3)" in h and '<th class="">HĐ</th>' in h and ">HD3.01</td>" in h and ">500.000</td>" in h
     assert 'tag info">quà<' in h and ">không tính</span>" in h and "Trả hàng (1 dòng)" in h and ">TH1</td>" in h and ">số quà</td>" in h
     assert "Các dòng trên hoá đơn" not in r["mot"] and "Trả hàng" not in r["mot"]          # nhóm không có dòng / không trả: không hiện
-    assert r["tong"] == "3 nhóm hoá đơn · tặng 10 quà · khách trả 1 · bấm một dòng để xem chi tiết và chép ghi chú"
-    assert r["loc"].startswith("2 nhóm hoá đơn · tặng 6 quà · khách trả 1 ·")
+    assert r["tong"] == ("4 dòng (mỗi mã quà của một hoá đơn một dòng) · 3 nhóm hoá đơn · tặng 10 quà · khách trả 1 · "
+                         "bấm một dòng để xem cả hoá đơn và chép ghi chú")
+    assert r["loc"].startswith("2 dòng (mỗi mã quà của một hoá đơn một dòng) · 2 nhóm hoá đơn · tặng 6 quà · khách trả 1 ·")
+    assert "Sale C lên đơn HD2+HD3.01 mua 10 Kem giả" in h and "gfCopyOne(1)" in h                 # ghi chú từng mã quà, chép riêng
 
 
 LUAT = """const rows=[
@@ -208,7 +222,7 @@ R.dong_dong=gfRRow(rows[4],4,true,true);R.dong_cu=gfRRow(Object.assign({},rows[0
 @NODE
 def test_sua_nhom_qua_va_ma_bo_qua(tmp_path):
     r = chay("""const Q=[{key:'QUA1',code:'QUA1'},{key:'QUA2',code:'QUA2'},{key:'QUA3',code:'QUA3'},{key:'QUA4',code:'QUA4'},{code:''},{key:'dq|SPB2|ten:bot gia',code:''}];
-R.nhom=gfBlockData(Q,{QUA1:'a',QUA2:'B',QUA3:'C',QUA4:'Z','dq|SPB2|ten:bot gia':'d'},{QUA1:'',QUA2:'Bộ 1',QUA3:'bo 1 ',QUA4:'  '});
+R.nhom=gfBlockData(Q,{QUA1:'a',QUA2:'B',QUA3:'C',QUA4:'Z9','dq|SPB2|ten:bot gia':'d'},{QUA1:'',QUA2:'Bộ 1',QUA3:'bo 1 ',QUA4:'  '});
 R.bo_qua=gfIgnore('tui01\\n hop 02 , TUI01;\\n\\n sp 0003');R.rong=[gfIgnore(''),gfIgnore(null)];""", tmp_path)
     # cùng bộ (không phân biệt hoa / dấu) theo nhóm + tên bộ của quà đầu tiên; nhóm lạ → A; quà thiếu mã dùng khoá dòng luật
     assert r["nhom"] == {"grp": {"QUA1": "A", "QUA2": "B", "QUA3": "B", "QUA4": "A", "dq|SPB2|ten:bot gia": "D"},

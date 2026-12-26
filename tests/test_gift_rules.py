@@ -351,6 +351,98 @@ def test_sua_hai_lan_trong_ngay_va_hoan_lai_dong_xoa_nham(sheet, clock):
     assert [r["rkey"] for r in gr.load()["active"]].count("hang|SPI1|QUI1") == 1
 
 
+def test_thay_doi_la_chuong_trinh_moi_hay_sua_nham(sheet, clock):
+    """Đọc lại thấy thay đổi: mặc định chương trình mới áp từ hôm nay; quản lý chọn "sửa nhầm" thì dòng mới lấy ngày bắt đầu của dòng cũ,
+    dòng cũ xoá khỏi lịch sử (đổi mã trên cùng dòng sheet, đổi tỉ lệ, dòng mới, dòng bị xoá)."""
+    blk = lambda first, kem="Mua 5 tặng 1": dq(("HÃNG X", first, "Serum X", "BONG", "Bông Tắm", "Mua 5 tặng 1", "ĐANG DIỄN RA", ""),  # noqa: E731
+                                               ("", "KCN1", "Kem Chống Nắng X", "", "", "Mua 5 tặng 1", "", ""),
+                                               ("", "KEM1", "Kem X", "", "", kem, "", ""))
+    sheet.tabs = {HANG: rules(*BASE[:3]), DQ: blk("SROLD")}
+    gr.sync_rules("KT")                                                    # 11/12: lần đầu, áp cho mọi đơn cũ
+    clock.set(datetime(2026, 12, 15, 9, 0))
+    sheet.tabs = {HANG: rules(*BASE[:2], ("SPZ1", "QUZ1", "Mua 2 tặng 1")), DQ: blk("SRNEW", "Mua 4 tặng 1")}
+    st = gr.sync_rules("KT")
+    assert (st["added"], st["changed"], st["closed"]) == (2, 1, 2)
+    ch = {c["kind"] + ":" + ((c["new"] or c["old"])["buy_code"]): c for c in gr.changes()}
+    assert set(ch) == {"replace:SRNEW", "change:KEM1", "add:SPZ1", "close:SPB1"}
+    assert (ch["replace:SRNEW"]["old"]["buy_code"], ch["replace:SRNEW"]["day"], ch["close:SPB1"]["day"]) == ("SROLD", "2026-12-15", "2026-12-15")
+    # mặc định: đơn ngày 12 vẫn theo luật cũ
+    d12 = active("2026-12-12")
+    assert "dq|SROLD|BONG" in d12 and "dq|SRNEW|BONG" not in d12 and d12["dq|KEM1|BONG"]["n"] == 5 and "hang|SPZ1|QUZ1" not in d12
+    # sửa nhầm (đổi sang mã đang bán): dòng mới áp cả ngày trước, dòng mã cũ xoá khỏi lịch sử
+    assert gr.backdate([ch["replace:SRNEW"]["key"]], by="KT") == 1
+    d12 = active("2026-12-12")
+    assert "dq|SRNEW|BONG" in d12 and "dq|SROLD|BONG" not in d12 and d12["dq|KEM1|BONG"]["n"] == 5
+    assert not db.rows("SELECT 1 FROM gift_rules WHERE rkey='dq|SROLD|BONG'")
+    assert {c["kind"] for c in gr.changes()} == {"change", "add", "close"}
+    with pytest.raises(HTTPException):
+        gr.backdate(["replace:999:998"])
+    assert gr.backdate("all") == 3                                        # còn lại cũng là sửa nhầm
+    d12 = active("2026-12-12")
+    assert d12["dq|KEM1|BONG"]["n"] == 4 and "hang|SPZ1|QUZ1" in d12 and "hang|SPB1|QUB1" not in d12
+    assert "hang|SPB1|QUB1" not in by_key(gr.load("2026-12-16")["expired"]) and gr.changes() == []
+    assert db.rows("SELECT valid_from FROM gift_rules WHERE rkey IN ('dq|KEM1|BONG','hang|SPZ1|QUZ1','dq|SRNEW|BONG')") == [{"valid_from": None}] * 3
+
+
+def test_do_ma_tuong_duong_ham_thuan():
+    """Mã trong luật đã ngừng bán / lâu không bán ↔ mã đang bán giống tên nhất (không phụ thuộc thứ tự từ, bỏ Mẫu Mới / dung tích / quy
+    cách / VAT, KCN = Kem Chống Nắng, HAB5 = HA B5); chỉ nhận cặp chắc chắn; dòng chỉ có tên ↔ mã duy nhất có đủ các từ."""
+    from datetime import date
+    P = {"OLD1": {"name": "Serum HA B5 Plus Exosome Lunara (30/Thùng)", "active": False, "cat": "SERUM"},
+         "NEW1": {"name": "Serum Exosome HAB5 Plus Lunara Mẫu Mới 100ml (40H/TH) (D)", "active": True, "cat": "SERUM"},
+         "OLD2": {"name": "KCN Lunara Broad Spectrum (100T/Thùng)(VAT)", "active": False, "cat": "KCN"},
+         "NEW2": {"name": "Kem Chống Nắng Nâng Tone Phổ Rộng Lunara Mẫu Mới 50ml (100T/Thùng)(VAT) (D)", "active": True, "cat": "KCN"},
+         "KHAC2": {"name": "Kem Chống Nắng Sorel Kids 30ml", "active": True, "cat": "KCN"},       # tên gần giống nhưng hãng khác
+         "OLD3": {"name": "Serum Vitamin C Tamar 30ml", "active": True, "cat": "SERUM"},          # lâu không bán, không mã nào đủ giống
+         "C3A": {"name": "Serum Vitamin C Tamar Trắng 30ml", "active": True, "cat": "SERUM"},
+         "C3B": {"name": "Serum Vitamin C Tamar Hồng 30ml", "active": True, "cat": "SERUM"},
+         "SOLD": {"name": "Gội Xả Wena Trắng 500ml", "active": True, "cat": "GX"},                 # còn bán: không phải mã cũ
+         "SOLD2": {"name": "Gội Xả Wena Đỏ 500ml", "active": True, "cat": "GX"},
+         "MOP": {"name": "Gội Xả Wena Trắng 500ml MÓP", "active": True, "cat": "GX"},            # bản móp của mã trong luật: cùng tên
+         "BOT": {"name": "Bột Dưỡng Trắng Da NMN Lunara 8g (150H/TH) (D)", "active": True, "cat": "SERUM"},
+         "BOTY": {"name": "Bột Trắng Da Sorel", "active": True, "cat": "SERUM"}}
+    last = {c: "2026-12-20" for c in P} | {"OLD1": "2025-12-29", "OLD2": "2026-05-27", "OLD3": "2026-01-01"}
+    rb = [{"key": c, "code": c, "name": "", "brand": ""} for c in ("OLD1", "OLD2", "OLD3", "SOLD")]
+    rb.append({"key": "ten:bot trang da", "code": "", "name": "Bột trắng Da", "brand": "LUNARA"})
+    got = {(x["old"], x["new"], x["how"]) for x in gr.detect_aliases(rb, P, last, date(2026, 12, 26))}
+    assert got == {("OLD1", "NEW1", "ma_cu"), ("OLD2", "NEW2", "ma_cu"), ("SOLD", "MOP", "cung_ten"), ("ten:bot trang da", "BOT", "ten")}
+    # hai mã mới giống ngang nhau (khác nhau đúng một từ) → không tự ghép
+    P["NEW1B"] = dict(P["NEW1"], name="Serum Exosome HAB5 Plus Lunara Cica 100ml")
+    P["NEW1C"] = dict(P["NEW1"], name="Serum Exosome HAB5 Plus Lunara Mini 100ml")
+    del P["NEW1"]
+    assert not [x for x in gr.detect_aliases(rb, P, last | {"NEW1B": "2026-12-20", "NEW1C": "2026-12-20"}, date(2026, 12, 26)) if x["old"] == "OLD1"]
+
+
+def test_ma_tuong_duong_tren_du_lieu_va_quan_ly_sua_cap(sheet):
+    """Cặp tự dò từ luật + KiotViet; quản lý bỏ cặp sai / dùng lại / thêm cặp tay (meta gift_alias, sao lưu cùng cài đặt)."""
+    with db.cursor() as con:
+        for i, (c, n, act) in enumerate((("SROLD", "Serum HA B5 Plus Exosome Hãng X (30/Thùng)", 0),
+                                         ("SRNEW", "Serum Exosome HAB5 Plus Hãng X Mẫu Mới 100ml (40H/TH) (D)", 1),
+                                         ("KEMA", "Kem Hãng X 50ml", 1), ("KEMB", "Kem Hãng X Body 200g", 1)), 1):
+            con.execute("INSERT INTO products(id,code,name,is_active,category_name) VALUES(?,?,?,?,'SERUM')", (i, c, n, act))
+        con.execute("INSERT INTO invoices(id,code,purchase_date,status) VALUES(1,'HD1','2026-12-10 09:00:00',1)")
+        for k, c in enumerate(("SRNEW", "KEMA", "KEMB")):
+            con.execute("INSERT INTO invoice_details(invoice_id,line,product_code,product_name,quantity,price,sub_total) VALUES(1,?,?,?,1,10,10)",
+                        (k, c, c))
+    sheet.tabs = {DQ: dq(("HÃNG X", "SROLD", "Serum HA B5", "BONG", "Bông Tắm", "Mua 5 tặng 1", "ĐANG DIỄN RA", ""),
+                         ("", "KEMA", "Kem X", "", "", "Mua 5 tặng 1", "", ""))}
+    gr.sync_rules("KT")
+    A = gr.aliases()
+    assert [(p["old"], p["new"], p["how"], p["auto"], p["rules"]) for p in A["pairs"]] == [("SROLD", "SRNEW", "ma_cu", True, 1)]
+    act = gr.with_aliases(gr.load("2026-12-10"), A["pairs"])["active"]
+    assert sorted((r["buy_code"], r.get("alias_of")) for r in act) == [("KEMA", None), ("SRNEW", "SROLD"), ("SROLD", None)]
+    gr.set_alias("SROLD", "SRNEW", "reject", by="KT")
+    assert gr.aliases()["pairs"] == [] and [(x["old"], x["new"]) for x in gr.aliases()["rejected"]] == [("SROLD", "SRNEW")]
+    assert json.loads(db.get_meta("gift_alias")) == {"add": [], "reject": [["SROLD", "SRNEW"]]} and "gift_alias" in backup.SETTING_KEYS
+    gr.set_alias("srold", " srnew ", "restore")
+    assert [p["new"] for p in gr.aliases()["pairs"]] == ["SRNEW"]
+    gr.set_alias("KEMA", "kemb", "add", by="KT")                          # cặp tay
+    assert {(p["old"], p["new"], p["how"]) for p in gr.aliases()["pairs"]} == {("SROLD", "SRNEW", "ma_cu"), ("KEMA", "KEMB", "tay")}
+    for bad in (("KEMA", "KEMA", "add"), ("", "KEMB", "add"), ("KEMA", "KHONGCO", "add"), ("KEMA", "KEMB", "xoa")):
+        with pytest.raises(HTTPException):
+            gr.set_alias(*bad)
+
+
 def test_tu_doc_khong_ap_khi_sheet_doi_nhieu(sheet):
     sheet.tabs = {HANG: rules(*BASE), DQ: dq_tab()}
     gr.sync_rules("KT")
@@ -520,12 +612,14 @@ def test_nhom_qua_bo_qua_va_xac_nhan_cach_tang(sheet):
                          ("HÃNG S", "SPS1", "Serum S1", "QS1", "Quà S1", "Mua 1 tặng 1", "ĐANG DIỄN RA", ""))}
     gr.sync_rules("KT")
     bn, bs = gr.blocks(gr.load()["active"])
-    assert (bn["block"], bn["title"], bn["multi"], bn["ok"], bn["needs_confirm"], bn["rows"]) == ("dq:hang n", "HÃNG N", True, False, True, 4)
+    # tab độc quyền chưa sửa nhóm quà: mỗi quà một chương trình riêng (nhóm A, B, C — tặng chồng), CRM tự hiểu, không cần xác nhận
+    assert (bn["block"], bn["title"], bn["multi"], bn["ok"], bn["needs_confirm"], bn["auto"], bn["confirmed"], bn["rows"]) == (
+        "dq:hang n", "HÃNG N", True, True, False, True, False, 4)
     assert [(y["code"], y["n"]) for y in bn["buys"]] == [("SPN1", None), ("SPN2", 3)]
-    assert [(z["code"], z["grp"], z["set"], z["active"]) for z in bn["gifts"]] == [("QN1", "A", "QN1", True), ("QN2", "A", "QN2", True),
-                                                                                    ("QN3", "A", "QN3", True)]
+    assert [(z["code"], z["grp"], z["set"], z["active"]) for z in bn["gifts"]] == [("QN1", "A", "QN1", True), ("QN2", "B", "QN2", True),
+                                                                                    ("QN3", "C", "QN3", True)]
     assert (bs["multi"], bs["ok"], bs["needs_confirm"], bs["gifts"][0]["m"]) == (False, True, False, 1)
-    assert all(not r["ok"] for r in gr.load()["active"] if r["block"] == "dq:hang n")
+    assert all(r["ok"] for r in gr.load()["active"] if r["block"] == "dq:hang n")
     # cốc tặng thêm (nhóm B), túi + hộp là một bộ (nhóm C khai báo theo tên bộ, không phân biệt hoa thường)
     gr.set_fix("block:dq:hang n", {"grp": {"QN2": "b", "BỘ 1": "C"}, "set": {"QN1": "Bộ 1", "qn3": "bộ 1"}, "ok": 1}, by="KT")
     R = active()
@@ -535,12 +629,45 @@ def test_nhom_qua_bo_qua_va_xac_nhan_cach_tang(sheet):
     bn = gr.blocks(gr.load()["active"])[0]
     assert (bn["ok"], bn["confirmed"], bn["needs_confirm"]) == (True, True, False)
     with pytest.raises(HTTPException):
-        gr.set_fix("block:dq:hang n", {"grp": {"QN1": "Z"}})
+        gr.set_fix("block:dq:hang n", {"grp": {"QN1": "1"}})
     with pytest.raises(HTTPException) as e:
         gr.set_fix("block:dq:khong co", {"ok": 1})
     assert e.value.status_code == 404
-    gr.set_fix("block:dq:hang n", None)
-    assert all(r["grp"] == "A" and not r["ok"] for r in gr.load()["active"] if r["block"] == "dq:hang n")
+    gr.set_fix("block:dq:hang n", None)                 # bỏ sửa tay → lại theo cách CRM tự hiểu
+    assert [(r["gift_code"], r["grp"], r["ok"]) for r in gr.load()["active"] if r["block"] == "dq:hang n"] == [
+        ("QN1", "A", True), ("QN2", "B", True), ("QN3", "C", True), ("QN3", "C", True)]
+
+
+def test_chu_chuong_trinh_a_cong_b_la_bo_qua_xuong_dong_la_chon_1(sheet):
+    """Tab các hãng, một chữ chương trình cho nhiều quà: "A + B" = tặng kèm (một bộ / hai nhóm), xuống dòng, "/" = chọn 1."""
+    sheet.tabs = {HANG: hang(
+        ("1", "SPR1", "Gội Xả R Tím 1000ml MẪU MỚI", "Mua 1 Tặng 1 Ủ Tóc 120ml+ Hộp Quà Trong\nMua 1 Tặng 1 sữa tắm", "QUT", "Ủ Tóc R 120ml (Tặng GX 1000ml)"),
+        ("", "", "", "", "QST", "Sữa Tắm R Body Wash 250ml ( Hàng tặng )"),
+        ("", "", "", "", "QHQ", "Hộp Quà Trong R ( 1 Hộp Quà + 1 Thiếp)"),
+        ("2", "SPR2", "Gội Xả R Tím 500ml", "Mua Tặng 1 Test 50ml /Gội 300ml + Hộp Quà", "QTE", "Test Gội Xả R Tím 50ml MẪU MỚI"),
+        ("", "", "", "", "QG3", "Gội R Tím Túi 300ml ( Hàng Tặng G)"),
+        ("", "", "", "", "QHT", "Hộp Trái Tim R ( Hàng Tặng Gội Xả)"),
+        ("3", "SPR3", "Gội Xả W 400ml", "Mua 1 tặng 1 tets", "QT1", "Test W Gừng Dạng Tuýp"),
+        ("", "", "", "", "QT2", "Test Gội Xả Gói Gừng Mẫu Mới(15ml)"),
+        ("4", "SPR4", "Sữa Tắm R 500ml", "Mua 1 tặng 1 khăn / 1 gương", "QK1", "Bông Tắm R"),
+        ("", "", "", "", "QK2", "Kem Tay R"),
+        ("5", "SPR5", "Sữa Tắm X", "Tặng 1 bông tắm + 1 kem tay", "QK1", "Bông Tắm R"),
+        ("", "", "", "", "QK3", "Lược X"))}
+    gr.sync_rules("KT")
+    R = {(r["buy_code"], r["gift_code"]): r for r in gr.load()["active"]}
+    G = lambda b: {g: (R[(b, g)]["grp"], R[(b, g)]["set"], R[(b, g)]["ok"]) for (bb, g) in R if bb == b}   # noqa: E731
+    # (Ủ Tóc + Hộp Quà) hoặc Sữa tắm: cùng nhóm, Ủ Tóc và Hộp là một bộ
+    assert G("SPR1") == {"QUT": ("A", "Bộ Ủ Tóc R 120ml + Hộp Quà Trong R", True), "QHQ": ("A", "Bộ Ủ Tóc R 120ml + Hộp Quà Trong R", True),
+                         "QST": ("A", "QST", True)}
+    # (Test hoặc Gội 300ml) + Hộp: Test / Gội chung nhóm A (chọn 1), Hộp nhóm B (tặng thêm)
+    assert G("SPR2") == {"QTE": ("A", "QTE", True), "QG3": ("A", "QG3", True), "QHT": ("B", "QHT", True)}
+    # một vế cho 2 mã quà (2 mã test): chọn 1 trong 2
+    assert G("SPR3") == {"QT1": ("A", "QT1", True), "QT2": ("A", "QT2", True)}
+    # chữ không ghép được với tên quà → chọn 1 nhưng cần quản lý xác nhận; "+" mà một quà không khớp tên → cũng cần xác nhận
+    assert G("SPR4") == {"QK1": ("A", "QK1", False), "QK2": ("A", "QK2", False)}
+    assert {k: v[2] for k, v in G("SPR5").items()} == {"QK1": False, "QK3": False}
+    b = {x["block"]: x for x in gr.blocks(gr.load()["active"])}
+    assert (b["hang:SPR1"]["auto"], b["hang:SPR1"]["needs_confirm"], b["hang:SPR4"]["needs_confirm"]) == (True, False, True)
 
 
 # ---------------------------------------------------------------------------
@@ -548,7 +675,7 @@ def test_nhom_qua_bo_qua_va_xac_nhan_cach_tang(sheet):
 # ---------------------------------------------------------------------------
 def test_cai_dat_mac_dinh_va_kep_gia_tri(client):
     assert gr.cfg() == gr.DEF_CFG and gr.cfg() is not gr.DEF_CFG
-    assert set(gr.DEF_CFG) == {"statuses", "auto_min", "tabs", "ignore", "vp", "sep"}          # chỉ theo dõi: không có mức phạt / hạn sửa
+    assert set(gr.DEF_CFG) == {"statuses", "auto_min", "tabs", "ignore", "vp", "sep", "nick"}  # chỉ theo dõi: không có mức phạt / hạn sửa
     db.set_meta("gift_cfg", json.dumps({"fine": -5, "fix_days": 99, "auto_min": 2, "statuses": [9, "3", 2], "ignore": "sp1x\nHỘP",
                                         "tabs": {"dq": " Tab DQ "}}))
     c = gr.cfg()

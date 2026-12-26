@@ -49,7 +49,7 @@ def inv(con, iid, code, when, lines, cid=1, seller="Sale B", branch="Chi nhánh 
 
 @pytest.fixture(autouse=True)
 def _nut_doc_lai(monkeypatch):
-    monkeypatch.setattr(gifts, "_sync_at", [None])          # giới hạn 1 lần / phút tính riêng từng bài
+    monkeypatch.setattr(gifts, "_sync_at", [None, ""])      # giới hạn 1 lần / phút tính riêng từng bài
 
 
 @pytest.fixture()
@@ -89,9 +89,11 @@ def by(rows, k="code"):
     return {r[k]: r for r in rows}
 
 
-NOTE_QUA1 = ["KD Sale B lên đơn HD001 mua 4 Gội A1 tặng 4 Ủ A (chương trình mua 1 tặng 1)",
-             "KD Sale A lên đơn HD002 mua 2 Gội A1 tặng 3 Ủ A (chương trình mua 1 tặng 1) → Tặng thừa 1",
-             "KD Sale A lên đơn HD003 mua 3 Kem B1 tặng 1 Ủ A (chưa có chương trình) → Sai quà"]
+# người bán giả không có tiền tố "Sales " (không phải sale) → đầu dòng không có "KD"; xem test_ghi_chu_nhu_ke_toan cho sale
+NOTE_QUA1 = ["Sale B lên đơn HD001 mua 4 Gội A1 tặng 4 Ủ A (CT mua 1 tặng 1)",
+             "Sale A lên đơn HD002 mua 2 Gội A1 tặng 3 Ủ A (CT mua 1 tặng 1)",
+             "Sale A lên đơn HD003 1 Ủ A"]
+REMARK_QUA1 = ["", "Tặng thừa 1 Ủ A", "Cần xem — file luật chưa có hàng nào của HĐ này cho quà này"]
 
 
 # ---------------------------------------------------------------------------
@@ -101,8 +103,8 @@ def test_theo_ngay_moi_ma_qua_mot_dong_nhu_tab_ngay(admin, ready):
     d = admin.get("/api/gifts/day").json()                   # mặc định: hôm qua
     assert (d["from"], d["to"]) == (D, D)
     assert (d["configured"], d["can_export"], d["can_fix"], d["rules"]["rows"], d["rules"]["review"]) == (True, True, True, 4, 0)
-    assert d["branches"] == ["Chi nhánh 1", "Chi nhánh 2"]
-    assert d["counts"] == {"over": 1, "wrong": 1, "ended": 0, "none": 1, "review": 0, "ok": 2, "total": 5}
+    assert d["branches"] == ["Chi nhánh 1", "Chi nhánh 2"] and "sa_email" not in d
+    assert d["counts"] == {"over": 1, "wrong": 0, "ended": 0, "none": 1, "review": 1, "ok": 2, "total": 5}
     assert d["code_counts"] == {"over": 1, "wrong": 0, "ended": 0, "none": 1, "review": 0, "ok": 2, "total": 4}
     # như file KiotViet: xếp theo nhóm hàng, thương hiệu, tên
     assert [r["code"] for r in d["codes"]] == ["QZ9", "QUA1", "QK2", "QK1"]
@@ -111,14 +113,15 @@ def test_theo_ngay_moi_ma_qua_mot_dong_nhu_tab_ngay(admin, ready):
     assert (a["group"], a["name"], a["brand"], a["qty"], a["returned"], a["invoices"], a["cost"]) == (
         "Quà tặng", "Ủ A (Hàng tặng không bán)", "Hãng A", 8, 0, 3, 8 * 15000)
     assert a["sellers"] == ["Sale B", "Sale A"]                                          # cột KD lên đơn
-    assert a["note"] == "\n".join("- " + s for s in NOTE_QUA1)                           # cột Ghi chú: mỗi hoá đơn một dòng
-    assert (a["km"], a["km_vn"], a["km_all"]) == ("hang", "HÀNG TẶNG THEO CHƯƠNG TRÌNH", ["hang", "none"])   # cột KM
+    assert a["note"] == "\n".join("- " + s for s in NOTE_QUA1)                           # cột Ghi chú: mỗi hoá đơn một dòng, chỉ hàng của quà
+    assert (a["km"], a["km_vn"], a["km_all"], a["km_text"]) == ("hang", "HÀNG TẶNG THEO CHƯƠNG TRÌNH", ["hang"], "HÀNG TẶNG THEO CHƯƠNG TRÌNH")
     assert (a["for"], a["for_codes"], a["verdict"], a["verdict_vn"], a["bad"]) == (["Gội A1"], ["SPA1"], "over", "Tặng thừa", 2)
+    assert a["remark"] == " · ".join(x for x in REMARK_QUA1 if x)                       # kết quả CRM để riêng, không lẫn vào ghi chú
     k1 = C["QK1"]
-    assert k1["note"] == "KD Sale B lên đơn HD004 mua 34 Serum K tặng 3 Máy K (chương trình mua 8 tặng 1)"   # một dòng: không có "- "
+    assert k1["note"] == "Sale B lên đơn HD004 mua 34 Serum K tặng 3 Máy K (CT mua 8 tặng 1)"   # một dòng: không có "- "
     assert (k1["km_vn"], k1["for"], k1["verdict"], k1["cost"], k1["sellers"]) == ("HÀNG TẶNG ĐỘC QUYỀN", ["Serum K"], "ok", 150000, ["Sale B"])
     z = C["QZ9"]
-    assert z["note"] == "KD Sale B lên đơn HD005 mua 1 Hàng lạ X tặng 1 Quà Z (chưa có chương trình)"
+    assert z["note"] == "Sale B lên đơn HD005 1 Quà Z"                                  # không có chương trình: không kê mọi hàng mua
     assert (z["km_vn"], z["for"], z["verdict_vn"], z["cost"]) == ("CHƯA CÓ CHƯƠNG TRÌNH", [], "Chưa có chương trình", None)
 
 
@@ -130,21 +133,26 @@ def test_theo_hoa_don_hang_mua_hang_tang_va_ghi_chu(admin, ready):
     assert (g["day"], g["time"], g["branch"], g["seller"], g["customer"]["code"], g["customer"]["name"]) == (
         D, "14:00", "Chi nhánh 2", "Sale B", "KH4", "Khách 4")
     assert g["invoices"] == [{"code": "HD004", "day": D, "time": "14:00", "status": 1, "status_vn": "Hoàn thành", "seller": "Sale B",
-                              "branch": "Chi nhánh 2", "gift": True}]
+                              "branch": "Chi nhánh 2", "gift": True, "desc": ""}]
     assert g["buys"] == [{"code": "SPK1", "name": "Serum K", "qty": 34, "sold": 34, "returned": 0, "program": True}]
     q = by(g["gifts"])
+    # tab độc quyền: máy và cọ là hai chương trình riêng, cùng tính trên 34 serum (như kế toán) → tối đa 4 máy, 6 cọ
     assert [(x["code"], x["qty"], x["max"], x["over"], x["km"], x["verdict"]) for x in g["gifts"]] == [
-        ("QK1", 3, 3, 0, "dq", "ok"), ("QK2", 2, 2, 0, "dq", "ok")]
+        ("QK1", 3, 4, 0, "dq", "ok"), ("QK2", 2, 6, 0, "dq", "ok")]
     assert q["QK1"]["for"] == ["Serum K"] and q["QK2"]["km_vn"] == "HÀNG TẶNG ĐỘC QUYỀN" and q["QK1"]["why"]
-    assert (g["verdict"], g["verdict_vn"]) == ("ok", "Đúng") and "3 Máy K × 8 + 2 Cọ K × 5 = 34/34" in g["explain"]
-    assert g["note"] == ("KD Sale B lên đơn HD004 mua 34 Serum K tặng 3 Máy K (chương trình mua 8 tặng 1)\n"
-                         "KD Sale B lên đơn HD004 mua 34 Serum K tặng 2 Cọ K (chương trình mua 5 tặng 1)")
+    assert (g["verdict"], g["verdict_vn"]) == ("ok", "Đúng") and "3 Máy K: tối đa 4 (34 Serum K ÷ 8)" in g["explain"]
+    # mỗi mã quà một dòng (HĐ có 2 mã quà → 2 dòng), mỗi dòng ghi chú / KM / kết quả riêng
+    assert [(x["note"], x["line_invoices"], x["remark"]) for x in g["gifts"]] == [
+        ("Sale B lên đơn HD004 mua 34 Serum K tặng 3 Máy K (CT mua 8 tặng 1)", ["HD004"], ""),
+        ("Sale B lên đơn HD004 mua 34 Serum K tặng 2 Cọ K (CT mua 5 tặng 1)", ["HD004"], "")]
+    assert g["note"] == "\n".join(x["note"] for x in g["gifts"])
     assert [x["code"] for x in g["lines"]] == ["SPK1", "QK1", "QK2"] and [x["gift"] for x in g["lines"]] == [False, True, True]
     g2 = G["i:HD002"]
     assert (g2["verdict_vn"], g2["gifts"][0]["over"], g2["gifts"][0]["max"]) == ("Tặng thừa", 1, 2) and g2["note"] == NOTE_QUA1[1]
-    g3 = G["i:HD003"]
-    assert (g3["verdict"], g3["gifts"][0]["for"], g3["buys"][0]["program"]) == ("wrong", [], True)
-    assert "đi với: Gội A1" in g3["gifts"][0]["why"]
+    assert g2["gifts"][0]["remark"] == REMARK_QUA1[1]
+    g3 = G["i:HD003"]                                             # quà của Gội A1 trên HĐ chỉ mua Kem B1: Cần xem, không kết luận Sai quà
+    assert (g3["verdict"], g3["gifts"][0]["for"], g3["buys"][0]["program"]) == ("review", [], True)
+    assert "quà đang đi với: Gội A1" in g3["gifts"][0]["why"] and g3["note"] == NOTE_QUA1[2]
     g5 = G["i:HD005"]
     assert (g5["customer"]["name"], g5["buys"][0]["program"], g5["verdict"]) == ("Khách lẻ", False, "none")
 
@@ -153,7 +161,7 @@ def test_khoang_ngay_loc_chi_nhanh_va_tim(admin, ready):
     d = admin.get("/api/gifts/day?from=2026-12-10&to=2026-12-09").json()                  # đảo ngược → đổi chỗ
     assert (d["from"], d["to"], d["counts"]["total"]) == ("2026-12-09", D, 6)
     a = by(d["codes"])["QUA1"]
-    assert (a["qty"], a["invoices"]) == (9, 4) and a["note"].startswith("- KD Sale A lên đơn HD006 mua 1 Gội A1 tặng 1 Ủ A")
+    assert (a["qty"], a["invoices"]) == (9, 4) and a["note"].startswith("- Sale A lên đơn HD006 mua 1 Gội A1 tặng 1 Ủ A (CT mua 1 tặng 1)")
     assert admin.get("/api/gifts/day?from=2026-12-09").json()["to"] == "2026-12-09"        # một đầu: đúng ngày đó
     for bad in ("from=10/12/2026", "to=hom-qua", "from=2026-01-01&to=2026-12-10"):
         assert admin.get("/api/gifts/day?" + bad).status_code == 400
@@ -176,13 +184,14 @@ def test_nhom_gop_dem_moi_hoa_don_co_qua(admin, ready):
         inv(con, 9, "HD009", f"{D} 17:00:00", [L("QUA1", 1)], cid=2, seller="Sale B")      # thêm quà cho Khách 2 → gộp với HD002
     d = admin.get("/api/gifts/day").json()
     a = by(d["codes"])["QUA1"]
-    assert (a["invoices"], a["bad"], a["verdicts"]) == (4, 3, {"ok": 1, "over": 2, "wrong": 1})
+    assert (a["invoices"], a["bad"], a["verdicts"]) == (4, 3, {"ok": 1, "over": 2, "review": 1})
     g = by(d["groups"], "key")["i:HD002"]
     assert [i["code"] for i in g["invoices"]] == ["HD002", "HD009"] and (g["gifts"][0]["qty"], g["gifts"][0]["over"]) == (4, 2)
-    assert g["note"] == "KD Sale A, Sale B lên đơn HD002+HD009 mua 2 Gội A1 tặng 4 Ủ A (chương trình mua 1 tặng 1) → Tặng thừa 2"
+    assert g["note"] == "Sale A, Sale B lên đơn HD002+HD009 mua 2 Gội A1 tặng 4 Ủ A (CT mua 1 tặng 1)"
+    assert g["gifts"][0]["remark"] == "Tặng thừa 2 Ủ A"
     ws = openpyxl.load_workbook(io.BytesIO(admin.get(f"/api/gifts/export/xlsx?from={D}&to={D}").content))["Theo dõi hàng tặng"]
     R = {x[1]: dict(zip(COLS, x)) for x in ws.iter_rows(min_row=2, values_only=True)}
-    assert R["QUA1"]["Kết quả CRM"] == "Tặng thừa (3/4 HĐ)"
+    assert R["QUA1"]["Kết quả CRM"] == f"Tặng thừa (3/4 HĐ) — Tặng thừa 2 Ủ A · {REMARK_QUA1[2]}"
 
 
 def test_tra_hang_ghi_vao_ghi_chu_va_so_tra(admin, ready):
@@ -193,7 +202,7 @@ def test_tra_hang_ghi_vao_ghi_chu_va_so_tra(admin, ready):
     d = admin.get("/api/gifts/day").json()
     a = by(d["codes"])["QUA1"]
     assert (a["qty"], a["returned"], a["net"], a["cost"]) == (8, 1, 7, 7 * 15000)
-    assert a["note"].split("\n")[0] == "- KD Sale B lên đơn HD001 mua 4 Gội A1 tặng 4 Ủ A (đã trả 1) (chương trình mua 1 tặng 1)"
+    assert a["note"].split("\n")[0] == "- Sale B lên đơn HD001 mua 4 Gội A1 tặng 4 Ủ A (CT mua 1 tặng 1)"   # số trên HĐ như kế toán
     g = by(d["groups"], "key")["i:HD001"]
     assert (g["gifts"][0]["qty"], g["gifts"][0]["sold"], g["gifts"][0]["returned"]) == (3, 4, 1)
     assert g["returns"][0]["code"] == "TH001"
@@ -250,8 +259,8 @@ def test_truong_nhom_thay_ca_team_hd_gop_thay_neu_co_minh_ban(client, ready):
     g = d["groups"][0]
     assert ([i["code"] for i in g["invoices"]], g["sellers"]) == (["HD002", "HD008"], ["Sale A", "Sale B"])
     qk1 = by(g["gifts"])["QK1"]
-    assert (qk1["verdict"], qk1["sellers"]) == ("wrong", ["Sale B"])                   # máy là quà của Serum K, HĐ không mua Serum K
-    assert qk1["note"] == "KD Sale B lên đơn HD002+HD008 mua 2 Gội A1 tặng 1 Máy K (chưa có chương trình) → Sai quà"
+    assert (qk1["verdict"], qk1["sellers"]) == ("review", ["Sale B"])                  # máy là quà của Serum K, HĐ không mua Serum K
+    assert (qk1["note"], qk1["km_vn"]) == ("Sale B lên đơn HD008 1 Máy K", "HÀNG TẶNG ĐỘC QUYỀN")   # chỉ HĐ có quà, không kê hàng khác
     add_user("gf.sale.b", role="sale", sale_name="Sale B")
     keys = [g["key"] for g in login(client, "gf.sale.b").get("/api/gifts/day").json()["groups"]]
     assert keys == ["i:HD001", "i:HD002", "i:HD004", "i:HD005"]                         # nhóm gộp có HĐ mình lên đơn
@@ -289,14 +298,18 @@ def test_xuat_excel_dung_cot_tab_ngay(admin, client, ready):
     assert (a["Nhóm hàng"], a["Tên hàng"], a["Thương hiệu"], a["SL Bán"], a["Doanh thu"], a["SL Trả"], a["Giá trị trả"],
             a["Doanh thu thuần"], a["Tổng giá vốn"], a["Lợi nhuận"], a["Tỷ suất"]) == (
         "Quà tặng", "Ủ A (Hàng tặng không bán)", "Hãng A", 8, 0, 1, 0, 0, 7 * 15000, -7 * 15000, "---")
-    assert (a["KD lên đơn"], a["KM"], a["Kết quả CRM"]) == ("Sale B, Sale A", "HÀNG TẶNG THEO CHƯƠNG TRÌNH", "Tặng thừa (2/3 HĐ)")
-    assert a["Ghi chú"].split("\n")[1:] == ["- " + s for s in NOTE_QUA1[1:]]
+    assert (a["KD lên đơn"], a["KM"], a["Kết quả CRM"]) == ("Sale B, Sale A", "HÀNG TẶNG THEO CHƯƠNG TRÌNH",
+                                                            "Tặng thừa (2/3 HĐ) — " + " · ".join(x for x in REMARK_QUA1 if x))
+    assert a["Ghi chú"].split("\n")[1:] == ["- " + s for s in NOTE_QUA1[1:]]          # cột Ghi chú chép nguyên sang file theo dõi
     assert ws.cell(2, 14).alignment.wrap_text                                       # cột Ghi chú xuống dòng trong ô
     assert (R["QZ9"]["Tổng giá vốn"], R["QZ9"]["Lợi nhuận"], R["QZ9"]["KM"]) == (None, None, "CHƯA CÓ CHƯƠNG TRÌNH")
     assert R["QK1"]["Kết quả CRM"] == "Đúng" and set(R) == {"QUA1", "QK1", "QK2", "QZ9"}
     det = [[c.value for c in row] for row in wb["Chi tiết hoá đơn"].iter_rows()]
-    assert det[0][:4] == ["Ngày", "Giờ", "Hoá đơn", "Chi nhánh"] and len(det) == 1 + 6          # nhóm × quà
-    assert det[1][:3] == ["10/12/2026", "09:15", "HD001"] and det[1][7] == "QUA1"
+    assert det[0] == ["Ngày", "Giờ", "Hoá đơn", "Chi nhánh", "KD lên đơn", "Khách", "Hàng mua của quà", "Mã quà", "Tên quà", "SL tặng",
+                      "SL trả", "Tối đa được tặng", "KM", "Kết quả CRM", "Ghi chú CRM", "Lời giải", "Ghi chú"]
+    assert len(det) == 1 + 6                                                        # mỗi mã quà của một HĐ một dòng (HD004 có 2 mã → 2 dòng)
+    assert det[1][:3] == ["10/12/2026", "09:15", "HD001"] and det[1][7] == "QUA1" and det[1][6] == "4 Gội A1"
+    assert [x[7] for x in det[1:] if x[2] == "HD004"] == ["QK1", "QK2"] and det[2][14] == "Tặng thừa 1 Ủ A"
     # khoảng nhiều ngày: tên file có cả hai ngày; sale chỉ xuất phần mình được xem; không có quyền xuất Excel thì bị chặn
     assert "Theo-doi-hang-tang-0912-10122026.xlsx" in admin.get("/api/gifts/export/xlsx?from=2026-12-09&to=2026-12-10").headers["content-disposition"]
     add_user("gf.sale.a", role="sale", sale_name="Sale A")
@@ -321,7 +334,8 @@ def test_luat_tang_ton_qua_va_loc(admin, ready):
     assert (R["dq|SPK1|QK2"]["stock"], R["dq|SPK1|QK2"]["block"], R["hang|SPB1|QUB1"]["stock"]) == (12, "dq:hang k", 0)
     assert "nhieu_qua" in R["dq|SPK1|QK1"]["warn"] and not R["dq|SPK1|QK1"]["review"]
     blk = by(d["blocks"], "block")["dq:hang k"]
-    assert (blk["title"], [z["code"] for z in blk["gifts"]], blk["needs_confirm"]) == ("HÃNG K", ["QK1", "QK2"], True)
+    assert (blk["title"], [z["code"] for z in blk["gifts"]], blk["needs_confirm"], blk["auto"]) == ("HÃNG K", ["QK1", "QK2"], False, True)
+    assert (d["aliases"], d["aliases_rejected"], d["changes"]) == ([], [], [])
     assert [r["rkey"] for r in admin.get("/api/gifts/rules?q=co k").json()["rows"]] == ["dq|SPK1|QK2"]
     assert {r["rkey"] for r in admin.get("/api/gifts/rules?only=on").json()["rows"]} == set(R)
     assert admin.get("/api/gifts/rules?only=off").json()["rows"] == [] and admin.get("/api/gifts/rules?only=review").json()["rows"] == []
@@ -334,7 +348,7 @@ def test_sua_dong_luat_ap_ngay_vao_ket_qua(admin, ready):
     d = admin.get("/api/gifts/day").json()
     g = by(d["groups"], "key")["i:HD001"]
     assert g["verdict"] == "wrong" and "dòng đã tắt" in g["gifts"][0]["why"]
-    assert g["note"] == "KD Sale B lên đơn HD001 mua 4 Gội A1 tặng 4 Ủ A (chưa có chương trình) → Sai quà"
+    assert g["note"] == "Sale B lên đơn HD001 4 Ủ A" and g["gifts"][0]["remark"].startswith("không tặng với Gội A1 (dòng đã tắt)")
     assert g["gifts"][0]["for"] == [] and by(d["codes"])["QUA1"]["for"] == []          # dòng đã tắt: quà không thuộc Gội A1 nữa
     rows = admin.get("/api/gifts/rules?only=fixed").json()["rows"]
     assert [(x["rkey"], x["state"], x["fixed"], x["fix"]) for x in rows] == [("hang|SPA1|QUA1", "off", True, {"off": 1, "text": "Mua 1 tặng 1"})]
@@ -342,7 +356,7 @@ def test_sua_dong_luat_ap_ngay_vao_ket_qua(admin, ready):
     # sửa tỉ lệ: mua 1 tặng 2 → HD002 (2 mua, 3 quà) thành đúng
     admin.post("/api/gifts/rules/fix", json={"fkey": "row:hang|SPA1|QUA1", "data": {"n": 1, "m": 2}})
     g = by(admin.get("/api/gifts/day").json()["groups"], "key")["i:HD002"]
-    assert g["verdict"] == "ok" and g["note"] == "KD Sale A lên đơn HD002 mua 2 Gội A1 tặng 3 Ủ A (chương trình mua 1 tặng 2)"
+    assert g["verdict"] == "ok" and g["note"] == "Sale A lên đơn HD002 mua 2 Gội A1 tặng 3 Ủ A (CT mua 1 tặng 2)"
     assert admin.post("/api/gifts/rules/fix", json={"fkey": "row:hang|SPA1|QUA1", "data": None}).json() == {"ok": True}
     assert gift_rules.fixes() == {}
     assert admin.post("/api/gifts/rules/fix", json={"fkey": "row:hang|KHONG|CO", "data": {"n": 2}}).status_code == 404
@@ -361,8 +375,11 @@ def test_doc_lai_sheet_toi_da_mot_lan_moi_phut(client, sheet, monkeypatch):
     st = r.json()
     assert (st["ok"], st["added"], st["rows"], st["by"], st["error"], st["configured"]) == (True, 4, 4, "gf.sale.b", "", True)
     assert sheet.reads == 1
-    r = s.post("/api/gifts/rules/sync")
-    assert (r.status_code, r.json()["detail"]) == (429, "Vừa đọc xong, thử lại sau ít phút") and sheet.reads == 1
+    assert st["changes"] == []                                       # lần đầu đọc: không có thay đổi để chọn
+    r = s.post("/api/gifts/rules/sync")                              # bấm lại ngay: báo giờ vừa đọc và còn bao lâu (không như "không làm gì")
+    assert r.status_code == 429 and sheet.reads == 1
+    assert r.json()["detail"].startswith("Vừa đọc lúc 09:00, thử lại sau ") and r.json()["detail"].endswith(" giây")
+    assert 1 <= int(r.json()["detail"].split("sau ")[1].split()[0]) <= gifts.SYNC_GAP
     gifts._sync_at[0] = time.monotonic() - gifts.SYNC_GAP - 1
     sheet.tabs[HANG] = HANG_TAB[:4]                                  # Thu mua xoá dòng SPB1 trên sheet
     r = s.post("/api/gifts/rules/sync")
@@ -417,3 +434,107 @@ def test_noi_day_google_sheet_va_tro_ly(admin, ready):
     assert ai_view.VIEWS["hang_tang"][0] == "/api/gifts/day" and ai_view.VIEWS["hang_tang"][2] == ["from", "to", "sale"]
     assert ai_view.VIEWS["luat_hang_tang"][0] == "/api/gifts/rules" and "q" in ai_view.VIEWS["luat_hang_tang"][2]
     assert "Hàng tặng" in ai_view.SO_TAY and "dòng 0 đồng" in ai_view.SO_TAY.lower()
+
+
+# ---------------------------------------------------------------------------
+# Ghi chú như file theo dõi của kế toán (26/12): tên gọi sale, tên gọn, bộ quà "A + B", khách VP / sếp, mã tương đương, chưa nối file
+# ---------------------------------------------------------------------------
+GX = "Gội Xả Rosa Tím 1000ml MẪU MỚI VAT (18C/TH)(Tặng 1 Gói Ủ Tóc 120ml+ Hộp Quà Trong) (D)"
+KT_TAB = [[], [], ["STT", "Mã hàng", "Tên sản phẩm", "Chương trình", "Mã hàng tặng", "Tên hàng tặng"],
+          ["1", "SPR1", "Gội Xả Rosa Tím 1000ml", "Mua 1 Tặng 1 Ủ Tóc 120ml+ Hộp Quà Trong\nMua 1 Tặng 1 sữa tắm", "QUT", "Ủ Tóc Rosa 120ml"],
+          ["", "", "", "", "QST", "Sữa Tắm Rosa 250ml"], ["", "", "", "", "QHQ", "Hộp Quà Trong Rosa"],
+          ["2", "SPT1", "Sữa Tắm Teso Hoa Sen", "Mua 2 tặng 1", "QTG", "Túi Giấy Teso"], ["3", "SPT2", "Sữa Tắm Teso Thanh Long", "Mua 2 tặng 1", "QTG", ""]]
+
+
+@pytest.fixture()
+def ke_toan(sheet):
+    """Hoá đơn ngày 10/12 kiểu file theo dõi: sale "Sales …", kế toán, khách mang sang VP, khách sếp (mã ở Cài đặt)."""
+    sheet.tabs = {HANG: KT_TAB, DQ: DQ_TAB}
+    P = {"SPR1": GX, "QUT": "Ủ Tóc Rosa Ủ Ngừa Gãy Rụng 120ml (100G/TH) ( Tặng GX 1000ml )", "QST": "Sữa Tắm Rosa 250ml (Hàng Tặng)",
+         "QHQ": "Hộp Quà Trong Rosa ( 1 Hộp Quà + 1 Thiếp)( Hàng Tặng Gội Xả 1000ml)", "SPT1": "Sữa Tắm Teso Hoa Sen Nâu XVAT(6C/TH)",
+         "SPT2": "Sữa Tắm Teso THanh Long Đỏ 500ML VAT (6C/TH)", "QTG": "Hộp Giấy Teso (Gồm 1 túi + 2 Dây Quai)", "SPK1": "Serum K",
+         "QK1": "Máy K", "QK2": "Cọ K"}
+    with db.cursor() as con:
+        for i, (c, n) in enumerate(P.items(), 1):
+            con.execute("INSERT INTO products(id,code,name,category_name,is_active) VALUES(?,?,?,'Hàng',1)", (i, c, n))
+        L2 = lambda c, q, amt=0: (c, P[c], q, amt)                                             # noqa: E731
+        inv(con, 1, "HD101", f"{D} 09:00:00", [L2("SPR1", 4, 1_000_000), L2("QUT", 4), L2("QHQ", 4)], cid=1, seller="Sales Nhân Viên A")
+        inv(con, 2, "HD102", f"{D} 09:30:00", [L2("SPT1", 25, 2_500_000), L2("SPT2", 15, 1_500_000), L2("QTG", 20)], cid=2,
+            seller="Sales Trần Văn Thử")
+        inv(con, 3, "HD103", f"{D} 10:00:00", [L2("QK1", 2)], cid=3, seller="KT Thử")
+        inv(con, 4, "HD104", f"{D} 11:00:00", [L2("QK2", 1)], cid=4, seller="KT Thử")
+        inv(con, 5, "HD105", f"{D} 12:00:00", [L2("QK2", 3)], cid=4, seller="KT Thử")
+        con.execute("UPDATE invoices SET customer_name='HÀNG MANG SANG VP' WHERE id=3")
+        con.execute("UPDATE invoices SET description='Ship sang VP chụp ảnh\nghi chú dòng 2' WHERE id=3")
+        con.execute("UPDATE invoices SET description='Sếp gửi tặng khách trải nghiệm' WHERE id=4")
+        con.execute("UPDATE invoices SET description='giao trước 10h' WHERE id=5")
+    gift_rules.set_sheet(FAKE_ID)
+    gift_rules.sync_rules("Kế toán A")
+    gift_rules.save_cfg({"sep": ["KH4"], "nick": "Sales Nhân Viên A = NVA\nSales Trần Văn Thử = TVT\n dòng hỏng"})
+    return sheet
+
+
+def test_ghi_chu_nhu_ke_toan(admin, ke_toan):
+    d = admin.get(f"/api/gifts/day?from={D}&to={D}").json()
+    C = by(d["codes"])
+    # HĐ có 2 mã quà → 2 dòng; "Ủ Tóc + Hộp Quà" là một bộ: 4 + 4 cho 4 chai là Đúng; tên gọn như kế toán, "KD <tên gọi>", "(CT mua N tặng M)"
+    assert (C["QUT"]["note"], C["QUT"]["km_text"], C["QUT"]["verdict"], C["QUT"]["sellers"]) == (
+        "KD NVA lên đơn HD101 mua 4 Gội Xả Rosa Tím 1000ml MẪU MỚI tặng 4 Ủ Tóc Rosa Ủ Ngừa Gãy Rụng 120ml (CT mua 1 tặng 1)",
+        "HÀNG TẶNG THEO CHƯƠNG TRÌNH", "ok", ["NVA"])
+    assert (C["QHQ"]["note"], C["QHQ"]["verdict"]) == ("KD NVA lên đơn HD101 mua 4 Gội Xả Rosa Tím 1000ml MẪU MỚI tặng 4 Hộp Quà Trong Rosa "
+                                                       "(CT mua 1 tặng 1)", "ok")
+    g = by(d["groups"], "key")["i:HD101"]
+    assert [(x["code"], x["km"], x["verdict"]) for x in g["gifts"]] == [("QUT", "hang", "ok"), ("QHQ", "hang", "ok")]
+    # hai mã cùng "mua 2 tặng 1" cộng chung số mua: (25 + 15) ÷ 2 = 20; nhiều hàng mua nối bằng "+ "
+    assert (C["QTG"]["note"], C["QTG"]["verdict"]) == (
+        "KD TVT lên đơn HD102 mua 25 Sữa Tắm Teso Hoa Sen Nâu+ 15 Sữa Tắm Teso THanh Long Đỏ 500ML tặng 20 Hộp Giấy Teso (CT mua 2 tặng 1)", "ok")
+    # khách mang sang VP: KM riêng, người không phải sale ghi tên không có "KD", lý do = dòng đầu ghi chú KiotViet
+    assert (C["QK1"]["note"], C["QK1"]["km_text"], C["QK1"]["sellers"]) == (
+        "KT Thử lên đơn HD103 2 Máy K - Ship sang VP chụp ảnh", "HÀNG MANG SANG VP", ["KT Thử"])
+    # khách sếp: ghi chú HĐ có "tặng" → HÀNG TẶNG SẾP YÊU CẦU; không có → tra luật như khách thường (quà ở tab độc quyền)
+    q2 = C["QK2"]
+    assert q2["note"] == "- KT Thử lên đơn HD104 1 Cọ K - Sếp gửi tặng khách trải nghiệm\n- KT Thử lên đơn HD105 3 Cọ K - giao trước 10h"
+    assert (q2["km_text"], q2["sellers"]) == ("HÀNG TẶNG SẾP YÊU CẦU, HÀNG TẶNG ĐỘC QUYỀN", ["KT Thử"])
+    c = admin.get("/api/gifts/config").json()
+    assert c["cfg"]["nick"] == {"Sales Nhân Viên A": "NVA", "Sales Trần Văn Thử": "TVT"}
+    assert {s["name"]: (s["nick"], s["kd"]) for s in c["sellers"]} == {"Sales Nhân Viên A": ("NVA", True), "Sales Trần Văn Thử": ("TVT", True),
+                                                                        "KT Thử": ("KT Thử", False)}
+
+
+def test_ma_tuong_duong_va_doi_ngay_ap_dung_qua_api(client, admin, ready, clock):
+    """Luật tặng: cặp mã tương đương (thêm / bỏ), thay đổi luật gần đây → "sửa nhầm" áp cho cả ngày trước. Chỉ quản lý dữ liệu sửa được."""
+    with db.cursor() as con:                                         # HĐ mua mã mới của Gội A1 (luật chỉ ghi SPA1)
+        con.execute("INSERT INTO products(id,code,name,category_name,trade_mark,cost,on_hand,is_active) VALUES(50,'SPA9','Gội A1 Mẫu Mới','Chăm sóc tóc','',1,1,1)")
+        inv(con, 20, "HD020", f"{D} 08:00:00", [("SPA9", "Gội A1 Mẫu Mới", 2, 200_000), L("QUA1", 2)], cid=9, seller="Sale B")
+    g = lambda: by(admin.get(f"/api/gifts/day?from={D}&to={D}&_={time.time()}").json()["groups"], "key")["i:HD020"]["gifts"][0]   # noqa: E731
+    # tự dò: "Gội A1 Mẫu Mới" cùng tên với "Gội A1" trong file luật → dùng luật của SPA1, ghi chú ghi mã đang bán, kết quả ghi khớp qua mã cũ
+    assert [(p["old"], p["new"], p["how"]) for p in admin.get("/api/gifts/rules").json()["aliases"]] == [("SPA1", "SPA9", "cung_ten")]
+    x = g()
+    assert (x["verdict"], x["note"]) == ("ok", "Sale B lên đơn HD020 mua 2 Gội A1 Mẫu Mới tặng 2 Ủ A (CT mua 1 tặng 1)")
+    assert "khớp luật qua mã cũ SPA1" in x["remark"] and x["note"].count("SPA1") == 0
+    r = admin.post("/api/gifts/rules/alias", json={"old": "SPA1", "new": "SPA9", "action": "reject"}).json()   # quản lý: không phải cùng hàng
+    assert (r["ok"], r["pairs"], [(p["old"], p["new"]) for p in r["rejected"]]) == (True, [], [("SPA1", "SPA9")])
+    assert g()["verdict"] == "review"
+    admin.post("/api/gifts/rules/alias", json={"old": "SPA1", "new": "SPA9", "action": "restore"})
+    assert g()["verdict"] == "ok"
+    # hôm sau Thu mua đổi tỉ lệ Gội A1 (mua 1 tặng 1 → mua 2 tặng 1): mặc định áp từ hôm nay; quản lý chọn "sửa nhầm" → áp cả ngày 10/12
+    clock.set(clock.value.replace(day=12))
+    ready.tabs[HANG] = [HANG_TAB[0], HANG_TAB[1], HANG_TAB[2], ["1", "SPA1", "Gội A1", "Mua 2 tặng 1", "QUA1", "Ủ A"], HANG_TAB[4]]
+    r = admin.post("/api/gifts/rules/sync").json()
+    assert [(c["kind"], c["new"]["n"], c["old"]["n"]) for c in r["changes"]] == [("change", 2, 1)]
+    assert g()["verdict"] == "ok"                                   # 10/12 vẫn theo luật cũ (mua 1 tặng 1)
+    assert admin.post("/api/gifts/rules/backdate", json={"keys": "x"}).status_code == 400
+    assert admin.post("/api/gifts/rules/backdate", json={"keys": [r["changes"][0]["key"]]}).json() == {"ok": True, "n": 1}
+    x = g()
+    assert (x["verdict"], x["max"], x["note"]) == ("over", 1, "Sale B lên đơn HD020 mua 2 Gội A1 Mẫu Mới tặng 2 Ủ A (CT mua 2 tặng 1)")
+    assert admin.get("/api/gifts/rules").json()["changes"] == []
+    add_user("gf.sale.b", role="sale", sale_name="Sale B")             # sale: không sửa cặp mã, không đổi ngày áp dụng
+    s = login(client, "gf.sale.b")
+    assert s.post("/api/gifts/rules/alias", json={"old": "SPA1", "new": "SPA9", "action": "reject"}).status_code == 403
+    assert s.post("/api/gifts/rules/backdate", json={"keys": "all"}).status_code == 403
+
+
+def test_chua_noi_file_luat_bao_ro_va_email_chia_se(admin, client):
+    db.set_meta("gsheet_sa", json.dumps({"client_email": "crm-bot@test-project.iam.gserviceaccount.com", "private_key": "x"}))
+    d = admin.get("/api/gifts/day").json()
+    assert (d["configured"], d["sa_email"]) == (False, "crm-bot@test-project.iam.gserviceaccount.com")

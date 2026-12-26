@@ -1159,8 +1159,9 @@ td.ovk-why{white-space:normal;min-width:180px}
 .gftbl tr.gfr{cursor:pointer}.gftbl tr.gfr:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .gfl{display:block;line-height:1.4}.gfhit{background:var(--brand-2);border-radius:4px}
 .gfexp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:var(--muted);margin-top:3px;white-space:normal}
-.gfbad{color:var(--bad-ink)}.gfwarn{color:var(--warn-ink)}.gfblue{color:var(--brand)}
-.tag.gfkm{font-size:12px;padding:1px 7px;white-space:nowrap;vertical-align:1px}
+.gfbad{color:var(--bad-ink)}.gfwarn{color:var(--warn-ink)}.gfblue{color:var(--brand)}.gfok{color:var(--good-ink)}
+.gfmeta #gf_syncres:empty{display:none}.gftbl tr.gfhit td{background:var(--brand-2)}
+.tag.gfkm{font-size:12px;padding:1px 7px;white-space:normal;display:inline-block;max-width:170px;line-height:1.35;vertical-align:1px}.gftbl td.gfkmc{min-width:160px}
 .gfbox{margin:10px 0;padding:9px 12px;border-radius:var(--r-md);background:var(--surface-2);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .gfbox.bad{background:var(--bad-2);color:var(--bad-ink)}.gfbox.warn{background:var(--warn-2);color:var(--warn-ink)}.gfbox.good{background:var(--good-2);color:var(--good-ink)}.gfbox.info{background:var(--brand-2);color:var(--brand)}
 .gfbox .btn{white-space:nowrap}.gfh{margin:14px 0 6px;font-size:15px}
@@ -5552,7 +5553,7 @@ const GF_VN={ok:'Đúng',over:'Tặng thừa',wrong:'Sai quà',none:'Chưa có c
 const GF_F=[['all','Tất cả'],['ok','Đúng','Tặng đúng luật của hàng đã mua'],['over','Tặng thừa','Tặng nhiều hơn số được tặng theo luật'],
   ['wrong','Sai quà','Quà thuộc chương trình của hàng khác, hoặc dòng luật đã tắt cho hàng này'],['none','Chưa có CT','Hàng đã mua chưa có chương trình tặng quà này'],
   ['ended','Hết CT','Chương trình đã kết thúc theo file luật'],['review','Cần xem','Luật chưa đọc được tỉ lệ, hoặc nhóm quà chưa xác nhận chọn 1 hay tặng kèm']];
-const GF_KM={hang:'Theo CT',dq:'Độc quyền',vp:'Mang sang VP',sep:'Sếp tặng',none:'Chưa có CT'};
+const GF_KM={hang:'HÀNG TẶNG THEO CHƯƠNG TRÌNH',dq:'HÀNG TẶNG ĐỘC QUYỀN',vp:'HÀNG MANG SANG VP',sep:'HÀNG TẶNG SẾP YÊU CẦU',none:'CHƯA CÓ CHƯƠNG TRÌNH'};   // hiện đúng chữ cột KM của file theo dõi
 const GF_KMVN={hang:'HÀNG TẶNG THEO CHƯƠNG TRÌNH',dq:'HÀNG TẶNG ĐỘC QUYỀN',vp:'HÀNG MANG SANG VP',sep:'HÀNG TẶNG SẾP YÊU CẦU',none:'CHƯA CÓ CHƯƠNG TRÌNH'};
 const GF_WARN={thieu_ma_mua:'Thiếu mã hàng mua',thieu_ma_qua:'Thiếu mã quà',ke_thua_qua_dong_trong:'Lấy theo dòng trên qua dòng trống',khong_doc_duoc:'Chưa đọc được tỉ lệ',
   khong_so_mua:'Không ghi số lượng mua (tính 1)',nhieu_qua:'Nhiều quà cho 1 hàng',ma_khong_co:'Mã không có trên KiotViet',ngung_kd:'Hàng ngừng kinh doanh',quota:'Có giới hạn số quà',
@@ -5593,8 +5594,10 @@ function gfPrep(d){d=d||{};const C=Array.isArray(d.codes)?d.codes:Array.isArray(
 // nhãn kết quả / KM
 const gfVTag=(v,vn)=>{const t=GF_V[v];return t?`<span class="tag ${t[0]}" title="${esc(vn||GF_VN[v])}">${t[1]}</span>`:vn?`<span class="tag">${esc(vn)}</span>`:''};
 const gfKmKey=k=>GF_KM[k]?k:Object.keys(GF_KMVN).find(c=>GF_KMVN[c]===k)||k;
-const gfKm=(k,vn)=>{k=gfKmKey(k||'');if(!k&&!vn)return '';return `<span class="tag gfkm${k==='none'?'':' info'}" title="${esc(vn||GF_KMVN[k]||k)}">${esc(GF_KM[k]||vn||k)}</span>`};
-const gfKms=r=>{const m=gfKmKey(r.km||'');return [...new Set([m,...gfArr(r.km_all).map(gfKmKey)].filter(Boolean))].map(k=>gfKm(k,k===m?r.km_vn:'')).join(' ')};   // KM chính trước, mã khớp cả 2 tab thì thêm tab kia
+const gfKm=(k,vn)=>{k=gfKmKey(k||'');if(!k&&!vn)return '';return `<span class="tag gfkm${k==='none'?'':' info'}">${esc(vn||GF_KM[k]||k)}</span>`};
+// KM của một mã quà trong kỳ như cột KM của file theo dõi: các nhãn khác nhau theo thứ tự dòng ghi chú ("HÀNG TẶNG ĐỘC QUYỀN, HÀNG MANG SANG VP")
+const gfKms=r=>{const t=r.km_text||r.km_vn||GF_KMVN[gfKmKey(r.km||'')]||'';return t.split(/\s*,\s*/).filter(Boolean).map(x=>gfKm(gfKmKey(x),x)).join(' ')};
+const gfRemark=x=>x&&x.remark?`<span class="gfl small ${x.verdict==='over'?'gfbad':'muted'}">${esc(x.remark)}</span>`:'';   // ghi chú riêng của CRM (không nằm trong phần chép)
 // Ghi chú của một nhóm hoá đơn: máy chủ soạn sẵn (như cột Ghi chú của file theo dõi); thiếu thì ghép tạm từ dòng hàng
 const gfNoteOf=g=>g.note||`KD ${gfSellers(g).join(', ')||'?'} lên đơn ${gfInvCodes(g)}`+(gfArr(g.buys).length?' mua '+g.buys.map(b=>`${hv(b.qty)} ${b.name||b.code}`).join(', '):'')+
   (gfArr(g.gifts).length?' tặng '+g.gifts.map(x=>`${hv(x.qty)} ${x.name||x.code}`).join(', '):'');
@@ -5604,20 +5607,20 @@ function gfCodeRow(r){const f=gfArr(r.for),b=+r.bad||0,n=+r.invoices||0;
   return `<tr tabindex="0" class="gfr" data-c="${esc(r.code)}" title="Bấm xem các hoá đơn tặng mã này" onclick="gfToCode(this.dataset.c)" onkeydown="if(event.key==='Enter')gfToCode(this.dataset.c)">`+
     `<td class="small">${esc(r.group||'')}</td><td class="muted">${esc(r.code||'')}</td><td class="name">${esc(r.name||'')}</td><td class="small">${esc(r.brand||'')}</td>`+
     `<td class="r"><b>${hv(r.qty)}</b></td><td class="r">${+r.returned?hv(r.returned):'<span class="muted">–</span>'}</td>`+
-    `<td class="small gfkd">${esc(gfArr(r.sellers).join(', '))}</td><td class="gfnote">${esc(r.note||'')}</td><td>${gfKms(r)}</td>`+
-    `<td class="gfres"${gfVSum(r.verdicts)}>${gfVTag(r.verdict,r.verdict_vn)}${f.length?`<span class="gfl small muted">thuộc quà của: ${esc(f.join(', '))}</span>`:''}${b&&n>1?`<span class="gfl small gfbad">${fmt(b)}/${fmt(n)} HĐ chưa đúng</span>`:''}</td></tr>`}
-// Theo hoá đơn: một dòng = một nhóm hoá đơn (HĐ + HĐ chỉ có quà của cùng khách trong ngày); code = mã quà đang lọc (tô sáng)
-function gfGiftLine(x,code){const k=x.verdict&&x.verdict!=='ok'?{bad:'gfbad',warn:'gfwarn',info:'gfblue'}[(GF_V[x.verdict]||['warn'])[0]]:'',hit=!!code&&gfUp(x.code)===gfUp(code);
-  return `<span class="gfl${hit?' gfhit':''}"><b${k?` class="${k}"`:''} title="đã tặng${x.max!=null?' / tối đa theo luật':''}">${hv(x.qty)}${x.max!=null?'/'+hv(x.max):''}</b> ${esc(x.name||x.code)}${+x.returned?` <span class="small muted">(đã trừ trả ${hv(x.returned)})</span>`:''} ${gfKm(x.km,x.km_vn)}</span>`}
-function gfInvRow(g,multi,code){const B=gfArr(g.buys),P=B.filter(b=>b.program),pb=P.length?P:B.slice(0,3),rest=B.length-pb.length,cu=g.customer||{};
-  return `<tr tabindex="0" class="gfr" data-k="${esc(g.key)}" title="Bấm xem chi tiết và ghi chú" onclick="gfOpen(this.dataset.k)" onkeydown="if(event.key==='Enter')gfOpen(this.dataset.k)">`+
+    `<td class="small gfkd">${esc(gfArr(r.sellers).join(', '))}</td><td class="gfnote">${esc(r.note||'')}</td><td class="gfkmc">${gfKms(r)}</td>`+
+    `<td class="gfres"${gfVSum(r.verdicts)}>${gfVTag(r.verdict,r.verdict_vn)}${gfRemark(r)}${f.length?`<span class="gfl small muted">thuộc quà của: ${esc(f.join(', '))}</span>`:''}${b&&n>1?`<span class="gfl small gfbad">${fmt(b)}/${fmt(n)} HĐ chưa đúng</span>`:''}</td></tr>`}
+// Theo hoá đơn: mỗi mã quà của một nhóm hoá đơn một dòng (HĐ có 2 mã quà → 2 dòng) với ghi chú / KM / kết quả riêng; code = mã quà đang lọc (tô sáng)
+const gfInvItems=(d,code,q)=>d.groups.filter(g=>gfHas(g._h,q)).flatMap(g=>g.gifts.filter(x=>!code||gfUp(x.code)===gfUp(code)).map(x=>({g,x,verdict:x.verdict})));
+function gfInvRow(g,x,multi,code){const cu=g.customer||{},hit=!!code&&gfUp(x.code)===gfUp(code),L=gfArr(x.line_invoices),I=gfArr(g.invoices).filter(i=>!L.length||L.includes(i.code));
+  const k=x.verdict&&x.verdict!=='ok'?{bad:'gfbad',warn:'gfwarn',info:'gfblue'}[(GF_V[x.verdict]||['warn'])[0]]:'';
+  return `<tr tabindex="0" class="gfr" data-k="${esc(g.key)}" data-c="${esc(x.code)}" title="Bấm xem cả hoá đơn và chép ghi chú" onclick="gfOpen(this.dataset.k,this.dataset.c)" onkeydown="if(event.key==='Enter')gfOpen(this.dataset.k,this.dataset.c)">`+
     `<td class="small">${multi?esc(dmy(g.day).slice(0,5))+'<br>':''}${esc(g.time||'')}</td>`+
-    `<td>${gfArr(g.invoices).map(x=>`<span class="gfl"><b>${esc(x.code||'')}</b>${gfEdited(x.code)?' <span class="small gfblue">đơn sửa</span>':''}${x.status&&+x.status!==1?` <span class="tag warn">${esc(x.status_vn||GF_INV[x.status]||x.status)}</span>`:''}</span>`).join('')}${g.branch?`<span class="gfl small muted">${esc(g.branch)}</span>`:''}</td>`+
-    `<td class="small">${esc(gfSellers(g).join(', '))}</td>`+
+    `<td>${I.map(i=>`<span class="gfl"><b>${esc(i.code||'')}</b>${gfEdited(i.code)?' <span class="small gfblue">đơn sửa</span>':''}${i.status&&+i.status!==1?` <span class="tag warn">${esc(i.status_vn||GF_INV[i.status]||i.status)}</span>`:''}</span>`).join('')}${g.branch?`<span class="gfl small muted">${esc(g.branch)}</span>`:''}</td>`+
+    `<td class="small">${esc(gfArr(x.sellers).join(', ')||gfSellers(g).join(', '))}</td>`+
     `<td class="gfc">${esc(cu.name||'Khách lẻ')}${cu.code?`<span class="gfl small muted">${esc(cu.code)}</span>`:''}</td>`+
-    `<td class="gfi">${pb.map(b=>`<span class="gfl${b.program?'':' muted'}">${hv(b.qty)} ${esc(b.name||b.code)}${+b.returned?` <span class="small gfbad">(đã trừ trả ${hv(b.returned)})</span>`:''}</span>`).join('')||'<span class="small muted">chỉ có quà</span>'}${rest>0?`<span class="gfl small muted">+ ${rest} mã khác</span>`:''}</td>`+
-    `<td class="gfi">${gfArr(g.gifts).map(x=>gfGiftLine(x,code)).join('')}</td>`+
-    `<td class="gfx">${gfVTag(g.verdict,g.verdict_vn)}${g.explain?`<div class="gfexp" title="${esc(g.explain)}">${esc(g.explain)}</div>`:''}</td></tr>`}
+    `<td class="gfi"><span class="gfl${hit?' gfhit':''}"${x.short&&x.name&&x.short!==x.name?` title="${esc(x.name)}"`:''}><b${k?` class="${k}"`:''} title="đã tặng${x.max!=null?' / tối đa theo luật':''}">${hv(x.qty)}${x.max!=null?'/'+hv(x.max):''}</b> ${esc(x.short||x.name||x.code)}</span><span class="gfl small muted">${esc(x.code||'')}${+x.returned?` · đã trừ trả ${hv(x.returned)}`:''}</span></td>`+
+    `<td class="gfnote">${esc(x.note||'')}</td><td class="gfkmc">${gfKm(x.km,x.km_vn)}</td>`+
+    `<td class="gfres">${gfVTag(x.verdict,x.verdict_vn)}${gfRemark(x)}</td></tr>`}
 // ----- Luật tặng: lọc / gom khối / sửa nhóm quà -----
 const gfWarn=r=>Array.isArray(r.warn)?r.warn:[];
 const gfRClosed=r=>r.active===false||!!r.valid_to;   // đã xoá khỏi file luật (hoặc luật cũ đã hết): chỉ để xem, không sửa
@@ -5646,14 +5649,14 @@ function gfRRow(r,i,mgr,multi){const s=gfRState(r),own=r.set&&r.set!==r.gift_cod
     `<td class="r">${r.stock==null?'<span class="muted">–</span>':+r.stock>0?fmt(r.stock):'<span class="tag bad">hết</span>'}</td>${mgr?`<td>${gfRClosed(r)?'':`<button class="btn small" data-i="${i}" onclick="gfFix(+this.dataset.i)">Sửa dòng</button>`}</td>`:''}</tr>`}
 function gfRBlock(x,cols,mgr){const b=x.b,r0=x.rows[0].r,multi=b?(b.multi??(gfArr(b.gifts).length>1)):new Set(x.rows.map(({r})=>r.gift_code||r.gift_name)).size>1;
   const conf=b&&b.needs_confirm?'<span class="tag warn" title="Một hàng có nhiều quà: chưa xác nhận là chọn 1 (chia nhau số lượng mua) hay tặng kèm — hoá đơn tặng nhiều quà của nhóm này để Cần xem">chưa xác nhận cách tặng</span>'
-    :b&&b.confirmed?'<span class="tag good">đã xác nhận cách tặng</span>':'';
+    :b&&b.confirmed?'<span class="tag good">đã xác nhận cách tặng</span>':b&&b.auto?`<span class="tag" title="${esc(r0.src==='dq'?'Tab độc quyền: mỗi quà một chương trình riêng, tặng chồng (không chia nhau số mua)':'Đọc theo chữ chương trình: “A + B” tặng kèm, xuống dòng / “/” / “hoặc” chọn 1')}">CRM tự hiểu cách tặng</span>`:'';
   return `<tbody><tr class="grp"><td colspan="${cols}" class="evphrow"><div class="row gfrh"><span>${esc(b&&b.title||r0.brand||r0.buy_name||x.bk)}</span><span class="tag">${r0.src==='dq'?'Tab độc quyền':'Tab các hãng'}</span>${conf}${mgr&&b&&multi?`<button class="btn small" data-b="${esc(x.bk)}" onclick="gfBlock(this.dataset.b)">Sửa nhóm quà</button>`:''}</div></td></tr>`+
     x.rows.map(({r,i})=>gfRRow(r,i,mgr,multi)).join('')+'</tbody>'}
 // Sửa nhóm quà của một khối: mỗi quà một nhóm A–D (cùng nhóm = chọn 1, chia số lượng mua · khác nhóm = tặng thêm); cùng tên bộ = tặng cùng lúc.
 // Một bộ là một lựa chọn nên các quà cùng bộ theo nhóm của quà đầu tiên trong bộ; tên bộ so không phân biệt hoa / dấu. Khoá = mã quà (thiếu mã: khoá dòng luật)
 function gfBlockData(gifts,grp,set){const g={},s={},first={};
   gfArr(gifts).forEach(x=>{const c=x.key||x.code;if(!c)return;const v=String(grp[c]||'A').trim().toUpperCase(),l=String(set[c]||'').trim();
-    g[c]=v.length===1&&'ABCD'.includes(v)?v:'A';if(!l)return;const k=evNoAcc(l);if(first[k]){g[c]=first[k][0];s[c]=first[k][1]}else{first[k]=[g[c],l];s[c]=l}});
+    g[c]=/^[A-Z]$/.test(v)?v:'A';if(!l)return;const k=evNoAcc(l);if(first[k]){g[c]=first[k][0];s[c]=first[k][1]}else{first[k]=[g[c],l];s[c]=l}});
   return {grp:g,set:s,ok:1}}
 // Cài đặt: mã hàng 0 đồng không phải quà, mỗi dòng một mã (cho phép cả dấu phẩy / chấm phẩy)
 const gfIgnore=s=>[...new Set(String(s||'').split(/[\n,;]+/).map(x=>x.replace(/\s+/g,'').toUpperCase()).filter(Boolean))];
@@ -5672,13 +5675,15 @@ const gfCfgBtn=()=>`<button class="btn" onclick="gfCfg()" title="Cài đặt Hà
 function gfRuleLine(R,mgr){R=R||{};if(R.configured===false)return `<span>Chưa nối file luật hàng tặng${mgr?' — bấm <b>Cài đặt</b> để dán link file':' — nhờ kế toán / quản lý nối file'}</span>`;
   const t0=R.ok_at||(R.error?'':R.at),t=t0?(String(t0).slice(0,10)===iso(new Date())?'hôm nay '+String(t0).slice(11,16):gfAt(t0)):'';
   return `<span>${R.error?`<span class="gfbad">${esc(R.error)}</span> · `:''}${t?'Luật đọc lúc '+t:'Chưa đọc được luật'} · ${fmt(R.rows||0)} dòng luật${R.review?` · <button class="gflink" onclick="gfJump({view:'rules',rf:'review'})">${fmt(R.review)} dòng cần xem</button>`:''}</span>`+
-    `<button class="btn small" onclick="evRun(this,gfSync)" title="Đọc lại file luật ngay (CRM tự đọc mỗi giờ, 7h–21h)">Đọc lại sheet</button>`}
-const gfSetup=mgr=>`<div class="card gfsetup"><h3>${ic('gift')} Nối file luật để CRM tra hàng tặng</h3><ol>
-  <li>${mgr?`Bấm ${gfCfgBtn()} rồi dán`:'Kế toán / quản lý dán'} link file Google Sheet <b>“HÀNG HÓA &amp; CHÍNH SÁCH BÁN HÀNG”</b> (2 tab: HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG và HÀNG TẶNG ĐỘC QUYỀN).</li>
-  <li>Chia sẻ quyền <b>Xem</b> file cho email của CRM (hiện trong Cài đặt), rồi bấm <b>Đọc lại sheet</b>.</li></ol>
-  <p class="small muted" style="margin:0">Chưa có luật thì quà nào cũng là “Chưa có CT”; KD lên đơn và ghi chú từng mã vẫn xem được bên dưới.</p></div>`;
-function gfHead(R,mgr){R=R||{};return '<p class="gfsub">Hàng 0 đồng trên hoá đơn KiotViet = hàng tặng; CRM tra luật trong file chính sách bán hàng để ghi người lên đơn, ghi chú và nhóm KM như file theo dõi — chỉ để theo dõi, không tính thưởng / phạt.</p>'+
-  (R.configured===false?gfSetup(mgr):'')+`<div class="gfmeta">${gfRuleLine(R,mgr)}</div>`}
+    `<button class="btn small" onclick="evRun(this,gfSync)" title="Đọc lại file luật ngay (CRM tự đọc mỗi giờ, 7h–21h)">Đọc lại sheet</button><span id="gf_syncres" class="small" role="status" aria-live="polite">${state.gfSyncMsg||''}</span>`}
+const gfSetup=(mgr,email)=>`<div class="card gfsetup"><h3>${ic('gift')} Chưa nối file luật — mọi quà đang hiện “Chưa có CT”</h3>
+  <p style="margin:0 0 6px">CRM chưa đọc được file <b>“HÀNG HÓA &amp; CHÍNH SÁCH BÁN HÀNG”</b>, nên chưa biết quà thuộc chương trình của hàng nào: cột KM và kết quả sẽ là <b>“Chưa có CT”</b> cho tới khi dán link file.</p><ol>
+  <li>${mgr?`Bấm ${gfCfgBtn()} rồi dán`:'Kế toán / quản lý vào Cài đặt dán'} link file Google Sheet (2 tab: HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG và HÀNG TẶNG ĐỘC QUYỀN).</li>
+  <li>Chia sẻ quyền <b>Xem</b> file cho email của CRM${email?`: <b>${esc(email)}</b> <button class="btn small" data-e="${esc(email)}" onclick="gfCopy(this.dataset.e,'email')">${ic('copy')} Chép email</button>`:' (quản trị khai báo tài khoản Google Sheet của CRM trong Cài đặt)'}, rồi bấm <b>Đọc lại sheet</b>.</li></ol>
+  <p class="small muted" style="margin:0">KD lên đơn và ghi chú từng mã vẫn xem được bên dưới.</p></div>`;
+function gfHead(R,mgr,email){R=R||{};return '<p class="gfsub">Hàng 0 đồng trên hoá đơn KiotViet = hàng tặng; CRM tra luật trong file chính sách bán hàng để ghi người lên đơn, ghi chú và nhóm KM như file theo dõi — chỉ để theo dõi, không tính thưởng / phạt.</p>'+
+  (R.configured===false?gfSetup(mgr,email):'')+`<div class="gfmeta">${gfRuleLine(R,mgr)}</div>`+
+  (state.gfChanges&&state.gfChanges.length?gfChangeBox(state.gfChanges,mgr,'Lần đọc vừa rồi có thay đổi — chọn cách áp dụng',true):'')}
 const gfXl=S=>`<button class="btn" data-u="/api/gifts/export/xlsx?${esc(new URLSearchParams(Object.assign({from:S.from,to:S.to,sale:state.sale||''},S.branch?{branch:S.branch}:{})))}" onclick="window.location=this.dataset.u" title="Tải Excel đúng các cột của tab ngày trong file theo dõi hàng tặng (thêm cột Kết quả CRM) và sheet Chi tiết hoá đơn">⬇ Excel</button>`;
 // Theo mã hàng + Theo hoá đơn: cùng một lần tải /gifts/day (khoảng ngày riêng của tab, mặc định hôm qua)
 async function gfDay(){const S=gfState(),m=$('#main');
@@ -5692,7 +5697,7 @@ async function gfDay(){const S=gfState(),m=$('#main');
     `<div class="chips">${[['y','Hôm qua'],['t','Hôm nay'],['w','7 ngày']].map(([k,l])=>`<button class="chip${on===k?' on':''}" aria-pressed="${on===k}" onclick="gfRange('${k}')">${l}</button>`).join('')}</div>`+
     (br.length>1||S.branch?`<select id="gf_br" aria-label="Chi nhánh"><option value="">Mọi chi nhánh</option>${br.map(b=>`<option${b===S.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>`:'')+
     `<input class="f" id="gf_q" placeholder="Tìm mã / tên / HĐ / khách" value="${esc(S.q)}" aria-label="Tìm mã hàng, tên hàng, hoá đơn, khách">${xl}${mgr?gfCfgBtn():''}`;
-  m.innerHTML=gfTop(extra)+gfHead(R,mgr)+gfTabs()+'<div id="gf_body"></div>';
+  m.innerHTML=gfTop(extra)+gfHead(R,mgr,d.sa_email)+gfTabs()+'<div id="gf_body"></div>';
   bindTopbar();
   ['#gf_from','#gf_to'].forEach(s=>{$(s).onchange=()=>{const f=$('#gf_from').value,e=$('#gf_to').value;if(!f||!e)return;
     if(gfDays(f>e?e:f,f>e?f:e)>GF_MAXD){$('#gf_from').value=S.from;$('#gf_to').value=S.to;return toast(`Chọn tối đa ${GF_MAXD} ngày`,'err')}
@@ -5708,33 +5713,35 @@ function gfCodeOff(){gfState().code='';gfDraw()}
 function gfToCode(c){Object.assign(gfState(),{view:'inv',code:c,lim:300});const t=$('#gf_tabs');if(t)t.outerHTML=gfTabs();gfDraw();const n=$('#gf_tabs');if(n&&n.getBoundingClientRect().top<0)n.scrollIntoView({block:'start'})}
 function gfDraw(){const S=gfState(),d=state.gfD,el=$('#gf_body');if(!d||!el)return;const q=evNoAcc(S.q),inv=S.view==='inv';
   if(!GF_F.some(([k])=>k===S.f))S.f='all';
-  const A=inv?d.groups.filter(g=>gfHasCode(g,S.code)&&gfHas(g._h,q)):d.codes.filter(r=>gfHas(r._h,q)),n=gfCounts(A),L=A.filter(x=>gfPass(x,S.f));
+  const A=inv?gfInvItems(d,S.code,q):d.codes.filter(r=>gfHas(r._h,q)),n=gfCounts(A),L=A.filter(x=>gfPass(x,S.f));   // Theo hoá đơn: mỗi mã quà một dòng
   const cr=inv&&S.code?d.codes.find(x=>gfUp(x.code)===gfUp(S.code)):null;
   const cf=inv&&S.code?`<button class="chip on gfcodef" onclick="gfCodeOff()" title="Bỏ lọc mã quà">Mã quà ${esc(S.code)}${cr&&cr.name?' · '+esc(cr.name):''} ✕</button>`:'';
   const chips=`<div class="chips tkchips" role="group" aria-label="Lọc theo kết quả">${GF_F.map(([k,l,h])=>`<button class="chip${S.f===k?' on':''}"${h?` title="${esc(h)}"`:''} aria-pressed="${S.f===k}" onclick="gfF('${k}')">${l} <span class="tkn">${n[k]}</span></button>`).join('')}</div>`;
   const all=inv?d.groups:d.codes,rng=S.from===S.to?'ngày '+dmy(S.from):'từ '+dmy(S.from)+' đến '+dmy(S.to),more=L.length>S.lim?`<button class="tkmore" onclick="gfState().lim+=300;gfDraw()">Xem thêm ${fmt(L.length-S.lim)} dòng</button>`:'';
   let body;
   if(!L.length)body=`<div class="card empty">${all.length?'Không có dòng nào khớp bộ lọc.':`Không có hàng tặng (dòng 0 đồng) trên hoá đơn ${rng}.`}</div>`;
-  else if(inv){const gs=L.flatMap(g=>g.gifts.filter(x=>!S.code||gfUp(x.code)===gfUp(S.code))),ret=gfSum(gs,'returned');   // đếm như Theo mã hàng (SL tặng chưa trừ trả); đang lọc mã quà thì chỉ đếm mã đó
-    body=`<p class="small muted gfsum">${fmt(L.length)} nhóm hoá đơn · tặng ${hv(gs.reduce((a,x)=>a+(+(x.sold??x.qty)||0),0))} quà${ret?` · khách trả ${hv(ret)}`:''} · bấm một dòng để xem chi tiết và chép ghi chú</p>`+
-    `<div class="tablewrap"><table class="gftbl" id="gf_ti"><thead><tr><th>Giờ</th><th>Hoá đơn</th><th>KD lên đơn</th><th>Khách</th><th>Hàng mua</th><th title="đã tặng / tối đa theo luật">Hàng tặng</th><th>Kết quả</th></tr></thead><tbody>${L.slice(0,S.lim).map(g=>gfInvRow(g,S.from!==S.to,S.code)).join('')}</tbody></table></div>${more}`}
+  else if(inv){const gs=L.map(r=>r.x),ret=gfSum(gs,'returned');   // đếm như Theo mã hàng (SL tặng chưa trừ trả); đang lọc mã quà thì chỉ đếm mã đó
+    body=`<p class="small muted gfsum">${fmt(L.length)} dòng (mỗi mã quà của một hoá đơn một dòng) · ${fmt(new Set(L.map(r=>r.g.key)).size)} nhóm hoá đơn · tặng ${hv(gs.reduce((a,x)=>a+(+(x.sold??x.qty)||0),0))} quà${ret?` · khách trả ${hv(ret)}`:''} · bấm một dòng để xem cả hoá đơn và chép ghi chú</p>`+
+    `<div class="tablewrap"><table class="gftbl" id="gf_ti"><thead><tr><th>Giờ</th><th>Hoá đơn</th><th>KD lên đơn</th><th>Khách</th><th title="đã tặng / tối đa theo luật">Hàng tặng</th><th>Ghi chú</th><th>KM</th><th>Kết quả</th></tr></thead><tbody>${L.slice(0,S.lim).map(r=>gfInvRow(r.g,r.x,S.from!==S.to,S.code)).join('')}</tbody></table></div>${more}`}
   else{const ret=gfSum(L,'returned');body=`<p class="small muted gfsum">${fmt(L.length)} mã quà · tặng ${hv(gfSum(L,'qty'))}${ret?` · khách trả ${hv(ret)}`:''} · bấm một dòng để xem các hoá đơn tặng mã đó</p>`+
     `<div class="tablewrap"><table class="gftbl" id="gf_tc"><thead><tr><th>Nhóm hàng</th><th>Mã hàng</th><th>Tên hàng</th><th>Thương hiệu</th><th class="r" title="Số lượng tặng trên hoá đơn (cột SL Bán của file KiotViet)">SL tặng</th><th class="r">SL trả</th><th>KD lên đơn</th><th>Ghi chú</th><th>KM</th><th>Kết quả</th></tr></thead><tbody>${L.slice(0,S.lim).map(gfCodeRow).join('')}</tbody></table></div>${more}`}
   el.innerHTML=`<div class="row gfbar">${chips}${cf}</div>${body}<details class="wkhow"><summary>CRM đọc hàng tặng thế nào</summary><ul>
     <li><b>Hàng tặng</b> = dòng hàng thành tiền 0 đồng trên hoá đơn KiotViet (không tính hoá đơn đã huỷ). Hoá đơn chỉ có quà được gộp với hoá đơn cùng khách trong ngày; đơn sửa (.01) tra luật theo ngày đơn gốc.</li>
-    <li><b>Thuộc quà của</b>: CRM tra mã quà trong 2 tab của file “HÀNG HÓA &amp; CHÍNH SÁCH BÁN HÀNG” theo hàng đã mua trên cùng hoá đơn; khớp tab nào thì ghi <b>KM</b> theo tab đó (hàng tặng theo chương trình / hàng tặng độc quyền).</li>
-    <li><b>Được tặng</b> = Σ sàn(SL mua từng mã ÷ N) × M — lấy sàn từng mã rồi mới cộng, đã trừ hàng khách trả lại. Các quà cùng nhóm của một hàng (chọn 1) chia nhau số lượng mua; nhóm quà chưa xác nhận cách tặng thì để <b>Cần xem</b>.</li>
-    <li><b>KD lên đơn</b> = người bán trên hoá đơn KiotViet; <b>Ghi chú</b> soạn sẵn “KD … lên đơn … mua … tặng … (chương trình …)”, mỗi hoá đơn một dòng. <b>⬇ Excel</b> ra đúng các cột của tab ngày (thêm cột Kết quả CRM) để dán vào file theo dõi.</li>
+    <li><b>KM</b>: mã quà ở tab HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → HÀNG TẶNG THEO CHƯƠNG TRÌNH; ở tab HÀNG TẶNG ĐỘC QUYỀN → HÀNG TẶNG ĐỘC QUYỀN; hoá đơn của khách HÀNG MANG SANG VP → HÀNG MANG SANG VP; hoá đơn của khách sếp mà ghi chú hoá đơn có chữ “tặng” → HÀNG TẶNG SẾP YÊU CẦU.</li>
+    <li><b>Thuộc quà của</b>: CRM tra mã quà trong 2 tab theo hàng đã mua trên cùng hoá đơn (cả hoá đơn gộp “HDa+HDb”). Sheet còn ghi mã cũ thì CRM dùng luật của mã cũ cho mã đang bán (xem Luật tặng › Mã tương đương). Chưa có luật thì xem tên hàng KiotViet có ghi “Mua N tặng M”.</li>
+    <li><b>Được tặng</b> = Σ sàn(SL mua ÷ N) × M — các mã cùng tỉ lệ N:M cộng chung số mua, đã trừ hàng khách trả lại. “A + B” trong chữ chương trình là tặng kèm cả hai; xuống dòng / “/” / “hoặc” là chọn 1. Không chắc thì để <b>Cần xem</b> (không kết luận sai).</li>
+    <li><b>KD lên đơn</b> = tên gọi người bán (đặt ở Cài đặt); <b>Ghi chú</b> soạn sẵn “KD … lên đơn … mua … tặng … (CT mua N tặng M)”, mỗi hoá đơn một dòng, chỉ ghi hàng mua mà quà thuộc về. Hoá đơn có 2 mã quà ra 2 dòng. Kết quả của CRM (tặng thừa, cần xem…) để ở cột riêng. <b>⬇ Excel</b> ra đúng các cột của tab ngày (thêm cột Kết quả CRM) để dán vào file theo dõi.</li>
     <li>Chỉ để theo dõi — không tính thưởng, không phạt.</li></ul></details>`;
   const tb=$(inv?'#gf_ti':'#gf_tc');if(tb)sortable(inv?'#gf_ti':'#gf_tc')}
 // Chi tiết một nhóm hoá đơn: mọi dòng hàng, lời giải, ghi chú soạn sẵn (nút Chép ghi chú)
 const gfG=()=>{const d=state.gfD;return d&&gfArr(d.groups).find(x=>x.key===state.gfKey)};
-function gfOpen(key){const d=state.gfD,g=d&&gfArr(d.groups).find(x=>x.key===key);if(!g)return;state.gfKey=key;
+function gfOpen(key,code){const d=state.gfD,g=d&&gfArr(d.groups).find(x=>x.key===key);if(!g)return;state.gfKey=key;
   const v=GF_V[g.verdict]||['',''],sel=gfSellers(g),cu=g.customer||{},mgr=!!d.can_fix,T=g.block_titles||{},bk=gfArr(g.block_todo);
   const bt=bk.length?`<div class="gfbox warn">Nhóm quà chưa xác nhận cách tặng (các quà là chọn 1 hay tặng kèm), nên CRM để “Cần xem” thay vì kết luận Tặng thừa.${mgr?' '+bk.map(k=>`<button class="btn small" data-b="${esc(k)}" onclick="evRun(this,()=>gfBlock(this.dataset.b))">Xác nhận cách tặng${T[k]?': '+esc(T[k]):''}</button>`).join(' '):' Kế toán / quản lý xác nhận ở Luật tặng.'}</div>`:'';
   const tb=(cols,rows,empty)=>rows.length?`<div class="tablewrap" style="max-height:300px"><table class="gftbl"><thead><tr>${cols.map(([h,r,t])=>`<th class="${r||''}"${t?` title="${esc(t)}"`:''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
-  const gifts=tb([['Mã'],['Quà'],['SL','r'],['Trả','r'],['Tối đa','r','được tặng theo luật, so với SL đã trừ trả'],['KM'],['Kết quả'],['Lý giải']],g.gifts.map(x=>`<tr><td class="small muted">${esc(x.code||'')}</td><td class="gfc">${esc(x.name||'')}${x.for.length?`<span class="gfl small muted">quà của: ${esc(x.for.join(', '))}</span>`:''}</td>`+
-    `<td class="r"><b>${hv(x.sold??x.qty)}</b></td><td class="r">${+x.returned?hv(x.returned):'–'}</td><td class="r">${x.max!=null?hv(x.max):'–'}</td><td>${gfKm(x.km,x.km_vn)}</td><td>${gfVTag(x.verdict,x.verdict_vn)}${+x.over?` <span class="small gfbad">thừa ${hv(x.over)}</span>`:''}</td><td class="gfx small">${esc(x.why||'')}</td></tr>`),'Không có quà.');
+  const gifts=tb([['Mã'],['Quà'],['SL','r'],['Trả','r'],['Tối đa','r','được tặng theo luật, so với SL đã trừ trả'],['KM'],['Kết quả'],['Lý giải']],g.gifts.map(x=>`<tr${code&&gfUp(x.code)===gfUp(code)?' class="gfhit"':''}><td class="small muted">${esc(x.code||'')}</td><td class="gfc">${esc(x.name||'')}${x.for.length?`<span class="gfl small muted">quà của: ${esc(x.for.join(', '))}</span>`:''}</td>`+
+    `<td class="r"><b>${hv(x.sold??x.qty)}</b></td><td class="r">${+x.returned?hv(x.returned):'–'}</td><td class="r">${x.max!=null?hv(x.max):'–'}</td><td>${gfKm(x.km,x.km_vn)}</td><td>${gfVTag(x.verdict,x.verdict_vn)}${gfRemark(x)}</td><td class="gfx small">${esc(x.why||'')}</td></tr>`),'Không có quà.');
+  const desc=gfArr(g.invoices).filter(i=>i.desc).map(i=>`${i.code}: ${i.desc}`).join('\n');
   const buys=tb([['Mã'],['Hàng mua'],['SL','r'],['Trả','r'],['Chương trình']],g.buys.map(b=>`<tr><td class="small muted">${esc(b.code||'')}</td><td class="gfc">${esc(b.name||'')}</td><td class="r"><b>${hv(b.sold??b.qty)}</b></td><td class="r">${+b.returned?hv(b.returned):'–'}</td><td>${b.program?'<span class="tag info">có quà</span>':'<span class="small muted">không</span>'}</td></tr>`),'Không có hàng mua (hoá đơn chỉ có quà).');
   // mọi dòng trên các hoá đơn của nhóm + dòng trả hàng (thu gọn): để đối chiếu với KiotViet
   const LN=gfArr(g.lines),RT=gfArr(g.returns),mi=g.invoices.length>1,lines=(LN.length?`<details class="wkhow"><summary>Các dòng trên hoá đơn (${fmt(LN.length)})</summary>${tb([...(mi?[['HĐ']]:[]),['Mã'],['Tên hàng'],['SL','r'],['Đơn giá','r'],['Thành tiền','r'],['']],LN.map(l=>`<tr>${mi?`<td class="small">${esc(l.inv||'')}</td>`:''}<td class="small muted">${esc(l.code||'')}</td><td class="gfc">${esc(l.name||'')}</td><td class="r">${hv(l.qty)}</td><td class="r">${fmt(l.price)}</td><td class="r">${fmt(l.sub_total)}</td><td>${l.gift?'<span class="tag info">quà</span>':l.ignored?'<span class="tag" title="Mã 0 đồng không phải quà (Cài đặt)">không tính</span>':''}</td></tr>`),'')}</details>`:'')+
@@ -5743,11 +5750,14 @@ function gfOpen(key){const d=state.gfD,g=d&&gfArr(d.groups).find(x=>x.key===key)
     <p class="small muted" style="margin:6px 0 0">${esc(dmy(g.day))} ${esc(g.time||'')}${g.branch?' · '+esc(g.branch):''} · KD lên đơn <b>${esc(sel.join(', ')||'–')}</b> · khách <b>${esc(cu.name||'Khách lẻ')}</b>${cu.code?' '+esc(cu.code):''}</p>
     ${g.invoices.length>1?`<p class="small" style="margin:6px 0 0">${g.invoices.map(x=>`<b>${esc(x.code||'')}</b> ${esc(x.time||'')}${x.status&&+x.status!==1?' '+esc(x.status_vn||GF_INV[x.status]||x.status):''}${x.seller&&x.seller!==g.seller?' · '+esc(x.seller):''}`).join(' · ')}</p>`:''}
     ${g.explain?`<div class="gfbox ${v[0]}">${esc(g.explain)}</div>`:''}${gfArr(g.spare).length?`<div class="gfbox good">${esc(gfArr(g.spare).join('\n'))}</div>`:''}${bt}
+    ${desc?`<p class="small muted" style="margin:6px 0 0;white-space:pre-wrap">Ghi chú trên KiotViet: ${esc(desc)}</p>`:''}
     <h3 class="gfh">Hàng tặng</h3>${gifts}<h3 class="gfh">Hàng mua</h3>${buys}${lines}
-    <h3 class="gfh">Ghi chú <span class="small muted">— như cột Ghi chú của file theo dõi</span></h3><div class="gfbox">${esc(gfNoteOf(g))}</div>
-    <div class="row"><button class="btn primary" onclick="gfCopyNote()">${ic('copy')} Chép ghi chú</button></div>`);
+    <h3 class="gfh">Ghi chú <span class="small muted">— như cột Ghi chú của file theo dõi, mỗi mã quà một dòng</span></h3>
+    ${g.gifts.map((x,i)=>`<div class="gfbox row${code&&gfUp(x.code)===gfUp(code)?' gfhit':''}" style="gap:8px;align-items:flex-start"><span style="flex:1;min-width:0"><b class="small">${esc(x.code||'')}</b> ${esc(x.note||'')}</span><button class="btn small" onclick="gfCopyOne(${i})" title="Chép ghi chú của mã quà này">${ic('copy')} Chép</button></div>`).join('')||`<div class="gfbox">${esc(gfNoteOf(g))}</div>`}
+    <div class="row"><button class="btn primary" onclick="gfCopyNote()">${ic('copy')} Chép cả ghi chú</button></div>`);
   $('#modalBody').style.width='min(980px,100%)'}
 function gfCopyNote(){const g=gfG();if(g)gfCopy(gfNoteOf(g),'ghi chú')}
+function gfCopyOne(i){const g=gfG(),x=g&&gfArr(g.gifts)[i];if(x)gfCopy(x.note||'','ghi chú '+(x.code||''))}
 async function gfCopy(t,what){const f=document.activeElement;try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0';
     document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();if(f&&f.isConnected)f.focus();if(!ok)return toast('Chưa chép được — bôi đen rồi nhấn Ctrl+C','err')}
   toast('Đã chép '+(what||''))}
@@ -5759,14 +5769,39 @@ async function gfRules(){const S=gfState(),m=$('#main'),R=state.gfR=gfPrepR(awai
 function gfRuleDraw(){const S=gfState(),R=state.gfR,el=$('#gf_body');if(!R||!el)return;const q=evNoAcc(S.rq),mgr=!!R.can_fix,n=gfRCounts(R.rows,R.blocks),st=R.status||{};
   if(!GF_RF.some(([k])=>k===S.rf))S.rf='all';
   const G=gfRGroups(R.rows,R.blocks,S.rf,q),cols=mgr?11:10;
-  el.innerHTML=`<div class="row gfbar"><div class="chips tkchips" role="group" aria-label="Lọc dòng luật">${GF_RF.filter(([k])=>k!=='confirm'||n[k]||S.rf===k).map(([k,l,h])=>`<button class="chip${S.rf===k?' on':''}"${h?` title="${esc(h)}"`:''} aria-pressed="${S.rf===k}" onclick="gfState().rf='${k}';gfRuleDraw()">${l} <span class="tkn">${n[k]}</span></button>`).join('')}</div></div>`+
+  el.innerHTML=gfAliasBox(R,mgr)+(state.gfChanges&&state.gfChanges.length?'':gfChangeBox(R.changes,mgr))+
+    `<div class="row gfbar"><div class="chips tkchips" role="group" aria-label="Lọc dòng luật">${GF_RF.filter(([k])=>k!=='confirm'||n[k]||S.rf===k).map(([k,l,h])=>`<button class="chip${S.rf===k?' on':''}"${h?` title="${esc(h)}"`:''} aria-pressed="${S.rf===k}" onclick="gfState().rf='${k}';gfRuleDraw()">${l} <span class="tkn">${n[k]}</span></button>`).join('')}</div></div>`+
     (G.length?`<div class="tablewrap"><table class="gftbl gfrt"><thead><tr><th class="r">Dòng</th><th>Mã mua</th><th>Tên hàng mua</th><th>Chương trình</th><th>Mã quà</th><th>Tên quà</th><th class="r">Mua:Tặng</th><th>Trạng thái</th><th>Cảnh báo</th><th class="r">Tồn quà</th>${mgr?'<th></th>':''}</tr></thead>${G.map(x=>gfRBlock(x,cols,mgr)).join('')}</table></div>`
       :`<div class="card empty">${R.rows.length?'Không có dòng nào khớp bộ lọc.':st.configured===false?'Chưa có luật — nối file luật trong Cài đặt rồi bấm Đọc lại sheet.':'Chưa có luật — bấm Đọc lại sheet.'}</div>`)+
     `<details class="wkhow"><summary>CRM đọc file luật thế nào</summary><ul>
       <li>CRM đọc 2 tab của file “HÀNG HÓA &amp; CHÍNH SÁCH BÁN HÀNG”: HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG và HÀNG TẶNG ĐỘC QUYỀN; ô trống = như dòng trên. Tự đọc lại mỗi giờ (7h–21h), hoặc bấm <b>Đọc lại sheet</b>.</li>
       <li>Tỉ lệ “Mua N tặng M” lấy từ cột chương trình. Chữ chưa đọc được (nhiều dòng, “3 hoặc 4”, bậc thang…) để <b>Cần xem tay</b> — quản lý bấm <b>Sửa dòng</b> để ghi N, M, mã quà hoặc tắt dòng.</li>
-      <li>Chương trình bị xoá khỏi sheet: CRM ghi ngày kết thúc, hoá đơn cũ vẫn tra theo luật còn hiệu lực ở ngày đơn.</li>
-      <li>Một hàng có nhiều quà: CRM coi là “chọn 1, chia nhau số lượng mua” cho tới khi quản lý bấm <b>Sửa nhóm quà</b> để xác nhận cách tặng.</li></ul></details>`}
+      <li>Chương trình đổi / bị xoá khỏi sheet: mặc định là chương trình mới từ ngày đọc được, hoá đơn cũ vẫn tra theo luật còn hiệu lực ở ngày đơn. Kế toán chỉ sửa nhầm trong file thì quản lý chọn <b>Sửa nhầm — áp cho cả ngày trước</b> ở bảng Thay đổi.</li>
+      <li>Một hàng có nhiều quà: tab độc quyền — mỗi quà một chương trình riêng (tặng chồng); tab các hãng — “A + B” là tặng kèm cả hai, xuống dòng / “/” / “hoặc” là chọn 1 (chia nhau số mua). Chữ không rõ thì quản lý bấm <b>Sửa nhóm quà</b> để xác nhận.</li>
+      <li><b>Mã tương đương</b>: file luật còn ghi mã cũ (ngừng bán / lâu không bán) hoặc dòng chưa có mã, mà đang bán mã khác cùng tên (bản Mẫu Mới, bản móp…) → CRM dùng luật đó cho cả hai mã. Cặp sai thì bấm “Không phải cùng hàng”.</li></ul></details>`}
+// Mã tương đương (gift_rules.aliases): mã đang bán chưa có trong file luật — CRM dùng luật của mã trong file; quản lý bỏ cặp sai / thêm cặp tay
+const GF_AHOW={ma_cu:'tự dò: mã trong file đã ngừng bán',cung_ten:'tự dò: cùng tên hàng',ten:'tự dò: dòng luật chưa có mã',tay:'quản lý thêm'};
+const gfAOld=c=>String(c||'').startsWith('ten:')?'(dòng chưa có mã)':String(c||'');
+function gfAliasBox(R,mgr){const A=gfArr(R.aliases),X=gfArr(R.aliases_rejected);if(!A.length&&!X.length&&!mgr)return '';
+  return `<div class="card" style="margin:0 0 12px"><h3>Mã tương đương <span class="x">mã mới chưa có trong file luật — đang dùng luật của mã cũ (cả hai chiều, mọi ngày)</span></h3>`+
+    (A.length?`<div class="tablewrap"><table class="gftbl"><thead><tr><th>Mã trong file luật</th><th>Mã đang bán</th><th>Cách nhận</th><th class="r">Dòng luật</th>${mgr?'<th></th>':''}</tr></thead><tbody>${A.map((a,i)=>`<tr><td class="gfc"><b>${esc(gfAOld(a.old))}</b> ${esc(a.old_name||'')}</td><td class="gfc"><b>${esc(a.new||'')}</b> ${esc(a.new_name||'')}</td><td class="small">${esc(GF_AHOW[a.how]||a.how||'')}${a.score!=null&&a.how==='ma_cu'?` · tên giống ${Math.round(a.score*100)}%`:''}</td><td class="r">${fmt(a.rules||0)}</td>${mgr?`<td><button class="btn small" onclick="evRun(this,()=>gfAlias(${i},'reject'))" title="Hai mã không phải cùng một hàng — bỏ cặp này">Không phải cùng hàng</button></td>`:''}</tr>`).join('')}</tbody></table></div>
+      <p class="small muted" style="margin:6px 0 0">Mã mới chưa có trong file luật — đang dùng luật của mã cũ. Kết quả các hoá đơn này ghi “khớp luật qua mã cũ”; kế toán / thu mua nên đổi mã trong file luật cho đúng mã đang bán.</p>`:'<p class="small muted" style="margin:0">Chưa có cặp mã nào.</p>')+
+    (X.length?`<details class="wkhow"><summary>Cặp đã bỏ (${fmt(X.length)})</summary><ul>${X.map((a,i)=>`<li>${esc(gfAOld(a.old))} ${esc(a.old_name||'')} ↔ ${esc(a.new||'')} ${esc(a.new_name||'')}${mgr?` <button class="btn small" onclick="evRun(this,()=>gfAlias(${i},'restore'))">Dùng lại</button>`:''}</li>`).join('')}</ul></details>`:'')+
+    (mgr?`<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><input class="f" id="gf_ao" placeholder="Mã trong file luật (VD SP000123)" style="width:230px" aria-label="Mã trong file luật"><input class="f" id="gf_an" placeholder="Mã đang bán" style="width:180px" aria-label="Mã đang bán"><button class="btn small" onclick="evRun(this,()=>gfAlias(-1,'add'))">Thêm cặp mã</button></div>`:'')+'</div>'}
+async function gfAlias(i,act){const R=state.gfR||{};let o,n;
+  if(act==='add'){o=gfUp(($('#gf_ao')||{}).value);n=gfUp(($('#gf_an')||{}).value);if(!o||!n)return toast('Nhập cả mã trong file luật và mã đang bán','err')}
+  else{const a=(act==='restore'?gfArr(R.aliases_rejected):gfArr(R.aliases))[i];if(!a)return;o=a.old;n=a.new}
+  await api('/gifts/rules/alias',{method:'POST',body:{old:o,new:n,action:act}});toast(act==='reject'?'Đã bỏ cặp mã':act==='add'?'Đã thêm cặp mã':'Đã dùng lại cặp mã');gfReload()}
+// Thay đổi luật do đọc sheet (gift_rules.changes): mặc định "chương trình mới — áp dụng từ ngày đọc"; quản lý chọn "sửa nhầm" để áp cho cả ngày trước
+const GF_CK={change:'Đổi tỉ lệ / chữ chương trình',replace:'Đổi mã trên cùng dòng sheet',add:'Dòng mới',close:'Dòng đã xoá khỏi file'};
+const gfCBrief=r=>r?`${esc(r.buy_code||'(chưa có mã)')} ${esc(r.buy_name||'')} → ${esc(r.gift_code||'')} ${esc(r.gift_name||'')}${r.n!=null&&r.m!=null?` (mua ${hv(r.n)} tặng ${hv(r.m)})`:''}`:'';
+function gfChangeBox(L,mgr,title,after){L=gfArr(L);if(!L.length)return '';
+  return `<div class="card gfsetup" style="margin:0 0 12px"><h3>${esc(title||'Thay đổi trong file luật 30 ngày gần đây')}</h3>
+    <p class="small" style="margin:0 0 8px">Mặc định: <b>Chương trình mới — áp dụng từ ngày đọc được</b> (hoá đơn trước đó vẫn tra theo luật cũ). Nếu kế toán chỉ <b>sửa nhầm trong file</b> (VD đổi sang mã đang bán), chọn <b>Sửa nhầm — áp cho cả các ngày trước</b>: dòng mới thay dòng cũ cho mọi ngày.</p>
+    <div class="tablewrap"><table class="gftbl"><thead><tr><th>Ngày</th><th>Thay đổi</th><th class="r">Dòng sheet</th><th>Trước</th><th>Sau</th>${mgr?'<th></th>':''}</tr></thead><tbody>${L.map(c=>`<tr><td class="small">${esc(dmy(c.day||'').slice(0,5))}</td><td class="small">${esc(GF_CK[c.kind]||c.kind)}</td><td class="r small">${esc(String(((c.new||c.old)||{}).sheet_row??''))}</td><td class="gfc small">${gfCBrief(c.old)||'–'}</td><td class="gfc small">${gfCBrief(c.new)||'<span class="muted">(không còn)</span>'}</td>${mgr?`<td><button class="btn small" data-k="${esc(c.key)}" onclick="evRun(this,()=>gfBackdate([this.dataset.k]))">Sửa nhầm — áp cho cả ngày trước</button></td>`:''}</tr>`).join('')}</tbody></table></div>
+    ${mgr?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${L.length>1?`<button class="btn" onclick="evRun(this,()=>gfBackdate('all'))">Tất cả là sửa nhầm — áp cho cả các ngày trước</button>`:''}${after?`<button class="btn primary" onclick="state.gfChanges=null;gfReload()">Là chương trình mới — áp dụng từ hôm nay</button>`:''}</div>`:''}</div>`}
+async function gfBackdate(keys){if(!confirm(keys==='all'?'Áp mọi thay đổi trong danh sách cho cả các ngày trước? Bản luật cũ của các dòng này sẽ bị xoá khỏi lịch sử.':'Áp thay đổi này cho cả các ngày trước? Bản luật cũ của dòng này sẽ bị xoá khỏi lịch sử.'))return;
+  const r=await api('/gifts/rules/backdate',{method:'POST',body:{keys}})||{};toast(`Đã áp ${fmt(r.n||0)} thay đổi cho cả các ngày trước`);state.gfChanges=null;gfReload()}
 // Sửa dòng luật (chỉ có hiệu lực khi chữ chương trình trên sheet chưa đổi)
 function gfFix(i){const R=state.gfR,r=R&&R.rows[i];if(!r)return;state.gfFixI=i;const W=gfWarn(r);
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Sửa dòng luật${r.sheet_row?` · dòng ${esc(r.sheet_row)} ${r.src==='dq'?'tab độc quyền':'tab các hãng'}`:''}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
@@ -5792,7 +5827,7 @@ async function gfBlock(bk){let R=state.gfR;if(!R||!gfArr(R.blocks).some(x=>x.blo
     <div class="gfbox info">Cùng nhóm = chọn 1, chia số lượng mua · Khác nhóm = tặng thêm · Cùng bộ = tặng cùng lúc</div>
     <p class="small muted">VD: mua serum được chọn máy là tóc hoặc cọ → cả hai nhóm A; hộp quà được tặng thêm → nhóm B; ủ tóc luôn đi cùng hộp quà → ghi cùng một tên bộ.</p>
     <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Quà</th><th class="r">Tặng (M)</th><th>Nhóm</th><th>Bộ <span class="muted">(trống = quà riêng)</span></th></tr></thead><tbody>${G.map(g=>{const k=g.key||g.code;return `<tr><td class="name">${esc(g.name||g.code)} <span class="small muted">${esc(g.code||'thiếu mã')}</span></td><td class="r">${hv(g.m)}</td>
-      <td><select class="f gfgrp" data-g="${esc(k)}" aria-label="Nhóm của ${esc(g.name||g.code)}">${['A','B','C','D'].map(x=>`<option${String(g.grp||'A')===x?' selected':''}>${x}</option>`).join('')}</select></td>
+      <td><select class="f gfgrp" data-g="${esc(k)}" aria-label="Nhóm của ${esc(g.name||g.code)}">${[...new Set([...'ABCDEFGH',String(g.grp||'A')])].map(x=>`<option${String(g.grp||'A')===x?' selected':''}>${x}</option>`).join('')}</select></td>
       <td><input class="f gfset" data-g="${esc(k)}" list="gf_sets" value="${g.set&&g.set!==k?esc(g.set):''}" placeholder="VD bộ 1" style="width:130px" aria-label="Bộ của ${esc(g.name||g.code)}"></td></tr>`}).join('')}</tbody></table></div>
     <datalist id="gf_sets">${sets.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
     <div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,()=>gfBlockSave(false))">Xác nhận cách tặng</button>${b.confirmed?`<button class="btn" onclick="evRun(this,()=>gfBlockSave(true))">Bỏ xác nhận</button>`:''}</div>`);
@@ -5808,18 +5843,28 @@ async function gfCfg(){const c=await api('/gifts/config')||{},C=c.cfg||{},ed=!!(
     <div class="gfbox info">${c.sa_email?`Chia sẻ quyền <b>Xem</b> file cho email này: <b>${esc(c.sa_email)}</b> <button class="btn small" data-e="${esc(c.sa_email)}" onclick="gfCopy(this.dataset.e,'email')">${ic('copy')} Chép email</button>`:'CRM chưa có tài khoản Google Sheet — quản trị khai báo ở Cài đặt → Tài khoản Google Sheet của CRM, rồi chia sẻ quyền <b>Xem</b> file cho email đó.'}
       <span class="gfl small">CRM chỉ đọc file, không ghi gì vào file.</span></div>
     <label class="lb">Mã hàng 0 đồng không phải quà <span class="muted">(bao bì, phí ship… — mỗi dòng một mã)</span><textarea class="f" id="gf_ign" rows="4"${ed?'':' readonly'}>${esc(gfArr(C.ignore).join('\n'))}</textarea></label>
-    <p class="small muted" style="margin:10px 0 4px">Khách đặc biệt: quà trên hoá đơn của khách này ghi nhãn riêng, không chấm theo chương trình. CRM tự nhận khách có tên chứa “mang sang VP” và khách có tên bắt đầu bằng “Sếp”; tài khoản khác thì nhập mã khách KiotViet (mỗi dòng một mã).</p>
+    <label class="lb">Tên gọi người bán trong ghi chú <span class="muted">(như kế toán ghi “KD … lên đơn”, cột KD lên đơn — mỗi dòng: tên KiotViet = tên gọi)</span><textarea class="f" id="gf_nick" rows="6"${ed?'':' readonly'}>${esc(gfNickText(c))}</textarea></label>
+    <p class="small muted" style="margin:10px 0 4px">Khách đặc biệt: CRM tự nhận khách có tên chứa “mang sang VP” (→ HÀNG MANG SANG VP) và tài khoản sếp trên KiotViet. Hoá đơn của khách sếp chỉ ghi HÀNG TẶNG SẾP YÊU CẦU khi ghi chú hoá đơn có chữ “tặng”; không có thì tra luật như khách thường. Tài khoản khác thì nhập mã khách KiotViet (mỗi dòng một mã).</p>
     <label class="lb">Mã khách “HÀNG MANG SANG VP”<textarea class="f" id="gf_vp" rows="2"${ed?'':' readonly'}>${esc(gfArr(C.vp).join('\n'))}</textarea></label>
-    <label class="lb">Mã khách sếp tặng (“HÀNG TẶNG SẾP YÊU CẦU”)<textarea class="f" id="gf_sep" rows="2"${ed?'':' readonly'}>${esc(gfArr(C.sep).join('\n'))}</textarea></label>
+    <label class="lb">Mã khách sếp (“HÀNG TẶNG SẾP YÊU CẦU” khi ghi chú hoá đơn có chữ “tặng”)<textarea class="f" id="gf_sep" rows="2"${ed?'':' readonly'}>${esc(gfArr(C.sep).join('\n'))}</textarea></label>
     ${ed?'<div class="row" style="margin-top:12px"><button class="btn primary" onclick="evRun(this,gfCfgSave)">Lưu</button></div>':'<p class="small muted">Chỉ kế toán / quản lý sửa được cài đặt này.</p>'}`)}
+// tên gọi người bán: người bán gần đây (máy chủ gửi kèm tên gọi đang dùng) + tên đã đặt trước đó, mỗi dòng "tên KiotViet = tên gọi"
+function gfNickText(c){const N=Object.assign({},(c.cfg||{}).nick||{}),L=[];gfArr(c.sellers).forEach(s=>{if(s&&s.name){L.push(`${s.name} = ${N[s.name]||s.nick||s.name}`);delete N[s.name]}});
+  Object.entries(N).forEach(([k,v])=>L.push(`${k} = ${v}`));return L.join('\n')}
 async function gfCfgSave(){const sheet=(($('#gf_sheet')||{}).value||'').trim(),ignore=gfIgnore(($('#gf_ign')||{}).value),vp=gfIgnore(($('#gf_vp')||{}).value),sep=gfIgnore(($('#gf_sep')||{}).value),moi=!!sheet&&!(state.gfSheet&&sheet.includes(state.gfSheet));   // dán file mới: đọc luật luôn
   if(!sheet&&state.gfSheet&&!confirm('Bỏ liên kết file luật hàng tặng? CRM sẽ không đọc lại luật nữa (luật đã đọc vẫn giữ).'))return;
-  const r=await api('/gifts/config',{method:'POST',body:{sheet,cfg:{ignore,vp,sep}}})||{};closeModal();toast('Đã lưu cài đặt Hàng tặng');
+  const nick=(($('#gf_nick')||{}).value||'');
+  const r=await api('/gifts/config',{method:'POST',body:{sheet,cfg:{ignore,vp,sep,nick}}})||{};closeModal();toast('Đã lưu cài đặt Hàng tặng');
   if((r.sheet_changed??moi)&&(r.sheet_id??sheet))return gfSync().catch(()=>gfReload());gfReload()}
-async function gfSync(){let r;try{r=await api('/gifts/rules/sync',{method:'POST',body:{},busy:'Đang đọc file luật hàng tặng…'})||{}}catch(e){gfReload();throw e}   // lỗi: máy chủ đã ghi vào dòng trạng thái
-  const s=r.status&&typeof r.status==='object'?r.status:r,w=+s.warn||0;
-  if(s.error)toast('Đã đọc luật, còn lỗi: '+s.error,'err');
-  else toast(`Đã đọc luật hàng tặng: ${fmt(s.rows??0)} dòng · thêm ${fmt(s.added||0)} · đổi ${fmt(s.changed||0)} · đóng ${fmt(s.closed||0)}${w?` · ${fmt(w)} dòng có cảnh báo`:''}`);
+// Đọc lại sheet: kết quả hiện ngay cạnh nút (giờ đọc, thêm / đổi / đóng, cảnh báo); bấm lại trong 1 phút → máy chủ báo "Vừa đọc lúc HH:MM, thử lại sau N giây"
+async function gfSync(){let r;const show=h=>{state.gfSyncMsg=h;const el=$('#gf_syncres');if(el)el.innerHTML=h};
+  try{r=await api('/gifts/rules/sync',{method:'POST',body:{},busy:'Đang đọc file luật hàng tặng…'})||{}}
+  catch(e){show(`<span class="gfbad">${esc(e.message||'Chưa đọc được file luật')}</span>`);if(!/^Vừa đọc/.test(e.message||''))gfReload();throw e}   // lỗi khác: máy chủ đã ghi vào dòng trạng thái
+  const s=r.status&&typeof r.status==='object'?r.status:r,w=+s.warn||0,t=String(s.at||'').slice(11,16);
+  const txt=`thêm ${fmt(s.added||0)} · đổi ${fmt(s.changed||0)} · đóng ${fmt(s.closed||0)}${w?` · ${fmt(w)} dòng có cảnh báo`:''}`;
+  show((s.error?`<span class="gfbad">Đã đọc lúc ${esc(t)}, còn lỗi: ${esc(s.error)}</span> · `:`<span class="gfok">✓ Đã đọc lúc ${esc(t)}</span> · `)+txt);
+  state.gfChanges=gfArr(r.changes);
+  toast(s.error?'Đã đọc luật, còn lỗi: '+s.error:`Đã đọc luật hàng tặng: ${fmt(s.rows??0)} dòng · ${txt}`,s.error?'err':'ok');
   gfReload()}
 // ----- Tải ảnh / hoá đơn lên CRM (ảnh tự thu nhỏ trước khi gửi) -----
 const fList=v=>String(v||'').split('\n').map(x=>x.trim()).filter(Boolean);
