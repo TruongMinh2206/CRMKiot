@@ -20,6 +20,7 @@ from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, 
                         roles_list, slug, pages_for, cash_scope)
 from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, kpi_total, prices, notify, push
 from . import gift_rules, gifts  # noqa: E402
+from . import dangbai  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +101,7 @@ from . import request as rq  # noqa: E402
 app.include_router(rq.router)
 from . import dash  # noqa: E402
 app.include_router(dash.router)
+app.include_router(dangbai.router)
 
 
 def sale_scope(user, sale):
@@ -1168,6 +1170,7 @@ def startup():
     sync.start_scheduler()
     ai_brief.start()                 # bản tin sáng của trợ lý: tới giờ thì tạo và gửi Zalo
     push.start()                     # 8h sáng: mỗi người có việc cần làm nhận thông báo tóm tắt (chuông + đẩy ra điện thoại)
+    dangbai.start()                  # Đăng bài: 16h soạn bài ngày mai, tới giờ đăng fanpage / nhắc sale đăng nhóm
 
 
 @app.middleware("http")

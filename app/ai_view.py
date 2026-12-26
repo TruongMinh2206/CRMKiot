@@ -167,6 +167,12 @@ VIEWS = {
     "danh_gia_chi_tiet": ("/api/hr/review/{id}", "Kết quả một đợt đánh giá: điểm, xếp loại từng người", []),
     "dao_tao": ("/api/training", "Đào tạo: các khoá học (tên, mô tả, số tài liệu / video, dung lượng) và tài liệu từng khoá (items: tiêu đề, ghi chú, "
                 "loại video / file / link, tên tệp, kích thước byte, người đăng, ngày) — hỏi có tài liệu đào tạo gì về …; find để lọc", []),
+    "lich_dang_bai": ("/api/dangbai/posts", "Đăng bài: lịch bài fanpage công ty (kind=page, CRM tự đăng) và bài nhóm Facebook của sale "
+                      "(kind=group, sale tự đăng, dán link): giờ (at), nơi đăng (target_name), sản phẩm, nội dung, trạng thái (draft chờ duyệt / "
+                      "approved đã duyệt / posted đã đăng / failed lỗi / skipped bỏ qua), link bài; from/to = ngày, mine=1 = bài của tôi",
+                      ["from", "to", "kind", "mine"]),
+    "thong_ke_dang_bai": ("/api/dangbai/stats", "Thống kê đăng bài: mỗi sale được giao / đã đăng / bỏ lỡ (đã duyệt, quá giờ chưa đăng) / "
+                          "chờ duyệt; mỗi fanpage lên lịch / đã đăng / lỗi trong khoảng ngày", ["from", "to"]),
     "quy_trinh": ("/api/wf/board", "Quy trình (pipeline phiếu, mặc định tpl = xld Xử lý đơn hàng): các bước (steps), từng phiếu đang ở bước nào (step = vị trí trong steps), "
                   "người xử lý, hạn, quá hạn (over), hoàn thành / thất bại trong days ngày gần đây; mine=1 = chỉ việc đến lượt tôi", ["tpl", "mine", "q", "days"]),
     "de_xuat": ("/api/rq", "Đề xuất (Request): nhân sự tạo, người duyệt chấp thuận / trả lại / từ chối theo nhóm đề xuất. box = todo (chờ tôi duyệt) | "
@@ -184,7 +190,7 @@ VIEWS = {
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
 INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su", "dao_tao",
-            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
+            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi", "lich_dang_bai", "thong_ke_dang_bai"}
 
 
 def tool_def(internal=False):
@@ -394,6 +400,9 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   NT nghỉ tuần, NB nghỉ bù; OF nghỉ việc. HCNS khoá đăng ký theo tuần / tháng.
 - Đào tạo (dao_tao): tài liệu học theo khoá (video / tệp tải lên máy chủ, hoặc link YouTube / Google Drive); mọi tài khoản xem và tải về;
   tạo khoá, đăng / sửa / xoá tài liệu cần quyền Đào tạo (mặc định BGĐ, quản trị); tệp tối đa 2 GB; video nên là MP4 để xem được trên mọi máy.
+- Đăng bài (lich_dang_bai, thong_ke_dang_bai): 16h AI soạn bài ngày mai theo khung giờ của từng fanpage công ty và từng sale; bài fanpage
+  phải được duyệt rồi CRM tự đăng đúng giờ qua API Meta; bài nhóm Facebook sale tự đăng tay (Meta không cho API đăng vào nhóm / trang cá nhân),
+  tới giờ CRM nhắc, sale dán link bài để được tính. Bỏ lỡ = đã duyệt, quá giờ mà chưa dán link. Trưởng nhóm duyệt bài sale cùng team.
 - Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
 - Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Một lần
   (sự kiện tổ chức một lần, vd sự kiện Hàn Quốc: quy trình liên phòng ban 6 bước, ngân sách, khách sau sự kiện, bài đăng). Chiến dịch banner: mỗi

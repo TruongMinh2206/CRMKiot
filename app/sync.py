@@ -283,11 +283,13 @@ def sync_all(full=False, light=False):
                 inv = p.get("inventories") or []
                 on_hand = sum((i.get("onHand") or 0) for i in inv)
                 cost = _m(next((i.get("cost") for i in inv if i.get("cost")), None))
+                imgs = [x for x in (p.get("images") or []) if isinstance(x, str) and x.startswith("https://")][:6]   # ảnh cho trang Đăng bài
                 con.execute("""INSERT OR REPLACE INTO products(id,code,name,full_name,category_id,category_name,base_price,cost,
-                    on_hand,is_active,unit,created_date,modified_date,raw,trade_mark) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    on_hand,is_active,unit,created_date,modified_date,raw,trade_mark,images) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (p["id"], p.get("code"), p.get("name"), p.get("fullName"), p.get("categoryId"), p.get("categoryName"),
                              _m(p.get("basePrice")), cost, on_hand, 0 if p.get("isActive") is False else 1, p.get("unit"),
-                             _d(p.get("createdDate")), _d(p.get("modifiedDate")), None, p.get("tradeMarkName")))
+                             _d(p.get("createdDate")), _d(p.get("modifiedDate")), None, p.get("tradeMarkName"),
+                             json.dumps(imgs) if imgs else None))
                 stock += [(p["id"], i.get("branchId"), i.get("branchName"), i.get("onHand") or 0, i.get("reserved") or 0, _m(i.get("cost")))
                           for i in inv if i.get("branchId") is not None]
                 batches += [(b["id"], p["id"], b.get("batchName"), (_d(b.get("expireDate")) or "")[:10], b.get("onHand") or 0,

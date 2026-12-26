@@ -853,6 +853,12 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 @keyframes chipIn{from{opacity:0;transform:translateY(-6px)}}@media (max-width:760px){#liveChip{top:auto;bottom:84px;right:12px}}
 @media print{#liveBox,#liveChip{display:none}}body:has(#modal.open) #liveChip,body:has(#nav.open) #liveChip{display:none}
 @media(max-width:760px){body:has(#aiP:not([hidden])) #liveChip{display:none}}
+/* Đăng bài */
+.dgbgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}.dgbsec{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0 8px;font-weight:600}
+.dgbcard{border-left:4px solid var(--border)}.dgbcard.st-draft{border-left-color:var(--warn,#d97706)}.dgbcard.st-approved{border-left-color:var(--brand)}.dgbcard.st-posted{border-left-color:var(--good,#16a34a)}.dgbcard.st-failed{border-left-color:var(--bad,#dc2626)}.dgbcard.st-skipped{opacity:.6}
+.dgbtxt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}.dgbtxt.cl{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.dgbimgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.dgbimgs img{width:72px;height:72px;object-fit:cover;border-radius:var(--r-md);border:1px solid var(--border);display:block}.dgbbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+@media (max-width:640px){.dgbgrid{grid-template-columns:1fr}}
 /* Đào tạo */
 .dtcard .dtnote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.dtmeta{color:var(--text-2)}
 .dtcard .toolmain>*,.dtqm>span,.dtwrap{min-width:0;overflow-wrap:anywhere}   /* tên tệp / tiêu đề dài không dấu cách: xuống dòng, không tràn ngang trên điện thoại */
@@ -1286,10 +1292,11 @@ heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-
  flow:'<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/>',
  copy:'<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
- download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'};
+ download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+ megaphone:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
 // Nhớ tạm kết quả báo cáo 3 phút: quay lại trang vừa xem thì hiện ngay, không tải lại. Lưu / sửa / đồng bộ bất kỳ thứ gì thì xoá bộ nhớ tạm.
-const API_CACHE=new Map(),API_TTL=180000,API_LIVE=/^\/(me|status|login|logout|work|wf|tasks|events|rooms|leads|files|sync|users|roles|notes)(\/|\?|$)/;
+const API_CACHE=new Map(),API_TTL=180000,API_LIVE=/^\/(me|status|login|logout|work|wf|tasks|events|rooms|leads|files|sync|users|roles|notes|dangbai)(\/|\?|$)/;
 async function api(path,opt={}){
   const nav=state._nav;
   if(opt.method){API_CACHE.clear();WKT.clear();if(/^\/work\/(depts|sync|names)/.test(path))state.wkMeta=null}
@@ -1349,9 +1356,9 @@ const posGo=()=>location.replace('#events?tab=pos');
 const gfGo=()=>{state.prodTab='gift';location.replace('#products')};   // Hàng tặng: tab trong trang Hàng hoá (quyền riêng 'gifts', link #gifts từ thông báo)
 const wfFull=()=>(state.user.pages||[]).includes('workflow');   // vào được Quy trình; không thì chỉ dùng Bài Học (ai cũng có)
 const canPage=k=>(k==='events'&&(hasPg('banner')||hasPg('pos')))||(k==='products'&&hasPg('gifts'))||k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='request'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền; Sự kiện: cả người chỉ có Hỗ trợ khách / Chiến dịch banner (tab Lặp lại)
-const PAGES=[['overview','Tổng quan','overview'],['top10','Khách mục tiêu','trophy'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['request','Đề xuất','stamp'],['training','Đào tạo','book'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['prices','Giá riêng','tag'],['debts','Công nợ','card'],['products','Hàng hoá','box'],['gifts','Hàng tặng','gift'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers prices trend leads birthdays debts campaign'],['Công việc','tasks work timesheet hrm training events workflow request'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',prices:'#0e7490',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',training:'#ca8a04',events:'#f76b15',workflow:'#2563eb',request:'#7c3aed',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',gifts:'#d6409f',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const PAGES=[['overview','Tổng quan','overview'],['top10','Khách mục tiêu','trophy'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['request','Đề xuất','stamp'],['training','Đào tạo','book'],['dangbai','Đăng bài','megaphone'],['leads','Khách tiềm năng','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['prices','Giá riêng','tag'],['debts','Công nợ','card'],['products','Hàng hoá','box'],['gifts','Hàng tặng','gift'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers prices trend leads birthdays debts campaign'],['Công việc','tasks work timesheet hrm training events dangbai workflow request'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',prices:'#0e7490',trend:'#12a594',leads:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',training:'#ca8a04',dangbai:'#1877f2',events:'#f76b15',workflow:'#2563eb',request:'#7c3aed',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',gifts:'#d6409f',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
 const navLink=k=>{if(k==='workflow')return wfNavHTML();if(k==='sales')return slNavHTML();const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='request'?'<b class="navn" id="navRq" hidden></b>':''}</a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
@@ -1442,7 +1449,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg)&&hasPg(pg));   // chỉ có Hàng tặng: không tải sẵn báo cáo hàng
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft){liveChip(false);LIVE.typed=0}const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,gifts:gfGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,training,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
+  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,gifts:gfGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,training,dangbai,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
   if(state._keepY&&!state._soft){const y=state._keepY;state._keepY=0;requestAnimationFrame(()=>scrollTo(0,y))}}
 
 // ---- Tổng quan: 2 tab con — Kinh doanh (ai có trang Tổng quan; máy chủ lọc theo phạm vi) · Con người (BGĐ / quản trị) ----
@@ -6513,7 +6520,7 @@ function uxMute(){try{localStorage.setItem('crm-mute',uxMuted()?'0':'1')}catch(e
 function uxBeep(){if(uxMuted())return;try{const C=UXA.ctx||(UXA.ctx=new (window.AudioContext||window.webkitAudioContext)());if(C.state==='suspended')C.resume();const t=C.currentTime;
   [[880,0],[1318.5,.13]].forEach(([f,d])=>{const o=C.createOscillator(),g=C.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.22,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.38);o.connect(g);g.connect(C.destination);o.start(t+d);o.stop(t+d+.42)})}catch(e){}}
 document.addEventListener('pointerdown',()=>{try{if(!UXA.ctx)UXA.ctx=new (window.AudioContext||window.webkitAudioContext)();if(UXA.ctx.state==='suspended')UXA.ctx.resume()}catch(e){}},{once:true});
-const UX_LINK={work:'#work',wkgoal:'#work',rooms:'#tools',tasks:'#tasks',wf:'#workflow',ts:'#timesheet',events:'#events?tab=mot-lan',leads:'#leads',debts:'#debts',campaign:'#campaign',okr:'#okr',banner:'#banner',todo:'#tasks',camnghi:'#tasks',kpi:'#kpi',brief:'#tasks',pos:'#pos',rq:'#request'};   // khớp notify.AREA_LINK; #pos, #banner → Sự kiện → Lặp lại (posGo / bnGo)
+const UX_LINK={dangbai:'#dangbai',work:'#work',wkgoal:'#work',rooms:'#tools',tasks:'#tasks',wf:'#workflow',ts:'#timesheet',events:'#events?tab=mot-lan',leads:'#leads',debts:'#debts',campaign:'#campaign',okr:'#okr',banner:'#banner',todo:'#tasks',camnghi:'#tasks',kpi:'#kpi',brief:'#tasks',pos:'#pos',rq:'#request'};   // khớp notify.AREA_LINK; #pos, #banner → Sự kiện → Lặp lại (posGo / bnGo)
 const UX_ICO={work:'briefcase',wkgoal:'target',rooms:'calendar',tasks:'tasks',wf:'flow',ts:'clock',events:'calendar',leads:'lead',debts:'card',okr:'target',kpi:'target',campaign:'gift',brief:'tasks',pos:'gift',banner:'image',rq:'stamp'};
 // ---- Thông báo đẩy ra máy tính / điện thoại (Web Push, app/push.py): bật trong menu ảnh đại diện → "Thông báo trên máy này" ----
 const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
@@ -6607,6 +6614,213 @@ async function toolSave(id){const b={id:id||undefined,name:$('#ftlName').value,d
   if(!b.name.trim())return evErr('ftlName','Nhập tên công cụ');if(!/^https?:\/\/\S+$/.test(b.url)&&!INTERNAL_TOOLS[b.url])return evErr('ftlUrl','Link phải bắt đầu bằng https://');
   await api('/tools',{method:'POST',body:b});closeModal();toast('Đã lưu công cụ');tools()}
 async function toolDel(id){await api('/tools',{method:'POST',body:{id,delete:true}});closeModal();toast('Đã xoá công cụ');tools()}
+
+// ============================================================================
+// Đăng bài (app/dangbai.py): AI soạn bài fanpage công ty + bài nhóm Facebook của sale → người duyệt bấm Duyệt → tới giờ CRM tự đăng
+// fanpage, nhắc sale (chuông + thông báo đẩy) đăng vào nhóm rồi dán link. Bài nhóm không tự đăng (Meta không cho API đăng nhóm / trang cá nhân).
+// Tab: Lịch đăng (người duyệt) · Bài của tôi (người đăng bài nhóm) · Thống kê · Sản phẩm (ghi chú / nhãn cho AI) · Cài đặt (quản lý)
+// ============================================================================
+const DGB_TAG={draft:'warn',approved:'info',posting:'info',posted:'good',failed:'bad',skipped:''};
+const DGB_DW=['Chủ nhật','Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7'];
+function dgbS(){return state.dgb||(state.dgb={tab:'',d:'',kind:'',st:'',from:'',to:'',q:'',tag:'',posts:{}})}
+const dgbAdd=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return iso(x)};
+const dgbNow=()=>iso(new Date())+'T'+new Date().toTimeString().slice(0,5);
+async function dangbai(){const S=dgbS(),h=await api('/dangbai');S.h=h;
+  const T=[...(h.staff?[['lich','Lịch đăng']]:[]),...(h.me.in?[['mine','Bài của tôi']]:[]),['stats','Thống kê'],...(h.staff?[['prod','Sản phẩm']]:[]),...(h.full?[['setup','Cài đặt']]:[])];
+  if(!T.some(t=>t[0]===S.tab))S.tab=T[0][0];
+  $('#main').innerHTML=topbar('Đăng bài',{dates:false,sale:false})+`<div class="subtabs">${T.map(([k,l])=>`<span class="chip ${S.tab===k?'on':''}" onclick="dgbTab('${k}')">${l}</span>`).join('')}</div><div id="dgbBody"><div class="empty">Đang tải…</div></div>`;
+  await ({lich:dgbLich,mine:dgbMine,stats:dgbStats,prod:dgbProd,setup:dgbSetup})[S.tab]()}
+function dgbTab(k){dgbS().tab=k;dangbai()}
+function dgbRe(){const S=dgbS();return ({lich:dgbLich,mine:dgbMine,stats:dgbStats,prod:dgbProd,setup:dgbSetup})[S.tab]()}
+function dgbKeep(L){const S=dgbS();L.forEach(p=>{S.posts[p.id]=p});return L}
+function dgbLbl(p){if(p.kind==='group'&&p.status==='approved')return p.at<=dgbNow()?'Tới giờ – chờ sale đăng':'Đã duyệt';
+  if(p.kind==='group'&&p.status==='posted')return 'Sale đã đăng';if(p.kind==='page'&&p.status==='approved')return 'Đã duyệt – tự đăng lúc '+p.at.slice(11);return p.status_text}
+const dgbImg=s=>`<a href="${esc(s)}" target="_blank" rel="noopener noreferrer"><img src="${esc(s)}" loading="lazy" alt="Ảnh bài đăng"></a>`;
+function dgbCard(p){const b=[];
+  if(p.can_edit)b.push(`<button class="btn" onclick="dgbEdit(${p.id})">Sửa</button>`);
+  if(p.can_approve&&['draft','failed'].includes(p.status))b.push(`<button class="btn primary" onclick="dgbDo(${p.id},'approve')">${ic('check')} Duyệt</button>`);
+  if(p.can_approve&&p.status==='approved')b.push(`<button class="btn" onclick="dgbDo(${p.id},'unapprove')">Bỏ duyệt</button>`);
+  if(p.kind==='page'&&p.can_approve&&['draft','approved','failed'].includes(p.status))b.push(`<button class="btn" onclick="dgbPub(${p.id})">Đăng ngay</button>`);
+  if(p.can_edit&&!['posted','posting','skipped'].includes(p.status))b.push(`<button class="btn" onclick="dgbSkip(${p.id})">Bỏ qua</button>`);
+  if(p.can_approve&&p.status==='skipped')b.push(`<button class="btn" onclick="dgbDo(${p.id},'restore')">Khôi phục</button>`);
+  if(p.can_edit&&!['posted','posting'].includes(p.status))b.push(`<button class="btn" onclick="dgbDel(${p.id})">Xoá</button>`);
+  if(p.link)b.push(`<a class="btn" href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">Mở bài ↗</a>`);
+  return `<div class="card dgbcard st-${p.status}"><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><b>${p.at.slice(11)}</b><span class="tag ${DGB_TAG[p.status]||''}">${esc(dgbLbl(p))}</span>${p.ai?'<span class="tag">AI</span>':''}<span class="small muted">${esc(p.product_name)}</span></div>
+    <div class="dgbtxt cl" title="Bấm để xem hết / thu gọn" onclick="this.classList.toggle('cl')">${esc(p.text)}</div>
+    ${p.images.length?`<div class="dgbimgs">${p.images.map(dgbImg).join('')}</div>`:''}
+    ${p.error?`<p class="small ${p.status==='posted'?'muted':''}" style="margin:6px 0 0;${p.status==='posted'?'':'color:var(--bad)'}">${esc(p.error)}</p>`:''}<div class="dgbbtns">${b.join('')}</div></div>`}
+async function dgbDo(id,action,body){await api(`/dangbai/posts/${id}/${action}`,{method:'POST',body:body||{}});dgbRe()}
+async function dgbPub(id){if(!confirm('Đăng bài này lên fanpage ngay bây giờ?'))return;
+  const r=await api(`/dangbai/posts/${id}/publish`,{method:'POST',body:{},busy:'Đang đăng lên fanpage…',done:'Đã đăng lên fanpage'});if(r.note)toast(r.note);dgbRe()}
+async function dgbSkip(id){const reason=prompt('Lý do bỏ qua bài này (không bắt buộc):','');if(reason===null)return;dgbDo(id,'skip',{reason})}
+async function dgbDel(id){if(!confirm('Xoá hẳn bài này?'))return;await api(`/dangbai/posts/delete/${id}`,{method:'POST',body:{}});dgbRe()}
+
+// ---- Lịch đăng (người duyệt) ----
+async function dgbLich(){const S=dgbS();if(!S.d)S.d=iso(new Date());const r=await api('/dangbai/posts?from='+S.d+'&to='+S.d);const b=$('#dgbBody');if(!b)return;
+  S.list=dgbKeep(r.posts);const fut=S.d>=iso(new Date()),h=S.h;
+  b.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn" onclick="dgbSetD(dgbAdd(dgbS().d,-1))" aria-label="Ngày trước">‹</button>
+      <input class="f" type="date" value="${S.d}" onchange="dgbSetD(this.value)" aria-label="Ngày đăng"><button class="btn" onclick="dgbSetD(dgbAdd(dgbS().d,1))" aria-label="Ngày sau">›</button>
+      <b>${DGB_DW[new Date(S.d+'T00:00:00').getDay()]}</b><button class="btn" onclick="dgbSetD(iso(new Date()))">Hôm nay</button><button class="btn" onclick="dgbSetD(dgbAdd(iso(new Date()),1))">Ngày mai</button>
+      <select class="f" onchange="dgbS().kind=this.value;dgbDraw()" aria-label="Loại bài"><option value="">Tất cả</option><option value="page" ${S.kind==='page'?'selected':''}>Fanpage</option><option value="group" ${S.kind==='group'?'selected':''}>Bài nhóm của sale</option></select>
+      <select class="f" onchange="dgbS().st=this.value;dgbDraw()" aria-label="Trạng thái"><option value="">Mọi trạng thái</option>${Object.entries(h.status).map(([k,v])=>`<option value="${k}" ${S.st===k?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">${fut?`<button class="btn primary" onclick="dgbPlan(false)">${ic('sparkle')} Soạn bài cho ngày này</button><button class="btn" onclick="dgbPlan(true)">Soạn lại bài chờ duyệt</button>`:''}
+      <button class="btn" id="dgbAll" onclick="dgbApproveAll()">${ic('check')} Duyệt tất cả</button><button class="btn" onclick="dgbEdit(0)">${ic('plus')} Thêm bài</button></div>
+    <p class="tkhelp">${h.draft_hour}h hằng ngày AI soạn sẵn bài cho ngày mai theo giờ đăng của từng fanpage và từng sale${h.ai?'':' (chưa nhập khoá Claude ở Trợ lý ảo nên soạn theo mẫu có sẵn)'}. Bài fanpage duyệt xong CRM tự đăng đúng giờ; bài nhóm tới giờ CRM nhắc sale tự đăng vào nhóm rồi dán link — Facebook không cho phần mềm đăng thay vào nhóm / trang cá nhân.</p>
+    <div id="dgbSum" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"></div><div id="dgbList"></div>`;dgbDraw()}
+function dgbSetD(d){if(!d)return;dgbS().d=d;dgbLich()}
+function dgbDraw(){const S=dgbS(),el=$('#dgbList');if(!el)return;const L=S.list.filter(p=>(!S.kind||p.kind===S.kind)&&(!S.st||p.status===S.st)),cnt={};
+  S.list.forEach(p=>{cnt[p.status]=(cnt[p.status]||0)+1});
+  $('#dgbSum').innerHTML=Object.entries(cnt).map(([k,n])=>`<span class="tag ${DGB_TAG[k]||''}">${esc(S.h.status[k]||k)}: ${n}</span>`).join('');
+  const pend=L.filter(p=>p.can_approve&&p.status==='draft').length,ab=$('#dgbAll');ab.innerHTML=`${ic('check')} Duyệt tất cả (${pend})`;ab.disabled=!pend;
+  if(!L.length)return void(el.innerHTML=`<div class="card empty">Chưa có bài cho ngày ${dmy(S.d)}.${S.d>=iso(new Date())?' Bấm <b>Soạn bài cho ngày này</b> để AI soạn theo giờ đăng của từng fanpage và từng sale.':''}</div>`);
+  const G={};L.forEach(p=>{const k=p.kind+'|'+p.target;(G[k]=G[k]||{p,items:[]}).items.push(p)});
+  el.innerHTML=Object.values(G).sort((a,b)=>(a.p.kind==='page'?0:1)-(b.p.kind==='page'?0:1)||String(a.p.target_name).localeCompare(String(b.p.target_name),'vi',{numeric:true})).map(g=>
+    `<div class="dgbsec">${g.p.kind==='page'?'Fanpage':'Sale'} · ${esc(g.p.target_name)} <span class="small muted">${g.p.kind==='page'?'CRM tự đăng':'sale tự đăng vào nhóm'} · đã đăng ${g.items.filter(x=>x.status==='posted').length}/${g.items.length}</span></div>
+     <div class="dgbgrid">${g.items.map(dgbCard).join('')}</div>`).join('')}
+async function dgbPlan(force){const S=dgbS();if(force&&!confirm(`Xoá các bài CHỜ DUYỆT của ngày ${dmy(S.d)} rồi soạn lại? Bài đã duyệt / đã đăng giữ nguyên.`))return;
+  const r=await api('/dangbai/plan',{method:'POST',body:{d:S.d,force},busy:S.h.ai?'AI đang soạn bài… (1–2 phút)':'Đang soạn bài…',done:'Đã soạn bài – xem lại rồi bấm Duyệt'});
+  if(r.items.some(x=>x.note))evModal(`<h2>Kết quả soạn bài ${dmy(S.d)}</h2><div class="tblwrap"><table><tr><th>Nơi đăng</th><th class="r">Bài mới</th><th>Ghi chú</th></tr>${r.items.map(x=>`<tr><td>${esc(x.who)}</td><td class="r">${x.n}</td><td style="white-space:normal">${esc(x.note)}</td></tr>`).join('')}</table></div><div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">Đóng</button></div>`);
+  dgbLich()}
+async function dgbApproveAll(){const S=dgbS(),ids=S.list.filter(p=>(!S.kind||p.kind===S.kind)&&p.can_approve&&p.status==='draft').map(p=>p.id);
+  if(!ids.length||!confirm(`Duyệt ${ids.length} bài? Bài fanpage sẽ tự đăng đúng giờ; tới giờ sale được nhắc đăng bài nhóm.`))return;
+  const r=await api('/dangbai/posts/approve',{method:'POST',body:{ids},done:'Đã duyệt'});
+  if(r.errors.length)evModal(`<h2>${r.errors.length} bài chưa duyệt được</h2><ul>${r.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul><div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">Đóng</button></div>`);
+  dgbLich()}
+
+// ---- Sửa / thêm một bài ----
+async function dgbEdit(id){const S=dgbS(),p=id?S.posts[id]:null,h=S.h;state.dgbE={images:p?[...p.images]:[],product:p?p.product:''};
+  if(h.staff&&!S.prods){try{S.prods=(await api('/dangbai/products?limit=2000')).products}catch(e){S.prods=[]}}
+  const at=p?p.at:(S.d||iso(new Date()))+'T09:00',canPage=h.full||h.pages.length;
+  evModal(`<h2>${p?'Sửa bài · '+esc(p.target_name):'Thêm bài'}</h2>
+    ${!p&&h.staff?`<div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:160px"><span class="flabel">Loại bài</span><select class="f" id="dgbK" onchange="dgbTargets()" style="width:100%"><option value="page">Fanpage (CRM tự đăng)</option><option value="group">Bài nhóm của sale</option></select></label>
+      <label style="flex:1;min-width:160px"><span class="flabel">Đăng ở</span><select class="f" id="dgbT" style="width:100%"></select></label></div>`:''}
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px"><label><span class="flabel">Ngày</span><input class="f" type="date" id="dgbD" value="${at.slice(0,10)}"></label><label><span class="flabel">Giờ</span><input class="f" type="time" id="dgbH" value="${at.slice(11,16)}"></label></div>
+    ${h.staff?`<label style="display:block;margin-top:8px"><span class="flabel">Sản phẩm (gõ để tìm – chọn xong tự thêm ảnh)</span><input class="f" id="dgbP" list="dgbPL" style="width:100%" value="${esc(p?p.product_name:'')}" onchange="dgbPickP(this.value)"><datalist id="dgbPL">${(S.prods||[]).filter(x=>!x.off).map(x=>`<option value="${esc(x.name)} [${esc(x.code)}]">`).join('')}</datalist></label>`:''}
+    <label style="display:block;margin-top:8px"><span class="flabel">Nội dung</span><textarea class="f" id="dgbX" rows="11" style="width:100%">${esc(p?p.text:'')}</textarea></label>
+    <span class="flabel" style="margin-top:8px">Ảnh (tối đa 10)</span><div class="dgbimgs" id="dgbI"></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="f" id="dgbU" placeholder="Dán link ảnh https://…" style="flex:1;min-width:180px"><button class="btn" onclick="dgbAddUrl()">Thêm</button>
+      <label class="btn">${ic('plus')} Tải ảnh lên<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="dgbUp(this)"></label></div>
+    ${p&&p.status==='approved'&&!p.can_approve?'<p class="small muted">Sửa xong bài về lại "Chờ duyệt".</p>':''}
+    <div class="row" style="gap:8px;margin-top:14px"><button class="btn primary" onclick="dgbSave(${id||0})">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);
+  if(!p&&h.staff){$('#dgbK').value=canPage&&h.pages.length?'page':'group';dgbTargets()}dgbImgs()}
+function dgbTargets(){const h=dgbS().h,k=$('#dgbK').value,o=k==='page'?h.pages.map(p=>[p.page_id,p.name]):h.people.map(u=>[u.username,u.name]);
+  $('#dgbT').innerHTML=o.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('')||'<option value="">(chưa có – thêm ở tab Cài đặt)</option>'}
+function dgbImgs(){const E=state.dgbE;$('#dgbI').innerHTML=E.images.map((s,i)=>`<span class="fthumb"><img src="${esc(s)}" alt="Ảnh ${i+1}"><button class="frm" onclick="state.dgbE.images.splice(${i},1);dgbImgs()" aria-label="Bỏ ảnh">×</button></span>`).join('')||'<span class="small muted">Chưa có ảnh</span>'}
+function dgbPickP(v){const m=/\[([^\]]+)\]\s*$/.exec(v||''),pr=m&&(dgbS().prods||[]).find(x=>x.code===m[1]);if(!pr)return;const E=state.dgbE;E.product=pr.code;
+  pr.images.slice(0,4).forEach(s=>{if(!E.images.includes(s))E.images.push(s)});dgbImgs()}
+function dgbAddUrl(){const u=$('#dgbU').value.trim();if(!/^https:\/\//.test(u))return toast('Link ảnh phải bắt đầu bằng https://','err');state.dgbE.images.push(u);$('#dgbU').value='';dgbImgs()}
+async function dgbUp(inp){for(const f of inp.files){try{state.dgbE.images.push(await fUpload(f))}catch(e){}}inp.value='';dgbImgs()}
+async function dgbSave(id){const E=state.dgbE,b={at:$('#dgbD').value+'T'+$('#dgbH').value,text:$('#dgbX').value,images:E.images.slice(0,10),product:E.product};
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(b.at))return toast('Chọn ngày và giờ đăng','err');
+  if(!id&&$('#dgbK')){b.kind=$('#dgbK').value;b.target=$('#dgbT').value}
+  await (id?api('/dangbai/posts/'+id,{method:'PUT',body:b}):api('/dangbai/posts',{method:'POST',body:b}));closeModal();dgbRe()}
+
+// ---- Bài của tôi (sale đăng vào nhóm) ----
+async function dgbMine(){const S=dgbS(),d1=iso(new Date()),d2=dgbAdd(d1,1),r=await api(`/dangbai/posts?mine=1&from=${d1}&to=${d2}`);const b=$('#dgbBody');if(!b)return;
+  const L=dgbKeep(r.posts.filter(p=>p.status!=='skipped')),me=S.h.me,G=(me.groups||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  const day=d=>{const X=L.filter(p=>p.d===d);return `<div class="dgbsec">${d===d1?'Hôm nay':'Ngày mai'} ${dmy(d)} <span class="small muted">· đã đăng ${X.filter(p=>p.status==='posted').length}/${X.length}</span></div>
+    ${X.length?`<div class="dgbgrid">${X.map(dgbMineCard).join('')}</div>`:'<div class="card empty">Chưa có bài.</div>'}`};
+  b.innerHTML=`<p class="tkhelp">Tới giờ đăng, CRM gửi thông báo. Bấm <b>Chép nội dung</b> → tải ảnh → mở nhóm Facebook, dán nội dung, chọn ảnh, đăng → chép link bài dán vào ô dưới → bấm <b>Đã đăng</b>.</p>
+    ${G.length?`<div class="card" style="margin-bottom:10px"><b>Nhóm hay đăng</b><div class="small" style="margin-top:4px">${G.map(g=>/^https?:\/\//.test(g)?`<a href="${esc(g)}" target="_blank" rel="noopener noreferrer">${esc(g)}</a>`:esc(g)).join('<br>')}</div></div>`:''}
+    ${day(d1)}${day(d2)}
+    <details class="card" style="margin-top:14px"><summary><b>Chữ ký cuối bài và nhóm hay đăng</b></summary>
+      <label style="display:block;margin-top:8px"><span class="flabel">Chữ ký cuối bài (SĐT / Zalo) – AI soạn xong tự thêm vào cuối</span><input class="f" id="dgbSig" value="${esc(me.signature)}" style="width:100%"></label>
+      <label style="display:block;margin-top:8px"><span class="flabel">Các nhóm Facebook hay đăng (mỗi dòng một nhóm, dán link)</span><textarea class="f" id="dgbGr" rows="3" style="width:100%">${esc(me.groups)}</textarea></label>
+      <button class="btn primary" style="margin-top:10px" onclick="dgbMeSave()">Lưu</button></details>`}
+function dgbMineCard(p){const imgs=p.images.map((s,i)=>`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:center"><img src="${esc(s)}" loading="lazy" alt="Ảnh ${i+1}" style="width:104px;height:104px">
+    <a class="btn" href="${esc(s)}" ${s.startsWith('/api/files/')?`download="bai${p.id}-anh${i+1}"`:'target="_blank" rel="noopener noreferrer"'}>${ic('download')} Ảnh ${i+1}</a></span>`).join('');
+  const foot=p.status==='posted'?`<p class="small" style="margin:10px 0 0;overflow-wrap:anywhere"><span class="tag good">Đã đăng</span> <a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">${esc(p.link)}</a> <button class="btn" onclick="dgbDo(${p.id},'undone')">Sửa link</button></p>`
+    :p.status==='approved'?`<div class="row" style="gap:6px;margin-top:10px"><input class="f" id="dgbLk${p.id}" placeholder="Dán link bài đã đăng vào nhóm…" inputmode="url" style="flex:1;min-width:0" aria-label="Link bài đã đăng"><button class="btn primary" onclick="dgbDone(${p.id})">Đã đăng</button></div>`
+    :p.status==='draft'?'<p class="small muted" style="margin:10px 0 0">Chờ trưởng nhóm duyệt – duyệt xong mới đăng.</p>':'';
+  return `<div class="card dgbcard st-${p.status}"><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><b>${p.at.slice(11)}</b><span class="tag ${DGB_TAG[p.status]||''}">${esc(dgbLbl(p))}</span><span class="small muted">${esc(p.product_name)}</span></div>
+    <div class="dgbtxt">${esc(p.text)}</div><div class="dgbbtns"><button class="btn primary" onclick="dgbCopy(${p.id})">${ic('copy')} Chép nội dung</button>${p.can_edit?`<button class="btn" onclick="dgbEdit(${p.id})">Sửa</button>`:''}</div>
+    ${imgs?`<div class="dgbimgs">${imgs}</div>`:''}${foot}</div>`}
+async function dgbCopy(id){const t=dgbS().posts[id].text;try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
+  toast('Đã chép – mở nhóm Facebook và dán vào','ok')}
+function dgbDone(id){const link=$('#dgbLk'+id).value.trim();if(!/^https?:\/\//.test(link))return toast('Dán link bài đã đăng (bắt đầu bằng https://)','err');dgbDo(id,'done',{link})}
+async function dgbMeSave(){await api('/dangbai/me',{method:'PUT',body:{signature:$('#dgbSig').value,groups:$('#dgbGr').value}});const S=dgbS();S.h=await api('/dangbai');dgbMine()}
+
+// ---- Thống kê ----
+async function dgbStats(){const S=dgbS();if(!S.from){const t=new Date();S.to=iso(t);S.from=dgbAdd(S.to,-((t.getDay()+6)%7))}
+  const r=await api(`/dangbai/stats?from=${S.from}&to=${S.to}`);const b=$('#dgbBody');if(!b)return;const pc=(a,t)=>t?Math.round(a*100/t):0;
+  b.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">Từ <input class="f" type="date" id="dgbF" value="${S.from}"> đến <input class="f" type="date" id="dgbTo" value="${S.to}">
+      <button class="btn" onclick="dgbS().from=$('#dgbF').value;dgbS().to=$('#dgbTo').value;dgbStats()">Xem</button><button class="btn" onclick="dgbQuick(0)">Tuần này</button><button class="btn" onclick="dgbQuick(1)">Tháng này</button></div>
+    <div class="card"><h3>Sale đăng bài nhóm</h3><div class="tblwrap"><table><tr><th>Sale</th><th class="r">Được giao</th><th class="r">Đã đăng</th><th class="r">Bỏ lỡ</th><th class="r">Chờ duyệt</th><th class="r">Tỉ lệ</th></tr>
+      ${r.sales.map(x=>`<tr><td>${esc(x.who)}</td><td class="r">${x.total}</td><td class="r">${x.posted}</td><td class="r" style="${x.missed?'color:var(--bad);font-weight:600':''}">${x.missed}</td><td class="r">${x.draft}</td><td class="r">${pc(x.posted,x.total)}%</td></tr>`).join('')||'<tr><td colspan="6" class="muted">Chưa có bài</td></tr>'}</table></div>
+      <p class="small muted">Bỏ lỡ = bài đã duyệt, quá giờ mà chưa dán link bài đã đăng.</p></div>
+    ${r.pages.length||S.h.staff?`<div class="card" style="margin-top:12px"><h3>Fanpage</h3><div class="tblwrap"><table><tr><th>Fanpage</th><th class="r">Lên lịch</th><th class="r">Đã đăng</th><th class="r">Lỗi</th><th class="r">Chờ duyệt</th></tr>
+      ${r.pages.map(x=>`<tr><td>${esc(x.who)}</td><td class="r">${x.total}</td><td class="r">${x.posted}</td><td class="r" style="${x.failed?'color:var(--bad);font-weight:600':''}">${x.failed}</td><td class="r">${x.draft}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Chưa có bài</td></tr>'}</table></div></div>`:''}`}
+function dgbQuick(m){const S=dgbS(),t=new Date();S.to=iso(t);S.from=m?S.to.slice(0,8)+'01':dgbAdd(S.to,-((t.getDay()+6)%7));dgbStats()}
+
+// ---- Sản phẩm: ghi chú bán hàng / nhãn cho AI (tên, giá, tồn, ảnh theo KiotViet) ----
+async function dgbProd(){const S=dgbS(),b=$('#dgbBody');if(!b)return;
+  b.innerHTML=`<p class="tkhelp">AI chỉ viết theo thông tin ở đây — ghi <b>điểm nổi bật</b> (dung tích, công dụng đã có trên bao bì, đối tượng dùng…) cho hàng muốn đẩy. Nhãn tự có theo nhãn hiệu KiotViet (độc quyền mới / cũ, tồn lâu – cận date), lô còn hạn dưới 6 tháng và top bán chạy 30 ngày; gắn thêm nhãn nếu cần. Hàng hết tồn mà không có nhãn không được chọn đăng.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><input class="f" id="dgbQ" type="search" placeholder="Tìm tên, mã, nhóm hàng, nhãn hiệu" value="${esc(S.q)}" style="flex:1;min-width:200px" aria-label="Tìm sản phẩm">
+      <select class="f" id="dgbTg" aria-label="Lọc nhãn"><option value="">Mọi nhãn</option>${Object.entries(S.h.tags).map(([k,v])=>`<option value="${k}" ${S.tag===k?'selected':''}>${v}</option>`).join('')}</select></div><div id="dgbPL2"><div class="empty">Đang tải…</div></div>`;
+  let t;$('#dgbQ').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{S.q=e.target.value;dgbProdList()},300)};$('#dgbTg').onchange=e=>{S.tag=e.target.value;dgbProdList()};dgbProdList()}
+async function dgbProdList(){const S=dgbS(),r=await api(`/dangbai/products?limit=400&q=${encodeURIComponent(S.q)}&tag=${S.tag}`),el=$('#dgbPL2');if(!el)return;S.pl=r.products;
+  el.innerHTML=`<p class="small muted">${r.total} mã hàng${r.total>r.products.length?` (hiện ${r.products.length} – gõ để tìm)`:''}</p><div class="tblwrap"><table><tr><th></th><th>Sản phẩm</th><th>Nhãn</th><th class="r">Giá</th><th class="r">Tồn</th><th>Điểm nổi bật</th></tr>
+    ${r.products.map((p,i)=>`<tr style="cursor:pointer${p.off?';opacity:.5':''}" onclick="dgbProdEdit(${i})"><td>${p.images[0]?`<img src="${esc(p.images[0])}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:''}</td>
+      <td style="white-space:normal;min-width:200px"><b>${esc(p.name)}</b><div class="small muted">${esc(p.code)}${p.trade_mark?' · '+esc(p.trade_mark):''}${p.off?' · đang tắt đăng':''}</div></td>
+      <td style="white-space:normal">${p.tags.map(t=>`<span class="tag ${p.my_tags.includes(t)?'info':''}">${esc(S.h.tags[t]||t)}</span>`).join(' ')}</td><td class="r">${fmt(p.price)}</td><td class="r">${fmt(p.on_hand)}</td>
+      <td class="small muted" style="white-space:normal;min-width:160px">${esc((p.note||'').slice(0,100))}</td></tr>`).join('')}</table></div>`}
+function dgbProdEdit(i){const S=dgbS(),p=S.pl[i];state.dgbE={images:[...p.images],code:p.code};
+  evModal(`<h2>${esc(p.name)}</h2><p class="small muted">${esc(p.code)} · tên, giá, tồn, ảnh lấy theo KiotViet${p.auto_tags.length?' · nhãn tự có: '+p.auto_tags.map(t=>esc(S.h.tags[t])).join(', '):''}</p>
+    <span class="flabel">Gắn thêm nhãn</span><div class="row" style="gap:12px;flex-wrap:wrap">${Object.entries(S.h.tags).map(([k,v])=>`<label class="small"><input type="checkbox" class="dgbTag" value="${k}" ${p.my_tags.includes(k)?'checked':''}> ${v}</label>`).join('')}</div>
+    <label style="display:block;margin-top:10px"><span class="flabel">Điểm nổi bật / thông tin bán hàng (AI chỉ dùng thông tin ở đây, không tự bịa công dụng)</span><textarea class="f" id="dgbN" rows="5" style="width:100%" placeholder="VD: Kem chống nắng SPF50, thấm nhanh không bết, tuýp 50ml, hàng chính hãng…">${esc(p.note)}</textarea></label>
+    <span class="flabel" style="margin-top:8px">Ảnh dùng khi đăng</span><div class="dgbimgs" id="dgbI"></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="f" id="dgbU" placeholder="Dán link ảnh https://…" style="flex:1;min-width:180px"><button class="btn" onclick="dgbAddUrl()">Thêm</button>
+      <label class="btn">${ic('plus')} Tải ảnh lên<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="dgbUp(this)"></label></div>
+    <label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="dgbOff" ${p.off?'checked':''}> Không đăng mã hàng này</label>
+    <div class="row" style="gap:8px;margin-top:14px"><button class="btn primary" onclick="dgbProdSave()">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);dgbImgs()}
+async function dgbProdSave(){const E=state.dgbE;await api('/dangbai/products',{method:'POST',body:{code:E.code,note:$('#dgbN').value,off:$('#dgbOff').checked,images:E.images,
+  tags:[...document.querySelectorAll('.dgbTag:checked')].map(x=>x.value).join(',')}});closeModal();dgbS().prods=null;dgbProdList()}
+
+// ---- Cài đặt (quản trị / quyền quản lý dữ liệu; kết nối Facebook chỉ quản trị) ----
+async function dgbSetup(){const S=dgbS(),r=await api('/dangbai/setup');const b=$('#dgbBody');if(!b)return;S.su=r;const c=r.cfg,ad=S.h.admin;
+  b.innerHTML=`${ad?`<div class="card"><h3>Kết nối Facebook</h3><p class="small muted">Làm một lần, bằng tài khoản Facebook là quản trị các fanpage. Chỉ đăng được lên fanpage – Facebook không cho phần mềm đăng vào nhóm / trang cá nhân.</p>
+      <ol class="small" style="padding-left:20px;margin:6px 0"><li>Vào <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener noreferrer">developers.facebook.com/apps</a> → Tạo ứng dụng loại <i>Doanh nghiệp</i> → Cài đặt ứng dụng › Thông tin cơ bản: chép <b>ID ứng dụng</b> và <b>Khoá bí mật</b>.</li>
+        <li>Mở <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener noreferrer">Graph API Explorer</a> → chọn ứng dụng → thêm quyền <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code> → Generate Access Token → chọn đủ các page → chép token.</li>
+        <li>Dán vào đây, bấm Kết nối: CRM tự đổi sang token dài hạn và lấy danh sách page (token page không hết hạn, đổi mật khẩu Facebook thì phải kết nối lại).</li>
+        <li>Bài đăng lên mà chỉ quản trị page thấy: chuyển ứng dụng sang chế độ <b>Live</b>.</li></ol>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px"><span class="flabel">ID ứng dụng</span><input class="f" id="dgbAI" value="${esc(r.app_id)}" style="width:100%"></label>
+        <label style="flex:1;min-width:180px"><span class="flabel">Khoá bí mật ứng dụng</span><input class="f" id="dgbAS" type="password" autocomplete="off" placeholder="${r.has_secret?'đã lưu – để trống nếu không đổi':''}" style="width:100%"></label></div>
+      <label style="display:block;margin-top:8px"><span class="flabel">Token người dùng</span><textarea class="f" id="dgbTk" rows="2" style="width:100%" autocomplete="off"></textarea></label>
+      <button class="btn primary" style="margin-top:10px" onclick="dgbConnect()">Kết nối</button></div>`:''}
+    <div class="card" style="margin-top:12px"><h3>Fanpage</h3>${r.pages.length?'':`<p class="muted">Chưa có fanpage${ad?' – kết nối Facebook ở trên':' – nhờ quản trị kết nối Facebook'}.</p>`}
+      ${r.pages.map((p,i)=>`<details class="card" style="margin-top:8px" ${p.active?'':'open'}><summary><b>${esc(p.name)}</b> <span class="tag ${p.active?'good':''}">${p.active?'đang dùng':'chưa bật'}</span>${p.has_token?'':' <span class="tag bad">thiếu token</span>'} <span class="small muted">${esc(p.slots||'')}</span></summary>
+        <label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="dgbPa${i}" ${p.active?'checked':''}> Dùng page này (AI soạn bài theo giờ đăng)</label>
+        <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px"><label style="flex:1;min-width:160px"><span class="flabel">Giờ đăng mỗi ngày</span><input class="f" id="dgbPs${i}" value="${esc(p.slots)}" placeholder="09:00, 20:00" style="width:100%"></label>
+          <label style="flex:2;min-width:200px"><span class="flabel">Từ khoá nhóm hàng của page (trống = mọi hàng)</span><input class="f" id="dgbPt${i}" value="${esc(p.topic)}" style="width:100%"></label></div>
+        <label style="display:block;margin-top:6px"><span class="flabel">Giọng văn riêng</span><input class="f" id="dgbPy${i}" value="${esc(p.style)}" placeholder="VD: trẻ trung, gần gũi, xưng mình – bạn" style="width:100%"></label>
+        <label style="display:block;margin-top:6px"><span class="flabel">Chân bài (hotline, địa chỉ, link) – tự thêm cuối mỗi bài</span><textarea class="f" id="dgbPf${i}" rows="2" style="width:100%">${esc(p.footer)}</textarea></label>
+        <span class="flabel" style="margin-top:6px">Người được duyệt bài page này (ngoài quản trị / người có quyền quản lý)</span><div class="row" style="gap:12px;flex-wrap:wrap">${r.approvers.map(a=>`<label class="small"><input type="checkbox" class="dgbPv${i}" value="${esc(a.username)}" ${(p.approvers||'').split(',').includes(a.username)?'checked':''}> ${esc(a.name)}</label>`).join('')}</div>
+        <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" onclick="dgbPageSave(${i})">Lưu</button>${ad?`<button class="btn" onclick="dgbPageDel(${i})">Gỡ page</button>`:''}</div></details>`).join('')}</div>
+    <div class="card" style="margin-top:12px"><h3>Người đăng bài nhóm</h3><p class="small muted">Chọn sale đăng bài vào nhóm Facebook. Mỗi giờ đăng = 1 bài/ngày (VD <code>09:30, 15:30</code> = 2 bài); nên lệch giờ giữa các sale. Trưởng nhóm cùng team duyệt (bảng Xếp team ở Cài đặt).</p>
+      <div class="tblwrap"><table><tr><th>Đăng</th><th>Nhân viên</th><th>Giờ đăng</th><th>Nhóm hàng (từ khoá)</th><th>Chữ ký cuối bài</th><th></th></tr>
+      ${r.people.map((u,i)=>`<tr><td><input type="checkbox" id="dgbUi${i}" ${u.in?'checked':''} aria-label="Đăng bài nhóm"></td><td style="white-space:normal"><b>${esc(u.name)}</b><div class="small muted">${esc(u.team||'chưa xếp team')}</div></td>
+        <td><input class="f" id="dgbUs${i}" value="${esc(u.slots||'09:30, 15:30')}" style="width:120px" aria-label="Giờ đăng"></td><td><input class="f" id="dgbUt${i}" value="${esc(u.topic)}" style="width:150px" aria-label="Nhóm hàng"></td>
+        <td><input class="f" id="dgbUg${i}" value="${esc(u.signature)}" style="width:180px" aria-label="Chữ ký"></td><td><button class="btn" onclick="dgbPeople(${i})">Lưu</button></td></tr>`).join('')}</table></div></div>
+    <div class="card" style="margin-top:12px"><h3>Lịch soạn và AI</h3>
+      <label class="small" style="display:block"><input type="checkbox" id="dgbCa" ${c.auto_draft?'checked':''}> Tự soạn bài cho ngày mai lúc <input class="f" id="dgbCh" type="number" min="0" max="23" value="${c.draft_hour}" style="width:64px" aria-label="Giờ soạn"> giờ rồi báo người duyệt</label>
+      <span class="flabel" style="margin-top:8px">Ngày không đăng</span><div class="row" style="gap:12px;flex-wrap:wrap">${[1,2,3,4,5,6,7].map(d=>`<label class="small"><input type="checkbox" class="dgbOffD" value="${d}" ${String(c.days_off).includes(String(d))?'checked':''}> ${d===7?'CN':'T'+(d+1)}</label>`).join('')}</div>
+      <label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="dgbCg" ${c.group_approve?'checked':''}> Bài nhóm của sale phải được trưởng nhóm duyệt (bỏ chọn = sale nhận bài ngay; bài fanpage luôn phải duyệt)</label>
+      <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="dgbCp" ${c.show_price?'checked':''}> Ghi giá bán lẻ trong bài</label>
+      <label style="display:block;margin-top:8px"><span class="flabel">Giới thiệu công ty cho AI (bán gì, cho ai, điểm mạnh)</span><textarea class="f" id="dgbCb" rows="3" style="width:100%">${esc(c.brand_info)}</textarea></label>
+      <label style="display:block;margin-top:8px"><span class="flabel">Giọng văn chung</span><input class="f" id="dgbCt" value="${esc(c.brand_tone)}" placeholder="VD: thân thiện, chuyên nghiệp, xưng em – anh chị" style="width:100%"></label>
+      <label style="display:block;margin-top:8px"><span class="flabel">Phiên bản Graph API của Facebook</span><input class="f" id="dgbCv" value="${esc(c.fb_version)}" style="width:100px"></label>
+      <p class="small muted">AI dùng khoá Claude và model quản trị chọn ở Trợ lý ảo (nút ⚙ trong khung trợ lý). Chưa có khoá thì bài được soạn theo mẫu có sẵn.</p>
+      <button class="btn primary" onclick="dgbCfgSave()">Lưu</button></div>`}
+async function dgbConnect(){const r=await api('/dangbai/fb/connect',{method:'POST',body:{app_id:$('#dgbAI').value,app_secret:$('#dgbAS').value,user_token:$('#dgbTk').value},busy:'Đang kết nối Facebook…',done:'Đã kết nối Facebook'});
+  toast(`Đã kết nối ${r.pages.length} page – bật và đặt giờ cho từng page bên dưới`,'ok');dangbai()}
+async function dgbPageSave(i){const p=dgbS().su.pages[i];await api('/dangbai/setup/page/'+encodeURIComponent(p.page_id),{method:'PUT',body:{active:$('#dgbPa'+i).checked,slots:$('#dgbPs'+i).value,topic:$('#dgbPt'+i).value,
+  style:$('#dgbPy'+i).value,footer:$('#dgbPf'+i).value,approvers:[...document.querySelectorAll('.dgbPv'+i+':checked')].map(x=>x.value).join(',')}});dangbai()}
+async function dgbPageDel(i){const p=dgbS().su.pages[i];if(!confirm(`Gỡ page ${p.name} khỏi CRM? Bài chờ duyệt / lỗi của page bị xoá; bài đã đăng trên Facebook giữ nguyên.`))return;
+  await api('/dangbai/setup/page/'+encodeURIComponent(p.page_id)+'/delete',{method:'POST',body:{}});dangbai()}
+async function dgbPeople(i){const u=dgbS().su.people[i];await api('/dangbai/setup/people',{method:'PUT',body:{username:u.username,in:$('#dgbUi'+i).checked,slots:$('#dgbUs'+i).value,topic:$('#dgbUt'+i).value,
+  signature:$('#dgbUg'+i).value,groups:u.groups}});dangbai()}
+async function dgbCfgSave(){await api('/dangbai/setup/cfg',{method:'PUT',body:{auto_draft:$('#dgbCa').checked,draft_hour:$('#dgbCh').value,group_approve:$('#dgbCg').checked,show_price:$('#dgbCp').checked,
+  days_off:[...document.querySelectorAll('.dgbOffD:checked')].map(x=>x.value).join(''),brand_info:$('#dgbCb').value,brand_tone:$('#dgbCt').value,fb_version:$('#dgbCv').value}});dangbai()}
 
 // ============================================================================
 // Đào tạo (app/training.py): tài liệu học theo khoá — video / tệp tải lên máy chủ, hoặc link ngoài. Ai có trang cũng xem và tải về;
@@ -9252,7 +9466,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{state.hmFl.splice(+x.dataset.rm,1);draw()});
     $('#cfAdd').onclick=()=>{state.hmFl.push({label:'',group:'Thông tin khác',type:'text',secret:false});draw()};
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
-const LIVE_PAGES={rooms:['tools'],work:['work','overview'],wf:['workflow'],ls:['workflow'],lsr:['workflow'],rq:['request'],ts:['timesheet','overview'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],training:['training'],
+const LIVE_PAGES={rooms:['tools'],dangbai:['dangbai'],work:['work','overview'],wf:['workflow'],ls:['workflow'],lsr:['workflow'],rq:['request'],ts:['timesheet','overview'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],training:['training'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts','overview'],kpi:['kpi','board','overview'],
   birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['events','overview'],todo:['tasks','overview'],wkgoal:['overview'],pos:['events','overview'],gifts:['products'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}

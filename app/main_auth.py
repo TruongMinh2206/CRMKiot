@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
-         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "training", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "training", "dangbai", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -60,7 +60,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events", "banner", "workflow", "training"], "all", ["export"]),
+    ("mkt", "Marketing", ["events", "banner", "workflow", "training", "dangbai"], "all", ["export"]),
     ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow", "training"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events", "workflow", "training"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events", "workflow", "training"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
@@ -68,7 +68,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
-API_PAGES = (("/api/training", "training"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
+API_PAGES = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
@@ -208,6 +208,14 @@ def seed_roles():
                 if r["code"] == "bgd" and "training_manage" not in pm:
                     con.execute("UPDATE roles SET perms=? WHERE code=?", (json.dumps(pm + ["training_manage"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('training_page_v1','1')")
+        # Một lần: trang Đăng bài (AI soạn bài fanpage + bài nhóm của sale) cho Ban giám đốc, Marketing và các nhóm đang xem Công việc
+        # (sale, trưởng nhóm, kế toán…). Quản trị bỏ trang ở Phân quyền thì không tự thêm lại (dấu dangbai_page_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='dangbai_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code<>'admin'").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "dangbai" not in pg and (r["code"] in ("bgd", "mkt", "lead", "sale") or "tasks" in pg):
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["dangbai"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('dangbai_page_v1','1')")
         # Một lần: To-do list sale — KPI "Zalo cá nhân" (chào hàng) là 50 khách, không phải 99
         if not con.execute("SELECT 1 FROM meta WHERE key='todo_zl50_v1'").fetchone():
             r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
