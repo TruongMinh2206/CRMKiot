@@ -9,6 +9,8 @@ from test_lessons_ai import ADMIN, L, env, save  # noqa: F401 — env là fixtur
 from test_lessons_form import gui
 from test_lessons_review import ticket, tips
 from test_lessons_triage import Y, dich, hang, lam, rows
+from test_lessons_ui import DAU, node
+from test_wf_kanban import khoi, node_chay
 
 W = "/api/wf"
 KHONG_VAO = ("", "/count", "/my", "/lessons/summary", "/lessons/ideas")          # Bài Học của mình thì ai cũng vào được (test_lessons_moi.py)
@@ -125,12 +127,15 @@ def test_luu_o_quy_trinh_va_quyen_moi_qua_cai_dat(env):  # noqa: F811
     assert r.status_code == 200, r.text
     x = db.one("SELECT * FROM roles WHERE code='moi'")
     assert (json.loads(x["pages"]), json.loads(x["perms"])) == (["workflow"], ["wf_view_dept"])
-    lv = c.get("/api/users").json()["levels"]
-    assert {o["code"] for g in lv for o in g["opts"]} <= set(main_auth.PERMS)
+    d = c.get("/api/users").json()
+    assert next(r["lv"] for r in d["roles"] if r["code"] == "moi") == {"wf": "dept", "ls": "give"}
+    assert [[o["name"] for o in g["opts"]] for g in d["lvs"]] == [["Không vào", "Làm việc được giao", "Xem phiếu phòng mình", "Thiết kế quy trình", "Quản lý toàn bộ"],
+                                                                 ["Góp bài", "Quản lý phòng mình", "Quản lý mọi phòng"]]
+    assert set(d["lv_perms"]) == {p for p in main_auth.PERMS if p.startswith(("wf_", "lesson_"))}
 
 
 def test_quyen_moi_khong_tu_cap_cho_nhom_nao():
-    moi = {o[0] for g in main_auth.PERM_LEVELS for o in g[2]} | {"lesson_review"}
+    moi = set().union(*main_auth.LEVEL_PERMS.values()) - {"wf_manage", "lesson_manage", "lesson_all"}
     assert all(not moi & set(r[4]) for r in main_auth.DEFAULT_ROLES if r[0] != "admin")
 
 
@@ -372,3 +377,118 @@ def test_doi_ten_nhom_khong_doi_quyen(hai_team):
     with db.cursor() as con:
         con.execute("UPDATE roles SET name='Ban giám đốc BA Trưởng phòng Quản trị' WHERE code='n_x'")
     assert thay(hai_team, "x") == set() and login(hai_team, "x").post(f"{W}/templates", json={"name": "y"}).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Bảng Phân quyền hai ô chọn: Quy trình và Bài Học
+# ---------------------------------------------------------------------------
+def quyen(code):
+    r = db.one("SELECT * FROM roles WHERE code=?", (code,))
+    return json.loads(r["pages"]), json.loads(r["perms"])
+
+
+def luu(c, code, lv, on=False, **kw):
+    """Lưu như giao diện: danh sách ô tích không còn quyền Quy trình / Bài Học, mức gửi riêng ở lv."""
+    pages, perms = quyen(code)
+    mod = set().union(*main_auth.LEVEL_PERMS.values())
+    x = {"code": code, "name": code, "scope": "all", "pages": [p for p in pages if p != "workflow"], "perms": [p for p in perms if p not in mod], "lv": lv, **kw}
+    return login(c, *ADMIN).post("/api/roles", json={"roles": [x], "wf_on": on})
+
+
+@pytest.mark.parametrize("pages,perms,wf,ls", [
+    ((), (), "none", "give"), (("workflow",), (), "work", "give"), (("workflow",), ("wf_manage", "wf_view_all"), "manage", "give"),
+    (("workflow",), ("wf_ba_all",), "design", "give"), (("workflow",), ("wf_ba",), "keep", "give"), (("workflow",), ("wf_view_team",), "keep", "give"),
+    ((), ("wf_manage",), "keep", "give"), (("workflow",), ("lesson_review", "lesson_manage", "lesson_all"), "work", "all"),
+    (("workflow",), ("lesson_view_dept", "lesson_round_dept", "lesson_review"), "work", "dept"), (("workflow",), ("lesson_view_dept",), "work", "keep"),
+    (("workflow",), ("lesson_manage", "lesson_round_all"), "work", "keep")])
+def test_muc_suy_tu_quyen_dang_co(pages, perms, wf, ls):
+    assert (main_auth.level_of("wf", pages, perms), main_auth.level_of("ls", pages, perms)) == (wf, ls)
+
+
+def test_moi_muc_chon_roi_doc_lai_dung_muc_do(env):  # noqa: F811
+    nhom("m", ("export", "work_manage", "wf_ba", "lesson_view_team"), pages=("events", "workflow"))
+    for key, (_, _, opts) in main_auth.LEVELS.items():
+        for ma_, _, goi in opts:
+            assert luu(env, "m", {key: ma_}).status_code == 200
+            pages, perms = quyen("m")
+            assert main_auth.level_of(key, pages, perms) == ma_ and set(goi) == set(perms) & main_auth.LEVEL_PERMS[key]
+            assert {"export", "work_manage"} <= set(perms) and "events" in pages                      # quyền của phần khác không đổi
+    assert luu(env, "m", {"wf": "bay"}).status_code == 400
+
+
+def test_khong_doi_muc_thi_giu_nguyen_quyen_dang_co(env):  # noqa: F811
+    for perms in (("lesson_review", "lesson_manage", "lesson_all"), ("wf_ba", "lesson_view_team")):   # trọn gói tích thừa; bộ quyền đặt riêng
+        nhom("m", perms)
+        truoc = quyen("m")
+        lv = {k: main_auth.level_of(k, *truoc) for k in main_auth.LEVELS}
+        assert luu(env, "m", lv).status_code == 200 and (set(quyen("m")[0]), set(quyen("m")[1])) == (set(truoc[0]), set(truoc[1]))
+        assert luu(env, "m", {}).status_code == 200 and set(quyen("m")[1]) == set(truoc[1])
+    c = login(env, *ADMIN)                                                                             # trang mở từ bản cũ vẫn gửi quyền ở perms
+    c.post("/api/roles", json={"roles": [{"code": "m", "name": "m", "pages": ["workflow"], "perms": ["wf_manage"], "scope": "all"}]})
+    assert quyen("m") == (["workflow"], ["wf_manage"])
+
+
+def test_xem_truoc_roi_ap_dung_roi_quay_lai(env):  # noqa: F811
+    c = env
+    nguoi("tp", ("export", "lesson_review", "lesson_manage", "lesson_all"), dept="SALE", pages=("events", "workflow"))
+    nguoi("tp0", ("lesson_all",))                                                                      # chưa xếp phòng
+    nguoi("nv", pages=("events",))
+    nguoi("bg", dept="BGD")
+    pid = {u: gui(login(c, u), Y).json()["id"] for u in ("sale1", "nv")}
+    bang = db.rows("SELECT * FROM roles ORDER BY code")
+    lv = {"n_tp": {"wf": "manage", "ls": "dept"}, "n_tp0": {"wf": "work", "ls": "dept"}}
+    v = login(c, *ADMIN).post(f"{W}/access/preview", json={"levels": lv}).json()
+    ds = {(x["group"], x["part"]): (x["from"], x["to"], x["dir"], x["users"]) for x in v["changes"]}
+    assert ds[("Nhóm n_tp", "Bài Học")] == ("Quản lý mọi phòng", "Quản lý phòng mình", -1, ["TP"])
+    assert ds[("Nhóm n_tp", "Quy trình")] == ("Làm việc được giao", "Quản lý toàn bộ", 1, ["TP"])
+    assert ds[("Nhóm n_nv", "Quy trình")] == ("Làm việc được giao", "Không vào", -1, ["NV"])         # trước đó vẫn vào được dù không tích
+    nhom("n_nv", ("wf_manage",), pages=("events",))                                                   # có quyền nhưng không tích trang: ghi rõ là không vào
+    x = next(x for x in login(c, *ADMIN).get(f"{W}/access").json()["changes"] if x["users"] == ["NV"])
+    assert (x["from"], x["to"], x["dir"]) == ("Quản lý toàn bộ", "Không vào", -1)
+    nhom("n_nv", pages=("events",))
+    bang = db.rows("SELECT * FROM roles ORDER BY code")
+    assert "BG" in v["boss"] and {"name": "TP0", "need": "phòng"} in v["lack"]
+    assert db.rows("SELECT * FROM roles ORDER BY code") == bang and db.get_meta(main_auth.WF_ACCESS) != "on"   # xem trước không lưu gì
+    doc = lambda u, p: ma(c, u, f"/lessons/posts/{pid[p]}")  # noqa: E731
+    assert doc("tp", "nv") == 200
+
+    assert luu(c, "n_tp", lv["n_tp"], on=True).status_code == 200 and db.get_meta(main_auth.WF_ACCESS) == "on"
+    assert (doc("tp", "sale1"), doc("tp", "nv"), ma(c, "nv", ""), ma(c, "nv", "/lessons")) == (200, 403, 403, 200)
+    assert login(c, "tp").post(f"{W}/templates", json={"name": "Quy trình của tp", "grp": "Khác", "prefix": "QTP"}).status_code == 200
+    assert luu(c, "n_nv", {"wf": "work"}, on=True).status_code == 200                                  # lưu lần sau không chụp đè bảng cũ
+    with db.cursor() as con:
+        con.execute("UPDATE roles SET perms=? WHERE code='n_nv'", (json.dumps(["export"]),))
+
+    assert bat(c, False).status_code == 200 and db.get_meta(main_auth.WF_ACCESS) != "on"
+    assert set(quyen("n_tp")[1]) == {"export", "lesson_review", "lesson_manage", "lesson_all"} and quyen("n_nv") == (["events"], ["export"])   # quyền phần khác giữ
+    assert (doc("tp", "nv"), ma(c, "nv", "")) == (200, 200)
+
+
+def test_xem_truoc_chi_quan_tri(env):  # noqa: F811
+    nguoi("ql", ("wf_manage", "lesson_all"))
+    assert login(env, "ql").post(f"{W}/access/preview", json={"levels": {}}).status_code == 403
+    assert login(env, *ADMIN).post(f"{W}/access/preview", json={"levels": []}).status_code == 400
+    assert login(env, "ql").post("/api/roles", json={"roles": [], "wf_on": True}).status_code == 403 and db.get_meta(main_auth.WF_ACCESS) != "on"
+
+
+def test_tai_khoan_theo_phong_phai_chon_phong(env):  # noqa: F811
+    nhom("tpm", ("lesson_manage",))
+    c = login(env, *ADMIN)
+    x = {"username": "moi1", "display_name": "Mới", "role": "tpm", "password": "secret123", "create": True}
+    r = c.post("/api/users", json=x)
+    assert r.status_code == 400 and "phòng ban" in r.json()["detail"]
+    assert c.post("/api/users", json={**x, "dept": "SALE"}).status_code == 200
+
+
+@node
+def test_giao_dien_bang_quyen(tmp_path):
+    kq = node_chay(DAU + khoi("const esc=", "// ") + "\n" + khoi("function rolesMatrix(", "function roleNew(") + r"""
+const PAGES=[['events','Sự kiện','cal'],['workflow','Quy trình','flow']];const opt=(k,L)=>({key:k,name:k==='wf'?'Quy trình':'Bài Học',hint:'h',opts:L.map(c=>({code:c,name:'M-'+c}))});
+const r=(code,lv)=>({code,name:'N <b>'+code,pages:['events'],perms:[],scope:'all',users:1,lv});
+const d={roles:[r('admin',{wf:'manage',ls:'all'}),r('a',{wf:'work',ls:'give'}),r('b',{wf:'keep',ls:'all'})],lvs:[opt('wf',['none','work','manage']),opt('ls',['give','dept','all'])],lv_keep:'keep',lv_perms:['wf_manage','lesson_all'],perms:{export:'Xuất Excel',wf_manage:'Quyền gộp',lesson_all:'Quyền gộp'},scopes:{all:'Tất cả'}};
+let h=rolesMatrix(d);dung('hai ô chọn mỗi nhóm',h.split('rmLv').length===7&&!h.includes('Quyền gộp')&&h.includes('Xuất Excel'));dung('bỏ ô tích trang Quy trình',!h.includes('data-k="workflow"')&&h.includes('data-k="events"'));
+dung('chỉ nhóm đặt riêng mới có mục giữ nguyên',h.split('Giữ như đang đặt').length===2);dung('đúng mức đang có',h.includes('value="work" selected')&&h.includes('value="all" selected'));
+const v={changes:[{group:'Trưởng <i>phòng',part:'Bài Học',from:'Mọi phòng',to:'Phòng mình',dir:-1,users:['An']}],groups:[{code:'x',name:'X',users:1,busy:[{name:'Bình',n:2}]}],boss:[],lack:[]};h=rolesPv(v);
+dung('xem trước',h.includes('Bớt quyền')&&!h.includes('Thêm quyền')&&h.includes('Bình (2 phiếu)')&&!h.includes('<i>phòng'));dung('không ai đổi',rolesPv({changes:[],groups:[],boss:[],lack:[]}).includes('Không tài khoản nào bị đổi quyền'));
+console.log(JSON.stringify(het))""", tmp_path)
+    assert kq and [n for n, v in kq if not v] == []

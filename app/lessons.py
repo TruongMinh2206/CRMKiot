@@ -468,16 +468,43 @@ def remind(now=None):
 
 @router.get("/summary")
 def summary(show: str = "", dept: str = "", tpl: str = "", event: str = "", state: str = "", xet: str = "", user=Depends(current_user)):
-    """xet: 'todo' = bài còn ý chờ xét hoặc chưa tách ý, 'done' = đã xét xong. `views` đếm bài của từng nhóm sau các bộ lọc khác."""
+    """xet: 'todo' = bài còn ý chờ duyệt hoặc chưa tách ý, 'done' = đã xử lý. `views` đếm bài của từng nhóm sau các bộ lọc khác.
+    Với 'done', `groups` gộp ý của mọi bài theo sự kiện, không có sự kiện thì theo đợt."""
     if xet not in ("", "todo", "done"):
         raise HTTPException(400, "Bộ lọc không hợp lệ")
-    r = collect(show, dept, user, tpl, event, state)
+    r = collect(show, dept, user, tpl, event, state, xet == "done")
     todo = [p for p in r["posts"] if p["todo"]]
     L = r["posts"] if not xet else [p for p in r["posts"] if p["todo"] == (xet == "todo")]
     return {**r, "posts": L[:MAX_ROWS], "total": len(L), "views": {"todo": len(todo), "done": len(r["posts"]) - len(todo), "": len(r["posts"])}}
 
 
-def collect(show, dept, user, tpl="", event="", state=""):
+def _groups(rows, hits, see):
+    """Ý của các bài đã xử lý, gộp theo sự kiện / đợt. Ý trùng nhập vào ý gốc cùng nhóm. rows: bài, mới nhất trước; hits: {số bài: [(trạng thái, ý)]}."""
+    from . import lessons_review, lessons_share
+    out, into = {}, {r["idea_id"]: r["into_id"] for r in db.rows("SELECT * FROM ls_merges")}
+    for p in rows:
+        eid, ev = lessons_share.event_id(p), refs(see, p)[1]
+        key, name = (f"e{eid}", ev[eid]) if eid in ev else (f"r{p['round_id']}", p["round_title"] or "Đợt góp bài học") if p["round_id"] else ("", "Khác")
+        g = out.setdefault(key, {"key": key, "name": name, "who": set(), "ideas": []})
+        g["who"].add(p["username"])
+        base = {"post_id": p["id"], "who": {p["username"]: p["name"]}}
+        for b, r in hits[p["id"]]:
+            ok = b in lessons_share.KEPT or b == "stale"
+            g["ideas"].append({**base, "who": dict(base["who"]), "id": r["id"], "grp": r["grp"] or "", "text": r["quote"], "dup": into.get(r["id"]) if b == "dup" else None, "ok": ok,
+                               "label": None if r["grp"] in ("good", "bad") else "Đã duyệt" if ok else lessons_review.STATES[b]})
+        if not hits[p["id"]]:                    # bài không có ý cụ thể vẫn phải thấy
+            g["ideas"].append({**base, "id": 0, "grp": "", "text": p["body"], "dup": None, "ok": False, "label": None})
+    for g in out.values():
+        by = {x["id"]: x for x in g["ideas"]}
+        for x in g["ideas"]:
+            if x["dup"] in by:
+                by[x["dup"]]["who"].update(x["who"])
+        g["people"] = len(g.pop("who"))
+        g["ideas"] = [{**{k: x[k] for k in ("id", "post_id", "grp", "text", "ok", "label")}, "by": list(x["who"].values())} for x in g["ideas"] if x["dup"] not in by]
+    return sorted(out.values(), key=lambda g: g["key"] == "")      # nhóm Khác nằm cuối
+
+
+def collect(show, dept, user, tpl="", event="", state="", grouped=False):
     """Tổng hợp trong phạm vi được xem. show: '' = tất cả, 'free' = tự nguyện, 'improve' = góp ý cải tiến, hoặc số của một đợt.
     tpl / event / state lọc thêm bài và ý: `total` đếm BÀI, `ideas_n` đếm Ý, mỗi bài và mỗi ý tính một lần dù gắn nhiều quy trình."""
     from . import lessons_review     # lessons_review dùng lại lessons nên nạp ở đây
@@ -526,7 +553,7 @@ def collect(show, dept, user, tpl="", event="", state=""):
         sorted({d for d in scope if d[0] != "@"} | {x["dept"] for x in (*rows, *mem) if x["dept"]})
     tpls = lessons_review._all_tpls()
     see, idx = lessons_link.Viewer(user, tpls), lessons_review.index(tpls)
-    seen_t, seen_e, keep, n_ideas, cnt, got = {}, {}, [], {}, {}, []
+    seen_t, seen_e, keep, n_ideas, cnt, got, hits = {}, {}, [], {}, {}, [], {}
     for p in rows:
         t0, ev = refs(see, p)
         mine_ = [(b, refs(see, p, c)[0], r) for r, b, c in idx.get(p["id"], [])]
@@ -538,20 +565,24 @@ def collect(show, dept, user, tpl="", event="", state=""):
         if event and event not in {str(k) for k in ev} or not L and (tpl and tpl not in t0 or state == "none" and mine_ or state not in ("", "none")):
             continue
         keep.append(p)
+        hits[p["id"]] = hit
         got += [r for _, r in hit]
         n_ideas[p["id"]] = {b: L.count(b) for b in lessons_review.STATES if b in L}
         for b in L:
             cnt[b] = cnt.get(b, 0) + 1
     rows = keep
-    posts = _posts(rows, tpls, user)
+    posts, seen = _posts(rows, tpls, user), lessons_review.told()
     done = {r["post_id"]: r["n"] for r in db.rows("SELECT post_id, (SELECT COUNT(*) FROM ls_ideas i WHERE i.post_id=a.post_id) n FROM ls_ai a WHERE status='done'")}
     for p in posts:
         p["ideas"] = len(idx[p["id"]]) if p["id"] in idx else done.get(p["id"])       # số ý của bài; None = bài cũ chưa tách thành ý
         p["states"] = n_ideas[p["id"]]               # số ý theo trạng thái, chỉ tính ý khớp bộ lọc
         B = [b for _, b, _ in idx.get(p["id"], [])]
         p["left"], p["asks"] = B.count("pending"), B.count("ask")
-        p["todo"] = p["ideas"] is None or p["left"] > 0
+        p["unread"] = lessons_review.unread(B, p["id"], seen)
+        p["todo"] = p["ideas"] is None or p["left"] > 0 or p["unread"]
+    done_ = {p["id"] for p in posts if not p["todo"]} if grouped else set()
     return {"rounds": rounds, "round": cur, "members": members, "posts": posts, "total": len(rows), "ideas_n": sum(cnt.values()), "res": lessons_review.results(tpls, got),
             "states": [{"key": k, "name": n, "n": cnt.get(k, 0)} for k, n in lessons_review.STATES.items()], "tpls": _opts(seen_t), "events": _opts(seen_e),
             "depts": [d for d in depts if d], "improve_only": scope == set() and rsc == set(),
+            "groups": _groups([p for p in rows if p["id"] in done_], hits, see) if grouped else None,
             "read": scope != set() or bool(adm)}          # False: chỉ tạo đợt, thấy tiến độ gửi nhưng không đọc bài

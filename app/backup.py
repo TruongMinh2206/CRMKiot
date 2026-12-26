@@ -13,7 +13,7 @@ from . import db
 log = logging.getLogger("backup")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes", "kpi_targets", "tasks", "leads", "teams", "campaign_entries", "campaign_transfers", "user_profiles",
-          "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts",
+          "events", "event_tasks", "event_customers", "event_budget", "event_activity", "event_posts", "event_lessons",
           "work_depts", "work_items", "work_log", "work_recurring", "rooms", "room_bookings",
           "training_courses", "training_items",
           "debt_terms", "birthday_gifts", "cn_posts", "cn_people", "ai_log",
@@ -33,7 +33,7 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
                 "ai_key", "ai_model", "ai_users", "ai_block", "seller_rules", "ai_limit", "ai_rules", "ts_grace", "post_bosses",
                 "training_page_v1",
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
-                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "rq_roles", "rq_accounts"]
+                "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "wf_access_old", "rq_roles", "rq_accounts"]
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.

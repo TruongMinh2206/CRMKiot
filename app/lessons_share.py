@@ -4,8 +4,8 @@
     (LIVE), nên đưa ý về chờ xét hay không áp dụng là tự biến khỏi Thư viện. Ý ghi nhận từ trước khi có bảng này không tự hiện.
   - Thư viện không trả bài gốc, trạng thái xét, lý do nội bộ hay người xét. Tên người góp chỉ hiện khi chính họ chọn lúc gửi (ls_posts.named).
     Tên sự kiện chỉ hiện với người được xem sự kiện đó hoặc được mời vào đợt của nó, giống mọi chỗ khác của Bài Học.
-  - Bài học của sự kiện (ls_to_event): thêm vào CUỐI ô "Bài học" của sự kiện (events.lessons), không ghi đè, không kèm tên người góp. Mỗi ý
-    một lần. Cần quyền sửa sự kiện VÀ quyền xét bài.
+  - Giải pháp của sự kiện (event_lessons, đánh dấu ở ls_to_event): không kèm tên người góp, gắn được vào một việc của sự kiện, và được gợi ý khi
+    tạo sự kiện sau. Mỗi ý một lần; hoàn tác ghi nhận thì rút khỏi sự kiện. Cần quyền sửa sự kiện VÀ quyền xét bài.
   - Hữu ích (ls_useful): mỗi người một lượt cho một ý, không tính cho ý của mình.
   - Báo người góp (ls_told): một tin khi cả bài đã xét xong, không báo từng ý; ghi lại số ý đã báo để hoàn tác rồi ghi nhận lại không báo lần nữa.
 """
@@ -34,12 +34,12 @@ def put(con, iid, text, on, who, now):
 
 def tell(con, request, post, who):
     """Cả bài đã xét xong và có thêm ý được ghi nhận: báo người góp một tin."""
-    r = con.execute(f"SELECT COUNT(*) n, SUM(state IN ('pending','ask')) cho, SUM(state IN ({_in(KEPT)})) nhan FROM ls_ideas WHERE post_id=?", (*KEPT, post["id"])).fetchone()
+    r = con.execute(f"SELECT SUM(i.state IN ('pending','ask') AND NOT ({lessons_form.READ})) cho, SUM(i.state IN ({_in(KEPT)})) nhan FROM ls_ideas i WHERE i.post_id=?", (*KEPT, post["id"])).fetchone()
     old = con.execute("SELECT n FROM ls_told WHERE post_id=?", (post["id"],)).fetchone()
     if r["cho"] or r["nhan"] <= (old["n"] if old else 0):
         return
     con.execute("INSERT OR REPLACE INTO ls_told(post_id,n,at) VALUES(?,?,?)", (post["id"], r["nhan"], lessons._now()))
-    note_sender(request, post, who, f"Bài học bạn gửi đã được xem: {r['nhan']}/{r['n']} ý được ghi nhận")
+    note_sender(request, post, who, f"Bài học bạn gửi đã được xem, {r['nhan']} ý được duyệt")
 
 
 def note_sender(request, post, who, text):
@@ -75,24 +75,54 @@ class Marks:
         s, e, eid = self.shares.get(idea["id"]), self.sent.get(idea["id"]), self.eids.get(post["id"])
         x["share"] = {"on": bool(s["active"]), "text": s["body"]} if s and manage else None
         x["can_share"] = manage and live
-        x["event"] = {"name": self.names.get(eid, ""), "text": e["body"] if e else None, "can": manage and live and not e and eid in self.names} if manage and (e or eid in self.names) else None
+        x["event"] = {"id": eid, "name": self.names.get(eid, ""), "text": e["body"] if e else None, "can": manage and live and not e and eid in self.names} if manage and (e or eid in self.names) else None
+
+
+def _event(see, names, r):
+    """Sự kiện của bài, chỉ khi người xem được biết tên."""
+    eid = event_id(r)
+    name = eid and (see.events is None or eid in see.events) and \
+        (names.get(eid) or ((lessons_form.load(r["link"]) or {}).get("event") or {}).get("name") or r["event_name"])
+    return {"id": eid, "name": name} if name else None
+
+
+def rejected(user, ac):
+    """Các ý bị từ chối, chỉ trong những bài người này được giao xem. None = không phải người quản lý bài (giao diện không có mục này).
+    Lý do là ghi chú nội bộ nên chỉ kèm cho người xét được bài."""
+    from . import lessons_review
+    if ac.scope == set() and not ac.own:
+        return None
+    rows = [r for r in db.rows("""SELECT i.id iid, i.quote, i.grp, i.tpl itpl, v.tpl vtpl, v.reason, v.at vat, p.*, r.event_id, r.event_name FROM ls_ideas i
+                                 JOIN ls_posts p ON p.id=i.post_id LEFT JOIN ls_reviews v ON v.idea_id=i.id LEFT JOIN ls_rounds r ON r.id=p.round_id
+                                 WHERE i.state='rejected' ORDER BY v.at DESC, i.id DESC""") if ac.source(r)]
+    see, names = lessons_link.Viewer(user, ac.tpls), {e["id"]: e["name"] for e in db.rows("SELECT id, name FROM events")} if rows else {}
+    out = []
+    for r in rows:
+        cur = lessons_review._cur({"tpl": r["itpl"]}, {"tpl": r["vtpl"]}, None, r)
+        out.append({"id": r["iid"], "text": r["quote"], "grp": r["grp"], "dept": r["dept"], "at": (r["vat"] or r["at"])[:10], "by": r["name"], "post_id": r["id"],
+                    "event": _event(see, names, r), "reason": r["reason"] if ac.triage(r, cur) else None})
+    return out
 
 
 def shared(user, ac, only=None):
     """Các ý đang chia sẻ trong Thư viện: {số ý: thẻ}. only = một ý."""
+    from . import lessons_review
     see, out = lessons_link.Viewer(user, ac.tpls), {}
-    rows = db.rows(f"""SELECT s.idea_id iid, s.body text, s.at sat, i.grp, p.*, r.event_id, r.event_name FROM ls_shares s JOIN ls_ideas i ON i.id=s.idea_id
+    rows = db.rows(f"""SELECT s.idea_id iid, s.body text, s.at sat, i.grp, i.tpl itpl, p.*, r.event_id, r.event_name FROM ls_shares s JOIN ls_ideas i ON i.id=s.idea_id
                        JOIN ls_posts p ON p.id=i.post_id LEFT JOIN ls_rounds r ON r.id=p.round_id
                        WHERE s.active=1 AND i.state IN ({_in(LIVE)}){' AND s.idea_id=?' if only else ''} ORDER BY s.at DESC, s.idea_id DESC""", (*LIVE, *([only] if only else [])))
     names = {e["id"]: e["name"] for e in db.rows("SELECT id, name FROM events")} if rows else {}
+    edit = bool(rows) and not only and edits_events(user)
+    rvs, notes, sent = (lessons_review._by_all(t) if edit else {} for t in ("ls_reviews", "ls_notes", "ls_to_event"))
     for r in rows:
         eid = event_id(r)
-        ok = eid and (see.events is None or eid in see.events)
-        name = ok and (names.get(eid) or ((lessons_form.load(r["link"]) or {}).get("event") or {}).get("name") or r["event_name"])
         x = {"id": r["iid"], "text": r["text"], "grp": r["grp"], "dept": r["dept"], "at": r["sat"][:10], "by": r["name"] if r["named"] else None,
-             "event": {"id": eid, "name": name} if name else None}
+             "event": _event(see, names, r)}
         if ac.source(r):
             x["post_id"] = r["id"]
+        rv = rvs.get(r["iid"])
+        if rv and eid in names and ac.triage(r, lessons_review._cur({"tpl": r["itpl"]}, rv, notes.get(r["iid"]), r)):
+            x["to_event"] = {"in": r["iid"] in sent, "rev": rv["rev"]}
         out[r["iid"]] = x
     return out
 
@@ -114,10 +144,10 @@ def left_by_event(ac):
         return {}
     out, on = {}, {r["idea_id"] for r in db.rows("SELECT idea_id FROM ls_shares WHERE active=1")}
     posts = {p["id"]: p for p in db.rows(lessons.POST_SQL) if event_id(p) and ac.source(p)}
-    for i in db.rows("SELECT id, post_id, state FROM ls_ideas"):
+    for i in db.rows(f"SELECT i.id, i.post_id, i.state, ({lessons_form.READ}) rd FROM ls_ideas i"):
         if i["post_id"] in posts:
             c = out.setdefault(str(event_id(posts[i["post_id"]])), {"wait": 0, "off": 0})
-            c["wait"] += i["state"] == "pending"
+            c["wait"] += i["state"] == "pending" and not i["rd"]
             c["off"] += i["state"] in LIVE and i["id"] not in on
     return out
 
@@ -140,7 +170,7 @@ def _locked_idea(con, iid, body, user):
     if not ac.triage(post, lessons_review._cur(idea, rv, note, post)):
         raise HTTPException(403, "Bạn không có quyền xét ý này")
     if not fresh or not rv or idea["state"] not in LIVE:
-        raise HTTPException(409, "Ý này vừa được người khác xử lý hoặc chưa được ghi nhận. Tải lại để xem kết quả mới nhất")
+        raise HTTPException(409, "Ý này vừa được người khác xử lý hoặc chưa được duyệt. Tải lại để xem kết quả mới nhất")
     return idea, rv, post
 
 
@@ -171,29 +201,48 @@ def share(iid: int, body: dict, user=Depends(current_user)):
         return _done(con, idea, rv, user["username"], "share" if on else "hide", text if on else "")
 
 
+def put_event(con, iid, post, text, user, task=None):
+    """Thêm một ý đã ghi nhận vào giải pháp của sự kiện mà bài gắn với, trong giao dịch đang giữ khoá ghi."""
+    if not edits_events(user):
+        raise HTTPException(403, "Cần quyền sửa sự kiện để đưa bài học vào sự kiện")
+    post = con.execute(lessons.POST_SQL + " WHERE p.id=?", (post["id"],)).fetchone()
+    e = con.execute("SELECT id FROM events WHERE id=?", (event_id(dict(post)),)).fetchone()
+    if not e:
+        raise HTTPException(400, "Bài này không gắn sự kiện, hoặc sự kiện đã bị xoá")
+    if con.execute("SELECT 1 FROM ls_to_event WHERE idea_id=?", (iid,)).fetchone():
+        raise HTTPException(409, "Ý này đã có trong bài học của sự kiện")
+    events.put_lesson(con, e["id"], text, user["username"], task, iid)
+    con.execute("INSERT INTO ls_to_event(idea_id,event_id,body,at,by) VALUES(?,?,?,?,?)", (iid, e["id"], text, lessons._now(), user["username"]))
+    events._log(con, e["id"], "lesson", "Thêm bài học từ mục Bài Học", user)
+
+
+def drop_event(con, iid):
+    """Rút ý khỏi giải pháp của sự kiện. Bản đã mang sang sự kiện khác giữ nguyên."""
+    con.execute("DELETE FROM event_lessons WHERE idea_id=?", (iid,))
+    con.execute("DELETE FROM ls_to_event WHERE idea_id=?", (iid,))
+
+
 @router.post("/ideas/{iid}/event")
 def to_event(iid: int, body: dict, request: Request, user=Depends(current_user)):
-    """Thêm một ý đã ghi nhận vào cuối bài học của sự kiện. Không đụng tới phần khác của sự kiện."""
+    """Thêm một ý đã ghi nhận vào giải pháp của sự kiện (task = số việc, trống = chung). Không đụng tới phần khác của sự kiện."""
     text, found = _change(iid, body, user, "Nhập nội dung đưa vào sự kiện")
-    who = user["username"]
     with db.cursor() as con:
-        con.execute("BEGIN IMMEDIATE")               # đọc và nối chữ phải liền một mạch, không mất phần người khác vừa lưu
+        con.execute("BEGIN IMMEDIATE")
         idea, rv, post = _locked_idea(con, iid, body, user)
-        if not edits_events(user):
-            raise HTTPException(403, "Cần quyền sửa sự kiện để đưa bài học vào sự kiện")
-        e = con.execute("SELECT id, name, lessons FROM events WHERE id=?", (event_id(post),)).fetchone()
-        if not e:
-            raise HTTPException(400, "Bài này không gắn sự kiện, hoặc sự kiện đã bị xoá")
-        if con.execute("SELECT 1 FROM ls_to_event WHERE idea_id=?", (iid,)).fetchone():
-            raise HTTPException(409, "Ý này đã có trong bài học của sự kiện")
+        put_event(con, iid, post, text, user, body.get("task"))
         if found:
+            con.rollback()
             return {"ok": False, "found": found}
-        old = (e["lessons"] or "").rstrip()
-        con.execute("UPDATE events SET lessons=? WHERE id=?", ((old + "\n" if old else "") + "- " + text, e["id"]))
-        con.execute("INSERT INTO ls_to_event(idea_id,event_id,body,at,by) VALUES(?,?,?,?,?)", (iid, e["id"], text, lessons._now(), who))
-        events._log(con, e["id"], "lesson", "Thêm bài học từ mục Bài Học", user)
-        note_sender(request, post, who, "Một ý bạn góp đã được đưa vào bài học của sự kiện")
-        return _done(con, idea, rv, who, "event", text)
+        note_sender(request, post, user["username"], "Một ý bạn góp đã được đưa vào bài học của sự kiện")
+        return _done(con, idea, rv, user["username"], "event", text)
+
+
+@router.get("/events/{eid}/tasks")
+def event_tasks(eid: int, user=Depends(current_user)):
+    """Các việc của sự kiện để chọn nơi áp dụng giải pháp."""
+    if not edits_events(user):
+        raise HTTPException(403, "Cần quyền sửa sự kiện để đưa bài học vào sự kiện")
+    return db.rows("SELECT id, text, phase, dept FROM event_tasks WHERE event_id=? AND custom>=0 ORDER BY phase, off, id", (eid,))
 
 
 @router.put("/library/{iid}/useful")

@@ -20,7 +20,7 @@ def kq(c, who="tpsale", **q):
 def test_luu_y_va_cai_tien_dem_rieng_dong_de_nghi_khong_la_ap_dung(ba):  # noqa: F811
     a, b, c, d = ba.ids
     admins(ba.code, ["tpkho", "tpsale"])
-    assert kq(ba) == {"wait": 3, "ask": 0, "ba": 1, "notes": 0, "stale": 0, "ba_applied": 0, "ba_closed": 0}
+    assert kq(ba) == {"wait": 1, "ask": 0, "ba": 1, "notes": 0, "stale": 0, "ba_applied": 0, "ba_closed": 0}
     di(ba, a, "accept", "start")
     assert xong(ba, a, False).status_code == 200
     assert (kq(ba)["ba_closed"], kq(ba)["ba_applied"], so(ba)[3]) == (1, 0, 0)                 # mới đóng: chưa tính là áp dụng ở cả hai nơi

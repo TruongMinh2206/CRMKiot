@@ -43,6 +43,10 @@ def bai_hoc(eid):
     return db.one("SELECT lessons FROM events WHERE id=?", (eid,))["lessons"]
 
 
+def giai_phap(eid):
+    return [r["body"] for r in db.rows("SELECT body FROM event_lessons WHERE event_id=? ORDER BY id", (eid,))]
+
+
 @pytest.fixture(autouse=True)
 def sale2(request):
     """Đồng nghiệp cùng phòng, không có quyền gì với bài của người khác."""
@@ -166,13 +170,13 @@ def test_ghi_nhan_ca_bai_hoac_khong_gi_ca(bai):  # noqa: F811
     x[3]["rev"], x[0]["share"] = 0, False
     assert gui_(x, pii_ok=True).json() == {"ok": True, "n": 4}
     assert {i["state"] for i in rows(bai.pid)} == {"noted"} and len(chu(bai, "sale2")) == 3
-    assert [t for t, _ in chuong("sale1")] == ["Bài học bạn gửi đã được xem: 4/4 ý được ghi nhận"]
+    assert [t for t, _ in chuong("sale1")] == ["Bài học bạn gửi đã được xem, 4 ý được duyệt"]
 
 
 # ---------------------------------------------------------------------------
 # Đưa vào bài học của sự kiện
 # ---------------------------------------------------------------------------
-def test_dua_vao_su_kien_them_vao_cuoi(sk):
+def test_dua_vao_giai_phap_cua_su_kien(sk):
     a, b = sk.ids[0], sk.ids[3]
     assert goi(sk, a, "event", "qly", text="x").status_code == 409                                   # chưa ghi nhận
     for i in (a, b):
@@ -181,14 +185,13 @@ def test_dua_vao_su_kien_them_vao_cuoi(sk):
     r = goi(sk, a, "event", "qly", text="Đóng hàng từ hôm trước")
     assert r.status_code == 200, r.text
     assert goi(sk, b, "event", "qly", text="Chốt file sớm").json()["ok"]
-    assert bai_hoc(sk.eid) == "Dòng cũ\n- Đóng hàng từ hôm trước\n- Chốt file sớm"
-    assert [{**r, "lessons": 0} for r in db.rows("SELECT * FROM events")] == [{**r, "lessons": 0} for r in khac]     # chỉ đổi đúng ô bài học
-    assert goi(sk, a, "event", "qly", text="lần hai").status_code == 409 and bai_hoc(sk.eid).count("\n") == 2
+    assert giai_phap(sk.eid) == ["Đóng hàng từ hôm trước", "Chốt file sớm"] and db.rows("SELECT * FROM events") == khac     # không đụng tới ô bài học và phần khác
+    assert goi(sk, a, "event", "qly", text="lần hai").status_code == 409 and len(giai_phap(sk.eid)) == 2
     assert "Một ý bạn góp đã được đưa vào bài học của sự kiện" in [t for t, _ in chuong("sale1")] and not any("Ngày hội" in t for t, _ in chuong("sale1"))
     x = login(sk, "sale1").get(f"{L}/mine/{sk.pid}").json()["ideas"][0]
     assert x["event"] is True and "qly" not in json.dumps(x)
     lam(sk, a, "reopen", "qly")
-    assert "Đóng hàng từ hôm trước" in bai_hoc(sk.eid)                                              # đã đưa thì hoàn tác ghi nhận không tự xoá khỏi sự kiện
+    assert giai_phap(sk.eid) == ["Chốt file sớm"]                                                    # hoàn tác ghi nhận thì rút khỏi sự kiện
 
 
 def test_dua_vao_su_kien_can_du_hai_quyen(sk):
@@ -198,8 +201,8 @@ def test_dua_vao_su_kien_can_du_hai_quyen(sk):
     for who in ("suask", "sale1", "khong"):
         assert goi(sk, a, "event", who, text="x").status_code in (403, 404), who
     nut = lambda who: login(sk, who).get(f"{L}/posts/{sk.pid}").json()["ideas"][0]["event"]  # noqa: E731
-    assert nut("qly") == {"name": "Ngày hội", "text": None, "can": True} and nut("xetbai") is None
-    assert bai_hoc(sk.eid) == "Dòng cũ\n"
+    assert nut("qly") == {"id": sk.eid, "name": "Ngày hội", "text": None, "can": True} and nut("xetbai") is None
+    assert giai_phap(sk.eid) == []
 
 
 def test_bai_khong_gan_su_kien_thi_khong_dua_duoc(sk):
@@ -222,13 +225,12 @@ def test_hai_nguoi_cung_dua_chi_vao_mot_lan(sk):
             return getattr(e, "status_code", repr(e))
     with ThreadPoolExecutor(4) as ex:
         kq = list(ex.map(mot, range(4)))
-    assert sorted(map(str, kq)) == ["409", "409", "409", "True"] and bai_hoc(sk.eid).count("Một lần") == 1
+    assert sorted(map(str, kq)) == ["409", "409", "409", "True"] and giai_phap(sk.eid) == ["Một lần"]
 
 
-def test_trang_su_kien_cu_khong_ghi_de_mat_y_moi(sk):
+def test_trang_su_kien_cu_khong_ghi_de_mat_chu_moi(sk):
     luu = lambda **b: login(sk, "qly").post("/api/events", json={"id": sk.eid, **b})  # noqa: E731
-    lam(sk, sk.ids[0], "ack", "qly")
-    goi(sk, sk.ids[0], "event", "qly", text="Ý mới")
+    assert luu(lessons="Dòng cũ\nÝ mới", was="Dòng cũ\n").status_code == 200
     assert luu(lessons="Bản cũ sửa", was="Dòng cũ").status_code == 409 and "Ý mới" in bai_hoc(sk.eid)
     assert luu(lessons="Đã sửa", was=bai_hoc(sk.eid)).status_code == 200 and bai_hoc(sk.eid) == "Đã sửa"
     assert luu(lessons="Trang bản trước").status_code == 200                                         # trang mở từ bản CRM cũ vẫn lưu được
@@ -264,7 +266,7 @@ def test_bao_mot_tin_khi_xet_xong_ca_bai(bai):  # noqa: F811
     lam(bai, c, "reject", reason="Kín")
     assert chuong("sale1") == []
     lam(bai, d, "ack")
-    assert chuong("sale1") == [("Bài học bạn gửi đã được xem: 3/4 ý được ghi nhận", "#workflow/lessons/mine")]
+    assert chuong("sale1") == [("Bài học bạn gửi đã được xem, 3 ý được duyệt", "#workflow/lessons/mine")]
     lam(bai, d, "reopen")
     lam(bai, d, "ack")
     assert len(chuong("sale1")) == 1 and chup() == truoc                                            # hoàn tác rồi ghi nhận lại không báo lần nữa
@@ -339,24 +341,36 @@ def test_danh_sach_can_xet_va_da_xet(bai):  # noqa: F811
     lam(bai, rows(p2)[0]["id"], "ack")
     lam(bai, bai.ids[0], "ack")
     r = s("todo")
-    assert [(p["id"], p["left"], p["ideas"]) for p in r["posts"]] == [(bai.pid, 3, 4)] and r["views"] == {"todo": 1, "done": 1, "": 2} and r["total"] == 1
+    assert [(p["id"], p["left"], p["ideas"]) for p in r["posts"]] == [(bai.pid, 1, 4)] and r["views"] == {"todo": 1, "done": 1, "": 2} and r["total"] == 1
     assert [p["id"] for p in s("done")["posts"]] == [p2] and s()["total"] == 2
     assert login(bai, "tpsale").get(f"{L}/summary", params={"xet": "bậy"}).status_code == 400
     can = login(bai, "tpsale").get(L).json()["can"]
-    assert (can["review"], can["posts"], can["ba"]) == (3, 1, None)
+    assert (can["review"], can["posts"], can["ba"]) == (1, 1, None)
 
 
 def test_tong_ket_su_kien_bao_con_thieu_cho_nguoi_quan_ly(sk):
     a, b = sk.ids[:2]
     lam(sk, a, "ack", "qly", share=True, text="Câu một")
     lam(sk, b, "ack", "qly")
-    assert kho(sk, "qly")["left"] == {str(sk.eid): {"wait": 2, "off": 1}} and kho(sk, "sale2")["left"] == {} == kho(sk, "khong")["left"]
+    assert kho(sk, "qly")["left"] == {str(sk.eid): {"wait": 1, "off": 1}} and kho(sk, "sale2")["left"] == {} == kho(sk, "khong")["left"]
 
 
 def test_bang_moi_co_sao_luu_tro_ly_khong_doc():
     for t in ("ls_shares", "ls_to_event", "ls_useful", "ls_told"):
         assert t in backup.TABLES and t in ai.DENY_TABLES
     assert "lsp" in live.AREA_PAGES
+
+
+def test_khong_ap_dung_nhieu_y_mot_luot(bai):
+    a, b = bai.ids[:2]
+    gui_ = lambda items, who="tpsale", **kw: login(bai, who).post(f"{L}/posts/{bai.pid}/reject", json={"items": items, **kw})  # noqa: E731
+    tt = lambda: [r["state"] for r in db.rows("SELECT state FROM ls_ideas WHERE id IN (?,?) ORDER BY id", (a, b))]  # noqa: E731
+    hai = [{"id": a, "rev": 0}, {"id": b, "rev": 0}]
+    assert gui_(hai).status_code == 400 and gui_([], reason="x").status_code == 400                    # thiếu lý do, chưa chọn ý
+    assert gui_(hai, "sale2", reason="x").status_code in (403, 404)
+    assert gui_([hai[0], {"id": b, "rev": 7}], reason="x").status_code == 409 and tt() == ["pending"] * 2   # một ý vừa đổi thì không ghi ý nào
+    assert gui_(hai, reason="Lý do nội bộ", reply="Cảm ơn bạn").json() == {"ok": True, "n": 2} and tt() == ["rejected"] * 2
+    assert [r["body"] for r in db.rows("SELECT body FROM ls_replies WHERE idea_id IN (?,?)", (a, b))] == ["Cảm ơn bạn"] * 2
 
 
 # ---------------------------------------------------------------------------
@@ -373,12 +387,13 @@ def test_giao_dien_doc_bai_va_xet_tung_y(tmp_path):
     chay(F_JS + r"""
 L().tab='sum';L().post=9;L().q=[8,9,10];const I=[F(1),F(2,{grp:'bad',quote:'Chưa tốt <img>'})];L().d=D();L().p=DP(I);let h=lsDetHTML();
 dung('mỗi ý in một lần',h.split('câu gốc 1').length===2&&!h.includes('<img>'));dung('chia nhóm',h.indexOf('Điểm làm tốt cần duy trì')<h.indexOf('Điểm chưa tốt')&&!h.includes('Đề xuất giải pháp'));
-dung('còn mấy ý, bài thứ mấy',h.includes('Còn 2/2 ý')&&h.includes('Bài 2/3')&&h.includes('Bài sau')&&h.includes('Ghi nhận cả bài'));dung('không còn chữ thừa',!/Bằng chứng gốc|Nguyên văn|Thao tác khác<|Mỗi ý xử lý riêng/.test(h));
-dung('một chạm với ý Làm tốt, ý Chưa tốt thì xem lại chữ',lsQuick(I[0])&&!lsQuick(I[1]));dung('nhắc một lần là cả công ty đọc được',h.split('cả công ty sẽ đọc được').length===2);dung('chưa ghi nhận thì chưa có bước tiếp',!h.includes('Đưa vào quy trình')&&!h.includes('Hoàn tác'));
+dung('còn mấy ý, bài thứ mấy',h.includes('Còn 2 ý chờ duyệt')&&h.includes('Bài 2/3')&&h.includes('Bài sau')&&h.includes('Duyệt cả bài'));dung('không còn chữ thừa',!/Bằng chứng gốc|Nguyên văn|Thao tác khác<|Mỗi ý xử lý riêng/.test(h));
+dung('một chạm với ý Làm tốt, ý Chưa tốt thì xem lại chữ',lsQuick(I[0])&&!lsQuick(I[1]));dung('không có nút xen giữa các ý, chỉ một nút cuối bài',h.split('lsch').length===3&&!/lsAck\(|lsWhy\(/.test(h)&&h.split('btn primary').length===2&&h.indexOf('lsAll()')>h.indexOf('id="lsI2"'));dung('bỏ dòng hướng dẫn và nút …',!h.includes('cả công ty sẽ đọc')&&!h.includes('>…<'));
 L().p=DP([F(1,{state:'noted',acts:['reopen','propose'],can_share:true,share:{on:true,text:'Câu đã sửa'},event:{name:'Hội',text:null,can:true}}),F(2,{state:'rejected',grp:'bad',acts:['reopen'],reason_out:'x'})]);h=lsDetHTML();
-dung('ghi nhận xong có bước tiếp',['Đã ghi nhận','Hoàn tác','Câu đã sửa','Đưa vào quy trình','Đưa vào bài học của sự kiện…'].every(t=>h.includes(t))&&!h.includes('Có bản nháp'));dung('xét xong thì thôi nhắc',!h.includes('cả công ty sẽ đọc được'));dung('hết việc',h.includes('Đã xét xong')&&!h.includes('Ghi nhận cả bài'));
-L().p={...DP([F(1)]),post:{...DP([F(1)]).post,parts:null,body:'cả bài cũ'},ideas:[]};h=lsDetHTML();dung('bài cũ: đọc bài rồi xét',h.includes('cả bài cũ')&&h.includes('Xét bài này'));
-L().p=DP([F(1)],{review:false});L().p.ideas[0].acts=[];dung('chỉ xem thì không có nút xét',!/lsAck|lsUp|lsAll\(/.test(lsDetHTML()));
+dung('ghi nhận xong chỉ còn một dòng',['Đã duyệt','Có ở Thư viện','Câu đã sửa'].every(t=>h.includes(t))&&!h.includes('Có bản nháp')&&!h.includes('Hoàn tác'));dung('hết việc',h.includes('Đã xử lý')&&!h.includes('Duyệt cả bài'));
+lsMkT(1,true);h=lsPkHTML();dung('chọn ý đã ghi nhận thì có bước tiếp',['Đưa vào sự kiện…','Đưa vào quy trình','Sửa câu ở Thư viện…','>Ẩn<','Hoàn tác'].every(t=>h.includes(t))&&!h.includes('Duyệt'));lsMkT(2,true);dung('ý đã xét chọn từng ý một',lsMk().join()==='2'&&lsPkHTML().includes('Đưa về chờ duyệt'));
+L().p={...DP([F(1)]),post:{...DP([F(1)]).post,parts:null,body:'cả bài cũ'},ideas:[]};h=lsDetHTML();dung('bài cũ: đọc bài rồi xét',h.includes('cả bài cũ')&&h.includes('Mở để duyệt'));
+L().p=DP([F(1)],{review:false});L().p.ideas[0].acts=[];dung('chỉ xem thì không có nút xét, không có ô chọn',!/lsAck|lsUp|lsAll\(|lsMkT/.test(lsDetHTML()));
 L().q=[9];dung('bài cuối thì không có Bài sau',!lsDetHTML().includes('Bài sau'));""", tmp_path)
 
 
@@ -392,16 +407,28 @@ lsAll();dung('cả bài: đủ ý',state.wf.lsAl.items.length===2&&state.wf.lsAl
 
 
 @node
+def test_giao_dien_chon_y(tmp_path):
+    chay(F_JS + r"""
+L().post=9;L().q=[9];L().d=D();L().p=DP([F(1),F(2,{grp:'bad'}),F(3,{state:'noted',acts:['reopen']})]);globalThis.wfReload=async()=>{};
+dung('chưa chọn: các ý còn lại',lsPkHTML().includes('Duyệt 2 ý còn lại'));lsMkT(1,true);let h=lsPkHTML();
+dung('một ý: đủ bốn việc',['Duyệt<','Từ chối…','Hỏi lại người gửi…','Trùng ý khác…'].every(t=>h.includes(t))&&!h.includes('cải tiến')&&!h.includes('>…<'));
+lsMkT(2,true);h=lsPkHTML();dung('nhiều ý: hai việc',h.includes('Duyệt 2 ý')&&h.includes("lsWhy('reject',[1,2])")&&!h.includes('Hỏi lại')&&!h.includes('Trùng'));dung('ý được chọn sáng lên',lsIdea(L().p.ideas[0]).includes(' lsch on"'));
+lsAll([2]);dung('chỉ ghi nhận ý đã chọn',state.wf.lsAl.items.map(x=>x.id).join()==='2');lsMkT(3,true);dung('ý đã xét không chọn chung',lsMk().join()==='3');lsMkT(1,true);dung('quay lại ý chờ xét',lsMk().join()==='1');lsMkT(1,false);dung('bỏ chọn',lsPkHTML().includes('ý còn lại'));
+lsMkT(1,true);L().post=10;dung('sang bài khác thì bỏ chọn',lsMk().length===0);L().post=9;lsMkT(1,true);lsDone(1);dung('xét xong thì bỏ chọn',lsMk().length===0);
+L().p=DP([F(1)]);dung('bài một ý: hiện nút luôn, không cần chọn',lsPkHTML().includes('Từ chối…')&&!lsDetHTML().includes('type="checkbox"'));""", tmp_path)
+
+
+@node
 def test_giao_dien_bai_gui_va_thu_vien(tmp_path):
     chay(r"""
 const p=(id,o)=>({id,name:'Người '+id,dept:'SALE',kind:'lesson',at:'2026-12-24T10:00',body:'chữ '+id,ideas:3,left:2,asks:0,states:{},...o}),S=(P,o={})=>({rounds:[{id:1,title:'Đợt A',sent:1,total:4,deadline:'2099-01-01'}],round:null,depts:[],members:[],posts:P,total:P.length,views:{todo:1,done:1,'':2},...o});
 L().tab='sum';L().xet='todo';L().d=D({posts:1,ba:null});L().s=S([p(1),p(2,{ideas:null}),p(3,{left:0})]);let h=lsSumHTML();
-dung('mỗi bài một dòng',h.split('class="lspr"').length===4&&h.includes('Còn 2/3 ý')&&h.includes('Chưa xét')&&h.includes('Đã xét xong')&&h.includes('Bài tự gửi'));dung('bỏ ô số to',!h.includes('lsst'));dung('đợt đang mở vẫn thấy',h.includes('Đã gửi <b>1/4</b>'));
-dung('bộ lọc gom vào một nút',!h.includes('<select'));L().fl=true;dung('mở lọc',lsSumHTML().includes('Lọc theo đợt'));L().s=S([]);dung('hết bài cần xét',lsSumHTML().includes('Không còn bài nào cần xét'));
+dung('mỗi bài một dòng',h.split('class="lspr"').length===4&&h.includes('Còn 2 ý')&&h.includes('Chưa duyệt')&&h.includes('Đã xử lý')&&h.includes('Bài tự gửi'));dung('bỏ ô số to',!h.includes('lsst'));dung('đợt đang mở vẫn thấy',h.includes('Đã gửi <b>1/4</b>'));
+dung('bộ lọc gom vào một nút',!h.includes('<select'));L().fl=true;dung('mở lọc',lsSumHTML().includes('Lọc theo đợt'));L().s=S([]);dung('hết bài cần xét',lsSumHTML().includes('Không còn bài nào chờ duyệt'));
 h=lsHTML();dung('thẻ theo quyền',h.includes('Bài gửi (1)')&&!h.includes('Đề nghị quy trình')&&h.includes('Thư viện'));L().d=D({posts:0,ba:2});dung('BA có mục riêng',lsHTML().includes('Đề nghị quy trình (2)'));
 const x=(id,o)=>({id,text:'Câu '+id,grp:'good',dept:'SALE',at:'2026-12-24',by:null,event:{id:5,name:'Ngày hội'},useful:0,me:false,own:false,...o});L().tab='lib';L().lib={items:[x(1),x(2,{grp:'bad',event:null,text:'<img>'}),x(3,{grp:'fix',own:true})],left:{5:{wait:2,off:1}}};
 h=lsLibHTML();dung('đếm, không chèn HTML',h.includes('3 bài học')&&!h.includes('<img>'));dung('ý của mình không tự bấm Hữu ích',!h.includes('lsUse(3)')&&h.includes('lsUse(1)'));
-L().lev='5';h=lsLibHTML();dung('tổng kết sự kiện ba nhóm',h.includes('Tổng kết: Ngày hội')&&h.includes('In trang này')&&h.includes('2 ý chưa xét, 1 ý đã ghi nhận')&&h.indexOf('Câu 1')<h.indexOf('Câu 3')&&!h.includes('lsUse(2)'));
+L().lev='5';h=lsLibHTML();dung('tổng kết sự kiện ba nhóm',h.includes('Tổng kết: Ngày hội')&&h.includes('In trang này')&&h.includes('2 ý chưa duyệt, 1 ý đã duyệt')&&h.indexOf('Câu 1')<h.indexOf('Câu 3')&&!h.includes('lsUse(2)'));
 L().lev='';L().lq='ngay hoi';dung('tìm theo sự kiện',lsLibList().includes('2/3 bài học'));""", tmp_path)
 
 

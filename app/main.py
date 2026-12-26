@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname
 app = FastAPI(title="KiotViet CRM", docs_url=None, redoc_url=None)
 STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
-                        PAGES, PERMS, PERM_LEVELS, SCOPES, ROLE_DEPT, wf_strict, hash_pw, check_pw, resolve, session_cookie, seed_roles,
+                        PAGES, PERMS, LEVELS, LEVEL_KEEP, LEVEL_PERMS, level_of, set_levels, SCOPES, ROLE_DEPT, wf_strict, hash_pw, check_pw, resolve, session_cookie, seed_roles,
                         roles_list, slug, pages_for, cash_scope)
 from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, kpi_total, prices, notify, push
 from . import gift_rules, gifts  # noqa: E402
@@ -740,8 +740,9 @@ def users_list(user=Depends(current_user)):
     _admin_only(user)
     return {"users": db.rows("""SELECT username, display_name, role, dept, sale_name, COALESCE(active,1) active, created, last_login
                                 FROM crm_users ORDER BY role, username"""),
-            "roles": roles_list(), "pages": [p for p in PAGES if p != "settings"], "perms": PERMS, "scopes": SCOPES, "wf_access": wf_strict(),
-            "levels": [{"name": n, "hint": h, "opts": [{"code": c, "name": x} for c, x in o]} for n, h, o in PERM_LEVELS],
+            "roles": [{**r, "lv": {k: level_of(k, r["pages"], r["perms"]) for k in LEVELS}} for r in roles_list()], "pages": [p for p in PAGES if p != "settings"], "perms": PERMS, "scopes": SCOPES, "wf_access": wf_strict(),
+            "lvs": [{"key": k, "name": n, "hint": h, "opts": [{"code": c, "name": x} for c, x, _ in o]} for k, (n, h, o) in LEVELS.items()],
+            "lv_keep": LEVEL_KEEP, "lv_perms": sorted(set().union(*LEVEL_PERMS.values())),
             "depts": events.DEPTS, "role_dept": ROLE_DEPT, "admin_user": config.ADMIN_USER, "me": user["username"]}
 
 
@@ -780,6 +781,9 @@ async def users_save(request: Request, user=Depends(current_user)):
         if not old and not pw:
             raise HTTPException(400, "Nhập mật khẩu cho tài khoản mới")
         dept = keep("dept") if keep("dept") in events.DEPTS else ROLE_DEPT.get(role, "")
+        need = [LEVELS[k][0] for k in LEVELS if level_of(k, json.loads(r["pages"] or "[]"), json.loads(r["perms"] or "[]")) == "dept"]
+        if role != "admin" and need and not dept and active:
+            raise HTTPException(400, f"Nhóm “{r['name']}” xem {' và '.join(need)} theo phòng: chọn phòng ban cho tài khoản")
         vals = ((keep("display_name") or "").strip() or name, role, dept, sale, active)
         if old:
             con.execute("UPDATE crm_users SET display_name=?, role=?, dept=?, sale_name=?, active=?"
@@ -799,7 +803,8 @@ def roles_get(user=Depends(current_user)):
 
 @app.post("/api/roles")
 async def roles_save(request: Request, user=Depends(current_user)):
-    """Lưu một hoặc nhiều nhóm quyền ({roles: [...]}), tạo nhóm mới, hoặc xoá nhóm tự tạo ({delete: mã})."""
+    """Lưu một hoặc nhiều nhóm quyền ({roles: [...]}), tạo nhóm mới, hoặc xoá nhóm tự tạo ({delete: mã}).
+    Mức Quy trình / Bài Học gửi ở lv = {wf, ls}; wf_on = true: cho bảng quyền Quy trình có hiệu lực luôn trong lần lưu này."""
     _admin_only(user)
     b = await request.json()
     with db.cursor() as con:
@@ -814,6 +819,8 @@ async def roles_save(request: Request, user=Depends(current_user)):
                 raise HTTPException(400, f"Còn {n} tài khoản thuộc nhóm này — chuyển họ sang nhóm khác trước")
             con.execute("DELETE FROM roles WHERE code=?", (b["delete"],))
             return {"ok": True}
+        if b.get("wf_on") is True:
+            workflow.access_keep(con)
         for x in b.get("roles") or [b]:
             name = (x.get("name") or "").strip()
             if not name:
@@ -821,9 +828,12 @@ async def roles_save(request: Request, user=Depends(current_user)):
             code = x.get("code")
             if code == "admin":
                 continue                       # Quản trị luôn có toàn quyền
-            vals = (name, json.dumps([p for p in x.get("pages") or [] if p in PAGES and p != "settings"]),
-                    x.get("scope") if x.get("scope") in SCOPES else "own", json.dumps([p for p in x.get("perms") or [] if p in PERMS]))
-            if code and con.execute("SELECT 1 FROM roles WHERE code=?", (code,)).fetchone():
+            was = con.execute("SELECT pages, perms FROM roles WHERE code=?", (code,)).fetchone() if code else None
+            pages, perms = [p for p in x.get("pages") or [] if p in PAGES and p != "settings"], [p for p in x.get("perms") or [] if p in PERMS]
+            if isinstance(x.get("lv"), dict):
+                pages, perms = set_levels(pages, perms, x["lv"], (json.loads(was["pages"] or "[]"), json.loads(was["perms"] or "[]")) if was else None)
+            vals = (name, json.dumps(pages), x.get("scope") if x.get("scope") in SCOPES else "own", json.dumps(perms))
+            if was:
                 con.execute("UPDATE roles SET name=?, pages=?, scope=?, perms=? WHERE code=?", vals + (code,))
             else:
                 base = code = slug(name)
