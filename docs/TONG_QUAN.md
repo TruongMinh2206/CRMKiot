@@ -230,8 +230,11 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   nhau số mua); đọc không ra thì chọn 1 và để Cần xem tới khi quản lý xác nhận. Mã tương đương (`gift_rules.aliases`, meta `gift_alias`): mã
   cũ trong file luật (ngừng bán / 60 ngày không bán) ↔ mã đang bán giống tên nhất, mã cùng tên (bản móp…), dòng chỉ có tên ↔ mã duy nhất đủ từ
   — luật áp cho cả hai mã mọi ngày. Quà của hàng khác → Cần xem ("file luật chưa có …"), không kết luận Sai quà; Tặng thừa chỉ khi luật rõ
-  ràng ít hơn. KM: mã quà ở tab hãng → HÀNG TẶNG THEO CHƯƠNG TRÌNH, tab độc quyền → HÀNG TẶNG ĐỘC QUYỀN; khách HÀNG MANG SANG VP → HÀNG MANG
-  SANG VP; khách sếp (mã ở ⚙ hoặc tài khoản sếp) mà ghi chú hoá đơn có "tặng" → HÀNG TẶNG SẾP YÊU CẦU. Ghi chú như kế toán:
+  ràng ít hơn. KM (đúng chữ ô chọn KM của file theo dõi — `gifts_core.KM_VN`, ô chọn chặn chữ khác): mã quà ở tab hãng → HÀNG TẶNG THEO
+  CHƯƠNG TRINH, tab độc quyền → HÀNG TẶNG ĐỘC QUYỀN; khách HÀNG MANG SANG VP → HÀNG MANG SANG VP; khách sếp (chỉ theo mã khách ở ⚙
+  `gift_cfg.sep`, không đoán theo tên) mà ghi chú hoá đơn có "tặng" → HÀNG TẶNG SẾP YÊU CẦU; không thuộc nhóm nào → để trống. Quà ngoài
+  chương trình: lý do trung tính theo từ khoá ghi chú KiotViet (`gifts._reason`), không chép tên / số điện thoại / địa chỉ người nhận.
+  Mã tương đương quản lý thêm tay (Luật tặng › Thêm cặp mã, hoặc "Dùng cặp này" ở Gợi ý cặp mã — `gift_rules.suggest_aliases`). Ghi chú như kế toán:
   "KD <tên gọi> lên đơn HĐ mua <SL> <tên gọn>[+ …] tặng <SL> <quà> (CT mua N tặng M)" (tên gọi ở `gift_cfg.nick`, tên gọn `gifts_core.note_name`).
   Đổi luật trên sheet: mặc định áp từ hôm nay; quản lý chọn "sửa nhầm" (`gift_rules.backdate`) để dòng mới thay dòng cũ cho mọi ngày.
 - **Bộ nhớ đệm báo cáo** `_RC`: 120 giây theo từng tài khoản; mọi thao tác ghi xoá bộ đệm. Kiểm tra số sau khi ghi thì thêm

@@ -3,7 +3,8 @@ Chỉ để theo dõi quà có tặng đúng sản phẩm không — không tín
 
 Dòng quà = invoice_details có sub_total = 0 và quantity > 0 (giá > 0 mà chiết khấu 100% vẫn là quà); dòng có tiền (sub_total > 0) = hàng mua.
 Nhóm chấm = một hoá đơn có quà, gộp thêm (đơn gộp của kế toán "HDa+HDb"):
-  * hoá đơn mà ghi chú KiotViet nhắc mã HĐ khác ("GỘP CÙNG HDx", "Gộp đơn kho B mã HDx", "Quà của HDx"…; đơn đã sửa thì lấy bản .01);
+  * hoá đơn mà ghi chú KiotViet nhắc mã HĐ khác ("GỘP CÙNG HDx", "Gộp đơn kho B mã HDx", "Quà của HDx"…; đơn đã sửa thì lấy bản .01),
+    trừ khi hai HĐ khác ngày và HĐ nào cũng có hàng mua lẫn quà riêng (hai đơn trọn vẹn — _own);
   * HĐ *chỉ có quà* của khách (không phải khách lẻ) + các HĐ cùng khách cùng ngày chỉ có hàng mua (không có quà riêng); khách không có HĐ
     như vậy thì gộp với mọi HĐ có tiền của khách ngày đó;
   * HĐ chỉ có hàng mua cách HĐ có quà gần nhất của cùng khách ≤ MERGE_MIN phút (đơn tách làm hai).
@@ -17,8 +18,9 @@ Chấm từng mã quà s (B = số mua từng mã đã trừ trả, G = số qu�
   3. Chặt: các lựa chọn cùng (mã mua, khối, nhóm A/B…) chia nhau số mua; một bộ quà (cùng "set") tính một lần.
      Một mã mua: Σ N·U ≤ B; nhiều mã mua: tìm cách chia (giới hạn số bước → Cần xem).
      Không chia được: khối đã xác nhận cách tặng → Tặng thừa, chưa xác nhận → Cần xem (+ block_todo).
-KM (cột KM của file theo dõi): mã quà ở tab HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → HÀNG TẶNG THEO CHƯƠNG TRÌNH, ở tab HÀNG TẶNG
-ĐỘC QUYỀN → HÀNG TẶNG ĐỘC QUYỀN; khách HÀNG MANG SANG VP → HÀNG MANG SANG VP; khách sếp mà ghi chú HĐ có chữ "tặng" → HÀNG TẶNG SẾP YÊU CẦU.
+KM (cột KM của file theo dõi, đúng chữ trong ô chọn của file — KM_VN): mã quà ở tab HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG →
+HÀNG TẶNG THEO CHƯƠNG TRINH, ở tab HÀNG TẶNG ĐỘC QUYỀN → HÀNG TẶNG ĐỘC QUYỀN; khách HÀNG MANG SANG VP → HÀNG MANG SANG VP; khách sếp
+(mã khách ở Cài đặt) mà ghi chú HĐ có chữ "tặng" → HÀNG TẶNG SẾP YÊU CẦU; không thuộc nhóm nào → để trống.
 check() / suggest() / summary() thuần (không đọc DB): check chạy cho từng nhóm mỗi lần mở trang nên phải nhanh.
 """
 import hashlib
@@ -33,27 +35,26 @@ from . import db, reports
 VERDICTS = ("over", "wrong", "ended", "none", "review", "ok")          # nặng → nhẹ
 VERDICT_VN = {"ok": "Đúng", "over": "Tặng thừa", "wrong": "Sai quà", "ended": "Hết chương trình",
               "none": "Chưa có chương trình", "review": "Cần xem"}
-KM_VN = {"hang": "HÀNG TẶNG THEO CHƯƠNG TRÌNH", "dq": "HÀNG TẶNG ĐỘC QUYỀN", "none": "CHƯA CÓ CHƯƠNG TRÌNH",
+# đúng từng chữ các giá trị của ô chọn KM trong file theo dõi (ô chọn chặn chữ khác: "THEO CHƯƠNG TRINH" không dấu là chữ của file);
+# "none" (không thuộc nhóm nào) để trống vì ô chọn không có mục "chưa có chương trình"
+KM_VN = {"hang": "HÀNG TẶNG THEO CHƯƠNG TRINH", "dq": "HÀNG TẶNG ĐỘC QUYỀN", "none": "",
          "vp": "HÀNG MANG SANG VP", "sep": "HÀNG TẶNG SẾP YÊU CẦU"}
 KM_ORDER = ("hang", "dq", "vp", "sep", "none")                        # hoà số lần: nhãn có chương trình trước
 SPECIAL_WHY = {"vp": "hàng mang sang VP — không theo chương trình", "sep": "sếp tặng khách — không theo chương trình"}
-# khách sếp khi chưa nhập mã khách ở Cài đặt: đúng tên tài khoản "Sếp" + tên thương hiệu công ty trên KiotViet (không phải mọi khách
-# tên bắt đầu bằng "Sếp", cũng không phải mọi khách có đuôi "Lybyn" — đó là cách đặt tên khách của sale)
-BOSS_NAMES = ("sep ly byn", "sep lybyn")
 _TANG = re.compile(r"\btang\b")
 
 
 def special(customer, cfg=None, desc=""):
     """Khách đặc biệt trên KiotViet: quà trên HĐ của khách này không theo chương trình và không tính lỗi.
     "vp" = hàng mang sang văn phòng: mã khách trong Cài đặt (vp) hoặc tên khách có "mang sang VP".
-    "sep" = sếp tặng khách: khách sếp (mã trong Cài đặt — sep — hoặc đúng tên BOSS_NAMES) *và* ghi chú hoá đơn (desc) có chữ "tặng"
-    (không phân biệt dấu). HĐ của khách sếp mà ghi chú không có "tặng" → None: chấm như khách thường (KM theo tab luật)."""
+    "sep" = sếp tặng khách: mã khách nằm trong danh sách "Mã khách sếp" ở Cài đặt (sep) *và* ghi chú hoá đơn (desc) có chữ "tặng"
+    (không phân biệt dấu). Chỉ theo mã khách — không đoán theo tên (khách tên "Sếp …" hay có đuôi tên sale không phải khách sếp).
+    HĐ của khách sếp mà ghi chú không có "tặng" → None: chấm như khách thường (KM theo tab luật)."""
     c, cfg = customer or {}, cfg or {}
     code, nm = _code(c.get("code")), _fold(c.get("name"))
     if (code and code in {_code(x) for x in cfg.get("vp") or ()}) or "mang sang vp" in nm:
         return "vp"
-    boss = (code and code in {_code(x) for x in cfg.get("sep") or ()}) or nm in BOSS_NAMES
-    if boss and _TANG.search(_fold(desc)):
+    if code and code in {_code(x) for x in cfg.get("sep") or ()} and _TANG.search(_fold(desc)):
         return "sep"
     return None
 
@@ -184,11 +185,20 @@ def psim(a, b):
     return len(A & B) / len(A | B)
 
 
+# từ chỉ loại hàng / màu (không phải tên hãng, tên dòng): hai tên chỉ chung các từ này thì không phải cùng dòng hàng
+# ("Gội Xả Hãng R Tím" và "Gội Xả Hãng B Màu Tím" chung "gội xả tím" nhưng khác hãng)
+_PGEN = set("""goi xa dau sua tam rua mat kem serum tinh chat duong da toc u xit khoang chong nang nuoc hoa son phan tay trang body
+lotion toner mask na gel bot thuc pham chuc vien uong hop qua tui combo tone nen cushion lam sach ve sinh dung dich phuc hoi tri mun
+ngua gay rung min mem muot sang cap am lan nach khu mui bong chai goi tuyp lo mini plus new hong xanh do tim vang nau den cam bac xam
+be kids""".split())
+
+
 def pfamily(a, b):
-    """Cùng dòng hàng (khác dung tích / mẫu vẫn tính): phần chung ≥ 60 % tập từ khoá nhỏ hơn và ≥ 2 từ."""
+    """Cùng dòng hàng (khác dung tích / mẫu vẫn tính): phần chung ≥ 60 % tập từ khoá nhỏ hơn, ≥ 2 từ, và có ít nhất một từ riêng
+    (tên hãng / tên dòng — không chỉ là loại hàng, màu như "gội xả tím")."""
     (A, _), (B, _) = (a if isinstance(a, tuple) else ptoks(a)), (b if isinstance(b, tuple) else ptoks(b))
     k = len(A & B)
-    return k >= 2 and k >= 0.6 * min(len(A), len(B))
+    return k >= 2 and k >= 0.6 * min(len(A), len(B)) and bool((A & B) - _PGEN)
 
 
 def _line1(text, n=80):
@@ -312,7 +322,7 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
         for r in db.rows(f"""SELECT i.id, i.code, i.purchase_date pd, i.status, COALESCE(i.branch_name,'') branch, {seller} seller,
                 i.customer_id cid, i.customer_code ccode, i.customer_name cname, i.total, COALESCE(i.description,'') descr
                 FROM invoices i WHERE i.id IN ({q})""", tuple(part)):
-            r.update(code=r["code"] or f"#{r['id']}", pd=r["pd"] or "", lines=[], rets=[], gift=False, paid=False)
+            r.update(code=r["code"] or f"#{r['id']}", pd=r["pd"] or "", lines=[], rets=[], gift=False, paid=False, has0=False)
             r["day"] = r["pd"][:10]
             inv[r["id"]] = r
         for d in db.rows(f"""SELECT d.invoice_id iid, d.product_code pc, d.product_name pn, d.quantity q, d.price, d.sub_total st,
@@ -327,6 +337,7 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
             d["ignored"] = d["is_gift"] and d["code"] in igs
             v["gift"] = v["gift"] or (d["is_gift"] and not d["ignored"])
             v["paid"] = v["paid"] or (d["st"] or 0) > 0
+            v["has0"] = v["has0"] or (is_gift_line(d["st"], d["q"]) and d["code"] not in igs)   # có quà riêng (kể cả HĐ ngoài khoảng ngày)
             v["lines"].append(d)
         # trả hàng của các hoá đơn này (trả sau ngày mua nên lọc theo ngày trả để dùng chỉ mục)
         for x in db.rows(f"""SELECT x.code rcode, x.invoice_id iid, x.return_date rd, rd.product_code pc, rd.product_name pn,
@@ -368,6 +379,12 @@ def _mins(pd):
         return 0
 
 
+def _own(a, b):
+    """Hai HĐ khác ngày mà mỗi HĐ đều có hàng mua và quà riêng: hai đơn trọn vẹn (VD đơn sửa .01 hôm sau ghi "gộp cùng" đơn hôm trước
+    đã tặng đủ) → không gộp theo ghi chú, để hàng mua của đơn trước không bị tính lại cho quà của đơn sau."""
+    return b is not None and a["day"] != b["day"] and a["paid"] and b["paid"] and a["has0"] and b["has0"]
+
+
 def _parts(inv, refs, by_code):
     """Gom hoá đơn thành nhóm chấm (mỗi nhóm có ít nhất một HĐ có quà), HĐ trong nhóm xếp theo giờ. Xem docstring đầu file."""
     root = {i: i for i in inv}
@@ -398,7 +415,7 @@ def _parts(inv, refs, by_code):
                 join(near[0][2], v["id"])
         for c in refs.get(v["id"], ()):             # ghi chú nhắc mã HĐ khác (mọi bản đang hiệu lực của chuỗi sửa)
             for o in by_code.get(c, ()):
-                if o != v["id"]:
+                if o != v["id"] and not _own(v, inv.get(o)):
                     join(o, v["id"])
     comp = defaultdict(list)
     for v in sorted(inv.values(), key=lambda v: (v["pd"], v["code"])):

@@ -55,7 +55,8 @@ VIEWS = {
     "hang_tang": ("/api/gifts/day", "Hàng tặng (tab Hàng tặng của trang Hàng hoá, mặc định hôm qua): dòng 0 đồng trên hoá đơn = quà tặng, CRM tra luật "
                   "file chính sách bán hàng. codes = mỗi mã quà một dòng như file theo dõi của kế toán: SL tặng (qty) / trả, KD lên đơn (sellers), "
                   "ghi chú như kế toán (note: KD <tên gọi> lên đơn HĐ mua … tặng … (CT mua N tặng M), chỉ hàng mua mà quà thuộc về), KM (km_text: "
-                  "HÀNG TẶNG THEO CHƯƠNG TRÌNH / ĐỘC QUYỀN / MANG SANG VP / SẾP YÊU CẦU), thuộc quà của hàng mua nào (for), kết quả "
+                  "HÀNG TẶNG THEO CHƯƠNG TRINH / ĐỘC QUYỀN / MANG SANG VP / SẾP YÊU CẦU — đúng chữ ô chọn của file, trống = không thuộc nhóm nào), "
+                  "thuộc quà của hàng mua nào (for), kết quả "
                   "(verdict_vn: Đúng / Tặng thừa / Sai quà / Hết chương trình / Chưa có chương trình / Cần xem; bad = số HĐ chưa đúng; remark = ghi chú "
                   "của CRM: tặng thừa bao nhiêu, file luật chưa có mã nào, khớp qua mã cũ); groups = từng nhóm hoá đơn (đơn gộp HDa+HDb), gifts = mỗi "
                   "mã quà một dòng: hàng mua, tối đa được tặng (max), thừa (over), lời giải (why); counts = số HĐ theo kết quả", ["from", "to", "sale"]),
@@ -366,13 +367,14 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   gần như luôn "giảm" — muốn nói về phần đuôi thì so tỉ trọng top 10 của từng kỳ.
 - Hàng tặng (tab trong trang Hàng hoá): chỉ để theo dõi quà có tặng đúng sản phẩm không, không tính thưởng / phạt. Dòng 0 đồng trên hoá đơn
   (thành tiền 0, kể cả chiết khấu 100%; hoá đơn Hoàn thành + Đang xử lý) = hàng tặng; quà khớp luật 2 tab của file chính sách bán hàng: tab
-  HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRÌNH", tab HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN"; khách
-  HÀNG MANG SANG VP → "HÀNG MANG SANG VP"; khách sếp mà ghi chú hoá đơn có chữ "tặng" → "HÀNG TẶNG SẾP YÊU CẦU"; không thấy ở đâu →
-  "CHƯA CÓ CHƯƠNG TRÌNH". Được tặng tối đa = Σ sàn(SL mua ÷ N) × M, các mã cùng tỉ lệ N:M cộng chung số mua; tab độc quyền mỗi quà một chương
+  HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRINH" (đúng chữ ô chọn của file, "TRINH" không dấu), tab
+  HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN"; khách HÀNG MANG SANG VP → "HÀNG MANG SANG VP"; khách sếp (mã khách ở Cài đặt Hàng tặng)
+  mà ghi chú hoá đơn có chữ "tặng" → "HÀNG TẶNG SẾP YÊU CẦU"; không thấy ở đâu → để trống (Chưa có chương trình). Được tặng tối đa = Σ sàn(SL mua ÷ N) × M, các mã cùng tỉ lệ N:M cộng chung số mua; tab độc quyền mỗi quà một chương
   trình riêng (tặng chồng); tab các hãng "A + B" là tặng kèm cả hai, xuống dòng / "/" / "hoặc" là chọn 1. File luật còn ghi mã cũ thì CRM dùng
   luật đó cho mã đang bán (mã tương đương). Quà của hàng khác → Cần xem (thường do file luật chưa có mã), dòng kế toán đã tắt → Sai quà. Hoá
   đơn có 2 mã quà ra 2 dòng; ghi chú chỉ ghi hàng mua mà quà thuộc về; đơn gộp theo ghi chú KiotViet ("GỘP CÙNG HDx") ghi "HDa+HDb"; đơn sửa .01
-  chấm theo luật ngày đơn gốc; hàng trả trừ vào số mua / số quà. KD lên đơn = tên gọi người bán (Cài đặt Hàng tặng). CRM tự đọc lại sheet mỗi
+  chấm theo luật ngày đơn gốc; hàng trả trừ vào số mua / số quà. KD lên đơn = tên gọi người bán (Cài đặt Hàng tặng). Quà ngoài chương trình ghi lý do trung tính
+  (tặng khách trải nghiệm, hàng tặng sự kiện…), không chép tên / số điện thoại / địa chỉ trong ghi chú KiotViet. CRM tự đọc lại sheet mỗi
   giờ (7h–21h); thay đổi trên sheet mặc định áp từ ngày đọc, quản lý chọn "sửa nhầm" để áp cho cả ngày trước.
 - Thưởng chiến dịch: CRM tự tính tiến độ thưởng từng khách theo hoá đơn KiotViet cho các chương trình của nhãn hàng; chương trình Nạ Krlab tính theo
   quà khách đăng ký (cột THƯỞNG): 6.600 set = 1 vé Hàn Quốc, 10.000 set = iPhone 18 Pro Max 512GB, 12.000 set = iPhone 18 Pro Max 1TB.

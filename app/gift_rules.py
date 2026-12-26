@@ -28,7 +28,7 @@ from . import gifts_core as gc
 log = logging.getLogger("gift_rules")
 
 DEF_CFG = {"statuses": [1, 3], "auto_min": 60, "tabs": {"hang": "", "dq": ""}, "ignore": [],
-           "vp": [], "sep": [],       # mã khách "hàng mang sang VP" / khách sếp (ngoài cách nhận theo tên khách)
+           "vp": [], "sep": [],       # mã khách "hàng mang sang VP" (ngoài tên khách có "mang sang VP") / mã khách sếp (chỉ theo mã)
            "nick": {}}                # tên người bán KiotViet → tên kế toán ghi trong ghi chú / cột KD lên đơn ("Sales X" → "X")
 SRCS = ("hang", "dq")
 SRC_VN = {"hang": "HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG", "dq": "HÀNG TẶNG ĐỘC QUYỀN"}
@@ -185,6 +185,9 @@ def cfg():
     return out
 
 
+_SALES = re.compile(r"^\s*sales\s+", re.I)       # tên gọi mặc định = tên KiotViet bỏ chữ "Sales " (như gifts._sn)
+
+
 def _nicks(v):
     """Tên gọi người bán trong ghi chú: {tên KiotViet: tên gọi} hoặc chữ nhiều dòng "Sales Nhân Viên A = NVA" → dict sạch (bỏ dòng hỏng)."""
     if isinstance(v, str):
@@ -243,8 +246,8 @@ def save_cfg(d):
     for k in ("vp", "sep"):
         if d.get(k) is not None:
             out[k] = _code_list(d[k])
-    if d.get("nick") is not None:
-        out["nick"] = _nicks(d["nick"])
+    if d.get("nick") is not None:               # dòng "tên KiotViet = tên mặc định" (chưa đổi) không lưu
+        out["nick"] = {a: b for a, b in _nicks(d["nick"]).items() if b != (_SALES.sub("", a).strip() or a)}
     db.set_meta("gift_cfg", json.dumps(out, ensure_ascii=False))
     return cfg()
 
@@ -1190,6 +1193,34 @@ def detect_aliases(rule_buys, prods, last, today, days=ALIAS_DAYS):
     return list(uniq.values())
 
 
+SUGGEST_MIN, SUGGEST_TOP = 0.6, 3
+
+
+def suggest_aliases(rule_buys, prods, last, sold, today, skip=(), days=ALIAS_DAYS):
+    """Hàm thuần. Gợi ý cặp mã cho quản lý bấm "Dùng cặp này" (không tự áp): mã hàng mua trong luật đã ngừng bán / lâu không bán ↔ mã
+    đang bán cùng nhóm hàng, chưa có trong file luật, tên giống ≥ SUGGEST_MIN (tên khác chữ nên không tự ghép được, VD "Curcumin" ↔
+    "Turmeric"); mỗi mã cũ tối đa SUGGEST_TOP gợi ý, giống nhiều trước. sold = {mã: SL bán có tiền ALIAS_DAYS ngày}; skip = cặp
+    (cũ, mới) đã áp / đã bỏ. → [{"old", "new", "old_name", "new_name", "score", "sold"}]."""
+    cutoff = (today - timedelta(days=days)).isoformat()
+    listed = {rb.get("code") for rb in rule_buys if rb.get("code")}
+    fresh = {c: gc.ptoks(p.get("name")) for c, p in prods.items()
+             if c not in listed and p.get("active", True) and (last.get(c) or "") >= cutoff}
+    skip, out, seen = set(map(tuple, skip)), [], set()
+    for rb in rule_buys:
+        o = rb.get("code") or ""
+        p = prods.get(o)
+        if not o or o in seen or p is None or (p.get("active", True) and (last.get(o) or "") >= cutoff):
+            continue
+        seen.add(o)
+        ot = gc.ptoks(p.get("name"))
+        sc = sorted(((gc.psim(ot, ft), c) for c, ft in fresh.items() if (o, c) not in skip and (c, o) not in skip
+                     and (not p.get("cat") or not prods[c].get("cat") or p["cat"] == prods[c]["cat"])), key=lambda x: (-x[0], x[1]))
+        for s, c in [x for x in sc if x[0] >= SUGGEST_MIN][:SUGGEST_TOP]:
+            out.append({"old": o, "new": c, "old_name": p.get("name") or rb.get("name") or "", "new_name": prods[c].get("name") or "",
+                        "score": round(s, 2), "sold": gc._n(sold.get(c, 0))})
+    return out
+
+
 def _alias_inputs():
     rb = [{"key": r["rkey"].split("|")[1], "code": r["buy_code"] or "", "name": r["buy_name"] or "",
            "brand": r["brand"] if r["src"] == "dq" else ""}
@@ -1198,10 +1229,14 @@ def _alias_inputs():
     for r in db.rows("SELECT code, name, is_active, category_name FROM products WHERE code IS NOT NULL AND code<>''"):
         prods[_nk(r["code"])] = {"name": r["name"] or "", "active": r["is_active"] is None or bool(r["is_active"]),
                                  "cat": r["category_name"] or ""}
-    last = {r["c"]: (r["d"] or "")[:10] for r in db.rows(
-        """SELECT UPPER(TRIM(d.product_code)) c, MAX(i.purchase_date) d FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
-           WHERE d.sub_total>0 AND i.status IN (1,3) GROUP BY 1""")}
-    return rb, prods, last
+    since = (work.now().date() - timedelta(days=ALIAS_DAYS)).isoformat()
+    last, sold = {}, {}
+    for r in db.rows("""SELECT UPPER(TRIM(d.product_code)) c, MAX(i.purchase_date) d,
+                               SUM(CASE WHEN i.purchase_date >= ? THEN d.quantity ELSE 0 END) q
+                        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+                        WHERE d.sub_total>0 AND i.status IN (1,3) GROUP BY 1""", (since,)):
+        last[r["c"]], sold[r["c"]] = (r["d"] or "")[:10], r["q"] or 0
+    return rb, prods, last, sold
 
 
 def aliases():
@@ -1211,7 +1246,7 @@ def aliases():
     hit = _ALIAS.get("v")
     if hit and hit[0] == k and hit[1] > time.monotonic():
         return hit[2]
-    rb, prods, last = _alias_inputs()
+    rb, prods, last, sold = _alias_inputs()
     A = alias_cfg()
     rej = {tuple(x) for x in A["reject"]}
     auto = [dict(x, auto=True) for x in detect_aliases(rb, prods, last, work.now().date()) if (x["old"], x["new"]) not in rej]
@@ -1222,8 +1257,10 @@ def aliases():
            for o, nw in A["add"] if (o, nw) not in have and (o, nw) not in rej]
     used = Counter(x["key"] for x in rb)
     pairs = [dict(x, rules=used.get(x["old"], 0)) for x in auto + man]
+    skip = rej | {(x["old"], x["new"]) for x in pairs}
     out = {"pairs": pairs, "rejected": [{"old": o, "new": nw, "old_name": (prods.get(o) or {}).get("name") or names.get(o, ""),
-                                         "new_name": (prods.get(nw) or {}).get("name") or ""} for o, nw in A["reject"]]}
+                                         "new_name": (prods.get(nw) or {}).get("name") or ""} for o, nw in A["reject"]],
+           "suggest": [dict(x, rules=used.get(x["old"], 0)) for x in suggest_aliases(rb, prods, last, sold, work.now().date(), skip)]}
     _ALIAS["v"] = (k, time.monotonic() + _ALIAS_TTL, out)
     return out
 
@@ -1238,8 +1275,15 @@ def set_alias(old, new, action, by=""):
         raise HTTPException(400, "Nhập mã cũ trong file luật và mã đang bán (hai mã khác nhau)")
     if action not in ("add", "reject", "restore"):
         raise HTTPException(400, "Thao tác không hợp lệ")
-    if action == "add" and not db.one("SELECT 1 x FROM products WHERE UPPER(TRIM(code))=?", (n,)):
-        raise HTTPException(400, f"Không thấy mã {n} trên KiotViet")
+    if action == "add":
+        listed = {_nk(r["buy_code"]) for r in db.rows("SELECT buy_code FROM gift_rules WHERE state IN ('on','manual') AND valid_to IS NULL")}
+        listed |= {r["rkey"].split("|")[1] for r in db.rows("SELECT rkey FROM gift_rules WHERE COALESCE(buy_code,'')='' AND valid_to IS NULL")}
+        if o not in listed and n in listed and not o.startswith("ten:"):
+            o, n = n, o                             # nhập ngược hai ô: mã có trong file luật là "mã cũ"
+        if o not in listed:
+            raise HTTPException(400, f"Mã {o} không có ở cột mã hàng mua của file luật (luật đang chạy) — ô đầu là mã trong file luật")
+        if not db.one("SELECT 1 x FROM products WHERE UPPER(TRIM(code))=?", (n,)):
+            raise HTTPException(400, f"Không thấy mã {n} trên KiotViet")
     A = alias_cfg()
     pair = [o, n]
     A["add"] = [x for x in A["add"] if x != pair]

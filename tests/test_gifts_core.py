@@ -44,7 +44,7 @@ def test_mot_ma_mua_51_tang_17():
     assert r["verdict"] == "ok" and V(r) == {"QUA1": ("ok", 17, 0)}
     assert r["explain"] == "17 Quà QUA1: tối đa 17 (51 Hàng SPA ÷ 3)"
     q = r["gifts"][0]
-    assert (q["km"], q["km_vn"], q["verdict_vn"], q["rules"]) == ("hang", "HÀNG TẶNG THEO CHƯƠNG TRÌNH", "Đúng", [rs["active"][0]["id"]])
+    assert (q["km"], q["km_vn"], q["verdict_vn"], q["rules"]) == ("hang", "HÀNG TẶNG THEO CHƯƠNG TRINH", "Đúng", [rs["active"][0]["id"]])
     r = gc.check(G({"SPA": 51}, {"QUA1": 18}), rs)
     assert r["verdict"] == "over" and r["verdict_vn"] == "Tặng thừa" and V(r) == {"QUA1": ("over", 17, 1)}
     assert r["explain"].endswith("→ thừa 1")
@@ -173,13 +173,13 @@ def test_qua_cua_hang_khac_la_can_xem_dong_da_tat_moi_la_sai_qua():
     assert "QUA2" in r["explain"] and "file luật chưa có hàng nào của HĐ này cho quà này — quà đang đi với: Kem B" in r["explain"]
     assert (r["gifts"][1]["km"], r["gifts"][1]["rules"], r["gifts"][1]["ties"]) == ("hang", [rs["active"][1]["id"]], [])
     # hàng đã mua cùng dòng với hàng trong luật (khác dung tích): tạm tính theo dòng đó, ghi rõ mã có thể thiếu
-    rs = rules(R("SPB", "QUA2", 2, buy_name="Kem Dưỡng Trắng Da Hãng Q 50ml"))
+    rs = rules(R("SPB", "QUA2", 2, buy_name="Kem Dưỡng Trắng Da Lunara 50ml"))
     g = G({"SPX": 4}, {"QUA2": 2})
-    g["buys"]["SPX"]["name"] = "Kem Dưỡng Trắng Da Hãng Q 200ml (20H/TH) XVAT"
+    g["buys"]["SPX"]["name"] = "Kem Dưỡng Trắng Da Lunara 200ml (20H/TH) XVAT"
     x = gc.check(g, rs)["gifts"][0]
     assert (x["verdict"], x["max"], [m["code"] for m in x["missing"]], [(t["buy"], t["n"], t["via"]) for t in x["ties"]]) == (
         "review", 2, ["SPX"], [("SPX", 2, "like")])
-    assert x["why"].startswith("file luật chưa có Kem Dưỡng Trắng Da Hãng Q 200ml (20H/TH) XVAT (SPX) cho quà này — ")
+    assert x["why"].startswith("file luật chưa có Kem Dưỡng Trắng Da Lunara 200ml (20H/TH) XVAT (SPX) cho quà này — ")
     # dòng kế toán đã tắt cho hàng này (VD cốc cũ với Tinh Nghệ) → Sai quà
     off = R("TN", "COCCU", 1, block="dq:nghe", src="dq", state="off", buy_name="Tinh Nghệ", note="Tặng cốc mới k tặng cốc cũ")
     r = gc.check(G({"TN": 4}, {"COCCU": 4}), rules(off, R("TN2", "COCCU", 1, block="dq:nghe", src="dq")))
@@ -195,7 +195,7 @@ def test_het_chuong_trinh_va_chua_co_chuong_trinh():
     assert r["verdict"] == "ended"
     r = gc.check(G({"SPA": 9}, {"QUA1": 3}), rules(R("SPB", "QUA9", 3)))
     assert r["verdict"] == "none" and r["gifts"][0]["why"] == "không có chương trình cho hàng đã mua"
-    assert r["gifts"][0]["km_vn"] == "CHƯA CÓ CHƯƠNG TRÌNH"
+    assert r["gifts"][0]["km_vn"] == ""                        # ô chọn KM của file không có mục "chưa có chương trình": để trống
     r = gc.check(G({"SPA": 9}, {"QUA1": 3}), rules(R("SPA", "QUA1", 3, state="not_started")))
     assert r["verdict"] == "none" and "chưa chạy" in r["gifts"][0]["why"]
     r = gc.check(G({}, {"QUA1": 3}), rules())
@@ -451,6 +451,24 @@ def test_gop_don_theo_ghi_chu_kiotviet_va_don_tach(client):
     assert next(x for x in gc.load_groups(D, D) if x["key"] == "i:HD100")["invoices"][1]["desc"] == "Gộp đơn kho B mã HD100"
 
 
+def test_gop_theo_ghi_chu_khong_gop_hai_don_tron_ven_khac_ngay(client):
+    """Ghi chú "GỘP CÙNG HDx" giữa hai HĐ khác ngày mà HĐ nào cũng có hàng mua lẫn quà riêng (VD đơn sửa .01 hôm sau ghi gộp cùng đơn hôm
+    trước đã tặng đủ): không gộp — hàng mua của đơn trước không bị tính lại, quà của đơn sau ở đúng ngày của nó. Cùng ngày thì vẫn gộp;
+    HĐ chỉ có quà ghi "Quà của HDx" (HDx hôm trước, chỉ có hàng mua) vẫn gộp."""
+    with db.cursor() as con:
+        _inv(con, 1, "HD200", "2026-12-15 11:00:00", [("SPA", 10, 1_000_000), ("QUA1", 2, 0)], cid=6)
+        _inv(con, 2, "HD201", "2026-12-15 11:04:00", [("SPA", 14, 1_400_000), ("QUB", 24, 0)], cid=6)
+        _inv(con, 3, "HD202.01", "2026-12-20 10:38:00", [("SPB", 50, 5_000_000), ("BONG", 10, 0)], cid=6)
+        _inv(con, 4, "HD204", "2026-12-18 09:00:00", [("SPA", 6, 600_000)], cid=7)
+        _inv(con, 5, "HD203", "2026-12-20 09:00:00", [("QUA1", 3, 0)], cid=7)
+        con.execute("UPDATE invoices SET description='GỘP CÙNG HD200' WHERE id IN (2, 3)")
+        con.execute("UPDATE invoices SET description='Quà của HD204' WHERE id=5")
+    gs = {g["key"]: (g["day"], [i["code"] for i in g["invoices"]], sorted(g["buys"])) for g in gc.load_groups(D, D)}
+    assert gs == {"i:HD202": (D, ["HD202.01"], ["SPB"]), "i:HD203": (D, ["HD204", "HD203"], ["SPA"])}
+    gs = {g["key"]: (g["day"], [i["code"] for i in g["invoices"]]) for g in gc.load_groups("2026-12-15", D)}
+    assert gs == {"i:HD200": ("2026-12-15", ["HD200", "HD201"]), "i:HD202": (D, ["HD202.01"]), "i:HD203": (D, ["HD204", "HD203"])}
+
+
 def test_don_sua_chi_tinh_ban_moi_va_cham_theo_ngay_don_goc(client):
     with db.cursor() as con:
         _inv(con, 1, "HD020", "2026-12-18 14:00:00", [("SPA", 9, 900_000), ("QUA1", 3, 0)], status=2)     # đơn gốc bị sửa → huỷ
@@ -516,7 +534,7 @@ def test_so_ban_va_tong_hop_theo_ma(client):
     s = gc.summary(gs, res, tot, act)
     q, = s["gifts"]
     assert (q["code"], q["qty"], q["returned"], q["net"], q["invoices"], q["cost"], q["unit_cost"]) == ("QUA1", 5, 1, 4, 2, 60000, 15000)
-    assert (q["group"], q["brand"], q["km"], q["km_vn"], q["bad"]) == ("Quà tặng", "Hãng Q", "hang", "HÀNG TẶNG THEO CHƯƠNG TRÌNH", 1)
+    assert (q["group"], q["brand"], q["km"], q["km_vn"], q["bad"]) == ("Quà tặng", "Hãng Q", "hang", "HÀNG TẶNG THEO CHƯƠNG TRINH", 1)
     assert (q["km_all"], q["verdict"], q["verdict_vn"], q["verdicts"]) == (["hang"], "over", "Tặng thừa", {"ok": 1, "over": 1})
     b, = s["buys"]
     assert (b["code"], b["qty"], b["invoices"], b["with_gift"], b["programs"]) == ("SPA", 17, 3, 2, ["Mua 3 tặng 1 Túi quà"])
@@ -529,7 +547,7 @@ def test_tong_hop_nhan_km_nhieu_tab_va_ket_qua_nang_nhat():
     res = [gc.check(g, rs) for g in gs]
     assert [r["gifts"][0]["km"] for r in res] == ["dq", "hang", "hang"]     # HĐ không mua hàng nào của quà: KM theo tab có mã quà
     q, = gc.summary(gs, res, {}, [])["gifts"]
-    assert (q["km"], q["km_vn"], q["km_all"]) == ("hang", "HÀNG TẶNG THEO CHƯƠNG TRÌNH", ["hang", "dq"])
+    assert (q["km"], q["km_vn"], q["km_all"]) == ("hang", "HÀNG TẶNG THEO CHƯƠNG TRINH", ["hang", "dq"])
     assert (q["verdict"], q["verdict_vn"], q["bad"], q["qty"]) == ("review", "Cần xem", 1, 4)
     gs += [G({"SPB": 1}, {"QUA1": 1}), G({"SPB": 1}, {"QUA1": 1})]
     q, = gc.summary(gs, [gc.check(g, rs) for g in gs], {}, [])["gifts"]
@@ -540,16 +558,15 @@ def test_tong_hop_nhan_km_nhieu_tab_va_ket_qua_nang_nhat():
 # khách đặc biệt + HĐ chỉ có quà (BA 25/12): hàng mang sang VP / sếp tặng khách ghi nhãn riêng, không tính lỗi
 # ---------------------------------------------------------------------------
 def test_khach_hang_mang_sang_vp_va_sep_tang():
-    """HÀNG MANG SANG VP: theo tên khách hoặc mã nhập ở Cài đặt. Khách sếp (mã ở Cài đặt / đúng tên tài khoản sếp): chỉ "HÀNG TẶNG SẾP YÊU
-    CẦU" khi ghi chú hoá đơn có chữ "tặng" (không phân biệt dấu); không có thì chấm như khách thường. Khách khác tên bắt đầu bằng "Sếp"
-    hay có đuôi "Lybyn" (cách sale đặt tên khách) không phải khách sếp."""
+    """HÀNG MANG SANG VP: theo tên khách hoặc mã nhập ở Cài đặt. Khách sếp: *chỉ theo mã khách* ở Cài đặt (không đoán theo tên), chỉ
+    "HÀNG TẶNG SẾP YÊU CẦU" khi ghi chú hoá đơn có chữ "tặng" (không phân biệt dấu); không có thì chấm như khách thường. Khách tên bắt đầu
+    bằng "Sếp" hay có đuôi tên sale (cách sale đặt tên khách) không phải khách sếp. Tên đều là giả."""
     rs = rules(R("SPA", "QUA1", 3))
-    cfg = {"vp": ["kh9003"], "sep": ["kh9004"]}               # mã khách nhập ở Cài đặt (không phân biệt hoa thường)
-    boss = gc.BOSS_NAMES[0].title()
+    cfg = {"vp": ["kh9003"], "sep": ["kh9004", "kh9005"]}     # mã khách nhập ở Cài đặt (không phân biệt hoa thường)
     for cust, desc, km, lab in (({"code": "KH9001", "name": "HÀNG MANG SANG VP"}, "", "vp", "HÀNG MANG SANG VP"),
                                 ({"code": "KH9003", "name": "Khách 3"}, "", "vp", "HÀNG MANG SANG VP"),
                                 ({"code": "KH9004", "name": "Khách 4"}, "Sếp gửi TẶNG chị khách trải nghiệm", "sep", "HÀNG TẶNG SẾP YÊU CẦU"),
-                                ({"code": "KH9005", "name": boss}, "gui tang khach", "sep", "HÀNG TẶNG SẾP YÊU CẦU")):
+                                ({"code": "kh9005", "name": "Tài khoản giả"}, "gui tang khach", "sep", "HÀNG TẶNG SẾP YÊU CẦU")):
         g = dict(G({}, {"QUA1": 5, "QUA9": 2}), customer=cust, invoices=[{"code": "HD1", "desc": desc}])
         r = gc.check(g, rs, cfg)
         assert r["verdict"] == "ok" and {x["code"]: (x["km"], x["km_vn"], x["verdict"]) for x in r["gifts"]} == {
@@ -558,9 +575,11 @@ def test_khach_hang_mang_sang_vp_va_sep_tang():
     # khách sếp mà ghi chú không có chữ "tặng": như khách thường — KM theo tab có mã quà, HĐ chỉ có quà là Chưa có CT
     r = gc.check(dict(G({}, {"QUA1": 5, "QUA9": 2}), customer={"code": "KH9004"}, invoices=[{"code": "HD2", "desc": "giao trước 10h"}]), rs, cfg)
     assert [(x["code"], x["km"], x["verdict"]) for x in r["gifts"]] == [("QUA1", "hang", "none"), ("QUA9", "none", "none")]
-    for c in ({"name": "Sếp Nam"}, {"name": "Khách sếp lớn"}, {"name": "Chị Lan - My Lybyn"}, {"name": "Sếp"}):
-        assert gc.special(c, cfg, "sếp tặng") is None
-    assert gc.special({"name": boss}, {}, "Tặng khách") == "sep" and gc.special({"name": boss}, {}, "") is None
+    for c in ({"name": "Sếp Giả Định"}, {"code": "KH9999", "name": "Sếp Giả Định"}, {"name": "Khách sếp lớn"}, {"name": "Chị A - NVA Hãng"},
+              {"name": "Sếp"}):
+        assert gc.special(c, cfg, "sếp tặng") is None                 # không có mã trong danh sách khách sếp → khách thường
+    assert gc.special({"code": "KH9004"}, cfg, "Tặng khách") == "sep" and gc.special({"code": "KH9004"}, cfg, "") is None
+    assert gc.special({"code": "KH9004", "name": "Sếp Giả Định"}, {}, "Tặng khách") is None and not hasattr(gc, "BOSS_NAMES")
 
 
 def test_hd_chi_co_qua_cua_khach_thuong_la_chua_co_chuong_trinh():
@@ -600,13 +619,18 @@ def test_ten_hang_kiotviet_ghi_mua_n_tang_m():
 def test_tang_thua_chi_khi_luat_ro_rang_it_hon():
     """1 chai 500ml (luật mua 1 tặng 1) + 1 chai 960ml cùng dòng mà file luật chưa ghi, tặng 2: Cần xem (file luật chưa có …), không
     phải Tặng thừa; HĐ không có hàng cùng dòng → Tặng thừa."""
-    rs = rules(R("G500", "CHUN", 1, buy_name="Gội Xả Hãng B Màu Đỏ 500ml VAT (30C/TH)"))
+    rs = rules(R("G500", "CHUN", 1, buy_name="Gội Xả Zenva Màu Đỏ 500ml VAT (30C/TH)"))
     g = G({"G500": 1, "G960": 1}, {"CHUN": 2})
-    g["buys"]["G960"]["name"] = "Gội Xả Hãng B Màu Đỏ 960ml VAT (20C/TH)"
+    g["buys"]["G960"]["name"] = "Gội Xả Zenva Màu Đỏ 960ml VAT (20C/TH)"
     x = gc.check(g, rs)["gifts"][0]
     assert (x["verdict"], x["over"], [m["code"] for m in x["missing"]]) == ("review", 0, ["G960"]) and "nếu có thì đủ" in x["why"]
     g["buys"]["G960"]["name"] = "Sữa Tắm Khác 500ml"
     assert V(gc.check(g, rs)) == {"CHUN": ("over", 1, 1)}
+    # dầu gội hãng khác cùng màu ("Gội Xả … Màu Đỏ" chỉ chung loại hàng + màu) không phải cùng dòng: vẫn Tặng thừa, không gợi ý sai mã
+    for other in ("Gội Xả Rovan Màu Đỏ 960ml VAT", "Gội Xả Rovan Đỏ 500ml MẪU MỚI"):
+        g["buys"]["G960"]["name"] = other
+        x = gc.check(g, rs)["gifts"][0]
+        assert (x["verdict"], x["over"], x["missing"]) == ("over", 1, []), other
 
 
 def test_ma_tuong_duong_ca_hai_chieu_moi_ngay():
@@ -642,4 +666,6 @@ def test_ten_gon_nhu_ke_toan():
         assert gc.note_name(kiot) == ghi
     assert gc.psim("Serum HA B5 Plus Exosome Hãng X (30/Thùng)", "Serum Exosome HAB5 Plus Hãng X Mẫu Mới 100ml (40H/TH) (D)") == 1.0
     assert gc.psim("Gội Xả Hãng B Màu Đỏ 500ml", "Gội Xả Hãng B Màu Đỏ 960ml") == 0.0             # khác dung tích: hàng khác
-    assert gc.pfamily("Gội Xả Hãng B Màu Đỏ 500ml", "Gội Xả Hãng B Màu Đỏ 960ml")
+    assert gc.pfamily("Gội Xả Zenva Màu Đỏ 500ml", "Gội Xả Zenva Màu Đỏ 960ml")
+    assert not gc.pfamily("Gội Xả Rovan Tím 500ml MẪU MỚI", "Gội Xả Zenva Màu Tím 500ml")       # khác hãng: chỉ chung "gội xả tím"
+    assert not gc.pfamily("Gội Xả Rovan Truffle Màu Xanh 450ml", "Gội Xả Zenva Màu Xanh 500ml")

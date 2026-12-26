@@ -413,6 +413,23 @@ def test_do_ma_tuong_duong_ham_thuan():
     assert not [x for x in gr.detect_aliases(rb, P, last | {"NEW1B": "2026-12-20", "NEW1C": "2026-12-20"}, date(2026, 12, 26)) if x["old"] == "OLD1"]
 
 
+def test_goi_y_cap_ma_khi_ten_khac_chu():
+    """Mã trong luật lâu không bán ↔ mã đang bán cùng nhóm hàng, tên gần giống nhưng khác chữ ("Curcumin" ↔ "Turmeric"): chỉ gợi ý (quản
+    lý bấm "Dùng cặp này"), không tự áp; bỏ cặp đã áp / đã bỏ, khác nhóm hàng, tên xa; mã còn bán thì không gợi ý. Tên đều là giả."""
+    from datetime import date
+    P = {"OLDN": {"name": "Viên Nghệ Lunara Curcumin 365 Premium Mẫu Mới (Loại 1 tép)", "active": True, "cat": "TPCN"},
+         "NEWN": {"name": "Viên Nghệ Lunara Turmeric 365 Premium Mẫu Mới (32T/Hộp)(VAT)", "active": True, "cat": "TPCN"},
+         "SAME": {"name": "Viên Nghệ Lunara Curcumin 365 Premium (40H/T)", "active": True, "cat": "TPCN"},
+         "KHAC": {"name": "Kem Lunara 50ml", "active": True, "cat": "TPCN"},
+         "XCAT": {"name": "Viên Nghệ Lunara Turmeric 365 Premium", "active": True, "cat": "SERUM"}}
+    last = {c: "2026-12-20" for c in P} | {"OLDN": "2026-09-01"}
+    rb = [{"key": "OLDN", "code": "OLDN", "name": "", "brand": ""}]
+    S = gr.suggest_aliases(rb, P, last, {"NEWN": 4863}, date(2026, 12, 26), skip={("OLDN", "SAME")})
+    assert [(x["old"], x["new"], x["sold"]) for x in S] == [("OLDN", "NEWN", 4863)] and 0.6 <= S[0]["score"] < 0.95
+    assert gr.suggest_aliases(rb, P, last | {"OLDN": "2026-12-20"}, {}, date(2026, 12, 26)) == []       # còn bán: không phải mã cũ
+    assert {(p["old"], p["new"]) for p in gr.detect_aliases(rb, P, last, date(2026, 12, 26))} == {("OLDN", "SAME")}   # tự ghép chỉ cùng tên
+
+
 def test_ma_tuong_duong_tren_du_lieu_va_quan_ly_sua_cap(sheet):
     """Cặp tự dò từ luật + KiotViet; quản lý bỏ cặp sai / dùng lại / thêm cặp tay (meta gift_alias, sao lưu cùng cài đặt)."""
     with db.cursor() as con:
@@ -438,7 +455,8 @@ def test_ma_tuong_duong_tren_du_lieu_va_quan_ly_sua_cap(sheet):
     assert [p["new"] for p in gr.aliases()["pairs"]] == ["SRNEW"]
     gr.set_alias("KEMA", "kemb", "add", by="KT")                          # cặp tay
     assert {(p["old"], p["new"], p["how"]) for p in gr.aliases()["pairs"]} == {("SROLD", "SRNEW", "ma_cu"), ("KEMA", "KEMB", "tay")}
-    for bad in (("KEMA", "KEMA", "add"), ("", "KEMB", "add"), ("KEMA", "KHONGCO", "add"), ("KEMA", "KEMB", "xoa")):
+    for bad in (("KEMA", "KEMA", "add"), ("", "KEMB", "add"), ("KEMA", "KHONGCO", "add"), ("KEMA", "KEMB", "xoa"),
+                ("KEMB", "SRNEW", "add")):                                     # không mã nào ở cột mã hàng mua của file luật
         with pytest.raises(HTTPException):
             gr.set_alias(*bad)
 
