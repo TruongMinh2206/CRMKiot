@@ -426,12 +426,12 @@ def _hide(raw, M, full):
 def _inv_edits(results, outs, M):
     """Sửa tay dòng Theo hoá đơn: ô đã sửa thay giá trị CRM; KM / kết quả ghi cả vào kết quả chấm (gifts_core.summary đọc từ đó cho bảng
     Theo mã hàng); kết quả đổi tay thì bỏ ý "tặng thừa… / cần xem vì…" của CRM (giữ ý khớp mã cũ, theo tên hàng); tính lại kết quả và
-    ghi chú của nhóm."""
+    ghi chú của nhóm. crm_verdict = kết quả CRM của nhóm trước khi sửa (lời giải explain / why vẫn là cách CRM tính — giao diện ghi "CRM tính:")."""
     E = {k: r for k, r in M["inv"].items() if r["data"] and not r["hidden"]}
     if not E:
         return
     for res, go in zip(results, outs):
-        hit = False
+        hit, crm, crm_vn = False, res["verdict"], res["verdict_vn"]
         for x in go["gifts"]:
             r = E.get(x["mkey"])
             if r is None:
@@ -456,7 +456,8 @@ def _inv_edits(results, outs, M):
         if hit:
             res["verdict"] = min((y["verdict"] for y in res["gifts"]), key=gc._RANK.get, default="ok")
             res["verdict_vn"] = gc.VERDICT_VN[res["verdict"]]
-            go.update(verdict=res["verdict"], verdict_vn=res["verdict_vn"], note="\n".join(x["note"] for x in go["gifts"]))
+            go.update(verdict=res["verdict"], verdict_vn=res["verdict_vn"], note="\n".join(x["note"] for x in go["gifts"]),
+                      crm_verdict=crm, crm_verdict_vn=crm_vn)
 
 
 def _code_info(codes, raw, outs):
@@ -842,7 +843,7 @@ def _manual_do(user, b):
         if act == "reset":
             gift_manual.reset(kind, rk, who)
             return {"ok": True}
-        data = gift_manual.clean(kind, b.get("data")) if act == "save" else {}     # kiểm dữ liệu trước khi tính lại cả ngày
+        sent = gift_manual.clean(kind, b.get("data")) if act == "save" else {}     # kiểm kiểu / chữ ô chọn trước khi tính lại cả ngày
         hit = _find(user, kind, day, key)
         if hit is None:
             if act == "hide" and gift_manual.is_hidden(kind, rk):
@@ -853,8 +854,11 @@ def _manual_do(user, b):
         fday = day if kind == "code" else fday
         if act == "hide":
             return {"ok": True, "id": gift_manual.hide(kind, rk, fday, orig, why, who)}
-        data = {k: v for k, v in data.items() if not gift_manual.same(k, v, orig.get(k))}
-        return {"ok": True, "id": gift_manual.save(kind, rk, fday, data, orig, why, who)}
+        mv = gift_manual.moved(kind, sent, b.get("base"), row)       # ô vừa đổi mà CRM đã tính lại khác lúc mở cửa sổ: không đè bằng số cũ
+        if mv:
+            raise HTTPException(409, f"CRM vừa tính lại dòng này khi đang sửa ({gift_manual.moved_text(mv)}) — chưa lưu, sửa lại trên số mới.")
+        data, then = gift_manual.merge(kind, rk, sent, orig)        # chỉ đổi ô gửi lên; giới hạn độ dài chỉ kiểm ô vừa đổi khác CRM
+        return {"ok": True, "id": gift_manual.save(kind, rk, fday, data, then, why, who)}
     if act in ("add", "update"):
         day, data = _mday(b.get("day")), gift_manual.clean_add(b.get("data"))
         if act == "add":
@@ -875,7 +879,8 @@ def _manual_do(user, b):
 @router.post("/manual")
 async def gifts_manual(request: Request, user=Depends(current_user)):
     """Sửa tay / thêm tay / ẩn dòng của bảng kết quả (gift_manual) — kế toán / BGĐ / quản trị (quản lý dữ liệu). Body {action, …}:
-      save   {kind: code | inv, day, key, data: {qty (chỉ code), sellers, note, km, verdict}, reason} — chỉ lưu ô khác CRM tự điền;
+      save   {kind: code | inv, day, key, data: {ô vừa đổi: qty (chỉ code), sellers, note, km, verdict}, base: {các ô đó lúc mở cửa sổ},
+              reason} — chỉ đổi ô gửi lên (ô không gửi giữ bản sửa cũ), chỉ lưu ô khác CRM tự điền; CRM đã tính lại khác base → 409;
       reset  {kind, day, key} — "Trả về CRM tự điền"; hide {kind, day, key, reason} — "Không phải quà"; unhide {id};
       add    {day, data: {code, qty, sellers, inv, note, km, verdict}, reason}; update {id, day, data, reason}; delete {id}.
     key: code = mã quà (cột Mã hàng), inv = mkey của dòng Theo hoá đơn. KM đúng chữ ô chọn KM của file theo dõi (gifts_core.KM_VN)."""
@@ -967,6 +972,12 @@ def _mark(r):
     return ""
 
 
+def _why(x):
+    """Cột "Lời giải": cách CRM tính; kết quả đã sửa tay → "CRM tính: …" (không lẫn với kết quả kế toán đã sửa ở cột Kết quả CRM)."""
+    w = x.get("why") or ""
+    return f"CRM tính: {w}" if w and "verdict" in ((x.get("manual") or {}).get("fields") or ()) else w
+
+
 def _ret_in(frm, to, codes, statuses):
     """Cột "SL Trả" như báo cáo hàng hoá KiotViet: số quà (dòng trả giá 0) khách trả trong khoảng ngày *theo ngày trả*, mọi hoá đơn
     (kể cả quà tặng từ trước khoảng ngày) — khác số "đã trừ trả" trên trang (trả của chính các hoá đơn đang xem)."""
@@ -1011,7 +1022,7 @@ def gifts_export(from_d: str = Query(None, alias="from"), to_d: str = Query(None
             det.append({"day": _dmy(go["day"]), "time": go["time"], "inv": "+".join(x["line_invoices"]),
                         "branch": go["branch"], "seller": ", ".join(x["sellers"]) or go["seller"], "cust": cust, "buys": buys,
                         "code": x["code"], "name": x["name"], "qty": x["sold"], "ret": x["returned"], "max": x["max"],
-                        "km": x["km_vn"], "verdict": x["verdict_vn"], "remark": (x["remark"] + _mark(x)).lstrip(" ·"), "why": x["why"],
+                        "km": x["km_vn"], "verdict": x["verdict_vn"], "remark": (x["remark"] + _mark(x)).lstrip(" ·"), "why": _why(x),
                         "note": x["note"]})
     for r in d["codes"]:                            # dòng thêm tay (có / không có số hoá đơn)
         a = r.get("added")

@@ -250,6 +250,12 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   tay — chỉ khi xem mọi hoá đơn, mọi chi nhánh (sửa dòng mã hàng là số của cả ngày; đang lọc sale / chi nhánh thì giữ số CRM tự tính của phần
   đang lọc, cờ `manual_full_only`); sửa dòng hoá đơn và ẩn dòng áp ở mọi phạm vi. Khoảng nhiều ngày: mã có ngày đã sửa = cộng từng ngày (mỗi
   ngày theo bản sửa của ngày đó); dòng thêm tay chỉ vào khoảng có ngày của nó. Excel: dòng thêm tay SL Trả = 0 và có ở sheet Chi tiết hoá đơn.
+  Lưu ✎ (`gift_manual.merge`): giao diện chỉ gửi ô vừa đổi so với lúc mở cửa sổ (ô không gửi giữ bản sửa cũ — kèm giá trị CRM lúc sửa ô đó,
+  nên "xem lại" vẫn đúng); gửi kèm `base` = giá trị các ô đó lúc mở, CRM đã tính lại khác (đồng bộ thêm hoá đơn, nhóm gộp khác, người khác vừa
+  sửa) → 409, giao diện mở lại dòng với số mới (giữ các ô khác đã sửa). Giới hạn độ dài chỉ kiểm ô vừa đổi khác CRM, nới theo chữ CRM tự điền
+  của chính dòng (`gift_manual.limits`: dòng mã quà cả ngày / thêm tay 20.000 ký tự, 50 tên; dòng hoá đơn 2.000 ký tự, 10 tên) — ngày đông
+  đơn vẫn sửa được. Nhóm có quà sửa tay kết quả: `crm_verdict` = kết quả CRM trước khi sửa; chi tiết hoá đơn tô hộp lời giải theo kết quả
+  CRM, ghi "CRM tính:" và dòng ai sửa thành gì (Excel cột Lời giải cũng ghi "CRM tính:").
 - **Bộ nhớ đệm báo cáo** `_RC`: 120 giây theo từng tài khoản; mọi thao tác ghi xoá bộ đệm. Kiểm tra số sau khi ghi thì thêm
   `?_=timestamp`.
 - **Đánh giá Phát triển / Ổn định / Cần chú ý ở Tổng quan** (`dash.team_eval`, `dash.sale_eval`, `dash.work_eval` — hàm thuần, ghi nguyên văn ở mục

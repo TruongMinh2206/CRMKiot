@@ -8,8 +8,8 @@ import openpyxl
 
 from app import backup, db
 from conftest import add_user, login
-from test_gifts_api import COLS, D, NOTE_QUA1, REMARK_QUA1, _nut_doc_lai, _role, by, ready, sheet
-from test_gifts_ui import NGAY, NODE, chay
+from test_gifts_api import COLS, D, NOTE_QUA1, REMARK_QUA1, L, _nut_doc_lai, _role, by, inv, ready, sheet
+from test_gifts_ui import NGAY, NODE, SRC, chay, khoi
 
 FIXTURES = (ready, sheet, _nut_doc_lai)          # fixture dùng chung của test_gifts_api (nạp vào module này để pytest thấy)
 D9 = "2026-12-09"
@@ -110,6 +110,8 @@ def test_sua_mot_hoa_don_dong_ma_hang_tinh_lai(client, admin, ready):
         "ok", "Đúng", "ok", "Đúng", "sep", "HÀNG TẶNG SẾP YÊU CẦU", "")                   # bỏ ý "tặng thừa 1 Ủ A" của CRM
     m = x["manual"]
     assert (m["fields"], m["orig"]["verdict"], m["orig"]["km"], m["why"], m["by"]) == (["km", "verdict"], "over", "hang", "sếp duyệt tặng thêm", "Quản trị")
+    assert (g["crm_verdict"], g["crm_verdict_vn"]) == ("over", "Tặng thừa") and "thừa 1" in g["explain"]   # lời giải vẫn là cách CRM tính
+    assert "crm_verdict" not in by(d["groups"], "key")["i:HD001"]
     assert d["counts"] == {"over": 0, "wrong": 0, "ended": 0, "none": 1, "review": 1, "ok": 3, "total": 5}
     a = by(d["codes"])["QUA1"]                                                              # ok (HD001) + ok (HD002 sửa tay) + cần xem (HD003)
     assert (a["verdict"], a["bad"], a["km_all"], a["km_text"], a["inv_manual"], a["remark"]) == (
@@ -119,6 +121,8 @@ def test_sua_mot_hoa_don_dong_ma_hang_tinh_lai(client, admin, ready):
     assert R["QUA1"][0]["Kết quả CRM"] == f"Cần xem (1/3 HĐ) — {REMARK_QUA1[2]} · sửa tay"
     h = next(e for e in det if e["Hoá đơn"] == "HD002")
     assert (h["KM"], h["Kết quả CRM"], h["Ghi chú CRM"]) == ("HÀNG TẶNG SẾP YÊU CẦU", "Đúng", "sửa tay: sếp duyệt tặng thêm")
+    assert h["Lời giải"].startswith("CRM tính: ") and "thừa 1" in h["Lời giải"]                  # không lẫn với kết quả đã sửa
+    assert not (next(e for e in det if e["Hoá đơn"] == "HD001")["Lời giải"] or "").startswith("CRM tính")
     # sale chỉ xem hoá đơn của mình vẫn thấy bản sửa (sửa theo từng hoá đơn áp ở mọi phạm vi)
     add_user("gfm.sale.a", role="sale", sale_name="Sale A")
     s = day(login(client, "gfm.sale.a"))
@@ -261,6 +265,88 @@ def test_crm_tinh_lai_khac_luc_sua_thi_bao_xem_lai(admin, ready):
 
 
 # ---------------------------------------------------------------------------
+# Ngày đông đơn: ghi chú dòng mã quà mỗi HĐ một dòng (dài hơn 2.000 ký tự), KD = mọi người bán (hơn 10 tên) — ô không đổi không bị chặn
+# ---------------------------------------------------------------------------
+def test_ngay_dong_don_sua_dong_ma_hang_khong_bi_chan_do_dai(admin, ready):
+    with db.cursor() as con:                                       # thêm 30 HĐ cùng tặng QUA1, 12 người bán giả
+        for i in range(30):
+            inv(con, 100 + i, f"HD{100 + i}", f"{D} 12:{i:02d}:00", [L("SPA1", 1, 100_000), L("QUA1", 1)], cid=100 + i,
+                seller=f"Sale N{i % 12 + 1:02d}")
+    a = by(day(admin)["codes"])["QUA1"]
+    assert a["qty"] == 38 and len(a["note"]) > 2000 and len(a["sellers"]) == 14
+    crm = {"qty": 38, "sellers": a["sellers"], "note": a["note"], "km": "HÀNG TẶNG THEO CHƯƠNG TRINH", "verdict": a["verdict"]}
+    # gửi đủ các ô như lúc điền sẵn, chỉ đổi SL: ô trùng CRM tự điền bỏ trước khi kiểm độ dài
+    r = post(admin, action="save", kind="code", day=D, key="QUA1", data={**crm, "qty": 37})
+    assert r.status_code == 200, r.text
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"qty": 37}
+    # chỉ gửi ô vừa đổi (KM): data chỉ thêm KM, giữ bản sửa SL đã có
+    r = post(admin, action="save", kind="code", day=D, key="QUA1", data={"km": "HÀNG TẶNG ĐỘC QUYỀN"}, base={"km": a["km_text"]})
+    assert r.status_code == 200, r.text
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"qty": 37, "km": "dq"}
+    # sửa một dòng của ghi chú dài, thêm một tên: giới hạn nới theo chữ CRM tự điền của chính dòng
+    note = a["note"].replace("lên đơn HD129 ", "lên đơn HD129 (đơn gộp) ")
+    r = post(admin, action="save", kind="code", day=D, key="QUA1", data={"note": note, "sellers": a["sellers"] + ["Kế toán Thử"]})
+    assert r.status_code == 200, r.text
+    b = by(day(admin)["codes"])["QUA1"]
+    assert (b["qty"], b["km"], b["note"], b["sellers"][-1], b["manual"]["fields"]) == (37, "dq", note, "Kế toán Thử", ["qty", "sellers", "note", "km"])
+    R, _ = xl(admin)
+    assert (R["QUA1"][0]["SL Bán"], R["QUA1"][0]["KM"], R["QUA1"][0]["Ghi chú"]) == (37, "HÀNG TẶNG ĐỘC QUYỀN", note)
+    # ô vừa đổi vẫn có giới hạn
+    for d, msg in (({"note": "x" * 20001}, "Ghi chú dài quá 20.000 ký tự"), ({"sellers": a["sellers"] + ["x" * 61]}, "dài quá 60 ký tự"),
+                   ({"sellers": [f"Sale M{i}" for i in range(51)]}, "KD lên đơn tối đa 50 tên")):
+        r = post(admin, action="save", kind="code", day=D, key="QUA1", data=d)
+        assert r.status_code == 400 and msg in r.json()["detail"], (d, r.text)
+
+
+# ---------------------------------------------------------------------------
+# Trang mở lâu: Lưu chỉ gửi ô vừa đổi (+ base = giá trị lúc mở cửa sổ) — không đè số CRM vừa tính lại bằng số cũ
+# ---------------------------------------------------------------------------
+def test_luu_chi_o_vua_doi_khong_de_so_crm_vua_tinh_lai(admin, ready):
+    a = by(day(admin)["codes"])["QUA1"]                                    # trang mở lúc QUA1 còn 8 quà
+    assert (a["qty"], a["sellers"]) == (8, ["Sale B", "Sale A"])
+    with db.cursor() as con:                                               # đồng bộ thêm HD060: 2 quà, người bán Sale C
+        inv(con, 60, "HD060", f"{D} 17:30:00", [L("SPA1", 2, 200_000), L("QUA1", 2)], cid=60, seller="Sale C")
+    r = post(admin, action="save", kind="code", day=D, key="QUA1", reason="hàng độc quyền", data={"km": "HÀNG TẶNG ĐỘC QUYỀN"},
+             base={"km": a["km_text"]})                                     # chỉ đổi KM
+    assert r.status_code == 200, r.text
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"km": "dq"}
+    b = by(day(admin)["codes"])["QUA1"]
+    assert (b["qty"], b["sellers"], b["km"], b["manual"]["fields"], b["manual"]["stale"]) == (10, ["Sale B", "Sale A", "Sale C"], "dq", ["km"], False)
+    assert b["note"].endswith("\n- Sale C lên đơn HD060 mua 2 Gội A1 tặng 2 Ủ A (CT mua 1 tặng 1)")
+    R, _ = xl(admin)
+    assert (R["QUA1"][0]["SL Bán"], R["QUA1"][0]["KD lên đơn"], R["QUA1"][0]["KM"]) == (10, "Sale B, Sale A, Sale C", "HÀNG TẶNG ĐỘC QUYỀN")
+    # đổi SL trên số lúc mở (8) mà CRM đã tính lại 10 → 409, không lưu
+    r = post(admin, action="save", kind="code", day=D, key="QUA1", data={"qty": 7}, base={"qty": 8})
+    assert r.status_code == 409 and r.json()["detail"].startswith("CRM vừa tính lại dòng này") and "SL tặng 8 → 10" in r.json()["detail"]
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"km": "dq"}
+    # mở lại dòng (base 10) rồi sửa: giữ bản sửa KM đã có
+    assert post(admin, action="save", kind="code", day=D, key="QUA1", data={"qty": 9}, base={"qty": 10}).status_code == 200
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"km": "dq", "qty": 9}
+    # CRM lại tính khác (thêm HD061): lưu ô khác thì ô SL vẫn giữ giá trị CRM lúc sửa SL → vẫn báo "xem lại"
+    with db.cursor() as con:
+        inv(con, 61, "HD061", f"{D} 18:00:00", [L("SPA1", 1, 100_000), L("QUA1", 1)], cid=61, seller="Sale C")
+    assert by(day(admin)["codes"])["QUA1"]["manual"]["stale"] is True
+    assert post(admin, action="save", kind="code", day=D, key="QUA1", data={"verdict": "ok"}, base={"verdict": "over"}).status_code == 200
+    m = by(day(admin)["codes"])["QUA1"]["manual"]
+    assert (m["fields"], m["stale"], m["then"]["qty"], m["orig"]["qty"]) == (["qty", "km", "verdict"], True, 10, 11)
+
+
+def test_luu_chi_o_vua_doi_dong_hoa_don(admin, ready):
+    x = by(day(admin)["groups"], "key")["i:HD002"]["gifts"][0]              # trang mở lúc nhóm chỉ có HD002
+    with db.cursor() as con:                                               # thêm HĐ chỉ có quà cùng khách → gộp vào nhóm: ghi chú / KD đổi
+        inv(con, 9, "HD009", f"{D} 17:00:00", [L("QUA1", 1)], cid=2, seller="Sale B")
+    r = post(admin, action="save", kind="inv", day=D, key=x["mkey"], data={"km": "HÀNG TẶNG SẾP YÊU CẦU"}, base={"km": x["km"]})
+    assert r.status_code == 200, r.text
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"km": "sep"}
+    y = by(day(admin)["groups"], "key")["i:HD002"]["gifts"][0]
+    assert (y["km"], y["sellers"], y["note"]) == (
+        "sep", ["Sale A", "Sale B"], "Sale A, Sale B lên đơn HD002+HD009 mua 2 Gội A1 tặng 4 Ủ A (CT mua 1 tặng 1)")
+    r = post(admin, action="save", kind="inv", day=D, key=x["mkey"], data={"note": "ghi chú tay"}, base={"note": x["note"]})
+    assert r.status_code == 409 and "Ghi chú đã đổi" in r.json()["detail"]
+    assert json.loads(db.one("SELECT data FROM gift_manual")["data"]) == {"km": "sep"}
+
+
+# ---------------------------------------------------------------------------
 # Khoảng nhiều ngày: mỗi ngày theo bản sửa của ngày đó
 # ---------------------------------------------------------------------------
 def test_khoang_nhieu_ngay_ap_dung_ngay_cua_dong(admin, ready):
@@ -326,7 +412,9 @@ def test_kiem_du_lieu_vao(admin, ready):
     add = {"action": "add", "day": D}
     bad = [{**base, "data": {"km": "HÀNG TẶNG THEO CHƯƠNG TRÌNH"}},        # có dấu: ô chọn của file là "TRINH"
            {**base, "data": {"km": "hàng tặng độc quyền"}}, {**base, "data": {"qty": -1}}, {**base, "data": {"qty": "abc"}},
-           {**base, "data": {"qty": True}}, {**base, "data": {"verdict": "Sai"}}, {**base, "data": {"note": "x" * 2001}},
+           {**base, "data": {"qty": True}}, {**base, "data": {"verdict": "Sai"}}, {**base, "data": {"note": "x" * 20001}},   # dòng cả ngày
+           {**base, "kind": "inv", "key": "HD002|QUA1", "data": {"note": "x" * 3000}},                                   # dòng một hoá đơn
+           {**base, "data": {"sellers": [f"Sale {i}" for i in range(51)]}}, {**base, "data": {"note": "x" * 500_001}},
            {**base, "data": "x"}, {**base, "day": "10/12/2026", "data": {"qty": 1}}, {**base, "day": "2026-12-12", "data": {"qty": 1}},
            {**base, "kind": "x"}, {**base, "action": "x"}, {**base, "key": ""}, {**base, "kind": "inv", "key": "HD002", "data": {"note": "x"}},
            {**base, "kind": "inv", "key": "HD002|QUA1", "data": {"qty": 2}}, {**base, "data": {"sellers": ["x" * 61]}},
@@ -393,6 +481,50 @@ R.loc=gfmTag({code:'QUA1',manual_full_only:true,inv_manual:2},'code');R.km=[gfmK
     assert ">2 HĐ sửa tay<" in r["loc"] and ">có sửa tay<" in r["loc"]
     assert '<option value="dq" selected>HÀNG TẶNG ĐỘC QUYỀN</option>' in r["km"][0] and '<option value="none">(để trống)</option>' in r["km"][0]
     assert r["km"][1].startswith('<option value="*" selected>CRM tự chọn theo file luật</option>') and " selected" not in r["km"][1][60:]
+
+
+@NODE
+def test_giao_dien_chi_gui_o_da_doi_muc_an_va_loi_giai(tmp_path):
+    r = chay(NGAY + """
+const I={qty:'8',sellers:'Sale A\\nSale B',note:'ghi chú',km:'hang',verdict:'over',why:''};
+R.km=gfmDiff(I,{...I,km:'dq'},'code');R.giu=gfmDiff(I,{...I,km:'*'},'code');R.khong=gfmDiff(I,{...I,why:'lý do'},'code');
+R.nhieu=gfmDiff(I,{...I,qty:'7',sellers:'Sale C',note:'',km:'none',verdict:'ok'},'code');R.hd=gfmDiff(I,{...I,qty:'7',verdict:'ok'},'inv');
+R.base=[gfmBase(d.codes[1],'code'),gfmBase(d.groups[1].gifts[0],'inv'),gfmBase(null,'inv')];
+R.same=[gfmSame('qty','8',8),gfmSame('sellers',['Sale A','Sale B'],'Sale A, Sale B'),gfmSame('note','a  \\r\\nb\\n','a\\nb'),gfmSame('km','hang','dq'),gfmSame('qty',8,10)];
+R.nt=gfmNt(' a \\r\\n b  \\n\\n');
+const H={hidden:[{id:5,kind:'code',key:'QZ9',day:'2026-12-24',code:'QZ9',name:'Quà Z',qty:1,invoices:['HD5'],by:'Kế toán A',at:'',why:''}]};
+R.mo=gfmHidBox(H,true,true);R.gap=gfmHidBox(H,true,false);
+const g={key:'i:HD2',verdict:'ok',crm_verdict:'over',gifts:[{code:'QUA2',short:'Cọ giả',verdict:'ok',manual:{fields:['verdict','km'],orig:{verdict:'over'},why:'sếp duyệt',by:'Kế toán A',at:'2026-12-25T09:00'}},
+  {code:'QUA3',verdict:'none',manual:{fields:['note'],orig:{verdict:'none'}}}]};
+R.vl=gfmVLine(g);R.ved=g.gifts.map(gfmVEd);R.vl0=gfmVLine(d.groups[0]);
+R.cv=[gfmCrmV(g),gfmCrmV(d.groups[1]),gfmCrmV({verdict:'ok',gifts:[{verdict:'ok',manual:{fields:['verdict'],orig:{verdict:'ok'}}}]})];""", tmp_path)
+    # chỉ ô đã đổi so với lúc mở cửa sổ; KM "giữ nguyên" (nhiều nhãn) không gửi; dòng hoá đơn không có SL
+    assert r["km"] == {"km": "HÀNG TẶNG ĐỘC QUYỀN"} and r["giu"] == {} and r["khong"] == {}
+    assert r["nhieu"] == {"qty": "7", "sellers": ["Sale C"], "note": "", "km": "", "verdict": "ok"} and r["hd"] == {"verdict": "ok"}
+    b = r["base"]                                                    # base = giá trị dòng lúc mở (dòng mã hàng: KM theo chữ km_text)
+    assert (b[0]["qty"], b[0]["sellers"], b[0]["km"], b[0]["verdict"]) == (5, ["Sale C", "Sale B"], "HÀNG TẶNG THEO CHƯƠNG TRINH, HÀNG TẶNG ĐỘC QUYỀN", "over")
+    assert b[0]["note"].startswith("- KD Sale C lên đơn HD2+HD3.01")
+    assert (b[1]["qty"], b[1]["sellers"], b[1]["km"], b[1]["verdict"]) == (4, ["Sale C"], "hang", "over")
+    assert b[2] == {"sellers": [], "note": "", "km": "none", "verdict": "ok"}
+    assert r["same"] == [True, True, True, False, False] and r["nt"] == "a\n b"
+    # mục "Dòng đã ẩn": vẽ lại bảng giữ trạng thái mở (nhớ qua ontoggle)
+    assert '<details class="wkhow gfmhid" open ontoggle="state.gfmHidOpen=this.open">' in r["mo"]
+    assert '<details class="wkhow gfmhid" ontoggle="state.gfmHidOpen=this.open">' in r["gap"]
+    # chi tiết hoá đơn đã sửa kết quả: hộp lời giải theo kết quả CRM + dòng ai sửa thành gì
+    assert r["vl"] == '<div class="gfbox good">Sửa tay kết quả Cọ giả: Tặng thừa → Đúng — sếp duyệt · Kế toán A lúc 25/12 09:00</div>'
+    assert r["ved"] == [True, False] and r["vl0"] == "" and r["cv"] == ["over", "over", "ok"]
+
+
+def test_noi_day_sua_tay():
+    assert ".gftbl td.gfmc,.gftbl th.gfmc{position:sticky;right:0}" in SRC        # cột ✎ ghim mép phải khung bảng (màn 1366 vẫn thấy)
+    s = khoi("async function gfmSave(", "async function gfmReset(")
+    assert "gfmDiff(I,F,E.kind)" in s and "body:{action:'save',kind:E.kind,day:E.day,key:E.key,data,base," in s and "/^CRM vừa tính lại/" in s
+    e = khoi("async function gfmEdit(", "async function gfmSave(")
+    assert "state.gfmE.init=gfmRead(kind)" in e and "gfmSame(k,(again.base||{})[k],B[k])" in e
+    assert "gfmHidBox(d,mgr,!!state.gfmHidOpen)" in SRC
+    o = khoi("function gfOpen(", "function gfCopyNote(")
+    assert "GF_V[gfmCrmV(g)]" in o and "${mv?'CRM tính: ':''}${esc(g.explain)}" in o and "${gfmVLine(g)}" in o
+    assert "${x.why&&gfmVEd(x)?'CRM tính: ':''}" in o
 
 
 def gfrow_old(s):

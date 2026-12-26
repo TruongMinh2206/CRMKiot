@@ -62,7 +62,8 @@ VIEWS = {
                   "mã quà một dòng: hàng mua, tối đa được tặng (max), thừa (over), lời giải (why); counts = số HĐ theo kết quả. Số trả về ĐÃ GỒM "
                   "sửa tay của kế toán: dòng có manual = đã sửa tay (by ai sửa, at lúc nào, why lý do, fields các ô đã sửa, orig giá trị CRM tự "
                   "điền), dòng codes có added = dòng thêm tay (quà CRM không thấy trên hoá đơn), inv_manual = số hoá đơn đã sửa ở bảng Theo hoá "
-                  "đơn; hidden = các dòng kế toán đã ẩn (CRM nhận nhầm là quà, không tính); manual_full = false khi đang lọc sale / chi nhánh "
+                  "đơn; nhóm có quà sửa tay kết quả có crm_verdict = kết quả CRM trước khi sửa (why / explain vẫn là cách CRM tính, không phải "
+                  "kết quả đã sửa); hidden = các dòng kế toán đã ẩn (CRM nhận nhầm là quà, không tính); manual_full = false khi đang lọc sale / chi nhánh "
                   "(khi đó dòng mã hàng là số CRM tự tính của phần đang lọc, chưa áp sửa tay cả ngày)", ["from", "to", "sale"]),
     "luat_hang_tang": ("/api/gifts/rules", "Luật hàng tặng CRM đọc từ file HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG (src hang = tab HÀNG TẶNG CHƯƠNG TRÌNH "
                        "KHUYẾN MÃI CÁC HÃNG, dq = tab HÀNG TẶNG ĐỘC QUYỀN): mỗi dòng mã hàng mua → mã quà, mua n tặng m, state (on đang chạy, manual "

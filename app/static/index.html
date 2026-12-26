@@ -1174,6 +1174,7 @@ td.ovk-why{white-space:normal;min-width:180px}
 .gfmeta #gf_syncres:empty{display:none}.gftbl tr.gfhit td{background:var(--brand-2)}
 .tag.gfkm{font-size:12px;padding:1px 7px;white-space:normal;display:inline-block;max-width:132px;line-height:1.35;vertical-align:1px}.gftbl td.gfkmc{min-width:118px}
 @media (max-width:1500px){.gftbl td.gfnote{min-width:250px;max-width:440px}.gftbl td.name{min-width:120px}.gftbl td.gfres{min-width:140px}.gftbl th,.gftbl td{padding-left:8px;padding-right:8px}.gftbl th{white-space:normal}}   /* màn 1366–1440: cột Kết quả không bị đẩy ra ngoài */
+@media (max-width:1440px){.gftbl td.gfnote{min-width:200px}}   /* có thêm cột ✎ (ghim phải): Ghi chú hẹp lại để cột Kết quả ít bị che ở màn 1366 */
 .gfbox{margin:10px 0;padding:9px 12px;border-radius:var(--r-md);background:var(--surface-2);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .gfbox.bad{background:var(--bad-2);color:var(--bad-ink)}.gfbox.warn{background:var(--warn-2);color:var(--warn-ink)}.gfbox.good{background:var(--good-2);color:var(--good-ink)}.gfbox.info{background:var(--brand-2);color:var(--brand)}
 .gfbox .btn{white-space:nowrap}.gfh{margin:14px 0 6px;font-size:15px}
@@ -1186,6 +1187,9 @@ td.ovk-why{white-space:normal;min-width:180px}
 .gfmtag.add{background:var(--good-2);color:var(--good-ink);cursor:help}.gfmtag.inv{background:var(--surface-2);color:var(--text-2);font-weight:500;cursor:help}
 .gftbl td.gfmed{box-shadow:inset 3px 0 0 var(--warn)}.gftbl td.gfmc,.gftbl th.gfmc{min-width:0;width:1%;white-space:nowrap;padding-left:4px;padding-right:6px}
 .gftbl tr.gfmadd td{background:var(--good-2)}.gftbl tr.gfmadd:not(.gfr) td{cursor:default}.btn.gfmb{min-width:34px;font-size:15px}.gfmaddb{flex:0 0 auto}.gfmnote{margin:0 0 8px}
+/* cột ✎ ghim mép phải khung bảng: màn 1366 bảng rộng hơn khung vẫn thấy nút, không phải cuộn ngang (nền đặc để chữ cột khác trượt bên dưới) */
+.gftbl td.gfmc,.gftbl th.gfmc{position:sticky;right:0}.gftbl th.gfmc{z-index:3}.gftbl td.gfmc{z-index:1;background:var(--bg);box-shadow:inset 1px 0 0 var(--border)}
+.gftbl tr:hover td.gfmc{background:var(--surface-2)}.gftbl tr.gfhit td.gfmc{background:var(--brand-2)}.gftbl tr.gfmadd td.gfmc{background:var(--good-2)}
 /* dấu ✎: chữ mặc định trên Windows vẽ ký tự này thành hình con nhện → ép phông có hình bút chì (máy khác vẫn rơi về phông hệ thống) */
 .gfmb,.gfmi{font-family:"Segoe UI Emoji","Apple Symbols","Noto Sans Symbols 2",sans-serif;font-weight:400}
 .gfmhid{margin-top:12px}.gfmhid>summary .muted{font-weight:400}
@@ -5735,15 +5739,34 @@ function gfmTag(r,kind,multi){r=r||{};const a=r.added,m=r.manual,t=[];
   if(kind!=='inv'&&+r.inv_manual)t.push(`<span class="gfmtag inv" title="${esc(`${r.inv_manual} hoá đơn đã sửa tay ở bảng Theo hoá đơn — số của dòng này đã tính theo bản sửa`)}">${fmt(r.inv_manual)} HĐ sửa tay</span>`);
   if(r.manual_full_only)t.push('<span class="gfmtag inv" title="Dòng này có sửa tay cả ngày ở bảng xem mọi hoá đơn, mọi chi nhánh — đang lọc nên hiện số CRM tự tính của phần đang lọc">có sửa tay</span>');
   return t.length?`<span class="gfl">${t.join(' ')}</span>`:''}
-// mục gập "Dòng đã ẩn (N)" cuối bảng: dòng CRM nhận nhầm là quà (cả ngày / một hoá đơn) — quản lý bấm Bỏ ẩn
-function gfmHidBox(d,mgr){const H=gfArr((d||{}).hidden);if(!H.length)return '';
-  return `<details class="wkhow gfmhid"><summary>Dòng đã ẩn (${fmt(H.length)}) <span class="small muted">— CRM nhận nhầm là quà: không hiện ở bảng, không vào Excel</span></summary><div class="tablewrap"><table class="gftbl"><thead><tr><th>Ngày</th><th>Mã hàng</th><th>Tên hàng</th><th class="r">SL</th><th>Hoá đơn</th><th>Ẩn bởi</th><th>Lý do</th>${mgr?'<th></th>':''}</tr></thead><tbody>`+
+// mục gập "Dòng đã ẩn (N)" cuối bảng: dòng CRM nhận nhầm là quà (cả ngày / một hoá đơn) — quản lý bấm Bỏ ẩn.
+// open = đang mở (state.gfmHidOpen, nhớ qua ontoggle): vẽ lại bảng sau Bỏ ẩn / gõ ô tìm không gập mục lại
+function gfmHidBox(d,mgr,open){const H=gfArr((d||{}).hidden);if(!H.length)return '';
+  return `<details class="wkhow gfmhid"${open?' open':''} ontoggle="state.gfmHidOpen=this.open"><summary>Dòng đã ẩn (${fmt(H.length)}) <span class="small muted">— CRM nhận nhầm là quà: không hiện ở bảng, không vào Excel</span></summary><div class="tablewrap"><table class="gftbl"><thead><tr><th>Ngày</th><th>Mã hàng</th><th>Tên hàng</th><th class="r">SL</th><th>Hoá đơn</th><th>Ẩn bởi</th><th>Lý do</th>${mgr?'<th></th>':''}</tr></thead><tbody>`+
     H.map(h=>`<tr><td class="small">${esc(dmy(h.day||'').slice(0,5))}</td><td class="muted">${esc(h.code||'')}</td><td class="name">${esc(h.name||'')}<span class="gfl small muted">${h.kind==='inv'?'một hoá đơn':'cả ngày, mọi hoá đơn'}</span></td><td class="r">${hv(h.qty||0)}</td>`+
       `<td class="small">${esc(gfArr(h.invoices).join(', ')||'–')}${h.customer?`<span class="gfl muted">${esc(h.customer)}</span>`:''}</td><td class="small">${esc(h.by||'')}${h.at?`<span class="gfl muted">${esc(gfAt(h.at))}</span>`:''}</td><td class="small">${esc(h.why||'')}</td>`+
       `${mgr?`<td><button class="btn small" data-i="${esc(h.id)}" onclick="evRun(this,()=>gfmUnhide(+this.dataset.i))">Bỏ ẩn</button></td>`:''}</tr>`).join('')+'</tbody></table></div></details>'}
 // ô chọn KM (đúng chữ ô chọn của file theo dõi; keep = mục đầu "giữ nguyên" / "CRM tự chọn") và ô chọn kết quả
 const gfmKmSel=(cur,keep)=>(keep?`<option value="*" selected>${esc(keep)}</option>`:'')+GFM_KM.map(k=>`<option value="${k}"${!keep&&k===cur?' selected':''}>${esc(GF_KM[k]||'(để trống)')}</option>`).join('');
 const gfmVSel=v=>GFM_V.map(k=>`<option value="${k}"${k===v?' selected':''}>${esc(GF_VN[k])}</option>`).join('');
+// ✎ Lưu chỉ gửi ô người dùng vừa đổi (ô khác máy chủ giữ nguyên — không đè số CRM vừa tính lại bằng số lúc mở trang) + base = giá trị các ô đó
+// lúc mở cửa sổ (máy chủ thấy CRM đã tính lại khác base → 409, mở lại dòng với số mới). I / F = giá trị đọc từ các ô lúc mở / lúc Lưu (gfmRead)
+const gfmNt=s=>String(s??'').normalize('NFC').replace(/\r\n?/g,'\n').split('\n').map(x=>x.replace(/\s+$/,'')).join('\n').trim();   // như gift_manual._text(lines)
+const gfmBase=(r,kind)=>{r=r||{};return {qty:r.qty,sellers:gfArr(r.sellers),note:String(r.note??''),km:kind==='code'?String(r.km_text??r.km_vn??''):String(r.km||'none'),verdict:r.verdict||'ok'}};
+const gfmSame=(k,a,b)=>k==='qty'?Math.abs((+a||0)-(+b||0))<1e-9:k==='sellers'?gfmNames(a).join('\n')===gfmNames(b).join('\n'):k==='note'?gfmNt(a)===gfmNt(b):String(a??'')===String(b??'');
+function gfmDiff(I,F,kind){I=I||{};F=F||{};const d={};
+  if(kind==='code'&&F.qty!==I.qty)d.qty=F.qty;
+  if(F.sellers!==I.sellers)d.sellers=F.sellers?String(F.sellers).split('\n'):[];
+  if(F.note!==I.note)d.note=F.note;
+  if(F.km!==I.km&&F.km!=='*')d.km=GF_KM[F.km]??'';
+  if(F.verdict!==I.verdict)d.verdict=F.verdict;
+  return d}
+// chi tiết hoá đơn: quà đã sửa tay kết quả — lời giải (explain / why) vẫn là cách CRM tính → hộp lời giải tô theo kết quả CRM, ghi "CRM tính:",
+// rồi một dòng ai sửa kết quả thành gì
+const gfmVEd=x=>{const m=(x||{}).manual||{};return gfArr(m.fields).includes('verdict')&&(m.orig||{}).verdict!==x.verdict};
+const gfmCrmV=g=>gfArr((g||{}).gifts).some(gfmVEd)?(g.crm_verdict||g.verdict):(g||{}).verdict;
+function gfmVLine(g){const L=gfArr((g||{}).gifts).filter(gfmVEd);if(!L.length)return '';
+  return `<div class="gfbox ${(GF_V[g.verdict]||['info'])[0]}">${L.map(x=>{const m=x.manual||{};return esc(`Sửa tay kết quả ${x.short||x.name||x.code||''}: ${GF_VN[(m.orig||{}).verdict]||'?'} → ${GF_VN[x.verdict]||x.verdict_vn||''}${m.why?' — '+m.why:''}${m.by?' · '+m.by:''}${m.at?' lúc '+gfAt(m.at):''}`)}).join('\n')}</div>`}
 // ----- Luật tặng: lọc / gom khối / sửa nhóm quà -----
 const gfWarn=r=>Array.isArray(r.warn)?r.warn:[];
 const gfRClosed=r=>r.active===false||!!r.valid_to;   // đã xoá khỏi file luật (hoặc luật cũ đã hết): chỉ để xem, không sửa
@@ -5856,7 +5879,7 @@ function gfDraw(){const S=gfState(),d=state.gfD,el=$('#gf_body');if(!d||!el)retu
     `<div class="tablewrap"><table class="gftbl" id="gf_tc"><thead><tr><th>Nhóm hàng</th><th>Mã hàng</th><th>Tên hàng</th><th>Thương hiệu</th><th class="r" title="Số lượng tặng trên hoá đơn (cột SL Bán của file KiotViet)">SL tặng</th><th class="r">SL trả</th><th>KD lên đơn</th><th>Ghi chú</th><th>KM</th><th>Kết quả</th>${cm?'<th class="gfmc" aria-label="Sửa dòng"></th>':''}</tr></thead><tbody>${L.slice(0,S.lim).map(r=>gfCodeRow(r,cm,multi)).join('')}</tbody></table></div>${more}`}
   const addb=!inv&&cm?`<button class="btn small gfmaddb" onclick="gfmAdd(0)" title="Thêm dòng quà CRM không thấy trên hoá đơn KiotViet — có trong bảng và Excel như dòng CRM tự điền">＋ Thêm dòng</button>`:'';
   const hint=!inv&&mgr&&!cm?'<p class="small muted gfmnote">Đang lọc theo sale / chi nhánh: bảng Theo mã hàng hiện số của phần đang lọc, chưa sửa / thêm dòng được — bỏ lọc (xem mọi hoá đơn, mọi chi nhánh) để sửa dòng của cả ngày. Bảng Theo hoá đơn vẫn sửa được.</p>':'';
-  el.innerHTML=`<div class="row gfbar">${chips}${cf}${addb}</div>${hint}${body}${gfmHidBox(d,mgr)}<details class="wkhow"><summary>CRM đọc hàng tặng thế nào</summary><ul>
+  el.innerHTML=`<div class="row gfbar">${chips}${cf}${addb}</div>${hint}${body}${gfmHidBox(d,mgr,!!state.gfmHidOpen)}<details class="wkhow"><summary>CRM đọc hàng tặng thế nào</summary><ul>
     <li><b>Hàng tặng</b> = dòng hàng thành tiền 0 đồng trên hoá đơn KiotViet (không tính hoá đơn đã huỷ). Hoá đơn chỉ có quà được gộp với hoá đơn cùng khách trong ngày; đơn sửa (.01) tra luật theo ngày đơn gốc.</li>
     <li><b>KM</b> (đúng chữ ô chọn KM của file theo dõi): mã quà ở tab HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → HÀNG TẶNG THEO CHƯƠNG TRINH; ở tab HÀNG TẶNG ĐỘC QUYỀN → HÀNG TẶNG ĐỘC QUYỀN; hoá đơn của khách HÀNG MANG SANG VP → HÀNG MANG SANG VP; hoá đơn của khách sếp (mã khách ở Cài đặt) mà ghi chú hoá đơn có chữ “tặng” → HÀNG TẶNG SẾP YÊU CẦU; không thuộc nhóm nào → để trống.</li>
     <li><b>Thuộc quà của</b>: CRM tra mã quà trong 2 tab theo hàng đã mua trên cùng hoá đơn (cả hoá đơn gộp “HDa+HDb”). Sheet còn ghi mã cũ thì CRM dùng luật của mã cũ cho mã đang bán (xem Luật tặng › Mã tương đương). Chưa có luật thì xem tên hàng KiotViet có ghi “Mua N tặng M”.</li>
@@ -5868,11 +5891,11 @@ function gfDraw(){const S=gfState(),d=state.gfD,el=$('#gf_body');if(!d||!el)retu
 // Chi tiết một nhóm hoá đơn: mọi dòng hàng, lời giải, ghi chú soạn sẵn (nút Chép ghi chú)
 const gfG=()=>{const d=state.gfD;return d&&gfArr(d.groups).find(x=>x.key===state.gfKey)};
 function gfOpen(key,code){const d=state.gfD,g=d&&gfArr(d.groups).find(x=>x.key===key);if(!g)return;state.gfKey=key;
-  const v=GF_V[g.verdict]||['',''],sel=gfSellers(g),cu=g.customer||{},mgr=!!d.can_fix,T=g.block_titles||{},bk=gfArr(g.block_todo);
+  const mv=gfArr(g.gifts).some(gfmVEd),v=GF_V[gfmCrmV(g)]||['',''],sel=gfSellers(g),cu=g.customer||{},mgr=!!d.can_fix,T=g.block_titles||{},bk=gfArr(g.block_todo);   // v: màu hộp lời giải theo kết quả CRM
   const bt=bk.length?`<div class="gfbox warn">Nhóm quà chưa xác nhận cách tặng (các quà là chọn 1 hay tặng kèm), nên CRM để “Cần xem” thay vì kết luận Tặng thừa.${mgr?' '+bk.map(k=>`<button class="btn small" data-b="${esc(k)}" onclick="evRun(this,()=>gfBlock(this.dataset.b))">Xác nhận cách tặng${T[k]?': '+esc(T[k]):''}</button>`).join(' '):' Kế toán / quản lý xác nhận ở Luật tặng.'}</div>`:'';
   const tb=(cols,rows,empty)=>rows.length?`<div class="tablewrap" style="max-height:300px"><table class="gftbl"><thead><tr>${cols.map(([h,r,t])=>`<th class="${r||''}"${t?` title="${esc(t)}"`:''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="small muted">${empty}</p>`;
   const gifts=tb([['Mã'],['Quà'],['SL','r'],['Trả','r'],['Tối đa','r','được tặng theo luật, so với SL đã trừ trả'],['KM'],['Kết quả'],['Lý giải']],g.gifts.map(x=>`<tr${code&&gfUp(x.code)===gfUp(code)?' class="gfhit"':''}><td class="small muted">${esc(x.code||'')}</td><td class="gfc">${esc(x.name||'')}${x.for.length?`<span class="gfl small muted">quà của: ${esc(x.for.join(', '))}</span>`:''}</td>`+
-    `<td class="r"><b>${hv(x.sold??x.qty)}</b></td><td class="r">${+x.returned?hv(x.returned):'–'}</td><td class="r">${x.max!=null?hv(x.max):'–'}</td><td>${gfKm(x.km,x.km_vn)}</td><td>${gfVTag(x.verdict,x.verdict_vn)}${gfRemark(x)}${gfmTag(x,'inv')}</td><td class="gfx small">${esc(x.why||'')}</td></tr>`),'Không có quà.');
+    `<td class="r"><b>${hv(x.sold??x.qty)}</b></td><td class="r">${+x.returned?hv(x.returned):'–'}</td><td class="r">${x.max!=null?hv(x.max):'–'}</td><td>${gfKm(x.km,x.km_vn)}</td><td>${gfVTag(x.verdict,x.verdict_vn)}${gfRemark(x)}${gfmTag(x,'inv')}</td><td class="gfx small">${x.why&&gfmVEd(x)?'CRM tính: ':''}${esc(x.why||'')}</td></tr>`),'Không có quà.');
   const desc=gfArr(g.invoices).filter(i=>i.desc).map(i=>`${i.code}: ${i.desc}`).join('\n');
   const buys=tb([['Mã'],['Hàng mua'],['SL','r'],['Trả','r'],['Chương trình']],g.buys.map(b=>`<tr><td class="small muted">${esc(b.code||'')}</td><td class="gfc">${esc(b.name||'')}</td><td class="r"><b>${hv(b.sold??b.qty)}</b></td><td class="r">${+b.returned?hv(b.returned):'–'}</td><td>${b.program?'<span class="tag info">có quà</span>':'<span class="small muted">không</span>'}</td></tr>`),'Không có hàng mua (hoá đơn chỉ có quà).');
   // mọi dòng trên các hoá đơn của nhóm + dòng trả hàng (thu gọn): để đối chiếu với KiotViet
@@ -5881,7 +5904,7 @@ function gfOpen(key,code){const d=state.gfD,g=d&&gfArr(d.groups).find(x=>x.key==
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${esc(gfInvCodes(g))} ${gfVTag(g.verdict,g.verdict_vn)}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <p class="small muted" style="margin:6px 0 0">${esc(dmy(g.day))} ${esc(g.time||'')}${g.branch?' · '+esc(g.branch):''} · KD lên đơn <b>${esc(sel.join(', ')||'–')}</b> · khách <b>${esc(cu.name||'Khách lẻ')}</b>${cu.code?' '+esc(cu.code):''}</p>
     ${g.invoices.length>1?`<p class="small" style="margin:6px 0 0">${g.invoices.map(x=>`<b>${esc(x.code||'')}</b> ${esc(x.time||'')}${x.status&&+x.status!==1?' '+esc(x.status_vn||GF_INV[x.status]||x.status):''}${x.seller&&x.seller!==g.seller?' · '+esc(x.seller):''}`).join(' · ')}</p>`:''}
-    ${g.explain?`<div class="gfbox ${v[0]}">${esc(g.explain)}</div>`:''}${gfArr(g.spare).length?`<div class="gfbox good">${esc(gfArr(g.spare).join('\n'))}</div>`:''}${bt}
+    ${g.explain?`<div class="gfbox ${v[0]}">${mv?'CRM tính: ':''}${esc(g.explain)}</div>`:''}${gfmVLine(g)}${gfArr(g.spare).length?`<div class="gfbox good">${esc(gfArr(g.spare).join('\n'))}</div>`:''}${bt}
     ${desc?`<p class="small muted" style="margin:6px 0 0;white-space:pre-wrap">Ghi chú trên KiotViet: ${esc(desc)}</p>`:''}
     <h3 class="gfh">Hàng tặng</h3>${gifts}<h3 class="gfh">Hàng mua</h3>${buys}${lines}
     <h3 class="gfh">Ghi chú <span class="small muted">— như cột Ghi chú của file theo dõi, mỗi mã quà một dòng</span></h3>
@@ -6012,9 +6035,13 @@ function gfmForm(r,kind){const kt=kind==='code'?String(r.km_text??r.km_vn??''):'
     `<label class="lb">Kết quả<select class="f" id="gfm_v">${gfmVSel(r.verdict||'ok')}</select></label></div>`+
     `<label class="lb">Lý do <span class="muted">(không bắt buộc)</span><input class="f" id="gfm_why" value="${esc(((r.manual||{}).why)||'')}" placeholder="VD: KiotViet ghi nhầm SL · sếp duyệt tặng thêm"></label>`}
 const gfmView=(r,kind)=>`<div class="tablewrap"><table class="gftbl"><tbody>${(kind==='code'?['qty','sellers','note','km','verdict']:['sellers','note','km','verdict']).map(k=>`<tr><th>${GFM_F[k]}</th><td class="gfnote">${esc(gfmVal(k,k==='km'?(kind==='code'?(r.km_text||'none'):r.km):r[k]))}</td></tr>`).join('')}</tbody></table></div>`;
+// giá trị các ô của cửa sổ ✎ (chuẩn hoá như máy chủ) — đọc lúc mở và lúc Lưu để chỉ gửi ô đã đổi (gfmDiff)
+const gfmRead=kind=>{const v=id=>String(($('#'+id)||{}).value??'');
+  return {qty:kind==='code'?v('gfm_qty').trim().replace(',','.'):'',sellers:gfmNames(v('gfm_kd')).join('\n'),note:gfmNt(v('gfm_note')),km:v('gfm_km'),verdict:v('gfm_v'),why:v('gfm_why').trim()}};
 // ✎ một dòng: kind 'code' = mã quà của cả ngày (khoảng nhiều ngày: chọn ngày, CRM đọc lại dòng của ngày đó), 'inv' = mã quà trên một hoá đơn.
-// Người không có quyền Quản lý dữ liệu: chỉ xem ai sửa, lúc nào, CRM tự điền gì
-async function gfmEdit(kind,key,day){const d=state.gfD;if(!d)return;const S=gfState(),mgr=!!d.can_fix;let row=null,g=null,base=null,D=[];
+// Người không có quyền Quản lý dữ liệu: chỉ xem ai sửa, lúc nào, CRM tự điền gì. again = mở lại sau 409 (CRM vừa tính lại dòng khi đang sửa):
+// {msg, typed: các ô lúc bấm Lưu, ks: ô đã đổi, base: giá trị lúc mở lần trước} — điền lại ô đã đổi mà CRM không tính lại khác đi
+async function gfmEdit(kind,key,day,again){const d=state.gfD;if(!d)return;const S=gfState(),mgr=!!d.can_fix;let row=null,g=null,base=null,D=[];
   if(kind==='inv'){g=gfArr(d.groups).find(x=>gfArr(x.gifts).some(y=>y.mkey===key));row=g?g.gifts.find(y=>y.mkey===key):null;day=g&&g.day}
   else{base=gfArr(d.codes).find(r=>!r.added&&r.code===key);D=base?gfArr(base.days):[];
     if(base&&S.from===S.to){row=base;day=S.from}
@@ -6023,18 +6050,25 @@ async function gfmEdit(kind,key,day){const d=state.gfD;if(!d)return;const S=gfSt
     else row=base}
   if(!row)return toast('Không thấy dòng này — bấm tải lại trang rồi sửa lại','err');
   state.gfmE={kind,key,day,row};const m=row.manual,ro=!mgr||(kind==='code'&&S.from!==S.to&&!day);
+  const B=gfmBase(row,kind),keep=again?gfArr(again.ks).filter(k=>gfmSame(k,(again.base||{})[k],B[k])):[];
   const what=kind==='inv'?`${esc(gfArr(row.line_invoices).join('+')||gfInvCodes(g||{}))} · ${esc(row.short||row.name||row.code)}`:`${esc(row.code)} · ${esc(row.short||row.name||'')}`;
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${ro?'Dòng đã sửa tay':'Sửa dòng'} · ${what}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <p class="small muted" style="margin:6px 0 8px">${kind==='inv'?'Dòng của mã quà trên một hoá đơn (bảng Theo hoá đơn) — sửa ở đây thì dòng mã hàng của ngày tự tính lại.':'Dòng mã quà của cả ngày (bảng Theo mã hàng — một dòng tab ngày của file theo dõi).'} Số đã sửa vào cả Excel.</p>
     ${!ro&&kind==='code'&&S.from!==S.to&&D.length>1?`<label class="lb">Ngày<select class="f" id="gfm_d" onchange="evRun(null,()=>gfmEdit('code',state.gfmE.key,this.value))">${D.map(x=>`<option value="${esc(x)}"${x===day?' selected':''}>${esc(dmy(x))}</option>`).join('')}</select></label>`:day&&!ro?`<p class="small" style="margin:0 0 8px">Ngày <b>${esc(dmy(day))}</b></p>`:''}
+    ${again?`<div class="gfbox warn" role="alert">${esc(again.msg||'')} Đã mở lại dòng với số mới${keep.length?' — các ô khác bạn vừa sửa vẫn giữ':''}.</div>`:''}
     ${m?`<div class="gfbox ${m.stale?'warn':'info'}">${esc(gfmTip(m))}</div>`:''}
     ${ro?gfmView(row,kind):gfmForm(row,kind)}
-    ${ro?'':`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn primary" onclick="evRun(this,gfmSave)">Lưu</button>${m?'<button class="btn" onclick="evRun(this,gfmReset)" title="Bỏ mọi ô đã sửa tay của dòng này">Trả về CRM tự điền</button>':''}<button class="btn" onclick="evRun(this,gfmHide)" title="CRM nhận nhầm dòng 0 đồng này là quà (bao bì, hàng đổi…) — ẩn khỏi bảng và Excel, xem lại ở mục Dòng đã ẩn">Không phải quà (ẩn dòng)</button></div>`}`)}
-async function gfmSave(){const E=state.gfmE;if(!E)return;const data={};
-  if(E.kind==='code'){const q=String(($('#gfm_qty')||{}).value??'').trim().replace(',','.');if(q===''||!(+q>=0))return evErr('gfm_qty','Nhập SL tặng là số từ 0 trở lên');data.qty=+q}
-  data.sellers=gfmNames($('#gfm_kd').value);data.note=$('#gfm_note').value.trim();data.verdict=$('#gfm_v').value;
-  const km=$('#gfm_km').value;if(km!=='*')data.km=GF_KM[km]??'';
-  await api('/gifts/manual',{method:'POST',body:{action:'save',kind:E.kind,day:E.day,key:E.key,data,reason:$('#gfm_why').value.trim()}});
+    ${ro?'':`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn primary" onclick="evRun(this,gfmSave)">Lưu</button>${m?'<button class="btn" onclick="evRun(this,gfmReset)" title="Bỏ mọi ô đã sửa tay của dòng này">Trả về CRM tự điền</button>':''}<button class="btn" onclick="evRun(this,gfmHide)" title="CRM nhận nhầm dòng 0 đồng này là quà (bao bì, hàng đổi…) — ẩn khỏi bảng và Excel, xem lại ở mục Dòng đã ẩn">Không phải quà (ẩn dòng)</button></div>`}`);
+  if(ro)return;state.gfmE.init=gfmRead(kind);   // giá trị lúc mở: Lưu chỉ gửi ô khác đi
+  if(again){const F=again.typed||{},I={qty:'gfm_qty',sellers:'gfm_kd',note:'gfm_note',km:'gfm_km',verdict:'gfm_v'},set=(id,v)=>{const i=$('#'+id);if(i)i.value=v??''};
+    keep.forEach(k=>set(I[k],k==='sellers'?String(F.sellers||'').split('\n').filter(Boolean).join(', '):F[k]));set('gfm_why',F.why)}}
+// Lưu: chỉ gửi ô đã đổi so với lúc mở (ô khác giữ nguyên — kể cả số CRM vừa tính lại) + base; 409 = CRM vừa tính lại ô đang sửa → mở lại dòng
+async function gfmSave(){const E=state.gfmE;if(!E)return;const F=gfmRead(E.kind),I=E.init||{},data=gfmDiff(I,F,E.kind),ks=Object.keys(data);
+  if('qty' in data){if(data.qty===''||!(+data.qty>=0))return evErr('gfm_qty','Nhập SL tặng là số từ 0 trở lên');data.qty=+data.qty}
+  if(!ks.length&&!(E.row.manual&&F.why!==I.why))return toast('Chưa đổi ô nào — sửa ô cần sửa rồi bấm Lưu');
+  const B=gfmBase(E.row,E.kind),base=Object.fromEntries(ks.map(k=>[k,B[k]]));
+  try{await api('/gifts/manual',{method:'POST',body:{action:'save',kind:E.kind,day:E.day,key:E.key,data,base,reason:F.why}})}
+  catch(e){if(!/^CRM vừa tính lại/.test(e.message||''))throw e;closeModal();await gfmRefresh();return gfmEdit(E.kind,E.key,E.day,{msg:e.message,typed:F,ks,base:B})}
   closeModal();toast('Đã lưu sửa tay');await gfmRefresh()}
 async function gfmReset(){const E=state.gfmE;if(!E)return;await api('/gifts/manual',{method:'POST',body:{action:'reset',kind:E.kind,day:E.day,key:E.key}});
   closeModal();toast('Đã trả về CRM tự điền');await gfmRefresh()}
