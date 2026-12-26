@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS ls_shares (idea_id INTEGER PRIMARY KEY, body TEXT, ac
 CREATE TABLE IF NOT EXISTS ls_to_event (idea_id INTEGER PRIMARY KEY, event_id INTEGER, body TEXT, at TEXT, by TEXT);
 CREATE TABLE IF NOT EXISTS ls_useful (idea_id INTEGER, username TEXT, at TEXT, PRIMARY KEY(idea_id, username));
 CREATE TABLE IF NOT EXISTS ls_told (post_id INTEGER PRIMARY KEY, n INTEGER, at TEXT);
+-- Bài bị từ chối đã xoá (app/lessons_trash.py): giữ nguyên vẹn trong data (JSON) để khôi phục trong 30 ngày
+CREATE TABLE IF NOT EXISTS ls_trash (post_id INTEGER PRIMARY KEY, at TEXT, by TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS ls_proposals (
   idea_id INTEGER PRIMARY KEY, kind TEXT, tpl TEXT, tver INTEGER, step_id TEXT, step_name TEXT, title TEXT, body TEXT, at TEXT, by TEXT
 );

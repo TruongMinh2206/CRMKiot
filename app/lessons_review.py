@@ -38,7 +38,9 @@ STATES = {"pending": "Chờ duyệt", "read": "Để đọc", "ask": "Chờ bổ
           "done": "BA đã hoàn thành", "declined": "BA từ chối",
           "approved": "Đang áp dụng", "merged": "Đã gộp", "dup": "Trùng ý khác", "rejected": "Từ chối"}
 # read: không phải trạng thái lưu trong ls_ideas mà suy ra từ pending (lessons_form.READ); chỉ Đề xuất, và ý không thuộc nhóm nào, mới phải xét
-IDEAS = f"SELECT i.*, ({lessons_form.READ}) rd FROM ls_ideas i"
+# NO: ý bị từ chối, kể cả ý trùng với một ý đã bị từ chối
+NO = """i.state='rejected' OR i.state='dup' AND EXISTS(SELECT 1 FROM ls_merges m JOIN ls_ideas o ON o.id=m.into_id WHERE m.idea_id=i.id AND o.state='rejected')"""
+IDEAS = f"SELECT i.*, ({lessons_form.READ}) rd, ({NO}) refused FROM ls_ideas i"
 OPEN = ("pending", "noted", "improve")               # chưa có kết quả cuối
 SEEN = ("noted", "improve")                          # đã xét, đi tiếp được
 KINDS = {"edit": "Đề nghị sửa quy trình", "new": "Đề nghị tạo quy trình mới"}
@@ -395,7 +397,7 @@ def work(user):
 
 
 def badge(user):
-    """Số trên menu: ideas = số ý; lswait = số bài còn ý chờ xét + số đề nghị chờ BA, bằng tổng hai con số ở mục Bài gửi và Đề nghị quy trình.
+    """Số trên menu: ideas = số ý; lswait = số bài còn ý chờ xét + số đề nghị chờ BA, bằng tổng hai con số trên tab Bài gửi và Đề nghị quy trình.
     Trang mở từ bản CRM trước vẫn đọc ideas."""
     n, posts, ba = work(user)
     return {"ideas": n, "lswait": None if n is None else posts + (ba or 0)}
@@ -703,6 +705,12 @@ def ack_all(pid: int, body: dict, user=Depends(current_user), request: Request =
 def reject_all(pid: int, body: dict, user=Depends(current_user), request: Request = None):
     """Không áp dụng nhiều ý của một bài với cùng lý do và phản hồi: items = [{id, rev}], reason, reply."""
     return _many(pid, "reject", body, user, request)
+
+
+@router.post("/posts/{pid}/reopen")
+def reopen_all(pid: int, body: dict, user=Depends(current_user), request: Request = None):
+    """Đưa nhiều ý của một bài về chờ duyệt: items = [{id, rev}]."""
+    return _many(pid, "reopen", body, user, request)
 
 
 @router.post("/posts/{pid}/read")
