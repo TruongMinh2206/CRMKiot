@@ -1,8 +1,10 @@
 """Đăng bài: AI soạn bài cho fanpage công ty và bài nhóm Facebook của sale → người duyệt bấm Duyệt → tới giờ CRM tự đăng
 lên fanpage (Graph API) và nhắc sale đăng vào nhóm (chuông + thông báo đẩy). Sale đăng tay rồi dán link bài để được tính.
 
-Meta không cho đăng vào nhóm / trang cá nhân bằng API (trang cá nhân từ 2018, nhóm từ 2024) → KHÔNG tự đăng bài nhóm,
+Meta không cho đăng vào nhóm / trang cá nhân bằng API (trang cá nhân từ 2018, nhóm từ 2024) → KHÔNG tự đăng bài nhóm Facebook,
 không dùng cookie / giả lập trình duyệt bằng nick của sale. Bài fanpage luôn phải được duyệt trước khi tự đăng.
+Nơi đăng thêm "Nhóm Zalo" (zalo.py): bài đã duyệt chọn nick Zalo công ty + các nhóm, tới giờ CRM gửi qua máy Zalo (không bao giờ đăng
+lên trang cá nhân Zalo; bản thử không gửi; giới hạn lượt / nick / ngày ở Zalo sale › ⚙).
 
 Người duyệt: bài nhóm → trưởng nhóm cùng team (bảng Xếp team) hoặc người có quyền quản lý; bài fanpage → quản trị,
 người có quyền quản lý, hoặc người có tên trong "người được duyệt" của page.
@@ -561,9 +563,15 @@ def auto_plan(now=None):
     return res
 
 
+def zalo_due(now=None):
+    """Bài đã duyệt có nơi đăng "Nhóm Zalo": tới giờ gửi qua máy Zalo (zalo.py; bản thử không gửi)."""
+    from . import zalo
+    return zalo.post_due(now)
+
+
 def tick():
     with _lock:
-        for fn in (auto_plan, publish_due, remind_due):
+        for fn in (auto_plan, publish_due, remind_due, zalo_due):
             try:
                 fn()
             except Exception:                          # một phần lỗi không làm dừng phần khác
@@ -592,6 +600,7 @@ def _names():
 def _out(p, u, names):
     pages, users, prods = names
     return {**p, "images": _j(p["images"], []), "status_text": STATUS.get(p["status"], p["status"]),
+            "zl_groups": _j(p.get("zl_groups"), []) or [], "zl_result": _j(p.get("zl_result"), []) or [],
             "target_name": pages.get(p["target"], p["target"]) if p["kind"] == "page" else users.get(p["target"], p["target"]),
             "product_name": prods.get(p["product"], ""), "can_edit": can_edit(u, p), "can_approve": can_approve(u, p),
             "can_done": p["kind"] == "group" and (p["target"] == u["username"] or can_approve(u, p))}

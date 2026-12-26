@@ -621,6 +621,42 @@ CREATE TABLE IF NOT EXISTS fbp_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, kind
   posted TEXT DEFAULT '', updated TEXT DEFAULT '', updated_by TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_fbp_posts_d ON fbp_posts(d);
 CREATE INDEX IF NOT EXISTS ix_fbp_posts_due ON fbp_posts(status, at);
+
+-- Zalo sale (app/zalo.py): nick Zalo công ty cấp chạy trên máy Zalo ẩn (ZL-CRM) — CRM chỉ lưu metadata, KHÔNG lưu nội dung tin.
+-- zl_accounts: nick ↔ tài khoản CRM (quản lý ghép tay); zl_msgs: giờ nhắn / ai gửi / loại tin (giữ 45 ngày); zl_convs: hội thoại → nick, tên khách;
+-- zl_status: lịch kết nối của nick; zl_friends: bạn mới; zl_turns: lượt khách nhắn → lần trả lời đầu (phút làm việc, trạng thái, miễn);
+-- zl_daily: số theo ngày × nick (sale chụp tại ngày đó); zl_posts: lượt đăng bài vào nhóm Zalo (giới hạn / nick / ngày)
+CREATE TABLE IF NOT EXISTS zl_accounts (account_id TEXT PRIMARY KEY, name TEXT DEFAULT '', phone TEXT DEFAULT '', zalo_uid TEXT DEFAULT '',
+  status TEXT DEFAULT '', last_connected TEXT DEFAULT '', username TEXT DEFAULT '', active INTEGER DEFAULT 1, seen TEXT, updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS zl_msgs (id TEXT PRIMARY KEY, account_id TEXT, conv_id TEXT, thread TEXT, ext_id TEXT DEFAULT '', contact_id TEXT DEFAULT '',
+  sender TEXT, via TEXT DEFAULT 'user', ctype TEXT DEFAULT 'text', at TEXT, deleted INTEGER DEFAULT 0, backfill INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_zl_msgs_at ON zl_msgs(at);
+CREATE INDEX IF NOT EXISTS ix_zl_msgs_conv ON zl_msgs(conv_id, at);
+CREATE TABLE IF NOT EXISTS zl_convs (conv_id TEXT PRIMARY KEY, account_id TEXT, thread TEXT, ext_id TEXT DEFAULT '', name TEXT DEFAULT '',
+  phone TEXT DEFAULT '', last_at TEXT);
+CREATE TABLE IF NOT EXISTS zl_status (account_id TEXT, status TEXT, started TEXT, ended TEXT, reason TEXT DEFAULT '', PRIMARY KEY(account_id, started));
+CREATE TABLE IF NOT EXISTS zl_friends (account_id TEXT, contact_id TEXT, name TEXT DEFAULT '', at TEXT, PRIMARY KEY(account_id, contact_id));
+CREATE TABLE IF NOT EXISTS zl_turns (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT, conv_id TEXT, in_id TEXT, sale TEXT DEFAULT '', d TEXT,
+  in_at TEXT, due_at TEXT, out_at TEXT, wmin INTEGER DEFAULT 0,
+  state TEXT,                      -- ontime đúng hạn | slow chậm (cả chưa trả lời mà quá hạn) | wait chưa tới hạn | nodata nick mất kết nối lúc khách chờ
+  exempt INTEGER DEFAULT 0, exempt_by TEXT DEFAULT '', exempt_note TEXT DEFAULT '', exempt_at TEXT DEFAULT '', updated TEXT,
+  UNIQUE(account_id, conv_id, in_id));
+CREATE INDEX IF NOT EXISTS ix_zl_turns_d ON zl_turns(d, sale);
+CREATE INDEX IF NOT EXISTS ix_zl_turns_in ON zl_turns(in_at);
+CREATE TABLE IF NOT EXISTS zl_daily (d TEXT, account_id TEXT, sale TEXT DEFAULT '', greet INTEGER DEFAULT 0, rounds INTEGER DEFAULT 0,
+  friends INTEGER DEFAULT 0, calls INTEGER DEFAULT 0, msg_in INTEGER DEFAULT 0, msg_out INTEGER DEFAULT 0, turns INTEGER DEFAULT 0, ontime INTEGER DEFAULT 0,
+  slow INTEGER DEFAULT 0, wait INTEGER DEFAULT 0, nodata INTEGER DEFAULT 0, exempt INTEGER DEFAULT 0, offline_min INTEGER DEFAULT 0,
+  final INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(d, account_id));
+CREATE INDEX IF NOT EXISTS ix_zl_daily_sale ON zl_daily(sale, d);
+CREATE TABLE IF NOT EXISTS zl_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, account_id TEXT, d TEXT, at TEXT, groups INTEGER DEFAULT 0,
+  ok INTEGER DEFAULT 0, result TEXT DEFAULT '[]', by_user TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_zl_posts ON zl_posts(account_id, d);
+-- zl_todo_groups: quản lý ghép nhóm Zalo (của nick sale) cho việc to-do theo nhóm (Nhóm sỉ riêng, Nhóm content: thành viên mới; Nhóm tư liệu
+-- ảnh: số bài); zl_group_days: theo ngày × nhóm đã ghép — số thành viên lần chụp đầu / cuối trong ngày, số bài sale đăng
+CREATE TABLE IF NOT EXISTS zl_todo_groups (sale TEXT, item TEXT, account_id TEXT, group_id TEXT, name TEXT DEFAULT '', updated TEXT, updated_by TEXT,
+  PRIMARY KEY(sale, item, account_id, group_id));
+CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT, m_first INTEGER, m_last INTEGER, posts INTEGER DEFAULT 0, at TEXT,
+  PRIMARY KEY(d, account_id, group_id));
 """
 
 
@@ -703,6 +739,13 @@ def init():
                         ("ls_proposals", ("status TEXT", "owner TEXT", "back TEXT", "reply TEXT", "result TEXT", "rtpl TEXT", "rver INTEGER", "rstep_id TEXT",
                                           "rstep_name TEXT", "applied INTEGER", "got_at TEXT", "start_at TEXT", "end_at TEXT", "applied_at TEXT")),
                         ("care_members", ("src TEXT",)),
+                        # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
+                        ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
+                        ("zl_daily", ("calls INTEGER DEFAULT 0",)),          # cuộc gọi Zalo đi (bản thử cũ của nhánh chưa có cột)
+                        # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
+                        # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
+                        ("fbp_posts", ("zl_account TEXT DEFAULT ''", "zl_groups TEXT DEFAULT ''", "zl_state TEXT DEFAULT ''", "zl_result TEXT DEFAULT ''",
+                                       "zl_at TEXT DEFAULT ''", "zl_error TEXT DEFAULT ''")),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT")),

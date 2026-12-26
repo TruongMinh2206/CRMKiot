@@ -293,7 +293,8 @@ def test_trang_moi_cho_nhom_quyen(client):
 def test_giao_dien_trang_dang_bai():
     src = (Path(__file__).resolve().parent.parent / "app" / "static" / "index.html").read_text(encoding="utf-8")
     line = lambda s: next(x for x in src.splitlines() if x.startswith(s))   # noqa: E731
-    assert "['dangbai','Đăng bài','megaphone']" in line("const PAGES=") and " dangbai " in line("const NAV_GROUPS=")
+    assert "['dangbai','Đăng bài','megaphone']" in line("const PAGES=") and "['Mạng xã hội','zalo dangbai']" in line("const NAV_GROUPS=")
+    assert " dangbai " not in line("const NAV_GROUPS=")                     # Đăng bài chuyển sang nhóm Mạng xã hội (cùng Zalo sale)
     assert "dangbai:'#" in line("const PAGE_COLOR=") and re.search(r"\{[^{}]*\bdangbai\b[^{}]*\}\[state\.page\]", src)
     assert "dangbai:['dangbai']" in src and "dangbai:'#dangbai'" in src
     a = src.index("// Đăng bài (app/dangbai.py)")
