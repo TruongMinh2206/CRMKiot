@@ -372,7 +372,8 @@ CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user
 CREATE INDEX IF NOT EXISTS ix_push_user ON push_subs(username);
 -- Hàng tặng (chỉ theo dõi, không tính thưởng / phạt): luật đọc từ Google Sheet "chính sách bán hàng" (có phiên bản: chương trình hết
 -- bị xoá khỏi sheet thì đóng ngày kết thúc) + sửa tay trong CRM (gift_fixes: một dòng luật / cách tặng của một nhóm quà).
--- Kết quả từng ngày tính lại mỗi lần mở trang từ hoá đơn KiotViet, không lưu (app/gifts.py)
+-- Kết quả từng ngày tính lại mỗi lần mở trang từ hoá đơn KiotViet, không lưu (app/gifts.py); kế toán sửa / thêm / ẩn dòng của bảng
+-- kết quả ở gift_manual (app/gift_manual.py), áp lên kết quả mỗi lần xem
 CREATE TABLE IF NOT EXISTS gift_rules (
   id INTEGER PRIMARY KEY, rkey TEXT NOT NULL, src TEXT NOT NULL, block TEXT NOT NULL, brand TEXT,
   buy_code TEXT NOT NULL, buy_name TEXT, gift_code TEXT NOT NULL DEFAULT '', gift_name TEXT,
@@ -382,6 +383,15 @@ CREATE TABLE IF NOT EXISTS gift_rules (
 CREATE INDEX IF NOT EXISTS ix_gift_rules_key ON gift_rules(rkey, valid_to);
 CREATE TABLE IF NOT EXISTS gift_fixes (
   fkey TEXT PRIMARY KEY, data TEXT NOT NULL, note TEXT, updated TEXT, updated_by TEXT);
+-- kind: code = sửa tay dòng mã quà của một ngày (bảng Theo mã hàng, rkey '<ngày>|<mã quà>') · inv = sửa tay dòng mã quà của một hoá đơn
+-- (bảng Theo hoá đơn, rkey '<mã HĐ gốc>|<mã quà>', không đổi khi đơn sửa .01) · add = dòng thêm tay (rkey 'add:<mã ngẫu nhiên>');
+-- data = các ô đã sửa / cả dòng thêm tay (JSON), hidden = "Không phải quà" (ẩn dòng), orig = giá trị CRM tự điền lúc sửa (để so)
+CREATE TABLE IF NOT EXISTS gift_manual (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+  hidden INTEGER NOT NULL DEFAULT 0, reason TEXT DEFAULT '', orig TEXT DEFAULT '',
+  created TEXT, created_by TEXT, updated TEXT, updated_by TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_gift_manual ON gift_manual(kind, rkey);
+CREATE INDEX IF NOT EXISTS ix_gift_manual_day ON gift_manual(day);
 -- KPI tổng hợp: trọng số + chỉ tiêu chung từng mục theo tháng (sale = ''), chỉ tiêu riêng từng sale ghi đè (app/kpi_total.py)
 CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', weight REAL DEFAULT 0, target REAL DEFAULT 0,
   PRIMARY KEY (ym, item, sale));

@@ -1,5 +1,6 @@
 """Hàng tặng: gom hoá đơn có dòng 0 đồng thành nhóm để chấm, chấm theo luật quà tặng, tổng hợp theo mã hàng (suggest: tra quà, chưa có giao diện).
-Chỉ để theo dõi quà có tặng đúng sản phẩm không — không tính thưởng / phạt, không lưu kết quả (app/gifts.py tính lại mỗi lần xem).
+Chỉ để theo dõi quà có tặng đúng sản phẩm không — không tính thưởng / phạt, không lưu kết quả (app/gifts.py tính lại mỗi lần xem; sửa tay /
+thêm tay / ẩn dòng của kế toán nằm ở bảng gift_manual, app/gifts.py áp lên kết quả của module này — xem app/gift_manual.py).
 
 Dòng quà = invoice_details có sub_total = 0 và quantity > 0 (giá > 0 mà chiết khấu 100% vẫn là quà); dòng có tiền (sub_total > 0) = hàng mua.
 Nhóm chấm = một hoá đơn có quà, gộp thêm (đơn gộp của kế toán "HDa+HDb"):
