@@ -2318,3 +2318,84 @@ def exclusive(from_d, to_d, sale=None, boss="all"):
             "products": sorted(prods.values(), key=lambda p: (p["group"], -p["rev"])),
             "teams": sorted(teams.values(), key=lambda x: (x["team"] in ("Chưa xếp team", "Khác", "Kế toán"), -x["rev"])),
             "cancelled": cl, "cancelled_replaced": sum(1 for c in cl if c["replaced_by"]), "marks": marks}
+
+
+# ---------------------------------------------------------------------------
+# TỈ TRỌNG HÀNG HOÁ (Hàng hoá → tab Tỉ trọng hàng hoá): tổng → ĐQ mới / ĐQ cũ / thông thường / tồn lâu → thương hiệu → mã hàng,
+#   kỳ đang xem và kỳ trước cùng số ngày. Nhóm hàng theo nhãn hiệu KiotViet của từng dòng (ánh xạ ở Cài đặt), thương hiệu nhận từ
+#   tên hàng (chỉ trong hai nhóm độc quyền, giữ theo nhãn của từng mã: một thương hiệu có thể có ở cả ĐQ mới lẫn ĐQ cũ) — như
+#   exclusive(). Tiền = tiền hàng các dòng > 0đ trên hoá đơn hoàn thành, chưa trừ hàng trả; số lượng tính trên chính các dòng đó
+#   (dòng 0đ / hàng tặng không tính cả tiền lẫn số lượng). Không áp thiết lập ẩn / đổi nhóm thương hiệu của trang Khách mục tiêu.
+# ---------------------------------------------------------------------------
+MIX_GROUPS = (("excl_new", "Độc quyền mới"), ("excl_old", "Độc quyền cũ"), ("normal", "Hàng thông thường"),
+              ("slow", "Tồn lâu – cận date"))
+MIX_OTHER_BRAND = "Thương hiệu khác"         # tên hiện của thương hiệu "Khác" (tên hàng không khớp thương hiệu nào)
+
+
+def _qty(x):
+    """Số lượng: nguyên thì trả int, có lẻ (kg, lít…) thì làm tròn 3 chữ số cho khỏi sai số cộng số thực."""
+    x = round(float(x or 0), 3)
+    return int(x) if x.is_integer() else x
+
+
+def product_mix(from_d, to_d, sale=None, boss="all"):
+    """Tỉ trọng hàng hoá: 4 nhóm theo thứ tự cố định (MIX_GROUPS, nhóm không có số vẫn trả về với số 0); nhóm độc quyền chia
+    theo thương hiệu → mã hàng, nhóm khác chia thẳng theo mã hàng. Mỗi mức có rev / qty kỳ này và prev_rev / prev_qty kỳ trước
+    (reports._period: cùng số ngày ngay trước); mã chỉ bán ở một trong hai kỳ vẫn có dòng. items = số mã có bán trong kỳ.
+    Số của mỗi mức là tổng của các dòng con đã làm tròn, nên con luôn cộng đúng bằng cha. sale / boss lọc như exclusive()."""
+    f, t, pf, pt = _period(from_d, to_d)
+    cm = cat_map()
+    valid = {k for k, _ in CAT_KEYS}
+    tm = "COALESCE(NULLIF(d.trade_mark,''), p.trade_mark, '')"
+    sf, sp = _sale_filter(sale)
+    bf = {"sale": " AND COALESCE(c.is_boss,0)=0", "boss": " AND COALESCE(c.is_boss,0)=1"}.get(boss, "")
+    sql = f"""SELECT {tm} tm, d.product_id pid, MAX(COALESCE(p.code, d.product_code)) code, MAX(COALESCE(p.name, d.product_name)) name,
+            SUM(d.quantity) qty, SUM(d.sub_total) rev
+        FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+        LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN products p ON p.id=d.product_id
+        WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? AND d.sub_total > 0 {sf} {bf}
+        GROUP BY 1, COALESCE(d.product_id, 'code:' || COALESCE(d.product_code, ''))"""   # dòng thiếu mã KiotViet: tách theo mã hàng
+    order = [b for b, _ in EXCL_BRANDS] + ["Khác"]
+    prods = {k: {} for k, _ in MIX_GROUPS}          # nhóm -> mã hàng -> dòng (một mã có thể nằm ở hai nhóm nếu nhãn từng dòng khác nhau)
+    seen = {"": set(), "prev_": set()}               # mã có bán trong từng kỳ (đếm một lần dù nằm ở hai nhóm)
+    for pre, a, b in (("", f, t), ("prev_", pf, pt)):
+        for r in db.rows(sql, (a, b) + sp):
+            g = cm.get(r["tm"] or "", "normal")
+            g = g if g in valid else "normal"
+            key = r["pid"] if r["pid"] is not None else "code:" + str(r["code"] or "")
+            P = prods[g].get(key)
+            if P is None:
+                P = prods[g][key] = {"pid": r["pid"], "code": r["code"] or "", "name": r["name"] or r["code"] or "",
+                                     "brand": excl_brand(r["name"]) if g in EXCL_LABEL else "",
+                                     "rev": 0.0, "qty": 0.0, "prev_rev": 0.0, "prev_qty": 0.0}
+            P[pre + "rev"] += r["rev"] or 0
+            P[pre + "qty"] += r["qty"] or 0
+            seen[pre].add(key)
+
+    def roll(L):
+        return {"rev": sum(x["rev"] for x in L), "qty": _qty(sum(x["qty"] for x in L)), "items": sum(1 for x in L if x["rev"] > 0),
+                "prev_rev": sum(x["prev_rev"] for x in L), "prev_qty": _qty(sum(x["prev_qty"] for x in L)),
+                "prev_items": sum(1 for x in L if x["prev_rev"] > 0)}
+
+    def by_rev(x):
+        return -x["rev"], -x["prev_rev"], x.get("name") or ""
+
+    groups = []
+    for k, label in MIX_GROUPS:
+        P = []
+        for x in prods[k].values():
+            x.update(rev=round(x["rev"]), prev_rev=round(x["prev_rev"]), qty=_qty(x["qty"]), prev_qty=_qty(x["prev_qty"]))
+            P.append(x)
+        P.sort(key=by_rev)
+        G = {"key": k, "label": label, **roll(P), "brands": [], "products": P}
+        if k in EXCL_LABEL:
+            by = {}
+            for x in P:
+                by.setdefault(x["brand"], []).append(x)
+            G["brands"] = sorted(({"code": b, "name": MIX_OTHER_BRAND if b == "Khác" else b, "ci": order.index(b), **roll(L), "products": L}
+                                  for b, L in by.items()), key=by_rev)
+        groups.append(G)
+    total = {"rev": sum(g["rev"] for g in groups), "qty": _qty(sum(g["qty"] for g in groups)), "items": len(seen[""])}
+    prev_total = {"rev": sum(g["prev_rev"] for g in groups), "qty": _qty(sum(g["prev_qty"] for g in groups)), "items": len(seen["prev_"])}
+    return {"from": from_d, "to": to_d, "prev_from": pf[:10], "prev_to": pt[:10], "total": total, "prev_total": prev_total,
+            "groups": groups, "brand_order": order}

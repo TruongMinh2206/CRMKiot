@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
-         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "training", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -38,6 +38,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "lesson_review": "Bài Học: xét từng ý của những bài được xem",
          "lesson_manage": "Bài Học, trọn gói phòng mình: xem bài, tạo đợt và xét bài",
          "lesson_all": "Bài Học, trọn gói mọi phòng: xem bài, tạo đợt và xét bài",
+         "training_manage": "Đào tạo: tạo khoá học, đăng / sửa / xoá tài liệu",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 # Quy trình và Bài Học: bảng Phân quyền chỉ có hai ô chọn, mỗi mức là một gói các quyền ở trên (máy chủ vẫn kiểm theo từng quyền).
@@ -55,19 +56,19 @@ SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của m
 _ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all"]),
+    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all", "training_manage"]),
     ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events", "banner", "workflow"], "all", ["export"]),
-    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow"], "all", ["export"]),
-    ("hcns", "Hành chính – Nhân sự", ["events", "workflow"], "all", ["export"]),
-    ("head", "Trưởng phòng", ["events", "workflow"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
-    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
+    ("mkt", "Marketing", ["events", "banner", "workflow", "training"], "all", ["export"]),
+    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow", "training"], "all", ["export"]),
+    ("hcns", "Hành chính – Nhân sự", ["events", "workflow", "training"], "all", ["export"]),
+    ("head", "Trưởng phòng", ["events", "workflow", "training"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
+    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow", "training"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
-API_PAGES = (("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
+API_PAGES = (("/api/training", "training"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
@@ -197,6 +198,16 @@ def seed_roles():
                 if "prices" not in pg and "customers" in pg:
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["prices"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('prices_page_v1','1')")
+        # Một lần: trang Đào tạo (xem + tải tài liệu học) cho mọi nhóm quyền, kể cả nhóm tự tạo; Ban giám đốc được đăng / sửa tài liệu.
+        # Quản trị bỏ trang / quyền ở Phân quyền thì khởi động lại không tự thêm lại (dấu training_page_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='training_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages, perms FROM roles WHERE code<>'admin'").fetchall():
+                pg, pm = json.loads(r["pages"] or "[]"), json.loads(r["perms"] or "[]")
+                if "training" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["training"]), r["code"]))
+                if r["code"] == "bgd" and "training_manage" not in pm:
+                    con.execute("UPDATE roles SET perms=? WHERE code=?", (json.dumps(pm + ["training_manage"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('training_page_v1','1')")
         # Một lần: To-do list sale — KPI "Zalo cá nhân" (chào hàng) là 50 khách, không phải 99
         if not con.execute("SELECT 1 FROM meta WHERE key='todo_zl50_v1'").fetchone():
             r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()

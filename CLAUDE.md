@@ -4,19 +4,19 @@ Bối cảnh đầy đủ, lịch sử quyết định và việc tồn: xem `HA
 Toàn cảnh hệ thống (module, trang, quyền, luồng dữ liệu, cách tính số): `docs/TONG_QUAN.md` — thêm / đổi module thì cập nhật file này.
 
 ## Đọc trước
-1. Repo **công khai**. Bản thật **hiện chạy tạm trên Railway**: https://crmkiot-production.up.railway.app (gói dùng thử, hết ~12/01/2027).
-   Render (https://kiotviet-crm.onrender.com) đã hết hạn, không dùng. Chỉ bản thật ghi sao lưu Postgres: CRM chạy với `CRM_ENV=test`
-   hoặc trên Render tự ở chế độ thử chỉ đọc (`config.TEST_MODE`). Chi tiết hạ tầng, việc còn tồn: `HANDOFF.md` §8.
+1. Repo **công khai**. Bản thật chạy trên **VPS riêng: https://crm.lbglobal.vn** (từ 25/12/2026, Docker + Caddy).
+   Railway (crmkiot-production.up.railway.app) đã tắt sau khi chuyển; Render đã hết hạn — không dùng cả hai.
+   Chi tiết hạ tầng, việc còn tồn: `HANDOFF.md` §8.
 2. **Không commit** dữ liệu khách, tên/thông tin nhân viên, khoá API, token, mật khẩu, ID sheet nội bộ.
-3. Ổ đĩa Render Free bị xoá mỗi lần khởi động lại → dữ liệu nhập tay sống nhờ sao lưu Postgres (`app/backup.py`).
+3. Trên VPS dữ liệu nằm cố định ở `/opt/lbglobal/data` (SQLite + `files/`), sao lưu bằng `lb-backup.sh` (xem Deploy).
+   Bản VPS **không** dùng sao lưu Postgres (`DATABASE_URL` để rỗng có chủ ý). Cơ chế Postgres (`app/backup.py`) vẫn giữ cho máy chủ ổ tạm, nên vẫn:
    - Thêm **bảng nhập tay mới** → khai báo trong `backup.TABLES`.
-   - Thêm **khoá `meta` mới** → khai báo trong `backup.SETTING_KEYS`.
-   - Quên = mất dữ liệu sau lần deploy tiếp theo.
+   - Thêm **khoá `meta` mới** → khai báo trong `backup.SETTING_KEYS` (`tests/test_settings.py` bắt lỗi quên).
 4. Người dùng là nhân viên văn phòng: mọi chữ trên giao diện **bằng tiếng Việt**, thao tác ít bước.
 5. CRM **chỉ đọc** KiotViet và Base Workflow – không bao giờ ghi ngược.
 
 ## Kiến trúc
-- Python 3.12, FastAPI, uvicorn, **SQLite** (`data/crm.db`, WAL) + sao lưu Postgres qua `DATABASE_URL`.
+- Python 3.12, FastAPI, uvicorn, **SQLite** (`data/crm.db`, WAL); sao lưu Postgres qua `DATABASE_URL` chỉ dùng khi chạy trên ổ tạm.
 - Không ORM. Schema ở hằng `SCHEMA` trong `app/db.py`; thêm cột bằng `ALTER TABLE` ngay dưới `executescript(SCHEMA)`. Ngày giờ là chuỗi ISO giờ Việt Nam (`work.now()`).
 - Giao diện là **một file** `app/static/index.html` (CSS + HTML + JS thuần, không build, định tuyến bằng `location.hash`).
   - Mỗi trang một hàm cùng tên khoá trang (`timesheet()`, `hrm()`…); hàm con có tiền tố riêng (`ts…`, `wk…`, `hm…`, `fbk…`, `tsReg…`).
@@ -49,19 +49,28 @@ python -m pytest -q          # bộ kiểm tra trong tests/ – mỗi bài chạ
 - `tests/test_settings.py` bắt khoá `meta` mới chưa khai báo trong `backup.SETTING_KEYS`.
 - Sửa logic quyền / công / lịch làm / gộp tên sale thì thêm bài kiểm tra tương ứng.
 - Sửa giao diện thì chạy máy và mở trình duyệt xem luồng vừa sửa. Hạn chế tạo dữ liệu thật trên bản thật.
-- Code phải chạy được trên Python 3.11 (máy chạy thử) lẫn 3.12 (Render).
+- Code phải chạy được trên Python 3.11 (máy chạy thử) lẫn 3.12 (ảnh Docker trên VPS).
 
 ## Deploy
-- Người dùng nói "đẩy lên" → `git push origin main`, rồi:
-  - **Railway** (bản thật): không tự deploy → Railway → service CRMKiot → Settings → **Check for updates** → **Update**.
-    Lệnh khởi động và healthcheck `/health` đặt trong Settings của Railway (Railway bỏ qua `railway.json`); build bằng `Dockerfile`.
-  - **Máy chủ riêng** (Oracle / VPS, nếu chuyển): `deploy/setup.sh` cài lần đầu, `deploy/update.sh` cập nhật.
+- Người dùng nói "đẩy lên" → `git push origin main`, rồi cập nhật VPS qua SSH (quyền SSH do người phụ trách cấp; không lưu khoá, IP, mật khẩu trong repo):
+  ```bash
+  cd /opt/lbglobal/v4/src && git fetch -q origin main && git checkout -q --detach <sha> && docker build -q -t lb-crm:<sha> .
+  cd /opt/lbglobal/crm && CRM_IMAGE=lb-crm:<sha> CRM_ENV_FILE=/opt/lbglobal/crm.env CRM_DATA=/opt/lbglobal/data docker compose -p lbglobal up -d
+  ```
+  - `compose.yaml` lấy từ `deploy/vps/` (nhánh `infra/vps-deployment`): chạy UID 10001, read-only, cổng `127.0.0.1:8000`, ép `DATABASE_URL` rỗng.
+    Caddy (`/etc/caddy/Caddyfile`) chuyển tiếp https://crm.lbglobal.vn vào cổng đó; trang chờ cũ lưu ở `/opt/lbglobal/backups/Caddyfile.trang-cho`.
+  - Bộ tự cập nhật `lb-v3.timer` (`/opt/lbglobal/v3`) đang **tắt** — chỉ bật khi người dùng đồng ý. Khởi động lại chỉ vài giây, dữ liệu giữ nguyên.
+  - Biến môi trường ở `/opt/lbglobal/crm.env` (chỉ root đọc, người dùng tự dán). `SECRET_KEY` **không được đổi**: mật khẩu băm bằng `sha256(SECRET_KEY + mật khẩu)`.
+  - Mở `crm.db` bằng root (sqlite3, python) sẽ sinh `-wal`/`-shm` thuộc root → CRM báo "readonly database". Đọc DB bằng `docker exec`, hoặc `chown -R 10001:10001 /opt/lbglobal/data` sau đó.
+- **Sao lưu VPS**: cron `/etc/cron.d/lb-crm-backup` gọi `/usr/local/sbin/lb-verify-backup` (kiểm ổ trống, chạy `lb-backup.sh` — SQLite Online Backup bằng
+  UID 10001 — rồi xác minh SHA-256 + khôi phục thử): 05:30, 11:30, 17:30 chỉ DB, 23:30 DB + tệp đính kèm, vào `/opt/lbglobal/backups` (giữ 14 ngày,
+  `SHA256SUMS`), nhật ký `/opt/lbglobal/logs/backup.log`. Video Đào tạo: liên kết cứng ở `backups/training` (không tốn thêm ổ, tài liệu đã xoá giữ 30 ngày).
+  Theo dõi: `lb-monitor.timer` (mỗi phút: CPU / RAM / ổ, HTTPS, hạn sao lưu), `lb-maintain.timer` (hằng tuần dọn cache build). Chưa có bản ngoài VPS.
 - **Chế độ thử** (`config.TEST_MODE`, `detect_test_mode`): bật khi `CRM_ENV=test`, hoặc khi chạy trên Render mà không đặt `CRM_ENV=prod`
-  (không đoán theo nhánh: bản thật nhận nhầm là bản thử thì ngừng ghi sao lưu). Lúc khởi động nạp dữ liệu thật từ bản sao lưu (chỉ đọc); **không** ghi sao lưu Postgres (`backup.can_write`),
-  không gửi / đổi webhook bot Zalo (`camnghi._zalo`), không ghi Google Sheet (`gsheet._client`), không gửi thông báo đẩy (`push.send`),
-  ảnh tải lên chỉ lưu ổ đĩa, không tự đồng bộ KiotViet / gửi bản tin sáng / bản tin việc cần làm 8h; trang có dải "BẢN THỬ". Dùng khi chạy thử trên máy với dữ liệu thật
-  (`CRM_ENV=test` + `DATABASE_URL`). **Thêm chỗ gửi dữ liệu ra ngoài mới → chặn khi TEST_MODE.**
-- Máy chủ khởi động lại ~1 phút: nạp bản chụp từ Postgres rồi đồng bộ bù KiotViet. `/health` trả `last_sync`, `syncing`.
-- Trang tĩnh có chứa tên hàm mới nghĩa là bản deploy đã lên.
-- Băng thông: mọi dữ liệu gửi sang Postgres (nằm ngoài nhà cung cấp) đều tính phí / hạn mức — giữ sao lưu chỉ gửi bảng thay đổi, bản chụp toàn bộ ≤ 1 lần/ngày.
-- Đổi địa chỉ CRM → mọi người phải kéo lại nút dấu trang (chấm công, Facebook), sửa Apps Script HCNS, bật lại webhook bot Zalo.
+  (không đoán theo nhánh). **Không** ghi sao lưu Postgres (`backup.can_write`), không gửi / đổi webhook bot Zalo (`camnghi._zalo`), không ghi Google Sheet (`gsheet._client`),
+  không gửi thông báo đẩy (`push.send`), ảnh tải lên chỉ lưu ổ đĩa, không tự đồng bộ KiotViet / gửi bản tin sáng / bản tin việc cần làm 8h; trang có dải "BẢN THỬ".
+  **Thêm chỗ gửi dữ liệu ra ngoài mới → chặn khi TEST_MODE.**
+- Thử trên máy với dữ liệu thật: chép một bản `crm-*.db.gz` từ `/opt/lbglobal/backups` về, giải nén, chạy `CRM_ENV=test DB_PATH=<file> DATABASE_URL=`.
+  Postgres cũ dừng ở 25/12/2026 (lúc chuyển) — **không** dùng làm nguồn dữ liệu thật nữa, và không để bản nào ghi vào đó.
+- `/health` trả `last_sync`, `syncing`. Trang tĩnh có chứa tên hàm mới nghĩa là bản deploy đã lên (`curl https://crm.lbglobal.vn/ | grep <tên hàm>`).
+- Đổi địa chỉ CRM → mọi người phải kéo lại nút dấu trang (chấm công, Facebook), sửa Apps Script HCNS, bật lại webhook bot Zalo, thêm lại biểu tượng CRM trên iPhone (thông báo đẩy).

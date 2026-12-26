@@ -590,6 +590,13 @@ CREATE TABLE IF NOT EXISTS hr_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, nam
   self_eval INTEGER DEFAULT 1, need_mgr INTEGER DEFAULT 1, kpi_weight REAL DEFAULT 0, deadline TEXT, created TEXT, created_by TEXT);
 CREATE TABLE IF NOT EXISTS hr_review_items (id INTEGER PRIMARY KEY AUTOINCREMENT, review_id INTEGER, profile_id INTEGER, username TEXT, reviewer TEXT,
   self TEXT, mgr TEXT, self_at TEXT, mgr_at TEXT, status TEXT, score REAL, rank TEXT, kpi REAL, final_note TEXT, updated TEXT);
+-- Đào tạo (app/training.py): khoá học → tài liệu. kind: video | file (tệp ở <thư mục DB>/training/<file_id>, tên gốc ở name) | link (url ngoài)
+CREATE TABLE IF NOT EXISTS training_courses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, note TEXT, position INTEGER DEFAULT 0,
+  created TEXT, created_by TEXT, updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS training_items (id INTEGER PRIMARY KEY AUTOINCREMENT, course_id INTEGER, kind TEXT, title TEXT, note TEXT,
+  position INTEGER DEFAULT 0, file_id TEXT, name TEXT, mime TEXT, bytes INTEGER, url TEXT, created TEXT, created_by TEXT, created_name TEXT,
+  updated TEXT, updated_by TEXT);
+CREATE INDEX IF NOT EXISTS ix_training_items ON training_items(course_id, position);
 
 -- Thao tác trợ lý soạn sẵn, chờ người dùng bấm Xác nhận (app/ai_act.py)
 -- Bản tin sáng của trợ lý (app/ai_brief.py): mỗi người nhận một bản / ngày (bấm "Tạo lại" thì thêm bản mới)
@@ -621,6 +628,8 @@ def init():
             con.execute("ALTER TABLE debt_terms ADD COLUMN limit_amount REAL")      # hạn mức tiền được nợ của khách (KPI công nợ)
         if "rq_id" not in [r[1] for r in con.execute("PRAGMA table_info(pos_support)")]:
             con.execute("ALTER TABLE pos_support ADD COLUMN rq_id INTEGER")     # đề xuất duyệt chi phí: Kế toán bán hàng → sếp (pos.py)
+        if "auto_to" not in [r[1] for r in con.execute("PRAGMA table_info(tasks)")]:
+            con.execute("ALTER TABLE tasks ADD COLUMN auto_to TEXT")            # người CRM tự giao việc nhắc công nợ (debt_remind): khác assigned_to = đã có người giao lại
         cols = [r[1] for r in con.execute("PRAGMA table_info(notes)")]
         if "lead_id" not in cols:
             con.execute("ALTER TABLE notes ADD COLUMN lead_id INTEGER")

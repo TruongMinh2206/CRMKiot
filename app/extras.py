@@ -479,6 +479,9 @@ async def tasks_save(request: Request, user=Depends(current_user)):
         if names is not None and assigned not in names and not mgr_ok:
             raise HTTPException(403, "Không giao việc cho người ngoài phạm vi của bạn")
         title = b.get("title") or TASK_TYPES.get(b.get("type"), "Việc")
+        if str(b.get("auto_key") or "").startswith("debt:") and b.get("customer_id") and con.execute(
+                "SELECT 1 FROM tasks WHERE status='open' AND customer_id=? AND (auto_key LIKE 'debt:%' OR type='debt')", (b["customer_id"],)).fetchone():
+            return {"ok": True, "id": None, "exists": True}       # "+ Nhắc nợ": khách đang có việc nhắc công nợ mở (cả việc tháng trước / CRM tự tạo)
         cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,lead_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,priority)
             VALUES(?,?,?,?,?,?,'open',?,?,?,?)""",
                           (b.get("customer_id"), b.get("lead_id"), title, b.get("type", "call"),
@@ -674,7 +677,10 @@ def tasks_suggest(sale: str = None, user=Depends(current_user)):
                     "due_date": today.isoformat(), "type": "winback", "title": f"Kéo lại KH: {r['name']}", "auto_key": key,
                     "exists": key in existing, "priority": 1, "revenue": r["rev"]})
 
-    # 4. Công nợ quá hạn: mỗi khách nhắc một lần mỗi tháng
+    # 4. Công nợ quá hạn: mỗi khách nhắc một lần mỗi tháng. Đã có = đang có việc nhắc nợ mở (tháng nào cũng vậy, kể cả việc CRM tự tạo)
+    #    hoặc tháng này đã có việc (xong / huỷ) — như debt_remind.run, để bấm "+ Thêm việc" không sinh việc thứ hai
+    from . import debt_remind
+    taken = debt_remind.taken(today.strftime("%Y-%m"))
     debts = [c for c in reports.debt_aging(s)["rows"] if c["overdue"] > 0]
     debts.sort(key=lambda c: -c["overdue"])
     for c in debts[:60]:
@@ -683,7 +689,7 @@ def tasks_suggest(sale: str = None, user=Depends(current_user)):
                     "reason": f"Nợ quá hạn {round(c['overdue']/1e6, 1)} tr / tổng nợ {round(c['debt']/1e6, 1)} tr"
                               + (f", khoản cũ nhất {c['oldest_days']} ngày" if c["oldest_days"] is not None else ""),
                     "due_date": today.isoformat(), "type": "debt", "title": f"Nhắc công nợ: {c['name']}", "auto_key": key,
-                    "exists": key in existing, "priority": 2 if c["risk"] else 1, "revenue": c["overdue"]})
+                    "exists": key in existing or c["id"] in taken, "priority": 2 if c["risk"] else 1, "revenue": c["overdue"]})
     return out
 
 
