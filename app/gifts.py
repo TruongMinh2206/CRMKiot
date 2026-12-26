@@ -183,10 +183,13 @@ def _remark(x, gname):
     if x["verdict"] == "over":
         out.append(f"Tặng thừa {gc._q(x['over'])} {gname}")
     elif x["verdict"] == "review":
+        w = x.get("why") or ""
         if x.get("missing"):
             out.append("Cần xem — file luật chưa có " + ", ".join(f"{gc.note_name(m['name'])} ({m['code']})" for m in x["missing"]))
-        elif "file luật chưa có" in (x.get("why") or ""):
-            out.append("Cần xem — " + x["why"].split(" — ")[0])
+        elif w.startswith("luật cần xem tay"):
+            out.append("Cần xem — " + gc._line1(w, 140))
+        elif "file luật chưa có" in w:
+            out.append("Cần xem — " + w.split(" — ")[0])
         else:
             out.append("Cần xem")
     elif x["verdict"] in ("wrong", "ended", "none") and x.get("why"):
@@ -194,7 +197,7 @@ def _remark(x, gname):
     olds = list(dict.fromkeys(a["old"] for a in x.get("alias") or ()))
     if olds:
         out.append("khớp luật qua mã cũ " + ", ".join(olds) + " (file luật chưa đổi mã)")
-    if any(t.get("via") == "name" for t in x.get("ties") or ()):
+    if any(t.get("via") == "name" for t in x.get("ties") or ()) and not (x.get("why") or "").startswith("luật cần xem tay"):
         out.append("theo tên hàng KiotViet — file luật chưa có chương trình này")
     return " · ".join(out)
 
