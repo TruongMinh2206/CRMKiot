@@ -59,7 +59,11 @@ VIEWS = {
                   "thuộc quà của hàng mua nào (for), kết quả "
                   "(verdict_vn: Đúng / Tặng thừa / Sai quà / Hết chương trình / Chưa có chương trình / Cần xem; bad = số HĐ chưa đúng; remark = ghi chú "
                   "của CRM: tặng thừa bao nhiêu, file luật chưa có mã nào, khớp qua mã cũ); groups = từng nhóm hoá đơn (đơn gộp HDa+HDb), gifts = mỗi "
-                  "mã quà một dòng: hàng mua, tối đa được tặng (max), thừa (over), lời giải (why); counts = số HĐ theo kết quả", ["from", "to", "sale"]),
+                  "mã quà một dòng: hàng mua, tối đa được tặng (max), thừa (over), lời giải (why); counts = số HĐ theo kết quả. Số trả về ĐÃ GỒM "
+                  "sửa tay của kế toán: dòng có manual = đã sửa tay (by ai sửa, at lúc nào, why lý do, fields các ô đã sửa, orig giá trị CRM tự "
+                  "điền), dòng codes có added = dòng thêm tay (quà CRM không thấy trên hoá đơn), inv_manual = số hoá đơn đã sửa ở bảng Theo hoá "
+                  "đơn; hidden = các dòng kế toán đã ẩn (CRM nhận nhầm là quà, không tính); manual_full = false khi đang lọc sale / chi nhánh "
+                  "(khi đó dòng mã hàng là số CRM tự tính của phần đang lọc, chưa áp sửa tay cả ngày)", ["from", "to", "sale"]),
     "luat_hang_tang": ("/api/gifts/rules", "Luật hàng tặng CRM đọc từ file HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG (src hang = tab HÀNG TẶNG CHƯƠNG TRÌNH "
                        "KHUYẾN MÃI CÁC HÃNG, dq = tab HÀNG TẶNG ĐỘC QUYỀN): mỗi dòng mã hàng mua → mã quà, mua n tặng m, state (on đang chạy, manual "
                        "cần xem tay, ended hết, not_started chưa chạy, off kế toán tắt), cảnh báo (warn), tồn quà (stock), dòng sheet; aliases = mã "
@@ -382,6 +386,10 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   chấm theo luật ngày đơn gốc; hàng trả trừ vào số mua / số quà. KD lên đơn = tên gọi người bán (Cài đặt Hàng tặng). Quà ngoài chương trình ghi lý do trung tính
   (tặng khách trải nghiệm, hàng tặng sự kiện…), không chép tên / số điện thoại / địa chỉ trong ghi chú KiotViet. CRM tự đọc lại sheet mỗi
   giờ (7h–21h); thay đổi trên sheet mặc định áp từ ngày đọc, quản lý chọn "sửa nhầm" để áp cho cả ngày trước.
+  Sai / thiếu thì kế toán, BGĐ, quản trị sửa ngay trên CRM (kế toán không cần file theo dõi nữa): ✎ sửa dòng mã hàng của một ngày (SL tặng,
+  KD lên đơn, ghi chú, KM, kết quả) hoặc dòng của một hoá đơn (dòng mã hàng tự tính lại), "＋ Thêm dòng" cho quà CRM không thấy trên hoá
+  đơn, "Không phải quà" để ẩn dòng CRM nhận nhầm (xem lại / bỏ ẩn ở mục Dòng đã ẩn). Số trên trang, Excel và số trợ lý đọc đều đã gồm các
+  bản sửa này (nhãn "sửa tay" / "thêm tay"); đang lọc sale / chi nhánh thì dòng mã hàng hiện số CRM tự tính của phần đang lọc.
 - Thưởng chiến dịch: CRM tự tính tiến độ thưởng từng khách theo hoá đơn KiotViet cho các chương trình của nhãn hàng; chương trình Nạ Krlab tính theo
   quà khách đăng ký (cột THƯỞNG): 6.600 set = 1 vé Hàn Quốc, 10.000 set = iPhone 18 Pro Max 512GB, 12.000 set = iPhone 18 Pro Max 1TB.
 - Khách tiềm năng có 3 bảng: Chân dung KH, Tặng quà (mỗi đợt quà là một chiến dịch, bước: làm banner → gửi quà → nhắn chúc → hẹn gặp → đã gặp;
