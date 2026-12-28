@@ -43,9 +43,10 @@ def weeks_of(ym):
     return out
 
 
-def _dept(user, dept):
+def _dept(user, dept, kpi=False):
+    """Phòng được xem; kpi=True (KPI chỉ tiêu, nhật ký, điểm danh đăng bài): người có quyền xem KPI mọi phòng cũng xem được (chỉ xem)."""
     dept = dept or user.get("dept") or ""
-    if not (work._see_all(user) or user.get("dept") == dept):
+    if not ((work.kpi_all(user) if kpi else work._see_all(user)) or user.get("dept") == dept):
         raise HTTPException(403, "Bạn chỉ xem được phòng của mình")
     return dept
 
@@ -96,7 +97,7 @@ def calc(goals):
 
 @router.get("")
 def month(dept: str = None, ym: str = None, user=Depends(current_user)):
-    dept = _dept(user, dept)
+    dept = _dept(user, dept, kpi=True)
     t = work.now()
     ym = (ym or t.strftime("%Y-%m"))[:7]
     first = _ym(ym)
@@ -391,7 +392,7 @@ async def import_month(request: Request, user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 @router.get("/logs")
 def logs(dept: str = None, ym: str = None, goal_id: int = None, user=Depends(current_user)):
-    dept = _dept(user, dept)
+    dept = _dept(user, dept, kpi=True)
     ym = (ym or work.now().strftime("%Y-%m"))[:7]
     _ym(ym)
     sql, args = "SELECT l.*, g.name goal, g.username, g.mode, g.kind gkind FROM kpi_logs l JOIN kpi_goals g ON g.id=l.goal_id WHERE g.dept=? AND g.ym=?", [dept, ym]
@@ -486,7 +487,7 @@ def _board_can(user, dept, cfg=None):
 
 @router.get("/board")
 def board(dept: str = None, ym: str = None, user=Depends(current_user)):
-    dept = _dept(user, dept)
+    dept = _dept(user, dept, kpi=True)
     ym = (ym or work.now().strftime("%Y-%m"))[:7]
     ws = weeks_of(ym)
     d1, d2 = ws[0]["from"], (date.fromisoformat(ws[-1]["to"]) + timedelta(days=1)).isoformat()
@@ -552,7 +553,7 @@ async def board_save(request: Request, user=Depends(current_user)):
 @router.get("/board/day")
 def board_day(dept: str = None, d: str = None, user=Depends(current_user)):
     """Điểm danh đăng bài của một ngày: một ô chữ tự do do người tổng hợp gõ tay."""
-    dept = _dept(user, dept)
+    dept = _dept(user, dept, kpi=True)
     try:
         d = date.fromisoformat(str(d or work.now().date().isoformat())[:10]).isoformat()
     except ValueError:

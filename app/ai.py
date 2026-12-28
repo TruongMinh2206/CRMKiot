@@ -699,7 +699,7 @@ def _run_one(user, cookie, c, actions):
         return _fit(ai_brief.metric_alerts(user))
     if name in ai_act.ACT_TOOLS or name in ai_act.READ_TOOLS:
         return ai_act.run(user, name, args, actions)
-    if not biz(user) and not work._see_all(user):     # việc / KPI giờ: chỉ trong phòng của người hỏi
+    if not biz(user) and not work._see_all(user) and not (name == "work_kpi" and work.kpi_all(user)):     # việc / KPI giờ: chỉ trong phòng của người hỏi
         args = dict(args, dept=user.get("dept") or "-")
     if name == "sql_query" and cash_scope(user) != "all" and re.search(r"(?i)\bcashbook\b", str(args.get("sql") or "")):
         return json.dumps({"error": "Tài khoản này chỉ xem được phiếu thu / chi của khách: dùng bảng cashflow, "

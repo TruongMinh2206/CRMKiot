@@ -8317,7 +8317,7 @@ async function work(){
   const M=state.wkMeta,me=M.me,S=state.wk;
   const myDept=M.depts.find(d=>d.code===me.dept&&d.active);
   const boss=me.assign||me.manage||me.all;
-  const tabs=[['mine','Việc của tôi',myDept],['team',me.all?'Các phòng':me.manage?'Việc cả phòng':'Việc tôi giao',boss||myDept],['all',me.all?'Toàn công ty':'Tổng quan phòng',me.all||me.manage],['kpi','KPI năng suất',myDept||me.manage||me.all],['goal','KPI chỉ tiêu',myDept||me.manage||me.all],['assign','Phân công',myDept||me.manage||me.all],['recur','Việc định kỳ',me.manage||me.all]].filter(t=>t[2]);
+  const tabs=[['mine','Việc của tôi',myDept],['team',me.all?'Các phòng':me.manage?'Việc cả phòng':'Việc tôi giao',boss||myDept],['all',me.kpi_all?'Toàn công ty':'Tổng quan phòng',me.kpi_all||me.manage],['kpi','KPI năng suất',myDept||me.manage||me.kpi_all],['goal','KPI chỉ tiêu',myDept||me.manage||me.kpi_all],['assign','Phân công',myDept||me.manage||me.all],['recur','Việc định kỳ',me.manage||me.all]].filter(t=>t[2]);
   if(!tabs.length){$('#main').innerHTML=topbar('Giao việc & KPI',{dates:false,sale:false})+`<div class="card empty"><h3 style="justify-content:center">Phòng của bạn chưa dùng giao việc trên CRM</h3><p>Đang bật cho: ${M.depts.filter(d=>d.active).map(d=>esc(d.name)).join(', ')}. Nhờ quản trị kiểm tra <b>Phòng ban</b> trong tài khoản của bạn.</p></div>`;return}
   if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const extra=(myDept?`<button class="btn" onclick="wkForm(0,1)">＋ Tự tạo việc</button>`:'')+(myDept&&!me.assign?`<button class="btn" onclick="wkForm(0,'peer')" title="Giao việc cho đồng nghiệp — quản lý duyệt thì mới thành việc của người nhận">⇄ Giao việc đồng cấp</button>`:'')+(me.assign?`<button class="btn" onclick="wkImport()" title="Dán một loạt việc (từ ChatGPT, Excel…) rồi chọn người làm, hạn">⇪ Tạo hàng loạt</button><button class="btn primary" onclick="wkForm(0,0)">＋ Giao việc</button>`:'');
@@ -8549,7 +8549,7 @@ async function wkMine(){const path='/work?view=mine'+wkKeepQ(),r=await wkGet(pat
   if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
   $('#wkBody').innerHTML=wkStrip(s)+`
     <p class="tkhelp">Việc mới giao → bấm <b>Nhận việc</b>. Làm xong → <b>Hoàn thành</b> (dán link kết quả) để được tính giờ KPI ngay hôm đó. Sếp giao miệng → <b>＋ Tự tạo việc</b>.</p>`+`<div class="row wkbar">${wkTools(r.items)}</div>${wkLegend()}<div id="wkBd"></div>`;wkDraw()}
-function wkDeptBar(withAll){const M=state.wkMeta,S=state.wk;if(!M.me.all)return '';const D=M.depts.filter(d=>d.active);
+function wkDeptBar(withAll){const M=state.wkMeta,S=state.wk;if(!(withAll?M.me.all:M.me.kpi_all))return '';const D=M.depts.filter(d=>d.active);
   return `<div class="chips wkdepts" role="group" aria-label="Phòng ban">${withAll?`<button class="chip ${!S.tdept?'on':''}" onclick="state.wk.tdept='';state.wk.who='';wkTeam()">Tất cả phòng</button>`:''}${D.map(d=>`<button class="chip ${(withAll?S.tdept:S.dept)===d.code?'on':''}" onclick="${withAll?`state.wk.tdept='${d.code}';state.wk.who='';wkTeam()`:`state.wk.dept='${d.code}';wkKpi()`}">${esc(d.name)}</button>`).join('')}</div>`}
 function wkSyncInfo(code){const M=state.wkMeta,d=M.depts.find(x=>x.code===code);if(!d||!d.cfg.sheet_id||!(M.me.admin||(M.me.manage&&M.me.dept===code)||M.me.all))return '';const s=d.sync||{};
   return `<span class="small muted">${s.error?`<span class="wkwarn">Lỗi đồng bộ: ${esc(s.error)}</span>`:s.at?`Đồng bộ sheet lúc ${dhm(s.at)}`:'Chưa đồng bộ sheet'}</span><button class="btn small" onclick="evRun(this,()=>wkSync('${code}'))">${ic('arrow')} Đồng bộ sheet</button>`}
@@ -8738,15 +8738,15 @@ function wkPeriod(){const S=state.wk,t=new Date(),d=new Date(t);let f,e=t;
 // ---- KPI chỉ tiêu theo tuần + Phân công mảng việc (app/wkgoal.py) ----
 const wkgN=(x,d=1)=>x==null||isNaN(x)?'–':(Math.round(x*10**d)/10**d).toLocaleString('vi-VN',{maximumFractionDigits:d});
 const wkgRank=r=>r?`<span class="tag ${r==='Đạt'?'good':r==='Cần cải thiện'?'warn':'bad'}">${r}</span>`:'';
-function wkgDepts(fn){const M=state.wkMeta,S=state.wk,D=M.depts.filter(d=>d.active&&(M.me.all||d.code===M.me.dept));S.gdept=S.gdept&&D.some(d=>d.code===S.gdept)?S.gdept:(D.find(d=>d.code===M.me.dept)||D[0]||{}).code;
-  return M.me.all&&D.length>1?`<div class="chips wkdepts" role="group" aria-label="Phòng ban">${D.map(d=>`<button class="chip ${S.gdept===d.code?'on':''}" onclick="state.wk.gdept='${d.code}';${fn}()">${esc(d.name)}</button>`).join('')}</div>`:''}
+function wkgDepts(fn,kpi){const M=state.wkMeta,S=state.wk,all=kpi?M.me.kpi_all:M.me.all,D=M.depts.filter(d=>d.active&&(all||d.code===M.me.dept));S.gdept=S.gdept&&D.some(d=>d.code===S.gdept)?S.gdept:(D.find(d=>d.code===M.me.dept)||D[0]||{}).code;
+  return all&&D.length>1?`<div class="chips wkdepts" role="group" aria-label="Phòng ban">${D.map(d=>`<button class="chip ${S.gdept===d.code?'on':''}" onclick="state.wk.gdept='${d.code}';${fn}()">${esc(d.name)}</button>`).join('')}</div>`:''}
 function wkgCalc(p,cap){let pts=0,wts=0,filled=0;p.goals.forEach(g=>{const vs=Object.values(g.vals).filter(v=>v!=null);g.avg=vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:null;g.sum=vs.length?vs.reduce((a,b)=>a+b,0):null;g.pct=g.point=null;
     if(g.kind!=='kpi'||g.avg==null||!g.target)return;g.pct=Math.min(g.avg/g.target,cap/100);g.point=g.pct*(g.weight||0);pts+=g.point;wts+=g.weight||0;filled++});
   p.total=wts?Math.round(pts/wts*1000)/10:null;p.filled=filled;p.rank=p.total==null?null:p.total>=85?'Đạt':p.total>=70?'Cần cải thiện':'Không đạt';
   const inf=p.goals.filter(g=>g.kind==='info');p.info_total=inf.length?inf.reduce((a,g)=>a+(g.sum||0),0):null;p.base=p.total!=null&&p.prod!=null?Math.round((p.total*.5+p.prod*.5)*10)/10:null}
 function wkgTop(d){const top=Math.max(0,...d.people.map(p=>p.info_total||0));d.people.forEach(p=>{p.top=!!top&&p.info_total===top;p.bonus=p.top?d.bonus:0;p.month=p.base==null?null:Math.round((p.base+p.bonus)*10)/10})}
 function wkgMonth(step){const [y,m]=state.wk.gym.split('-').map(Number),d=new Date(y,m-1+step,1);state.wk.gym=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;wkGoal()}
-async function wkGoal(){const S=state.wk;const dbar=wkgDepts('wkGoal');S.gym=S.gym||iso(new Date()).slice(0,7);
+async function wkGoal(){const S=state.wk;const dbar=wkgDepts('wkGoal',1);S.gym=S.gym||iso(new Date()).slice(0,7);
   const d=await api(`/wkgoal?dept=${encodeURIComponent(S.gdept||'')}&ym=${S.gym}`,{quiet:true});state.wkG=d;const mg=d.can.manage,today=iso(new Date());
   d.people.sort((a,b)=>(a.username===d.me?0:1)-(b.username===d.me?0:1));
   const cur=(d.weeks.find(w=>today>=w.from&&today<=iso(new Date(new Date(w.to+'T00:00').getTime()+864e5)))||{}).n;
@@ -8908,7 +8908,7 @@ function wkaEdit(dbar){const d=state.wkA,E=state.wkAE;const opt=v=>['',...new Se
    <div class="row" style="margin-top:10px"><button class="btn" onclick="state.wkAE.rows.push({name:'',group:false,hl:false,roles:{}});wkaDraw()">＋ Thêm dòng</button><button class="btn" onclick="state.wkAE.rows.push({name:'',group:true,hl:false,roles:{}});wkaDraw()">＋ Thêm nhóm</button></div>`}
 function wkaMove(i,s){const R=state.wkAE.rows;[R[i],R[i+s]]=[R[i+s],R[i]];wkaDraw()}
 async function wkaSave(){const E=state.wkAE;const r=await api('/wkgoal/assign',{method:'POST',body:{dept:state.wkA.dept,cols:E.cols,rows:E.rows},quiet:true});toast(`Đã lưu bảng phân công (${r.rows} dòng)`,'ok');state.wk.aEdit=0;state.wkA=null;wkAssign()}
-// Dashboard công việc: BGĐ / quản trị xem toàn công ty, trưởng phòng xem nhân sự phòng mình (máy chủ tự giới hạn)
+// Dashboard công việc: BGĐ / quản trị / quyền xem KPI mọi phòng xem toàn công ty, trưởng phòng xem nhân sự phòng mình (máy chủ tự giới hạn)
 async function wkAll(){const S=state.wk,[f,e]=wkPeriod();
   const d=await wkGet(`/work/overview?from_d=${f}&to_d=${e}`,wkAll),T=d.total;state.wkAllD=d;
   const kc=p=>p==null?'':p>=85?'good':p>=65?'info':p>=50?'warn':'bad';
@@ -8937,7 +8937,7 @@ async function wkAll(){const S=state.wk,[f,e]=wkPeriod();
     <li><b>KPI năng suất</b> = giờ việc đã duyệt ÷ giờ khoán của kỳ (như tab KPI năng suất). <b>KPI trung bình</b> của phòng / công ty = trung bình cộng KPI từng người.</li>
     <li><b>Tổng việc</b> = đã làm + đang làm + quá hạn + chưa nhận trong kỳ; quá hạn / đang làm / chưa nhận là tình trạng lúc cuối kỳ.</li>
     <li><b>Chờ duyệt</b> = việc đã báo xong đang chờ người duyệt (tính đến bây giờ). Phòng <b>không có người duyệt</b> (chưa có trưởng phòng / leader): việc chờ Ban giám đốc hoặc quản trị duyệt.</li>
-    <li>${d.all?'Ban giám đốc / quản trị xem toàn công ty.':'Trưởng phòng chỉ xem nhân sự phòng mình.'}</li></ul></details>`;
+    <li>${d.all?'Ban giám đốc / quản trị và người có quyền xem KPI mọi phòng xem toàn công ty.':'Trưởng phòng chỉ xem nhân sự phòng mình.'}</li></ul></details>`;
   sortable('#wkaT');
   const G=many?d.depts.map(x=>({l:x.name,a:x.n_done,b:x.n_doing,c:x.overdue,n:x.not_accepted,k:x.kpi_avg})):d.people.map(p=>({l:p.name,a:p.n_done,b:p.n_doing,c:p.overdue,n:p.not_accepted,k:p.kpi_pct}));
   const st=(label,key,col)=>({label,data:G.map(g=>g[key]),backgroundColor:col,borderRadius:3,stack:'s'});
@@ -8946,7 +8946,7 @@ async function wkAll(){const S=state.wk,[f,e]=wkPeriod();
   chart('wkaC2',{type:'bar',data:{labels:G.map(g=>g.l),datasets:[{label:'KPI năng suất (%)',data:G.map(g=>g.k),backgroundColor:G.map(g=>g.k>=85?css('--s3'):g.k>=65?css('--s1'):g.k>=50?css('--s4'):css('--s8')),borderRadius:4,borderSkipped:'bottom'}]},
     options:Object.assign(gridOpt(false),{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+(c.raw==null?'–':hv(c.raw)+'%')}}}})})}
 async function wkKpi(){const M=state.wkMeta,S=state.wk,[f,e]=wkPeriod();
-  const depts=M.depts.filter(d=>d.active&&(M.me.all||d.code===M.me.dept));S.dept=S.dept&&depts.some(d=>d.code===S.dept)?S.dept:(depts.find(d=>d.code===M.me.dept)||depts[0]||{}).code;
+  const depts=M.depts.filter(d=>d.active&&(M.me.kpi_all||d.code===M.me.dept));S.dept=S.dept&&depts.some(d=>d.code===S.dept)?S.dept:(depts.find(d=>d.code===M.me.dept)||depts[0]||{}).code;
   const k=await wkGet(`/work/kpi?dept=${encodeURIComponent(S.dept||'')}&from_d=${f}&to_d=${e}`,wkKpi),c=k.cfg;
   const rk=r=>r?`<span class="tag ${r==='A'?'good':r==='B'?'info':r==='C'?'warn':'bad'}">${r}</span>`:'–';
   $('#wkBody').innerHTML=wkDeptBar(0)+`<div class="row" style="margin-bottom:12px">
