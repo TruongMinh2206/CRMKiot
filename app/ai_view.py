@@ -167,13 +167,13 @@ VIEWS = {
     "danh_gia_chi_tiet": ("/api/hr/review/{id}", "Kết quả một đợt đánh giá: điểm, xếp loại từng người", []),
     "dao_tao": ("/api/training", "Đào tạo: các khoá học (tên, mô tả, số tài liệu / video, dung lượng) và tài liệu từng khoá (items: tiêu đề, ghi chú, "
                 "loại video / file / link, tên tệp, kích thước byte, người đăng, ngày) — hỏi có tài liệu đào tạo gì về …; find để lọc", []),
-    "quy_trinh": ("/api/wf/board", "Quy trình (pipeline phiếu, mặc định tpl = xld Xử lý đơn hàng): các bước (steps), từng phiếu đang ở bước nào (step = vị trí trong steps), "
+    "quy_trinh": ("/api/wf/board", "Quy trình (pipeline phiếu, mặc định tpl = xld Xử lý đơn hàng): các bước (steps), từng phiếu đang ở bước nào (step = vị trí trong steps; phiếu có path thì bước là steps[path[step]]), "
                   "người xử lý, hạn, quá hạn (over), hoàn thành / thất bại trong days ngày gần đây; mine=1 = chỉ việc đến lượt tôi", ["tpl", "mine", "q", "days"]),
     "de_xuat": ("/api/rq", "Đề xuất (Request): nhân sự tạo, người duyệt chấp thuận / trả lại / từ chối theo nhóm đề xuất. box = todo (chờ tôi duyệt) | "
                 "mine (tôi gửi) | follow (tôi theo dõi) | all; grp = mã nhóm; q = tìm theo mã / tiêu đề. Mỗi đề xuất: status, bước đang chờ, "
                 "người còn phải duyệt (waiting), hạn, số tiền", ["box", "grp", "q"]),
     "de_xuat_chi_tiet": ("/api/rq/{id}", "Một đề xuất (id lấy từ de_xuat): các ô nhập, chuỗi duyệt từng bước và ý kiến từng người, nhật ký, thảo luận", []),
-    "su_kien": ("/api/events", "Sự kiện tổ chức một lần (trang Sự kiện → tab Một lần, vd sự kiện Hàn Quốc): sự kiện liên phòng ban, tiến độ, ngân sách", []),
+    "su_kien": ("/api/events", "Sự kiện liên phòng ban (trang Sự kiện → tab Sự Kiện Lớn, vd sự kiện Hàn Quốc): bước đang làm, tiến độ, ngân sách", []),
     "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
     "cong_cu": ("/api/tools", "Danh sách công cụ ngoại vi (link các công cụ công ty dùng)", []),
@@ -395,7 +395,9 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
 - Đào tạo (dao_tao): tài liệu học theo khoá (video / tệp tải lên máy chủ, hoặc link YouTube / Google Drive); mọi tài khoản xem và tải về;
   tạo khoá, đăng / sửa / xoá tài liệu cần quyền Đào tạo (mặc định BGĐ, quản trị); tệp tối đa 2 GB; video nên là MP4 để xem được trên mọi máy.
 - Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
-- Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Một lần
-  (sự kiện tổ chức một lần, vd sự kiện Hàn Quốc: quy trình liên phòng ban 6 bước, ngân sách, khách sau sự kiện, bài đăng). Chiến dịch banner: mỗi
+- Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Sự Kiện Lớn
+  (vd sự kiện Hàn Quốc: quy trình liên phòng ban theo từng bước, có cách làm và điều cần chú ý; Timeline xem ai làm việc gì từ ngày nào tới
+  hạn nào; lưu ý Quan trọng của việc phải tích Đã làm mới bấm Xong được; ai xem được sự kiện cũng góp ý ở từng bước được, người điều phối chốt góp ý
+  thành lưu ý ở Chờ chốt; bước cuối chọn lưu ý nào mang sang sự kiện sau; ngân sách, khách sau sự kiện, bài đăng). Chiến dịch banner: mỗi
   chiến dịch một tab, chia theo team; sale ghi khách đã được gửi content (kèm ảnh minh chứng) và link bài khách đăng; số khách đã đăng (có link bài)
   trong tháng tính vào KPI tổng hợp theo sale của khách. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng."""
