@@ -1050,9 +1050,9 @@ def test_bao_mat_ket_noi_nick_va_danh_dau_so_bao_tay(eng, client, clock):
         {"accountId": "acc-b", "status": "connected", "startedAt": U("2027-01-01T07:00"), "endedAt": U("2027-01-05T09:00"), "reason": ""},
         {"accountId": "acc-b", "status": "disconnected", "startedAt": U("2027-01-05T09:00"), "endedAt": None, "reason": "đăng xuất"}]
     next(a for a in eng.accounts if a["id"] == "acc-b")["status"] = "disconnected"
-    n0 = len(live._events)
+    n0 = live._seq[0]                     # hàng đợi tin tối đa 300: chạy chung nhiều tệp kiểm tra thì đã đầy — so theo số thứ tự, không theo độ dài
     r = zalo.pull()
-    ev = [e for e in list(live._events)[n0:] if e["area"] == "zalo" and e.get("text")]
+    ev = [e for e in list(live._events) if e["seq"] > n0 and e["area"] == "zalo" and e.get("text")]
     assert r["offline_alerts"] == 1 and len(ev) == 1 and "Zalo B" in ev[0]["text"] and {"sale.b", "lead.t"} <= set(ev[0]["notify"])
     clock.set(datetime(2027, 1, 5, 15, 5))
     assert zalo.pull()["offline_alerts"] == 0                                                   # một lần / nick / ngày
@@ -1073,19 +1073,19 @@ def test_bao_mat_ket_noi_nick_va_danh_dau_so_bao_tay(eng, client, clock):
 def test_bao_so_todo_moi_toi_da_30_phut(eng, client, clock):
     from app import live
     clock.set(datetime(2027, 1, 5, 9, 0))
-    n0 = len(live._events)
+    n0 = live._seq[0]                     # so theo số thứ tự tin (hàng đợi tối đa 300 có thể đã đầy)
     for i, at in enumerate(("09:05", "09:20", "09:35")):
         eng.msg(f"o{i}", "acc-a", f"c{i}", "self", f"2027-01-05T{at}")
         clock.set(datetime(2027, 1, 5, 9, 6) + timedelta(minutes=15 * i))
         zalo.pull()
-    todo_ev = [e for e in list(live._events)[n0:] if e["area"] == "todo"]
+    todo_ev = [e for e in list(live._events) if e["seq"] > n0 and e["area"] == "todo"]
     assert len(todo_ev) == 2                                                                    # 09:06 báo, 09:21 không (chưa đủ 30′), 09:36 báo
     zalo.pull(by="admin")
-    assert len([e for e in list(live._events)[n0:] if e["area"] == "todo"]) == 2                # số không đổi: không báo
+    assert len([e for e in list(live._events) if e["seq"] > n0 and e["area"] == "todo"]) == 2   # số không đổi: không báo
     eng.msg("o9", "acc-a", "c9", "self", "2027-01-05T09:40")
     clock.set(datetime(2027, 1, 5, 9, 41))
     zalo.pull(by="admin")
-    assert len([e for e in list(live._events)[n0:] if e["area"] == "todo"]) == 3                # người bấm Lấy số ngay: báo ngay
+    assert len([e for e in list(live._events) if e["seq"] > n0 and e["area"] == "todo"]) == 3   # người bấm Lấy số ngay: báo ngay
 
 
 def test_theo_sale_trung_binh_ngay_lam_viec(eng, client, clock):
@@ -2217,7 +2217,10 @@ def test_giao_dien_hai_phan_va_sua_ngoai_le():
               # hai phần tách bạch ở Theo sale / Trả lời chậm / Tin nhắn / ⚙
               "KPI / to-do · hoạt động (tính đủ)", "Trả lời khách · chỉ khách của sale", "Không phụ thuộc nhóm của ai", "Chỉ khách của chính sale",
               "Chỉ nhóm khách của sale", "p.set('cust','1')", "c.role==='other'", "'nhóm của':'tính cho'", "id=\"zsC_owner\"",
-              "owner_by_name:ck('zsC_owner')?1:0", "vẫn giữ danh sách và các sửa tay chưa lưu", "grp_photo:'photo'"):
+              "owner_by_name:ck('zsC_owner')?1:0", "vẫn giữ danh sách và các sửa tay chưa lưu", "grp_photo:'photo'",
+              # còn sửa tay chưa lưu: Đóng / Esc / bấm nền hỏi trước — bắt ở pha capture, không đổi closeModal chung
+              "onclick=\"if(!zsGpKeep())closeModal()\"", "window.addEventListener('keydown',e=>{if(e.key==='Escape'&&zsGpKeep())",
+              "window.addEventListener('click',e=>{if(e.target&&e.target.id==='modal'&&zsGpKeep())", "zsUnkHtml(r.unknown.slice(0,15)"):
         assert s in code or s in SRC, s
     assert "S.d.me.mgr?' Sửa ngoại lệ: <a href=\"#\" onclick=\"zsGpGo();return false\">Nick Zalo › Sửa ngoại lệ</a>.'" in code   # chỉ quản lý thấy liên kết
     assert "Chọn theo thẻ KHÁCH" not in code and "nhóm đã chọn</b> cho nick này" not in code                                # bỏ cách tick từng nhóm cũ

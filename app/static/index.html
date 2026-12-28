@@ -7305,8 +7305,7 @@ function zsGp(i){const a=zsS().su.accounts[i];if(!a)return;
     <p class="small" style="margin:0 0 6px"><b>Tự nhận theo tên nhóm — chỉ sửa khi cần.</b> Tên nhóm kết thúc bằng «– &lt;tên viết tắt của sale&gt; LyByn» là nhóm của sale đó: chỉ tính trả lời cho nick của sale đó, nick khác trong nhóm không bị tính chậm (nick công ty khác trả lời vẫn là đã trả lời). Nhóm không theo quy ước: theo thẻ nhóm khách (⚙). Nhóm cộng đồng, nhóm tư liệu, nhóm gắn thẻ nội bộ không tính trả lời.</p>
     <p class="small muted" style="margin:0 0 8px">Chỉ ảnh hưởng phần <b>Trả lời khách</b> (Trả lời chậm, % đúng hạn, KPI Trả lời KH). KPI / to-do — chào hàng, nhóm cộng đồng, kết bạn, gọi điện, tư liệu — luôn tính đủ, không phụ thuộc màn hình này. <b>Tính</b> = thêm nhóm cho nick này (nick khác chỉ tính tự động thì thôi tính nhóm đó), <b>Bỏ</b> = không tính cho nick này.</p>
     <div id="zsGpBox"><div class="empty">Đang lấy danh sách nhóm từ máy Zalo…</div></div>`);
-  $('#modalBody').style.width='min(880px,100%)';
-  state.modalGuard=()=>{const G=state.zsGp,d=G&&$('#zsGpBox')?zsGpDirty():0;return !d||confirm(`Còn ${d} thay đổi chưa lưu ở Sửa ngoại lệ – đóng và bỏ các thay đổi này?`)};zsGpLoad()}
+  $('#modalBody').style.width='min(880px,100%)';zsGpLoad()}
 async function zsGpLoad(refresh){const G=state.zsGp;if(!G)return;const tok=G.tok=(G.tok||0)+1;
   if(refresh&&$('#zsGpL'))$('#zsGpL').innerHTML='<div class="empty">Đang hỏi lại Zalo danh sách nhóm…</div>';
   let r;try{r=await api('/zalo/group-pick?account='+encodeURIComponent(G.acc)+(refresh?'&refresh=1':''),{mute:true})}
@@ -7327,7 +7326,7 @@ async function zsGpLoad(refresh){const G=state.zsGp;if(!G)return;const tok=G.tok
     <div class="small" id="zsGpN" aria-live="polite"></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><span class="small muted">Nhóm đang hiện:</span><button class="btn small" onclick="zsGpBulk('include')">Tính tất cả đang hiện</button><button class="btn small" onclick="zsGpBulk('exclude')">Bỏ tất cả đang hiện</button><button class="btn small" onclick="zsGpBulk('')">Xoá sửa tay đang hiện</button></div>
     <div class="dgbzl zsgpl" id="zsGpL"></div>
-    <div class="row" style="gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" onclick="zsGpSave()">Lưu</button><button class="btn" onclick="closeModal()">Đóng</button><span class="small" id="zsGpDirty" aria-live="polite"></span></div>`;
+    <div class="row" style="gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" onclick="zsGpSave()">Lưu</button><button class="btn" onclick="if(!zsGpKeep())closeModal()">Đóng</button><span class="small" id="zsGpDirty" aria-live="polite"></span></div>`;
   zsGpUnk();zsGpDraw()}
 const zsGpLm=()=>Object.fromEntries((state.zsGp.labels||[]).map(x=>[x.id,x]));
 function zsGpMode(g){return state.zsGp.ov.get(g.id)||''}
@@ -7409,15 +7408,21 @@ function zsGpUnk(){const G=state.zsGp,el=$('#zsGpU'),r=G&&G.r;if(!el||!r)return;
 async function zsGpAlias(short,sale){if(sale==='')return toast('Chọn sale cho tên viết tắt «'+short+'»','err');
   await api('/zalo/owner-alias',{method:'POST',body:sale===null?{short,delete:true}:{short,sale:sale==='-'?'':sale},done:sale===null?'Đã bỏ ghép «'+short+'»':'Đã ghép «'+short+'» – lượt khách tính lại ngay'});
   if(state.zsGp&&$('#zsGpBox'))zsGpLoad();if(state.page==='zalo'&&zsS().tab==='nick')zsNick()}
-async function zsGpSave(){const G=state.zsGp;if(!G)return;if(!zsGpDirty()){state.modalGuard=null;closeModal();state.zsGp=null;return}
+async function zsGpSave(){const G=state.zsGp;if(!G)return;if(!zsGpDirty()){closeModal();state.zsGp=null;return}
   const by=new Map(G.groups.map(g=>[g.id,g])),L=[...G.ov].map(([id,mode])=>({id,name:(by.get(id)||{}).name||'',mode}));
   if(L.length>((G.r||{}).max||2000))return toast(`Mỗi nick sửa tay tối đa ${(G.r||{}).max||2000} nhóm`,'err');
   const r=await api('/zalo/group-pick',{method:'POST',body:{account_id:G.acc,groups:L},done:L.length?`Đã lưu sửa tay: ${L.filter(x=>x.mode==='include').length} nhóm thêm, ${L.filter(x=>x.mode==='exclude').length} nhóm bỏ`:'Đã bỏ hết sửa tay – nick theo tự động (tên nhóm / thẻ)'});
   const note=[r.added||r.changed?`Tin cũ của nhóm mới tính được đọc bù ở lượt lấy số kế tiếp (≤ 5 phút, hoặc bấm ↻ Lấy số ngay)`:'',
     r.shared?`${r.shared} nhóm cũng tính cho sale khác – mỗi sale tính lượt riêng`:'',r.moved?`${r.moved} nhóm thôi tính cho ${(r.moved_from||[]).join(', ')}`:''].filter(Boolean);
   if(note.length)setTimeout(()=>toast(note.join(' · '),''),1800);
-  state.modalGuard=null;closeModal();state.zsGp=null;if(state.page==='zalo'&&zsS().tab==='nick')zsNick()}
+  closeModal();state.zsGp=null;if(state.page==='zalo'&&zsS().tab==='nick')zsNick()}
 function zsGpGo(){const S=zsS();S.gpOpen=S.acc;S.tab='nick';zalo()}
+// Sửa ngoại lệ còn sửa tay chưa lưu: Đóng / Esc / bấm ra ngoài thì hỏi trước (true = giữ hộp). Bắt ở pha capture của window — không đổi hàm
+// đóng chung closeModal và hai bộ bắt Esc / bấm nền của cửa sổ chung
+function zsGpKeep(){const G=state.zsGp;if(!G||!$('#zsGpBox')||!$('#modal').classList.contains('open'))return false;const d=zsGpDirty();
+  return d>0&&!confirm(`Còn ${d} thay đổi chưa lưu ở Sửa ngoại lệ – đóng và bỏ các thay đổi này?`)}
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&zsGpKeep()){e.stopPropagation();e.preventDefault()}},true);
+window.addEventListener('click',e=>{if(e.target&&e.target.id==='modal'&&zsGpKeep()){e.stopPropagation();e.preventDefault()}},true);
 async function zsNew(){const name=prompt('Tên nick mới (VD: Zalo Team A – 01):','');if(!name||!name.trim())return;
   const r=await api('/zalo/qr',{method:'POST',body:{name:name.trim()},busy:'Đang mở phiên quét QR…',done:'Đã mở phiên quét QR'});zsQrModal(r.account_id,name.trim())}
 async function zsQr(i){const a=zsS().su.accounts[i];if(!confirm(`Quét lại QR cho nick ${a.name||a.account_id}? Phiên Zalo cũ của nick này trên máy Zalo được thay bằng phiên mới (quét bằng điện thoại của đúng nick này).`))return;
@@ -9391,8 +9396,7 @@ async function openCustomer(id){
   const a=$('#asg');if(a)a.onchange=async()=>{await api(`/customers/${id}/sale`,{method:'POST',body:{sale:a.value}});toast('Đã gán sale');state.sales=await api('/sales')};
   chart('cm',{type:'bar',data:{labels:d.monthly.map(x=>x.ym.slice(5)+'/'+x.ym.slice(2,4)),datasets:[{data:d.monthly.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+d.monthly[c.dataIndex].n+' HĐ'}}}})});
 }
-// state.modalGuard: hộp đang mở có thay đổi chưa lưu (VD Zalo sale › Sửa ngoại lệ) — trả false thì không đóng (hàm tự kiểm hộp đó còn mở: hộp khác thay chỗ thì cho đóng)
-function closeModal(){const g=state.modalGuard;if(g&&!g())return;state.modalGuard=null;$('#modal').classList.remove('open');$('#modalBody').style.width='';$('#modalBody').classList.remove('cmdbox');const o=state._opener;state._opener=null;if(o&&o.isConnected)o.focus()}
+function closeModal(){$('#modal').classList.remove('open');$('#modalBody').style.width='';$('#modalBody').classList.remove('cmdbox');const o=state._opener;state._opener=null;if(o&&o.isConnected)o.focus()}
 // Tìm nhanh kiểu Attio: Ctrl/⌘ + K mở ô tìm trang và khách hàng
 function cmdOpen(){if(!state.user)return;state.cmdQ='';state.cmdCust=[];state.cmdSel=0;
   evModal(`<div class="cmdin">${ic('search')}<input id="cmdQ" placeholder="Tìm trang hoặc khách hàng (tên, SĐT, mã KH)…" autocomplete="off" spellcheck="false" aria-label="Tìm nhanh" aria-controls="cmdList"><kbd>Esc</kbd></div><div id="cmdList" role="listbox" aria-label="Kết quả"></div>`);

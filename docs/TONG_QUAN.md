@@ -329,7 +329,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   → `unknown`, `sales`) để ghép không cần mở từng nick. Lưu chạy ở luồng riêng + `refresh_local`. Hộp: thẻ Zalo lọc giống hệt tab
   Tin nhắn (chip `zslab`: chỉ xem → ẩn → bỏ chọn, số nhóm + số đang tính), lọc theo cách tính / tìm tên, "Tính / Bỏ tất cả đang hiện", "Xoá
   sửa tay đang hiện" áp cho mọi nhóm khớp bộ lọc — "Tính tất cả" không lấy nhóm của sale khác / nhóm tư liệu (Lưu thì sale đó mất nhóm)
-  trừ khi đang lọc "Nhóm của sale khác"; vẽ từng 100 dòng; đóng hộp khi còn sửa tay chưa lưu thì hỏi trước (`state.modalGuard` — tự kiểm `#zsGpBox` còn mở). Tin nhắn ›
+  trừ khi đang lọc "Nhóm của sale khác"; vẽ từng 100 dòng; Đóng / Esc / bấm nền khi còn sửa tay chưa lưu thì hỏi trước (`zsGpKeep`, bắt ở pha capture — không đổi `closeModal` chung). Tin nhắn ›
   Nhóm hiện mọi nhóm với vai trò (tính trả lời / nhóm của … / cộng đồng / nội bộ), nút "Chỉ nhóm khách của sale" (`cust=1`, nhớ cùng bộ lọc
   Tin nhắn). Bản chốt KPI ghi `inputs.zl_cfg.owner_by_name` và số nhóm sửa tay
   (`group_pick`).
