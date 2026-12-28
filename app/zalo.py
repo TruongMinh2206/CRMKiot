@@ -31,14 +31,20 @@ nội dung tin; người được xem mở hội thoại thì CRM lấy nội du
   cộng đồng (comm_labels, None = thẻ có chữ "CỘNG ĐỒNG"; nick chưa có thẻ nào như vậy thì mọi nhóm trừ nhóm khách / nội bộ là nhóm cộng
   đồng). Lượt khách của hội thoại gắn thẻ nội bộ / của nhóm thôi gắn thẻ nhóm khách được đánh dấu (zl_turns.skip_label), không bao giờ là
   chậm, không vào KPI; áp cho tháng này và tháng trước nếu chưa chốt KPI; số to-do tính lại cho các ngày chưa chốt.
-* Chọn nhóm (Nick Zalo › Chọn nhóm, quản lý / quản trị; zl_group_pick, dùng chung cho mọi người xem) = nhóm khách TÍNH CHO SALE của nick
-  đó: nick CÓ chọn nhóm thì chỉ các nhóm đã chọn là nhóm khách theo dõi trả lời (lượt khách, Trả lời chậm, KPI, fullGroupIds — thẻ nhóm khách
-  của nick đó không còn tác dụng, thẻ nội bộ vẫn thắng) và chỉ các nhóm đó hiện ở tab Tin nhắn (Nhóm / Tất cả) — nhóm không chọn không hiện,
-  không lưu tin thành viên; nick chưa chọn nhóm nào thì theo thẻ như trên, TRỪ nhóm đã chọn cho nick khác (sale A ở trong nhóm của sale B:
-  khách nhắn trong nhóm đã chọn cho B thì A không trả lời là bình thường — A không có lượt khách ở nhóm đó). Một nhóm chọn cho hai nick: mỗi
-  nick tính lượt riêng. Trong nhóm tính cho B, nick công ty khác (kể cả A) trả lời vẫn là công ty đã trả lời cho B. Nhóm mới chọn được đọc bù
-  như nhóm mới gắn thẻ; nhóm bỏ chọn như nhóm thôi gắn thẻ. Số "Nhóm cộng đồng Zalo" không phụ thuộc việc chọn nhóm (vẫn theo thẻ, đếm tin
-  của chính nick).
+* HAI PHẦN TÍNH TÁCH BẠCH:
+  A. KPI / To-do (HOẠT ĐỘNG) = đủ mọi việc sale làm trên nick, KHÔNG BAO GIỜ lọc theo nhóm của ai / Chọn nhóm / bộ lọc tab Tin nhắn: Zalo
+     cá nhân (khách 1-1 khác nhau sale nhắn, trừ hội thoại gắn thẻ nội bộ), Nhóm cộng đồng Zalo (số nhóm cộng đồng khác nhau đã nhắn — theo
+     thẻ), Kết bạn, Gọi điện (cuộc gọi Zalo), Fanpage (Đăng bài) và Nhóm tư liệu ảnh = số bài sale đăng vào nhóm có chữ «TƯ LIỆU» trong TÊN
+     nhóm (không cần cài đặt; nick không ở nhóm tư liệu nào thì sale báo tay).
+  B. TRẢ LỜI KHÁCH (Trả lời chậm, % đúng hạn, KPI Trả lời KH) = CHỈ khách của chính sale đó: chat 1-1 (trừ thẻ nội bộ) + nhóm khách CỦA
+     SALE ĐÓ. Nhóm của ai tự nhận theo TÊN nhóm (owner_short): tên kết thúc bằng «– <tên viết tắt> LyByn» là nhóm của sale có tên viết tắt
+     đó (tên sale, tên gọi ở sale_aliases, hoặc quản lý ghép một lần ở zl_owner_alias) — chỉ nick của sale đó có lượt khách, nick khác trong
+     nhóm thì không (nick công ty khác trả lời vẫn là công ty đã trả lời). Nhóm không có đuôi tên đó (hoặc tên viết tắt chưa nhận ra / ⚙ tắt
+     owner_by_name): theo thẻ nhóm khách của nick như trên. Nhóm cộng đồng / nhóm tư liệu không bao giờ tính trả lời. Nick Zalo › Sửa ngoại lệ
+     (zl_group_pick, quản lý, dùng chung) chỉ để SỬA NGOẠI LỆ cho từng nick: include = tính cho nick này (nick khác chỉ tính tự động thì thôi
+     tính nhóm đó; hai nick cùng include thì mỗi nick tính lượt riêng), exclude = không tính cho nick này; thẻ nội bộ thắng tất cả. Nhóm mới
+     tính được đọc bù như nhóm mới gắn thẻ; nhóm thôi tính như nhóm thôi gắn thẻ. Tên nhóm của mọi nhóm lấy từ GET /groups (bộ nhớ đệm
+     zl_groups, đọc lại mỗi LABEL_PULL phút).
 * Đăng bài → nhóm Zalo: bài đã duyệt có thêm nơi đăng "Nhóm Zalo" (nick + các nhóm), tới giờ CRM gọi POST /groups/post bằng khoá gửi;
   bản thử chặn; giới hạn số lượt / nick / ngày, số nhóm / lượt, khoảng cách giữa hai lượt. Không bao giờ đăng lên trang cá nhân.
 Khoá đọc / khoá gửi do quản trị dán (meta), không bao giờ trả ra giao diện."""
@@ -95,8 +101,14 @@ FULL_GROUPS_MAX = 400          # máy Zalo nhận tối đa 400 id nhóm / lần
 FULL_GROUPS_VER = (3, 3, 4, 4)  # máy Zalo từ bản 3.3.4-lb.4 có senderUid + groupSelfOnly&fullGroupIds (bản cũ: đọc cả tin nhóm như trước)
 CO_REPLY_GAP = 120             # giây: tin nick công ty khác trong nhóm khách trùng (± 2 phút) bài tự đăng của nick đó → không phải trả lời
 LABEL_NAME_MAX = 100           # tên thẻ Zalo tối đa 100 ký tự (cùng giới hạn khi đọc thẻ từ máy Zalo và khi lưu ⚙)
-MAX_PICK = 1000                # Nick Zalo › Chọn nhóm: tối đa 1000 nhóm / nick
+MAX_PICK = 2000                # Nick Zalo › Sửa ngoại lệ: tối đa 2000 nhóm sửa tay (thêm / bỏ) / nick
 GROUP_NAME_MAX = 200           # tên nhóm Zalo lưu tối đa 200 ký tự
+MODES = ("include", "exclude")  # zl_group_pick.mode: include = tính trả lời cho nick này, exclude = không tính cho nick này
+OWNER_RE = re.compile(r"[\-‐-―]\s*([^\-‐-―]*?\S)\s*ly\s?byn[\W_]*$", re.I)   # «… – Linh LyByn» → "Linh"
+OWNER_TAG = "LyByn"            # chữ cuối tên nhóm khách theo quy ước đặt tên (không phân biệt hoa thường)
+PHOTO_WORD = "TƯ LIỆU"         # nhóm có chữ này trong tên = nhóm tư liệu ảnh (to-do "Nhóm tư liệu ảnh SP đẹp" tự đếm số bài)
+PHOTO_GAP = 5                  # phút: các tin sale gửi vào nhóm tư liệu cách nhau không quá 5 phút là MỘT bài (ảnh + chữ của một bài)
+SHORT_MAX = 40                 # tên viết tắt của sale trong tên nhóm tối đa 40 ký tự
 KINDS = {"user": "Khách (chat riêng)", "group": "Nhóm", "all": "Tất cả"}
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{3,8}$")
 POST_OK = ("approved", "posting", "posted", "failed")     # bài đã duyệt (fanpage đăng lỗi vẫn gửi nhóm Zalo — hai nơi đăng độc lập)
@@ -104,18 +116,21 @@ POST_SQL = ",".join(f"'{x}'" for x in POST_OK)
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 GROUP_ID_RE = re.compile(r"^[0-9A-Za-z_-]{1,64}$")   # id nhóm máy Zalo nhận ở fullGroupIds (sai dạng → 400 cả lượt đọc: bỏ id lạ)
 KEY_SRC = {"zl_greet": "greet", "zl_group": "group", "add_zl": "friend",        # việc mặc định ⚡ → chỉ số tự đếm
-           "call_cust": "call", "post_page": "fanpage"}
+           "call_cust": "call", "post_page": "fanpage", "grp_photo": "photo"}
 # Định nghĩa từng chỉ số (hiện ở tên cột / ô / hộp báo cáo To-do); {…} điền theo ⚙ — xem defs()
 ZSRC = {"greet": "Số khách khác nhau sale tự nhắn trong ngày (chat 1-1 trên nick công ty, tin do sale gửi — tin tự động, cuộc gọi{internal} "
                  "không tính)",
-        "group": "Số nhóm cộng đồng Zalo khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nick công ty). Nhóm cộng đồng = nhóm gắn {comm}; "
-                 "nick chưa có thẻ đó thì tính mọi nhóm, trừ nhóm khách ({cust}){internal_g}",
+        "group": "Số nhóm cộng đồng Zalo khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nick công ty; tính đủ, không phụ thuộc nhóm của "
+                 "ai). Nhóm cộng đồng = nhóm gắn {comm}; nick chưa có thẻ đó thì tính mọi nhóm, trừ nhóm khách ({cust}), nhóm tư liệu{internal_g}",
         "friend": "Số người mới thành bạn Zalo của nick trong ngày (đã chấp nhận kết bạn)",
         "call": "Số khách khác nhau sale gọi qua Zalo trong ngày (cuộc gọi đi từ nick công ty, kể cả khách không nghe máy) — là số tối "
                 "thiểu: gọi thêm bằng điện thoại thì sale ghi số lớn hơn",
         "fanpage": "Số bài fanpage đã đăng qua trang Đăng bài trong ngày do chính sale tạo — là số tối thiểu: đăng thêm ngoài CRM thì sale "
-                   "ghi số lớn hơn"}
-ZMODE = {"call": "min", "fanpage": "min"}        # "min": số tự đếm là tối thiểu, sale ghi số lớn hơn được; còn lại: sale không sửa số
+                   "ghi số lớn hơn",
+        "photo": "Số bài sale đăng trong ngày vào nhóm Zalo có chữ «TƯ LIỆU» trong tên nhóm (nick công ty; các tin gửi cách nhau không quá "
+                 "{photo_gap} phút là một bài) — là số tối thiểu: đăng thêm bằng Zalo khác thì sale ghi số lớn hơn. Nick không ở trong nhóm tư "
+                 "liệu nào thì sale báo tay"}
+ZMODE = {"call": "min", "fanpage": "min", "photo": "min"}   # "min": số tự đếm là tối thiểu, sale ghi số lớn hơn được; còn lại: không sửa số
 ZMETA = {k: {"mode": ZMODE.get(k, "lock"), "from": "Đăng bài" if k == "fanpage" else "Zalo"} for k in ZSRC}
 NODATA_FREE = ("fanpage",)                       # số không phụ thuộc nick đang kết nối (bài fanpage): nick mất kết nối vẫn tự điền
 AUTO_TAGS = ("zalo", "dangbai")                  # todo_checks.auto_src: số do CRM tự điền
@@ -133,7 +148,7 @@ def defs(c=None):
     c = c or cfg()
     sk = ", ".join(f"«{n}»" for n in c["skip_labels"])
     rep = {"{internal}": f", hội thoại gắn thẻ {sk}" if sk else "", "{internal_g}": f" và nhóm gắn thẻ {sk}" if sk else "",
-           "{comm}": rule_txt(c["comm_labels"], COMM_WORD), "{cust}": rule_txt(c["cust_labels"], CUST_WORD)}
+           "{comm}": rule_txt(c["comm_labels"], COMM_WORD), "{cust}": rule_txt(c["cust_labels"], CUST_WORD), "{photo_gap}": str(PHOTO_GAP)}
     out = {}
     for k, v in ZSRC.items():
         for a, b in rep.items():
@@ -146,7 +161,7 @@ STATES = {"ontime": "Đúng hạn", "slow": "Chậm", "wait": "Đang chờ", "no
 DEFAULT_CFG = {"threshold": 30, "lunch": "12:00-13:30", "hours_src": "timesheet", "hours": "08:00-17:30", "workdays": "123456",
                "skip_types": ["sticker", "call", "reminder"], "kpi_from": "2027-01", "todo_from": "2027-01-01", "offline_max": 30,
                "pull_hours": "06:30-22:00", "post_on": 1, "post_cap": 3, "post_max_groups": 20, "post_gap": 60,
-               "skip_labels": [], "cust_labels": None, "comm_labels": None}
+               "skip_labels": [], "cust_labels": None, "comm_labels": None, "owner_by_name": 1}
 MIN_KPI_FROM = "2027-01"       # tháng 12/2026 trở về trước giữ cách chấm cũ
 MIN_TODO_FROM = "2027-01-01"   # tự điền to-do không chạm tháng 12/2026 (tháng đang mở, chấm theo cách cũ)
 # Loại tin của khách không cần trả lời (cài đặt chọn bằng ô tích) — mã của máy Zalo → chữ hiện cho người dùng
@@ -307,24 +322,102 @@ def _gthreads(v):
     return out | _threads(v.get("groups") if isinstance(v, dict) else None)
 
 
-def track_map(rows, c, known_groups=(), picks=None):
-    """Thẻ đang lưu của các nick (dòng zl_labels: account_id, name, threads, groups) → {excl: {(nick, mã hội thoại): tên thẻ nội bộ}, cust:
-    {(nick, mã)} gắn thẻ nhóm khách (cả UID khách 1-1 như KHÁCH VIP), cust_g: phần của cust là NHÓM khách theo dõi trả lời (id nhóm máy Zalo
-    gửi trong groups, hoặc nhóm CRM đã biết — known_groups {(nick, mã nhóm)}; chỉ những id này vào fullGroupIds), comm: {(nick, mã)} nhóm cộng
-    đồng, has_comm: {nick có thẻ nhóm cộng đồng}, cust_l: cust theo THẺ (đếm nhóm cộng đồng — không đổi theo chọn nhóm), picked: {nick có chọn
-    nhóm}}. picks {nick: {id nhóm}} = nhóm quản lý chọn ở Nick Zalo › Chọn nhóm = nhóm khách TÍNH CHO SALE của nick đó: nick có chọn thì nhóm
-    khách của nick CHỈ là các nhóm đã chọn (bỏ nhóm theo thẻ nhóm khách); nick chưa chọn thì theo thẻ, TRỪ nhóm đã chọn cho nick khác (sale A
-    ở trong nhóm của sale B: nhóm chọn cho B thì A không bị tính trong nhóm đó, kể cả khi A gắn thẻ nhóm khách). Một nhóm chọn cho hai nick thì
-    mỗi nick tính lượt riêng. Thẻ nội bộ thắng cả nhóm đã chọn."""
+TRACKED = ("include", "name", "label")     # lý do (T["why"]) một nhóm được tính trả lời cho nick
+
+
+def _gk(e):
+    """Mã nhóm chuẩn: thẻ Zalo ghi nhóm dạng g<id> → <id> (= groupId / externalThreadId máy Zalo trả về)."""
+    e = str(e or "")
+    return e[1:] if re.fullmatch(r"g\d+", e) else e
+
+
+def _skey(s):
+    """Khoá so tên viết tắt của sale: chữ thường bỏ dấu, một dấu cách ("Tèo" = "TEO")."""
+    return re.sub(r"\s+", " ", _fold(_lname(s))).strip()
+
+
+def owner_short(name):
+    """Tên nhóm theo quy ước đặt tên nhóm khách «… – <tên viết tắt của sale> LyByn» (gạch ngang / gạch dài, LyByn / Lybyn không phân biệt hoa
+    thường) → (tên viết tắt như trong tên nhóm, khoá so); không theo quy ước → None."""
+    m = OWNER_RE.search(_lname(name))
+    if not m:
+        return None
+    s = m.group(1).strip()[:SHORT_MAX].strip()
+    k = _skey(s)
+    return (s, k) if k else None
+
+
+def is_tulieu(name):
+    """Nhóm tư liệu ảnh: tên nhóm có chữ «TƯ LIỆU» (không phân biệt dấu, hoa thường)."""
+    return _skey(PHOTO_WORD) in _skey(name)
+
+
+def owner_book(con=None):
+    """Tên viết tắt → sale CRM {khoá: tên sale}: tên sale (tài khoản CRM đang hoạt động, Xếp team), tên gọi ở sale_aliases (Cài đặt), tên đã gộp
+    (sale_map) thì về tên mới, tên đã bỏ thì không nhận; một khoá trùng hai sale khác nhau = chưa nhận ra. Quản lý ghép tay ở Nick Zalo › Chọn
+    nhóm (zl_owner_alias) thắng — sale '' = "không phải tên sale" (nhóm đó theo thẻ). Chỉ là dữ liệu: không có tên người trong code."""
+    from . import reports
+    mg, hid, cand = reports.merged_sales(), set(reports.hidden_sales()), {}
+
+    def add(k, sale):
+        sale = (sale or "").strip()
+        sale = mg.get(sale, sale)
+        if k and sale and sale not in hid:
+            cand.setdefault(k, set()).add(sale)
+    for r in _q(con, "SELECT TRIM(sale_name) s FROM crm_users WHERE COALESCE(sale_name,'')<>'' AND COALESCE(active,1)=1"):
+        add(_skey(r["s"]), r["s"])
+    for r in _q(con, "SELECT TRIM(sale) s FROM teams WHERE COALESCE(sale,'')<>''"):
+        add(_skey(r["s"]), r["s"])
+    for r in _q(con, "SELECT alias, sale_name FROM sale_aliases"):
+        add(_skey(r["alias"]), r["sale_name"])
+    book = {k: next(iter(v)) for k, v in cand.items() if len(v) == 1}
+    for r in _q(con, "SELECT short, sale FROM zl_owner_alias"):
+        s = (r["sale"] or "").strip()
+        book[r["short"]] = mg.get(s, s)
+    return book
+
+
+def owner_of(name, book):
+    """Nhóm của ai theo tên nhóm → {short, key, state, sale}: state sale = nhóm của sale đó; none = quản lý đã ghi "không phải tên sale"; unknown
+    = tên viết tắt chưa nhận ra (hiện ở Chọn nhóm để quản lý ghép một lần). Tên không theo quy ước → None."""
+    o = owner_short(name)
+    if not o:
+        return None
+    s = book.get(o[1])
+    return {"short": o[0], "key": o[1], "state": "unknown" if s is None else "sale" if s else "none", "sale": s or ""}
+
+
+def _modes(v):
+    """Sửa tay của một nick → {id nhóm chuẩn: include | exclude} (tập hợp id kiểu cũ = include)."""
+    if isinstance(v, dict):
+        return {_gk(g): (m if m in MODES else "include") for g, m in v.items()}
+    return {_gk(g): "include" for g in (v or ())}
+
+
+def track_map(rows, c, known_groups=(), picks=None, names=None, nick_sale=None, book=None):
+    """Thẻ đang lưu của các nick (dòng zl_labels: account_id, name, threads, groups) + tên nhóm → T:
+    excl {(nick, mã hội thoại): tên thẻ nội bộ}; comm / has_comm (thẻ nhóm cộng đồng); cust_l = (nick, mã) gắn thẻ nhóm khách THEO THẺ (cả UID
+    khách 1-1 như KHÁCH VIP) — phần A (đếm Nhóm cộng đồng Zalo, is_comm) chỉ dùng các bộ theo thẻ này, KHÔNG BAO GIỜ đổi theo nhóm của ai / sửa tay;
+    phần B (trả lời khách): why {(nick, id nhóm): (lý do, thêm)} cho mọi nhóm CRM biết của từng nick, cust = (nick, mã) có lượt khách (UID 1-1 gắn
+    thẻ nhóm khách + nhóm đang tính), cust_g = nhóm đang tính (chỉ các id này vào fullGroupIds), own {id nhóm: owner_of}, photo {(nick, id nhóm)}
+    nhóm tư liệu, picked {nick có sửa tay}.
+    Lý do (theo thứ tự ưu tiên): skip = thẻ nội bộ (thắng tất cả); exclude / include = quản lý sửa tay cho nick này; other_pick = nhóm sửa tay
+    "tính" cho nick khác (thêm = các nick đó) — nick này chỉ tính tự động thì thôi tính; name = tên nhóm là nhóm của sale của nick này; name_other
+    = tên nhóm là nhóm của sale khác (thêm = sale đó) — không tính cho nick này dù gắn thẻ nhóm khách; comm = nhóm của sale này theo tên nhưng
+    nick gắn thẻ nhóm cộng đồng (nhóm sỉ / nhóm chào hàng riêng của sale) — không tính; label = theo thẻ nhóm khách của nick (tên nhóm không
+    theo quy ước, tên viết tắt chưa nhận ra, hoặc ⚙ tắt nhận theo tên); none = không tính. Nhóm tư liệu không bao giờ nhận theo tên.
+    picks {nick: {id nhóm: include | exclude}} (zl_group_pick); names {(nick, id nhóm): tên} (zl_groups + zl_convs); nick_sale {nick: sale};
+    book = owner_book() (None = không nhận theo tên)."""
     R = Rules(c)
-    T = {"excl": {}, "cust": set(), "cust_g": set(), "comm": set(), "has_comm": set(), "cust_l": set(), "picked": set()}
-    groups = set(known_groups)
+    T = {"excl": {}, "cust": set(), "cust_g": set(), "comm": set(), "has_comm": set(), "cust_l": set(), "picked": set(), "why": {}, "own": {},
+         "photo": set()}
+    groups = {(a, _gk(t)) for a, t in known_groups}
     for r in rows:
         ks = R.kinds(r["name"])
         if not ks:
             continue
         aid = r["account_id"]
-        groups |= {(aid, t) for t in _gthreads({"threads": r["threads"], "groups": _row_get(r, "groups")})}
+        groups |= {(aid, _gk(t)) for t in _gthreads({"threads": r["threads"], "groups": _row_get(r, "groups")})}
         if "comm" in ks:
             T["has_comm"].add(aid)
         for t in _threads(r["threads"]):
@@ -336,18 +429,51 @@ def track_map(rows, c, known_groups=(), picks=None):
                 T["comm"].add((aid, t))
     T["cust"] -= set(T["excl"])
     T["comm"] -= set(T["excl"])
-    T["cust_g"] = T["cust"] & groups
     T["cust_l"] = set(T["cust"])
-    picks = {a: set(v) for a, v in (picks or {}).items() if v}
-    if picks:
-        allp = set().union(*picks.values())                      # nhóm đã chọn cho nick nào đó: thẻ của nick khác không tính nhóm này nữa
-        P = {(a, t) for a, v in picks.items() for t in _threads(sorted(v))} - set(T["excl"])
-        T["picked"] = set(picks)
+    names = {(a, _gk(g)): n or "" for (a, g), n in (names or {}).items()}
+    groups |= set(names)
+    picks = {a: _modes(v) for a, v in (picks or {}).items() if v}
+    T["picked"] = set(picks)
+    inc = {}
+    for a, v in picks.items():
+        groups |= {(a, g) for g in v}
+        for g, m in v.items():
+            if m == "include":
+                inc.setdefault(g, set()).add(a)
+    gname = {}
+    for (a, g), n in sorted(names.items()):
+        if n:
+            gname.setdefault(g, n)
+            if is_tulieu(n):
+                T["photo"].add((a, g))
+    if book is not None and c.get("owner_by_name", 1):
+        T["own"] = {g: o for g, n in gname.items() if not is_tulieu(n) for o in (owner_of(n, book),) if o}
+    ns = nick_sale or {}
 
-        def by_label(k):
-            return k[0] not in picks and not picked(allp, k[1])
-        T["cust"] = {k for k in T["cust"] if by_label(k)} | P
-        T["cust_g"] = {k for k in T["cust_g"] if by_label(k)} | P
+    def has(S, a, g):
+        return (a, g) in S or (a, "g" + g) in S
+    tracked = set()
+    for a, g in groups:
+        o, mode = T["own"].get(g), picks.get(a, {}).get(g)
+        if has(T["excl"], a, g):
+            why = ("skip", T["excl"].get((a, g)) or T["excl"].get((a, "g" + g)))
+        elif mode:
+            why = (mode, "")
+        elif inc.get(g, set()) - {a}:
+            why = ("other_pick", sorted(inc[g] - {a}))
+        elif o and o["state"] == "sale":
+            why = ("name_other", o["sale"]) if o["sale"] != ns.get(a, "") else \
+                ("comm", o["sale"]) if has(T["comm"], a, g) and not has(T["cust_l"], a, g) else ("name", o["sale"])
+        elif has(T["cust_l"], a, g):
+            why = ("label", "")
+        else:
+            why = ("none", "")
+        T["why"][(a, g)] = why
+        if why[0] in TRACKED:
+            tracked.add((a, g))
+    gl = {(a, t) for a, g in groups for t in (g, "g" + g)}
+    T["cust"] = {k for k in T["cust_l"] if k not in gl} | tracked | {(a, "g" + g) for a, g in tracked if (a, "g" + g) in T["cust_l"]}
+    T["cust_g"] = tracked
     return T
 
 
@@ -358,35 +484,55 @@ def _row_get(r, k):
         return None
 
 
+def _q(con, sql, args=()):
+    return con.execute(sql, args).fetchall() if con is not None else db.rows(sql, args)
+
+
 def _known_groups(con=None):
     """Nhóm CRM đã thấy tin (zl_convs.thread = group) {(nick, mã nhóm)} — máy Zalo bản cũ chưa gửi groups trong /labels."""
     q = "SELECT DISTINCT account_id, ext_id FROM zl_convs WHERE thread='group' AND COALESCE(ext_id,'')<>''"
-    return {(r["account_id"], r["ext_id"]) for r in (con.execute(q).fetchall() if con is not None else db.rows(q))}
+    return {(r["account_id"], r["ext_id"]) for r in _q(con, q)}
+
+
+def _group_names(con=None):
+    """Nhóm của từng nick CRM biết + tên {(nick, id nhóm chuẩn): tên}: danh sách nhóm máy Zalo trả về (zl_groups, đọc lại mỗi LABEL_PULL phút)
+    và hội thoại nhóm đã thấy tin (zl_convs)."""
+    out = {}
+    for r in _q(con, "SELECT account_id, ext_id, name FROM zl_convs WHERE thread='group' AND COALESCE(ext_id,'')<>''"):
+        out[(r["account_id"], _gk(r["ext_id"]))] = r["name"] or ""
+    for r in _q(con, "SELECT account_id, group_id, name FROM zl_groups"):
+        k = (r["account_id"], _gk(r["group_id"]))
+        out[k] = r["name"] or out.get(k, "")
+    return out
+
+
+def _nick_sale():
+    """{nick: sale đang ghép} (nick không theo dõi / đã gỡ khỏi máy Zalo: '')."""
+    return {a: (x["sale"] if x["active"] and not x["gone"] else "") for a, x in _accounts().items()}
 
 
 def _picks(con=None):
-    """Nhóm quản lý đã chọn cho từng nick (zl_group_pick) → {nick: {id nhóm}} (nick chưa chọn nhóm nào thì không có trong dict)."""
-    q = "SELECT account_id, group_id FROM zl_group_pick"
+    """Sửa tay ở Nick Zalo › Sửa ngoại lệ (zl_group_pick) → {nick: {id nhóm: include | exclude}} (nick không sửa tay thì không có trong dict)."""
     out = {}
-    for r in (con.execute(q).fetchall() if con is not None else db.rows(q)):
-        out.setdefault(r["account_id"], set()).add(r["group_id"])
+    for r in _q(con, "SELECT account_id, group_id, COALESCE(mode,'include') mode FROM zl_group_pick"):
+        out.setdefault(r["account_id"], {})[r["group_id"]] = r["mode"] if r["mode"] in MODES else "include"
     return out
 
 
 def picks_of(aid):
-    """{id nhóm} đã chọn của một nick (rỗng = nick chưa chọn nhóm: theo thẻ nhóm khách)."""
-    return {r["group_id"] for r in db.rows("SELECT group_id FROM zl_group_pick WHERE account_id=?", (aid,))}
+    """{id nhóm: include | exclude} sửa tay của một nick."""
+    return _picks().get(aid, {})
 
 
 def picked(P, ext):
-    """Nhóm (mã hội thoại ext) nằm trong các nhóm đã chọn P (nhận cả dạng g<id> như thẻ Zalo)."""
+    """Nhóm (mã hội thoại ext) nằm trong P (tập / dict id nhóm; nhận cả dạng g<id> như thẻ Zalo)."""
     ext = str(ext or "")
     return bool(ext) and (ext in P or (re.fullmatch(r"g\d+", ext) is not None and ext[1:] in P) or "g" + ext in P)
 
 
 def owners(picks, ext, but=None):
-    """Các nick (trừ nick but) đã được chọn nhóm ext — nhóm "tính cho" sale của các nick đó (Nick Zalo › Chọn nhóm)."""
-    return sorted(a for a, v in picks.items() if a != but and v and picked(v, ext))
+    """Các nick (trừ nick but) quản lý đã sửa tay "tính" nhóm ext (Nick Zalo › Sửa ngoại lệ)."""
+    return sorted(a for a, v in picks.items() if a != but and v and _modes(v).get(_gk(ext)) == "include")
 
 
 def who(a):
@@ -395,19 +541,28 @@ def who(a):
     return a.get("sale") or a.get("name") or a.get("account_id") or ""
 
 
+def _ctx(con=None):
+    """Dữ liệu track_map cần (chỉ đọc DB, không gọi máy Zalo) → (dòng thẻ, tham số)."""
+    rows = _q(con, "SELECT account_id, name, threads, groups FROM zl_labels ORDER BY account_id, pos")
+    return rows, {"known_groups": _known_groups(con), "picks": _picks(con), "names": _group_names(con), "nick_sale": _nick_sale(),
+                  "book": owner_book(con)}
+
+
 def _track(con=None, c=None):
-    q = "SELECT account_id, name, threads, groups FROM zl_labels ORDER BY account_id, pos"
-    return track_map(con.execute(q).fetchall() if con is not None else db.rows(q), c or cfg(), _known_groups(con), _picks(con))
+    rows, kw = _ctx(con)
+    return track_map(rows, c or cfg(), **kw)
 
 
 def is_comm(T, aid, ext):
-    """Nhóm (nick, mã nhóm) là nhóm cộng đồng: nick có thẻ nhóm cộng đồng thì chỉ nhóm gắn thẻ đó; chưa có thì mọi nhóm trừ nhóm khách THEO
-    THẺ (cust_l — số Nhóm cộng đồng Zalo không đổi khi quản lý chọn / bỏ chọn nhóm ở Nick Zalo). Nhóm gắn thẻ nội bộ không bao giờ là nhóm
-    cộng đồng."""
+    """Nhóm (nick, mã nhóm) là nhóm cộng đồng (phần A — to-do Nhóm cộng đồng Zalo): nick có thẻ nhóm cộng đồng thì chỉ nhóm gắn thẻ đó; chưa có
+    thì mọi nhóm trừ nhóm khách THEO THẺ (cust_l) và nhóm tư liệu (đếm riêng ở to-do Nhóm tư liệu ảnh). Không phụ thuộc nhóm của ai theo tên /
+    sửa tay ở Chọn nhóm. Nhóm gắn thẻ nội bộ không bao giờ là nhóm cộng đồng."""
     k = (aid, ext)
     if k in T["excl"]:
         return False
-    return k in T["comm"] if aid in T["has_comm"] else k not in T.get("cust_l", T["cust"])
+    if aid in T["has_comm"]:
+        return k in T["comm"]
+    return k not in T.get("cust_l", T["cust"]) and (aid, _gk(ext)) not in T.get("photo", ())
 
 
 # ---------------------------------------------------------------------------
@@ -464,6 +619,7 @@ def _clean_cfg(c, strict=False):
     out["post_max_groups"] = num("post_max_groups", 1, ENGINE_MAX_GROUPS)
     out["post_gap"] = num("post_gap", 0, 600)
     out["post_on"] = 1 if c.get("post_on", out["post_on"]) not in (0, "0", False, "", None) else 0
+    out["owner_by_name"] = 1 if c.get("owner_by_name", out["owner_by_name"]) not in (0, "0", False, "", None) else 0   # nhóm của ai theo tên nhóm
     lunch = str(c.get("lunch", out["lunch"]) or "").strip()
     if lunch and not _span(lunch):
         if strict:
@@ -726,6 +882,61 @@ def known_labels(now=None):
                      "auto": {k: k in R.kinds(x["name"]) for k in ("cust", "comm")}} for x in agg.values()), key=lambda x: x["name"].lower())
     any_ok = bool(db.one("SELECT 1 FROM zl_accounts WHERE active=1 AND labels_ok=1 LIMIT 1"))
     return names, any_ok
+
+
+# ---------------------------------------------------------------------------
+# Danh sách nhóm của nick (GET /groups, khoá đọc) — bộ nhớ đệm zl_groups: tên nhóm cho "nhóm của ai theo tên nhóm" (phần trả lời khách) và nhóm
+# tư liệu (to-do Nhóm tư liệu ảnh). Đọc lại mỗi LABEL_PULL phút ở vòng lấy số và mỗi lần quản lý mở Chọn nhóm.
+# ---------------------------------------------------------------------------
+def _groups_clean(L):
+    """Danh sách nhóm máy Zalo trả về → [{id, name, members}] (bỏ mã lạ / trùng, tên ≤ GROUP_NAME_MAX)."""
+    out, seen = [], set()
+    for g in L if isinstance(L, list) else []:
+        gid = str(g.get("groupId") or "") if isinstance(g, dict) else ""
+        if not GROUP_ID_RE.match(gid) or gid in seen:
+            continue
+        seen.add(gid)
+        n = g.get("membersCount")
+        out.append({"id": gid, "name": _gname(g.get("name")), "members": int(n) if isinstance(n, (int, float)) and not isinstance(n, bool) and n >= 0 else 0})
+    return out
+
+
+def _groups_store(con, aid, G, now):
+    """Ghi danh sách nhóm vừa đọc của nick (thay toàn bộ; máy Zalo trả danh sách rỗng mà CRM đã có nhóm thì giữ danh sách cũ — tránh mất tên
+    nhóm khi máy Zalo vừa khởi động lại)."""
+    t = _s(now)
+    if G or not con.execute("SELECT 1 FROM zl_groups WHERE account_id=? LIMIT 1", (aid,)).fetchone():
+        con.execute("DELETE FROM zl_groups WHERE account_id=?", (aid,))
+        con.executemany("INSERT OR REPLACE INTO zl_groups(account_id,group_id,name,members,at) VALUES(?,?,?,?,?)",
+                        [(aid, g["id"], g["name"], g["members"], t) for g in G])
+    con.execute("UPDATE zl_accounts SET groups_at=? WHERE account_id=?", (t, aid))
+
+
+def _groups_pull(now, accounts):
+    """Vòng lấy số: đọc danh sách nhóm của các nick đang theo dõi đã quá LABEL_PULL phút → [(nick, nhóm)]. Không hỏi lại Zalo. Một nick lỗi
+    (máy Zalo bản cũ / không trả lời) thì bỏ qua nick đó, giữ danh sách cũ."""
+    known = {r["account_id"]: r for r in db.rows("SELECT account_id, active, groups_at FROM zl_accounts")}
+    out = []
+    for a in accounts if isinstance(accounts, list) else []:
+        aid = str(a.get("id") or "")[:80] if isinstance(a, dict) else ""
+        k = known.get(aid) or {}
+        if not ID_RE.match(aid) or (k and not k.get("active")):
+            continue
+        last = _p(k.get("groups_at"))
+        if last and last <= now and (now - last).total_seconds() < LABEL_PULL * 60:
+            continue
+        try:
+            L = _get("/groups", {"accountId": aid}, timeout=30)
+        except EngineError as e:
+            log.warning("zalo: không lấy được danh sách nhóm của nick %s: %s", aid, e)
+            continue
+        out.append((aid, _groups_clean(L)))
+    return out
+
+
+def _groups_rows(aid):
+    return [{"id": r["group_id"], "name": r["name"] or "", "members": r["members"] or 0}
+            for r in db.rows("SELECT * FROM zl_groups WHERE account_id=? ORDER BY name, group_id", (aid,))]
 
 
 _conv_cache = {}                       # (DB, nick) → (lúc lấy, {"user": [...], "group": [...]}) — tab Tin nhắn, CONV_TTL giây
@@ -993,7 +1204,7 @@ def recompute(now, days_from, final_days=(), keep_before=None):
     for r in db.rows("SELECT conv_id, in_id, in_at FROM zl_turns WHERE out_at IS NULL AND in_at<? AND in_at>=? ORDER BY in_at",
                      (_s(start), _s(now - timedelta(days=KEEP_DAYS)))):
         open_old.setdefault(r["conv_id"], r)
-    convs = {r["conv_id"]: r for r in db.rows("SELECT conv_id, ext_id, thread FROM zl_convs")}
+    convs = {r["conv_id"]: r for r in db.rows("SELECT conv_id, account_id, ext_id, thread, name FROM zl_convs")}
     status = {}
     for r in db.rows("SELECT * FROM zl_status"):
         status.setdefault(r["account_id"], []).append(r)
@@ -1035,7 +1246,11 @@ def recompute(now, days_from, final_days=(), keep_before=None):
     daily = {}
     for a in acc:
         for i in range((today - days_from).days + 1):
-            daily[((days_from + timedelta(days=i)).isoformat(), a)] = {"greet": set(), "cg": set(), "friends": 0, "in": 0, "out": 0, "calls": set()}
+            daily[((days_from + timedelta(days=i)).isoformat(), a)] = {"greet": set(), "cg": set(), "friends": 0, "in": 0, "out": 0, "calls": set(),
+                                                                        "photo": {}}
+    # nhóm tư liệu (tên nhóm có chữ TƯ LIỆU): nick ở trong nhóm tư liệu nào thì to-do Nhóm tư liệu ảnh tự đếm số bài, không thì sale báo tay
+    tl_conv = {cid for cid, r in convs.items() if r["thread"] == "group" and (is_tulieu(r["name"]) or (r["account_id"], _gk(r["ext_id"])) in T["photo"])}
+    tl_nick = {a for a, _ in T["photo"]} | {convs[cid]["account_id"] for cid in tl_conv}
     for m in msgs:
         t = _p(m["at"])
         if not t or t < d0:
@@ -1045,8 +1260,11 @@ def recompute(now, days_from, final_days=(), keep_before=None):
             continue
         x, ext = daily[k], (convs.get(m["conv_id"]) or {}).get("ext_id") or m.get("ext_id") or ""
         if m["thread"] == "group":
-            if m["sender"] == "self" and (m.get("via") or "user") in ("user", "automation") and is_comm(T, m["account_id"], ext):
-                x["cg"].add(m["conv_id"])                         # nhóm cộng đồng sale đã nhắn / đăng hôm đó (tin đăng qua Đăng bài cũng tính)
+            if m["sender"] == "self" and (m.get("via") or "user") in ("user", "automation"):
+                if is_comm(T, m["account_id"], ext):
+                    x["cg"].add(m["conv_id"])                     # nhóm cộng đồng sale đã nhắn / đăng hôm đó (tin đăng qua Đăng bài cũng tính)
+                if m["conv_id"] in tl_conv and not m.get("deleted"):
+                    x["photo"].setdefault(m["conv_id"], []).append(t)     # tin sale gửi vào nhóm tư liệu → số bài (rounds)
         elif not (ext and ext in own):
             if m["sender"] == "self":
                 x["out"] += 1
@@ -1089,16 +1307,27 @@ def recompute(now, days_from, final_days=(), keep_before=None):
             spans = H.day(a.get("username") if a.get("active") else "", date.fromisoformat(d))
             offm = _offline_minutes(spans, off.get(aid, []), now)
             wmin = sum((e - s).total_seconds() for s, e in spans) / 60          # phút làm việc của ngày (0 = ngày nghỉ / lễ / CN)
-            con.execute("""INSERT INTO zl_daily(d,account_id,sale,greet,cgroups,friends,calls,msg_in,msg_out,offline_min,work_min,final,at)
-                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            con.execute("""INSERT INTO zl_daily(d,account_id,sale,greet,cgroups,friends,calls,msg_in,msg_out,offline_min,work_min,final,at,photos,photo_ok)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                            ON CONFLICT(d,account_id) DO UPDATE SET sale=CASE WHEN zl_daily.d<? THEN zl_daily.sale ELSE excluded.sale END,
-                           greet=excluded.greet, cgroups=excluded.cgroups,
+                           greet=excluded.greet, cgroups=excluded.cgroups, photos=excluded.photos, photo_ok=excluded.photo_ok,
                            friends=excluded.friends, calls=excluded.calls, msg_in=excluded.msg_in, msg_out=excluded.msg_out,
                            offline_min=excluded.offline_min, work_min=excluded.work_min, final=MAX(final, excluded.final), at=excluded.at""",
                         (d, aid, _sale_on(a, d), len(x["greet"]), len(x["cg"]), x["friends"], len(x["calls"]), x["in"],
-                         x["out"], int(round(offm)), int(round(wmin)), 1 if d in final_days else 0, at, keep))
+                         x["out"], int(round(offm)), int(round(wmin)), 1 if d in final_days else 0, at,
+                         sum(rounds(ts, PHOTO_GAP) for ts in x["photo"].values()), 1 if aid in tl_nick else 0, keep))
         _daily_counts(con, min(days_from.isoformat(), sk_from or "9"))
     return {"turns": len(turns), "days": len({d for d, _ in daily})}
+
+
+def rounds(times, gap_min):
+    """Số bài: các tin cách tin trước không quá gap_min phút là cùng một bài (một bài nhiều ảnh + chữ)."""
+    n, last = 0, None
+    for t in sorted(times):
+        if last is None or (t - last).total_seconds() > gap_min * 60:
+            n += 1
+        last = t
+    return n
 
 
 def _skip_from(today):
@@ -1212,12 +1441,16 @@ def pull(now=None, close_days=(), by="tự động"):
         _pull_lock.release()
 
 
-def _track_now(lbl):
-    """Thẻ (track_map) theo thẻ vừa đọc ở lượt này (lbl) + thẻ đã lưu của các nick khác + nhóm CRM đã biết."""
+def _track_now(lbl, grp=()):
+    """Thẻ (track_map) theo thẻ (lbl) và danh sách nhóm (grp) vừa đọc ở lượt này + phần đã lưu của các nick khác + nhóm CRM đã biết."""
     fresh = {aid for aid, _, _ in lbl}
-    rows = [r for r in db.rows("SELECT account_id, name, threads, groups FROM zl_labels") if r["account_id"] not in fresh]
+    rows, kw = _ctx()
+    rows = [r for r in rows if r["account_id"] not in fresh]
     rows += [{"account_id": aid, "name": x["name"], "threads": x["threads"], "groups": x.get("groups") or []} for aid, L, ok in lbl if ok for x in L]
-    return track_map(rows, cfg(), _known_groups(), _picks())
+    for aid, G in grp:
+        for g in G:
+            kw["names"][(aid, g["id"])] = g["name"] or kw["names"].get((aid, g["id"]), "")
+    return track_map(rows, cfg(), **kw)
 
 
 def _ver(v):
@@ -1272,9 +1505,10 @@ def _pull(now, close_days, by):
     status = _get("/status-log", {"from": to_utc(d0 - timedelta(days=1)), "to": to_utc(now)}) or []
     friends = _get("/friends", {"from": to_utc(d0), "to": to_utc(now)}) or []
     lbl = _labels_pull(now, accounts)                            # thẻ phân loại: nhóm khách theo dõi trả lời, nhóm cộng đồng, nội bộ
-    Tn = _track_now(lbl)
-    tracked = Tn["cust"]                                          # (nick, mã) gắn thẻ nhóm khách — cả UID khách 1-1 (KHÁCH VIP…); nick có
-    by_acc = {}                                                   # chọn nhóm (Nick Zalo › Chọn nhóm): chỉ các nhóm đã chọn
+    grp = _groups_pull(now, accounts)                            # tên nhóm: nhóm của sale nào (theo tên nhóm), nhóm tư liệu
+    Tn = _track_now(lbl, grp)
+    tracked = Tn["cust"]                                          # (nick, mã) có lượt khách: UID khách 1-1 gắn thẻ nhóm khách + nhóm khách
+    by_acc = {}                                                   # tính cho sale của nick (theo tên nhóm / thẻ / sửa tay ở Chọn nhóm)
     for aid, ext in Tn["cust_g"]:                                 # chỉ id NHÓM khách vào fullGroupIds (không đưa hàng nghìn UID khách 1-1)
         if GROUP_ID_RE.match(ext):
             by_acc.setdefault(aid, set()).add(ext)
@@ -1319,7 +1553,7 @@ def _pull(now, close_days, by):
         for p in streams:
             x, _, _ = _fetch({**p, "from": to_utc(a), "to": to_utc(a + timedelta(days=1)), "limit": PAGE, "withContent": 0})
             items += x
-    # Nhóm vừa gắn thẻ nhóm khách / vừa được chọn ở Nick Zalo › Chọn nhóm: tin cũ của thành viên đã qua mốc capturedAfter → đọc riêng các
+    # Nhóm vừa gắn thẻ nhóm khách / vừa được chọn ở Nick Zalo › Sửa ngoại lệ: tin cũ của thành viên đã qua mốc capturedAfter → đọc riêng các
     # nhóm đó từ đầu khoảng chưa chốt (chỉ tin nhóm của nick + đủ tin các nhóm mới). Đọc chưa hết (quá BACKFILL_PAGES) thì lượt sau đọc tiếp
     # từ con trỏ (zl_cursor.bf); nhóm chỉ vào grp_track (đã đọc) khi đọc hết trang — không bao giờ mất tin vì luồng tin nhóm khác lấp đầy
     # các trang. Nhóm bỏ chọn / thôi gắn thẻ ra khỏi grp_track: chọn lại thì đọc bù lại.
@@ -1377,6 +1611,8 @@ def _pull(now, close_days, by):
                         (t, *listed))
         for aid, L, ok in lbl:
             _labels_store(con, aid, L, ok, now)
+        for aid, G in grp:
+            _groups_store(con, aid, G, now)
         for aid, g in track_new.items():                         # nhóm khách đã đọc hết tin (lần sau chỉ đọc lại nhóm mới gắn thẻ)
             if g != prev.get(aid, set()):
                 con.execute("UPDATE zl_accounts SET grp_track=? WHERE account_id=?", (json.dumps(sorted(g)), aid))
@@ -1508,7 +1744,7 @@ def zsrc(it):
 
 
 def _day_vals(d1, d2, sales=None):
-    """{(sale, ngày): {greet, group, friend, call, offline_min, at, accounts}} cộng các nick của sale."""
+    """{(sale, ngày): {greet, group, friend, call, photo, photo_ok, offline_min, at, accounts}} cộng các nick của sale."""
     q, a = "SELECT * FROM zl_daily WHERE d BETWEEN ? AND ? AND sale<>''", [d1, d2]
     if sales is not None:
         if not sales:
@@ -1517,9 +1753,11 @@ def _day_vals(d1, d2, sales=None):
         a += list(sales)
     out = {}
     for r in db.rows(q, a):
-        x = out.setdefault((r["sale"], r["d"]), {"greet": 0, "group": 0, "friend": 0, "call": 0, "offline_min": 0, "at": "", "accounts": 0,
-                                                 "final": 1})
+        x = out.setdefault((r["sale"], r["d"]), {"greet": 0, "group": 0, "friend": 0, "call": 0, "photo": 0, "photo_ok": 0, "offline_min": 0,
+                                                 "at": "", "accounts": 0, "final": 1})
         x["greet"] += r["greet"] or 0
+        x["photo"] += r["photos"] or 0
+        x["photo_ok"] = max(x["photo_ok"], r["photo_ok"] or 0)          # có nick ở trong nhóm tư liệu: tự đếm số bài
         x["group"] += r["cgroups"] or 0
         x["friend"] += r["friends"] or 0
         x["call"] += r["calls"] or 0
@@ -1571,6 +1809,9 @@ def auto_vals(d1, d2, sales=None, its=None):
         for k, src in its:
             if src == "fanpage":
                 x["vals"][k] = fp.get(key, 0)
+            elif src == "photo":
+                if z and z["photo_ok"]:                            # nick không ở trong nhóm tư liệu nào: sale báo tay
+                    x["vals"][k] = z["photo"]
             elif z:
                 x["vals"][k] = z[src]
         if x["vals"]:
@@ -1827,17 +2068,19 @@ def overview(request: Request, user=Depends(current_user)):
         k = r["sale"] if r["sale"] in known else ("" if see is None and not r["sale"] else None)
         if k is None:
             continue
-        x = day.setdefault(k, {"greet": 0, "group": 0, "friend": 0, "call": 0, "msg_in": 0, "msg_out": 0, "ontime": 0, "slow": 0, "wait": 0, "nodata": 0,
-                               "exempt": 0, "skipped": 0, "offline_min": 0, "days": set(), "wdays": set(),
-                               "avg": {"greet": 0, "group": 0, "friend": 0, "call": 0}})
-        for f, g in (("greet", "greet"), ("group", "cgroups"), ("friend", "friends"), ("call", "calls"), ("msg_in", "msg_in"), ("msg_out", "msg_out"),
+        x = day.setdefault(k, {"greet": 0, "group": 0, "friend": 0, "call": 0, "photo": 0, "photo_ok": 0, "msg_in": 0, "msg_out": 0, "ontime": 0,
+                               "slow": 0, "wait": 0, "nodata": 0, "exempt": 0, "skipped": 0, "offline_min": 0, "days": set(), "wdays": set(),
+                               "avg": {"greet": 0, "group": 0, "friend": 0, "call": 0, "photo": 0}})
+        x["photo_ok"] = max(x["photo_ok"], r["photo_ok"] or 0)               # nick ở trong nhóm tư liệu: Tư liệu tự đếm, không thì sale báo tay
+        for f, g in (("greet", "greet"), ("group", "cgroups"), ("friend", "friends"), ("call", "calls"), ("photo", "photos"),
+                     ("msg_in", "msg_in"), ("msg_out", "msg_out"),
                      ("ontime", "ontime"), ("slow", "slow"), ("wait", "wait"), ("nodata", "nodata"), ("exempt", "exempt"), ("skipped", "skipped"),
                      ("offline_min", "offline_min")):
             x[f] += r[g] or 0
         x["days"].add(r["d"])
         if (r["work_min"] or 0) > 0 and r["d"] < t0:              # trung bình: chỉ ngày làm việc đã qua (bỏ CN, lễ, ngày nghỉ, hôm nay)
             x["wdays"].add(r["d"])
-            for f, g in (("greet", "greet"), ("group", "cgroups"), ("friend", "friends"), ("call", "calls")):
+            for f, g in (("greet", "greet"), ("group", "cgroups"), ("friend", "friends"), ("call", "calls"), ("photo", "photos")):
                 x["avg"][f] += r[g] or 0
     waiting = {}
     for r in db.rows("""SELECT t.sale, t.account_id, t.in_at, t.due_at FROM zl_turns t WHERE t.out_at IS NULL AND t.exempt=0 AND t.state='slow'
@@ -1849,7 +2092,7 @@ def overview(request: Request, user=Depends(current_user)):
         w["oldest"] = min(w["oldest"] or r["in_at"], r["in_at"])
     zk = {}
     for it in todo.items():
-        if zsrc(it) in ("greet", "group", "friend", "call") and zsrc(it) not in zk:
+        if zsrc(it) in ("greet", "group", "friend", "call", "photo") and zsrc(it) not in zk:
             zk[zsrc(it)] = it.get("kpi")
     leads = todo.auto_sales()
     rows = []
@@ -1859,14 +2102,15 @@ def overview(request: Request, user=Depends(current_user)):
         counted = (x.get("ontime") or 0) + (x.get("slow") or 0)
         rows.append({"sale": s["sale"], "team": s["team"], "lead": s["sale"] in leads, "nicks": nicks.get(s["sale"], []), "days": n_days,
                      "wdays": wd, "avg": {f: round(v / wd, 1) for f, v in (x.get("avg") or {}).items()} if wd else None,
-                     **{k: x.get(k, 0) for k in ("greet", "group", "friend", "call", "msg_in", "msg_out", "ontime", "slow", "wait", "nodata", "exempt",
-                                                 "skipped", "offline_min")},
+                     **{k: x.get(k, 0) for k in ("greet", "group", "friend", "call", "photo", "photo_ok", "msg_in", "msg_out", "ontime", "slow", "wait",
+                                                 "nodata", "exempt", "skipped", "offline_min")},
                      "pct": round(100 * x["ontime"] / counted, 1) if counted else None,
                      "waiting": (waiting.get(s["sale"]) or {}).get("n", 0), "waiting_oldest": (waiting.get(s["sale"]) or {}).get("oldest")})
     return {"from": d1.isoformat(), "to": d2.isoformat(), "rows": rows, "kpi": zk, "defs": defs(c), "threshold": c["threshold"],
             "kpi_from": c["kpi_from"], "todo_from": c["todo_from"], "lunch": c["lunch"], "hours_src": c["hours_src"], "hours": c["hours"],
             "skip_labels": c["skip_labels"], "cust_rule": rule_txt(c["cust_labels"], CUST_WORD), "comm_rule": rule_txt(c["comm_labels"], COMM_WORD),
-            "pick_nicks": len(set(_picks()) & set(acc)), "engine": _engine_state(), "states": STATES,
+            "pick_nicks": len(set(_picks()) & set(acc)), "owner_by_name": c["owner_by_name"], "owner_tag": OWNER_TAG,
+            "engine": _engine_state(), "states": STATES,
             "me": {"admin": is_admin(user), "mgr": _mgr(user), "full": see is None, "sale": (user.get("sale_name") or "").strip(),
                    "exempt": todo._review(user) is None or bool(todo._review(user))}}
 
@@ -1962,10 +2206,11 @@ def convs(request: Request, user=Depends(current_user)):
     """Hội thoại của một nick (lấy từ máy Zalo lúc xem, không lưu nội dung), lọc ở máy chủ: kind = user (khách chat riêng, mặc định) | group |
     all; lab = tên thẻ chỉ xem (lặp lại được; thẻ nick không có thì bỏ qua), untagged=1 = cả hội thoại chưa gắn thẻ; hide = tên thẻ ẩn;
     q = tìm tên / SĐT (không dấu). Trả kèm số hội thoại + số có tin chưa đọc theo từng loại (sau khi ẩn thẻ) và theo từng thẻ (trong loại đang
-    xem). fresh=1: hỏi lại máy Zalo (không thì dùng danh sách vừa lấy trong CONV_TTL giây). Nick có chọn nhóm (Nick Zalo › Chọn nhóm): chỉ
-    các nhóm đã chọn hiện ở Nhóm / Tất cả, với mọi người xem (pick = số nhóm đã chọn, pick_seen = số nhóm đã chọn có trong danh sách máy
-    Zalo trả về — có tin trong CONV_DAYS ngày, trước khi ẩn theo thẻ); nick chưa chọn: nhóm đã chọn cho nick khác hiện với
-    role other + for = sale được tính (other = số nhóm như vậy trong loại đang xem)."""
+    xem). fresh=1: hỏi lại máy Zalo (không thì dùng danh sách vừa lấy trong CONV_TTL giây). Mọi nhóm đều hiện, mỗi nhóm có role: cust = nhóm
+    khách tính trả lời cho sale của nick (why = name theo tên nhóm / label theo thẻ / include quản lý thêm tay), other = nhóm của sale khác
+    (why name_other theo tên nhóm / other_pick quản lý thêm tay cho nick khác; for = sale đó) — nick này không trả lời ở đó là bình thường,
+    comm = nhóm cộng đồng, skip = nội bộ. cust=1: chỉ nhóm khách tính trả lời (cust_n = số nhóm như vậy sau khi ẩn thẻ; other = số nhóm của
+    sale khác trong loại đang xem)."""
     q = request.query_params
     aid = str(q.get("account") or "")
     if aid not in visible_accounts(user):
@@ -1994,28 +2239,28 @@ def convs(request: Request, user=Depends(current_user)):
     for x in lb["labels"]:
         for t in x["threads"]:
             by_thread.setdefault(t, []).append(x["id"])
-    R = Rules(cfg())
+    c0 = cfg()
+    R = Rules(c0)
     kinds_of = {i: R.kinds(x["name"]) for i, x in by_id.items()}
-    PK = _picks()
-    P = PK.get(aid, set())                                    # nick có chọn nhóm (Nick Zalo › Chọn nhóm): nhóm khác không hiện cho ai cả
-    acc_all = _accounts() if PK and not P else {}             # tên sale của nick khác cho "tính cho …"
+    T, acc_all = _track(c=c0), _accounts()
+    only_cust = q.get("cust") == "1"
     items, seen = [], set()
     for th in ("user", "group"):
         for c in lists.get(th) or []:
             it = _conv_item(c, th, by_id, by_thread)
             if it and it["id"] not in seen:
                 seen.add(it["id"])
-                if th == "group" and P and not picked(P, it["ext"]):
-                    continue
                 ks = set().union(*(kinds_of[i] for i in it["labels"])) if it["labels"] else set()
-                fo = owners(PK, it["ext"], aid) if th == "group" and not P else []
-                # role: skip = gắn thẻ nội bộ (không tính trả lời / chào hàng); cust = nhóm khách CRM theo dõi trả lời (nick có chọn nhóm: mọi
-                # nhóm đang hiện đều là nhóm đã chọn); other = nhóm đã chọn tính cho sale của nick khác (for) — nick này không có lượt khách ở
-                # nhóm đó; comm = nhóm cộng đồng
-                it["role"] = "skip" if "skip" in ks else "" if th == "user" else "cust" if P else "other" if fo else \
-                    "cust" if "cust" in ks else "comm" if "comm" in ks else ""
+                why = T["why"].get((aid, _gk(it["ext"]))) if th == "group" else None
+                if th == "group" and not why:                      # nhóm CRM chưa biết tên / thẻ (vừa vào nhóm): theo thẻ đang có
+                    why = ("skip", "") if "skip" in ks else ("label", "") if "cust" in ks else ("none", "")
+                # role: skip = gắn thẻ nội bộ (không tính trả lời / chào hàng); cust = nhóm khách tính trả lời cho sale của nick; other = nhóm
+                # của sale khác (theo tên nhóm / sửa tay tính cho nick khác) — nick này không có lượt khách ở nhóm đó; comm = nhóm cộng đồng
+                it["role"] = "skip" if "skip" in ks or (why and why[0] == "skip") else "" if th == "user" else                     "cust" if why[0] in TRACKED else "other" if why[0] in ("name_other", "other_pick") else                     "comm" if "comm" in ks and is_comm(T, aid, it["ext"]) else ""
+                if th == "group" and it["role"] in ("cust", "other"):
+                    it["why"] = why[0]
                 if it["role"] == "other":
-                    it["for"] = ", ".join(sorted({who(acc_all.get(a) or {"account_id": a}) for a in fo}))
+                    it["for"] = why[1] if why[0] == "name_other" else ", ".join(sorted({who(acc_all.get(x) or {"account_id": x}) for x in why[1]}))
                 items.append(it)
     hid = {i for i, x in by_id.items() if _lkey(x["name"]) in hide}
     sel = {i for i, x in by_id.items() if _lkey(x["name"]) in show}
@@ -2030,7 +2275,7 @@ def convs(request: Request, user=Depends(current_user)):
         kinds[k] = {**cnt([c for c in items if c["thread"] == k and not hidden(c)]), "more": len(lists.get(k) or []) >= CONV_FETCH}
     kinds["all"] = {"n": kinds["user"]["n"] + kinds["group"]["n"], "unread": kinds["user"]["unread"] + kinds["group"]["unread"],
                     "more": kinds["user"]["more"] or kinds["group"]["more"]}
-    pool = [c for c in items if kind == "all" or c["thread"] == kind]
+    pool = [c for c in items if (kind == "all" or c["thread"] == kind) and (not only_cust or c["thread"] == "user" or c["role"] == "cust")]
     labels = [{"id": x["id"], "name": x["name"], "color": x["color"], "emoji": x["emoji"], "total": x["count"],
                **cnt([c for c in pool if x["id"] in c["labels"]])} for x in lb["labels"]]
     pick = bool(sel) or untagged
@@ -2047,9 +2292,9 @@ def convs(request: Request, user=Depends(current_user)):
                            ext_id=CASE WHEN excluded.ext_id<>'' THEN excluded.ext_id ELSE zl_convs.ext_id END,
                            name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE zl_convs.name END""",
                         (c["id"], aid, c["thread"], c["ext"], c["name"], c["phone"], c["last_at"]))
-    return {"convs": [{k: v for k, v in c.items() if k != "ext"} for c in out], "total": len(L), "kind": kind, "kinds": kinds, "pick": len(P),
-            "pick_seen": sum(1 for c in items if c["thread"] == "group") if P else 0,     # nhóm đã chọn có tin trong CONV_DAYS ngày (trước khi ẩn thẻ)
-            "other": sum(1 for c in pool if c["role"] == "other"),
+    return {"convs": [{k: v for k, v in c.items() if k != "ext"} for c in out], "total": len(L), "kind": kind, "kinds": kinds,
+            "cust_n": sum(1 for c in items if c["thread"] == "group" and c["role"] == "cust" and not hidden(c)), "only_cust": only_cust,
+            "owner_by_name": c0["owner_by_name"], "other": sum(1 for c in pool if c["role"] == "other"),
             "labels": labels, "labels_ok": lb["ok"], "labels_at": lb["at"], "untagged": cnt([c for c in pool if not c["labels"]]),
             "active": {"show": [by_id[i]["name"] for i in sorted(sel, key=lambda i: by_id[i]["pos"])],
                        "hide": [by_id[i]["name"] for i in sorted(hid, key=lambda i: by_id[i]["pos"])], "untagged": untagged}}
@@ -2140,10 +2385,6 @@ def conv_messages(cid: str, request: Request, user=Depends(current_user)):
     acc = visible_accounts(user)
     if not c or c["account_id"] not in acc:
         raise HTTPException(404, "Không thấy hội thoại")
-    if c["thread"] == "group":
-        P = picks_of(c["account_id"])
-        if P and not picked(P, c["ext_id"]):                  # nhóm không nằm trong các nhóm đã chọn của nick: không hiện cho ai
-            raise HTTPException(404, "Nhóm này không nằm trong các nhóm đã chọn của nick (quản lý đổi ở Zalo sale › Nick Zalo › Chọn nhóm)")
     q = request.query_params
     try:
         lim = max(1, min(200, int(q.get("limit") or 60)))
@@ -2196,11 +2437,20 @@ def setup_get(request: Request, user=Depends(current_user)):
     for r in db.rows("SELECT username, phone FROM hr_profiles WHERE COALESCE(username,'')<>'' AND COALESCE(phone,'')<>''"):
         phones.setdefault(_digits(r["phone"]), r["username"])
     out = []
-    npick = {r["account_id"]: r["n"] for r in db.rows("SELECT account_id, COUNT(*) n FROM zl_group_pick GROUP BY account_id")}
+    npick = {}                                                 # sửa tay ở Chọn nhóm: số nhóm thêm / bỏ
+    for r in db.rows("SELECT account_id, COALESCE(mode,'include') mode, COUNT(*) n FROM zl_group_pick GROUP BY 1, 2"):
+        npick.setdefault(r["account_id"], {"include": 0, "exclude": 0})[r["mode"] if r["mode"] in MODES else "include"] += r["n"]
+    ntr = {}                                                   # nhóm khách đang tính trả lời cho nick: theo tên nhóm / theo thẻ / thêm tay
+    for (n, _), why in _track().get("why", {}).items():
+        if why[0] in TRACKED:
+            x = ntr.setdefault(n, {"name": 0, "label": 0, "include": 0})
+            x[why[0]] += 1
     for a in sorted(acc.values(), key=lambda x: (x["name"] or "").lower()):
         sug, why = (None, None) if a["username"] else _suggest(a, users, phones)
         out.append({k: a[k] for k in ("account_id", "name", "phone", "zalo_uid", "status", "last_connected", "username", "active", "seen", "updated")}
-                   | {"sale": a["sale"], "user_name": a["uname"], "suggest": sug, "suggest_why": why, "picks": npick.get(a["account_id"], 0)})
+                   | {"sale": a["sale"], "user_name": a["uname"], "suggest": sug, "suggest_why": why,
+                      "picks": npick.get(a["account_id"], {"include": 0, "exclude": 0}),
+                      "track": ntr.get(a["account_id"], {"name": 0, "label": 0, "include": 0})})
     health = None
     if configured():
         try:
@@ -2241,13 +2491,14 @@ async def setup_save(request: Request, user=Depends(current_user)):
         keys = ("skip_labels", "cust_labels", "comm_labels")
 
         def sets(c):
-            return [None if c[k] is None else [_lkey(x) for x in c[k]] for k in keys]
+            return [None if c[k] is None else [_lkey(x) for x in c[k]] for k in keys] + [c["owner_by_name"]]
         before = cfg()
         db.set_meta("zl_cfg", json.dumps(_clean_cfg({**before, **b["cfg"]}, strict=True), ensure_ascii=False))
         after = cfg()
         if sets(before) != sets(after):
             have = {_lkey(r["name"]) for r in db.rows("SELECT DISTINCT name FROM zl_labels")}
             unknown = [n for k in keys for n in (after[k] or []) if _lkey(n) not in have]   # chưa thấy trên nick nào: có thể gõ sai tên
+            # (bật / tắt nhận nhóm của ai theo tên nhóm cũng tính lại ngay như đổi bộ thẻ)
             try:
                 if refresh_local(wait=20) is not None:                    # áp ngay: lượt khách tháng này / tháng trước, số to-do ngày chưa chốt
                     live.emit("zalo", who=user["username"])
@@ -2274,85 +2525,120 @@ async def account_map(request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
-# ---- Chọn nhóm của nick (quản lý, dùng chung cho mọi người xem): nhóm nào theo dõi trả lời + hiện ở Tin nhắn ----
+# ---- Chọn nhóm của nick (quản lý, dùng chung cho mọi người xem) = NGOẠI LỆ của phần trả lời khách: nhóm khách tính trả lời cho sale của nick.
+# Bình thường không phải làm gì: CRM tự nhận nhóm của ai theo tên nhóm (… – <tên viết tắt> LyByn), không theo quy ước thì theo thẻ nhóm khách.
+# KPI / to-do (chào hàng, nhóm cộng đồng, kết bạn, gọi điện, tư liệu) không phụ thuộc màn hình này. ----
 def _gname(v):
     """Tên nhóm Zalo đã làm gọn (bỏ ký tự điều khiển, tối đa GROUP_NAME_MAX ký tự)."""
     return _lname(v if isinstance(v, str) else "")[:GROUP_NAME_MAX].strip()
 
 
 def _trackers(T, acc, but):
-    """Nick khác (≠ but) đang tính từng nhóm (track_map T) → {id nhóm: {nick: "pick" | "label"}}: pick = nhóm đã chọn cho nick đó, label =
-    nick đó chưa chọn nhóm nào, đang tính nhóm theo thẻ nhóm khách (chỉ nick đang theo dõi, chưa gỡ khỏi máy Zalo)."""
+    """Nick khác (≠ but) đang tính trả lời từng nhóm (track_map T) → {id nhóm: {nick: lý do}} (include = quản lý sửa tay, name = theo tên nhóm,
+    label = theo thẻ nhóm khách; nick không theo dõi / đã gỡ khỏi máy Zalo chỉ còn sửa tay)."""
     out = {}
-    for n, e in T["cust"]:
-        if n == but or not e:
+    for (n, g), why in T["why"].items():
+        if n == but or why[0] not in TRACKED:
             continue
-        a, by = acc.get(n) or {"account_id": n}, "pick" if n in T["picked"] else "label"
-        if by == "label" and (not a.get("active") or a.get("gone")):
+        a = acc.get(n) or {"account_id": n}
+        if why[0] != "include" and (not a.get("active") or a.get("gone")):
             continue
-        out.setdefault(e[1:] if re.fullmatch(r"g\d+", e) else e, {})[n] = by
+        out.setdefault(g, {})[n] = why[0]
     return out
+
+
+def _sale_names():
+    """Tên sale CRM để ghép tên viết tắt trong tên nhóm (tài khoản sale đang hoạt động + Xếp team; tên đã gộp về tên mới, tên đã bỏ không có)."""
+    from . import reports
+    mg, hid = reports.merged_sales(), set(reports.hidden_sales())
+    S = {r["s"] for r in db.rows("SELECT TRIM(sale_name) s FROM crm_users WHERE COALESCE(sale_name,'')<>'' AND COALESCE(active,1)=1")}
+    S |= {r["s"] for r in db.rows("SELECT TRIM(sale) s FROM teams WHERE COALESCE(sale,'')<>''")}
+    return sorted({mg.get(x, x) for x in S if x} - hid, key=_fold)
 
 
 @router.get("/group-pick")
 def group_pick_get(request: Request, user=Depends(current_user)):
-    """Mọi nhóm của một nick (GET /groups của máy Zalo — refresh=1: máy Zalo hỏi lại Zalo) kèm thẻ Zalo của nhóm (thẻ đã lưu, không hỏi lại),
-    nhóm có thẻ nhóm khách theo ⚙ của CHÍNH nick này (cust), thẻ nội bộ (skip), đã chọn hay chưa, và nhóm đang tính cho sale của nick khác
-    (others [{nick, sale, by}]: by = pick — đã chọn cho nick đó, label — nick đó chưa chọn nhóm nào, đang tính theo thẻ nhóm khách: chọn nhóm
-    này cho nick đang xem thì nick kia thôi tính). Nhóm đã chọn mà máy Zalo không còn trả về (nick rời nhóm / máy Zalo lỗi) vẫn có trong danh
-    sách (gone) để lưu lại không mất. Quyền như ghép nick (quản trị / quản lý dữ liệu)."""
+    """Mọi nhóm của một nick (GET /groups của máy Zalo — refresh=1: máy Zalo hỏi lại Zalo; máy Zalo lỗi: danh sách đã lưu zl_groups) kèm kết quả
+    TỰ ĐỘNG của phần trả lời khách cho nick này (auto: name = nhóm của sale này theo tên nhóm, name_other = nhóm của sale khác, label = theo thẻ
+    nhóm khách, comm = nhóm của sale này nhưng gắn thẻ nhóm cộng đồng, other_pick = quản lý đã sửa tay tính cho nick khác, skip = thẻ nội bộ,
+    none = không tính), sửa tay (mode include | exclude), thẻ Zalo của nhóm (mã thẻ), tên viết tắt đọc được (short, ostate sale | unknown |
+    none, owner = sale), nick khác đang tính nhóm đó (others [{nick, sale, by}]). unknown = tên viết tắt chưa nhận ra (quản lý ghép một lần),
+    aliases = các tên đã ghép tay, sales = tên sale CRM để ghép. Nhóm có sửa tay mà máy Zalo không còn trả về vẫn có trong danh sách (gone).
+    Quyền như ghép nick (quản trị / quản lý dữ liệu)."""
     _need_mgr(user)
     q = request.query_params
     aid = str(q.get("account") or "")
     a = db.one("SELECT account_id, name FROM zl_accounts WHERE account_id=?", (aid,)) if ID_RE.match(aid) else None
     if not a:
         raise HTTPException(404, "Không thấy nick này")
-    err, L = "", []
+    err, now = "", _now()
     try:
         L = _get("/groups", {"accountId": aid, "refresh": 1 if q.get("refresh") == "1" else None}, timeout=60)
     except EngineError as e:
-        err = str(e)[:300]
+        err, L = str(e)[:300], None
+    if L is not None:
+        with db.cursor() as con:
+            _groups_store(con, aid, _groups_clean(L), now)
+    G = _groups_rows(aid)
     c = cfg()
+    rows, kw = _ctx()
+    T = track_map(rows, c, **kw)
+    mine = kw["picks"].get(aid, {})
+    Ta = track_map(rows, c, **{**kw, "picks": {k: v for k, v in kw["picks"].items() if k != aid}}) if mine else T   # tự động (bỏ sửa tay của nick này)
+    acc = _accounts()
+    me = acc.get(aid) or {}
+    tr = _trackers(T, acc, aid)
     R = Rules(c)
-    lab = [(x, _threads(x["threads"]), R.kinds(x["name"])) for x in _labels_rows(aid)]
+    labs = _labels_rows(aid)
+    lth = [(x, _threads(x["threads"]), R.kinds(x["name"])) for x in labs]
+    with_nick = {x["sale"] for x in acc.values() if x["active"] and not x["gone"] and x["sale"]}
     saved = {r["group_id"]: r for r in db.rows("SELECT * FROM zl_group_pick WHERE account_id=?", (aid,))}
-    T, acc = _track(c=c), _accounts()
-    tracked = _trackers(T, acc, aid)
     out, seen = [], set()
 
-    def item(gid, name, members, gone):
-        ls = [(x, ks) for x, th, ks in lab if gid in th or "g" + gid in th]
-        skip = any("skip" in ks for _, ks in ls)
+    def item(g, gone):
+        gid = g["id"]
+        ls = [(x, ks) for x, th, ks in lth if gid in th or "g" + gid in th]
+        au = Ta["why"].get((aid, gid)) or ("none", "")
+        o = T["own"].get(gid) or (owner_of(g["name"], kw["book"]) if c["owner_by_name"] and not is_tulieu(g["name"]) else None)
+        ax = ", ".join(sorted({who(acc.get(n) or {"account_id": n}) for n in au[1]}, key=_fold)) if au[0] == "other_pick" else au[1] or ""
         oth = [{"nick": (acc.get(n) or {}).get("name") or n, "sale": (acc.get(n) or {}).get("sale") or "", "by": by}
-               for n, by in sorted(tracked.get(gid, {}).items())]
-        return {"id": gid, "name": name, "members": members, "gone": gone, "picked": gid in saved, "skip": skip,
-                "cust": not skip and any("cust" in ks for _, ks in ls),
-                "labels": [{"name": x["name"], "color": x["color"]} for x, _ in ls],
-                "others": sorted(oth, key=lambda o: (o["by"] != "pick", _fold(o["sale"] or o["nick"])))}
-    for g in L if isinstance(L, list) else []:
-        gid = str(g.get("groupId") or "") if isinstance(g, dict) else ""
-        if not GROUP_ID_RE.match(gid) or gid in seen:
-            continue
-        seen.add(gid)
-        n = g.get("membersCount")
-        out.append(item(gid, _gname(g.get("name")), int(n) if isinstance(n, (int, float)) and not isinstance(n, bool) and n >= 0 else 0, False))
+               for n, by in sorted(tr.get(gid, {}).items())]
+        return {"id": gid, "name": g["name"], "members": g.get("members") or 0, "gone": gone, "labels": [x["id"] for x, _ in ls],
+                "auto": au[0], "auto_x": ax if isinstance(ax, str) else "", "mode": mine.get(gid, ""),
+                "short": (o or {}).get("short", ""), "ostate": (o or {}).get("state", ""), "owner": (o or {}).get("sale", ""),
+                "owner_nick": bool(o and o["state"] == "sale" and o["sale"] in with_nick), "tulieu": is_tulieu(g["name"]),
+                "others": sorted(oth, key=lambda x: (x["by"] != "include", _fold(x["sale"] or x["nick"])))}
+    for g in G:
+        if g["id"] not in seen:
+            seen.add(g["id"])
+            out.append(item(g, False))
     for gid, r in saved.items():
         if gid not in seen:
-            out.append(item(gid, r["name"] or "", 0, True))
+            out.append(item({"id": gid, "name": r["name"] or "", "members": 0}, True))
     out.sort(key=lambda x: (_fold(x["name"]) or "~", x["id"]))
-    me = acc.get(aid) or {}
-    return {"account": {"id": a["account_id"], "name": a["name"], "sale": me.get("sale") or ""}, "groups": out, "picked": len(saved),
-            "error": err, "max": MAX_PICK, "cust_rule": rule_txt(c["cust_labels"], CUST_WORD)}
+    unk = {}
+    for x in out:
+        if x["ostate"] == "unknown":
+            k = _skey(x["short"])
+            u = unk.setdefault(k, {"short": x["short"], "key": k, "n": 0})
+            u["n"] += 1
+    al = [{"key": r["short"], "short": r["name"] or r["short"], "sale": r["sale"] or "", "by": r["by"] or "", "at": r["at"] or ""}
+          for r in db.rows("SELECT * FROM zl_owner_alias ORDER BY short")]
+    return {"account": {"id": a["account_id"], "name": a["name"], "sale": me.get("sale") or ""}, "groups": out,
+            "labels": [{k: x[k] for k in ("id", "name", "color", "emoji")} for x in labs],
+            "unknown": sorted(unk.values(), key=lambda u: (-u["n"], u["key"])), "aliases": al, "sales": _sale_names(),
+            "owner_by_name": c["owner_by_name"], "tag": OWNER_TAG, "cust_rule": rule_txt(c["cust_labels"], CUST_WORD),
+            "error": err, "max": MAX_PICK}
 
 
 @router.post("/group-pick")
 async def group_pick_save(request: Request, user=Depends(current_user)):
-    """Lưu các nhóm đã chọn (nhóm khách tính cho sale) của một nick: groups [{id, name}] (trống = bỏ chọn hết → nick theo thẻ nhóm khách như
-    cũ). Nhóm mới chọn: lượt lấy số kế tiếp đọc bù tin của nhóm từ đầu khoảng chưa chốt; nhóm bỏ chọn: thôi ghi nhận, lượt khách các ngày chưa
-    chốt tính lại ngay (tháng đã chốt KPI giữ nguyên) — cho mọi nick (nick khác đang tính nhóm đó theo thẻ thì thôi tính). Trả kèm shared =
-    số nhóm cũng đang chọn cho nick khác (mỗi nick tính lượt riêng), moved / moved_from = số nhóm nick khác đang tính theo thẻ nay chỉ tính
-    cho nick này + tên sale đó. Quyền như ghép nick (quản trị / quản lý dữ liệu). Ghi + tính lại chạy ở luồng riêng (chờ lượt lấy số đang
-    chạy tới 20 giây, tính lại lượt khách): không chặn máy chủ của mọi người khác trong lúc đó."""
+    """Lưu sửa tay (ngoại lệ) của một nick: groups [{id, name, mode}] — mode include = tính trả lời cho nick này (thiếu mode = include, như bản
+    trước), exclude = không tính cho nick này; nhóm không có trong danh sách = theo tự động (tên nhóm / thẻ); trống = bỏ hết sửa tay. Nhóm mới
+    tính: lượt lấy số kế tiếp đọc bù tin của nhóm từ đầu khoảng chưa chốt; nhóm thôi tính: lượt khách các ngày chưa chốt tính lại ngay (tháng đã
+    chốt KPI giữ nguyên) — cho mọi nick (nick khác đang tính tự động nhóm vừa "tính" cho nick này thì thôi tính). Trả kèm shared = số nhóm cũng
+    đang sửa tay tính cho nick khác (mỗi nick tính lượt riêng), moved / moved_from = số nhóm nick khác đang tính tự động nay chỉ tính cho nick
+    này + tên sale đó. Quyền như ghép nick. Ghi + tính lại chạy ở luồng riêng (không chặn máy chủ của mọi người khác)."""
     _need_mgr(user)
     b = await request.json()
     return await asyncio.to_thread(_group_pick_save, b if isinstance(b, dict) else {}, user)
@@ -2370,42 +2656,90 @@ def _group_pick_save(b, user):
         gid = g.get("id") if isinstance(g, dict) else None
         if not isinstance(gid, (str, int)) or isinstance(gid, bool) or not GROUP_ID_RE.match(str(gid)):
             raise HTTPException(400, "Mã nhóm Zalo không hợp lệ")
-        raw = g.get("name")
+        raw, mode = g.get("name"), g.get("mode", "include")
         if raw is not None and not isinstance(raw, str):
             raise HTTPException(400, "Tên nhóm Zalo không hợp lệ")
-        want.setdefault(str(gid), _gname(raw))
+        if mode not in MODES:
+            raise HTTPException(400, "Cách tính của nhóm không hợp lệ (tính / không tính)")
+        want.setdefault(str(gid), (_gname(raw), mode))
         if len(want) > MAX_PICK:                                  # dừng ngay, không duyệt hết danh sách quá dài
-            raise HTTPException(400, f"Mỗi nick chọn tối đa {MAX_PICK} nhóm")
+            raise HTTPException(400, f"Mỗi nick sửa tay tối đa {MAX_PICK} nhóm")
     acc, mine = _accounts(), picks_of(aid)
     tr = _trackers(_track(), acc, aid)
-    shared = [g for g in want if "pick" in tr.get(g, {}).values()]      # cũng đang chọn cho nick khác: mỗi nick tính lượt riêng
-    mv = [g for g in want if g not in mine and "label" in tr.get(g, {}).values()]   # nick khác đang tính theo thẻ → thôi tính nhóm đó
-    moved_from = sorted({who(acc.get(n)) for g in mv for n, by in tr[g].items() if by == "label"}, key=_fold)
+    inc = [g for g, (_, m) in want.items() if m == "include"]
+    shared = [g for g in inc if "include" in tr.get(g, {}).values()]                 # cũng sửa tay tính cho nick khác: mỗi nick tính lượt riêng
+    mv = [g for g in inc if mine.get(g) != "include" and {"name", "label"} & set(tr.get(g, {}).values())]   # nick khác đang tính tự động → thôi
+    moved_from = sorted({who(acc.get(n)) for g in mv for n, by in tr[g].items() if by in ("name", "label")}, key=_fold)
     t = work._iso(_now())
     with db.cursor() as con:
-        old = {r["group_id"]: r["name"] for r in con.execute("SELECT group_id, name FROM zl_group_pick WHERE account_id=?", (aid,)).fetchall()}
+        old = {r["group_id"]: (r["name"] or "", r["mode"] if r["mode"] in MODES else "include") for r in con.execute(
+            "SELECT group_id, name, mode FROM zl_group_pick WHERE account_id=?", (aid,)).fetchall()}
         gone = [g for g in old if g not in want]
         for i in range(0, len(gone), 500):
             con.execute(f"DELETE FROM zl_group_pick WHERE account_id=? AND group_id IN ({','.join('?' * len(gone[i:i + 500]))})",
                         (aid, *gone[i:i + 500]))
-        for gid, name in want.items():
+        for gid, (name, mode) in want.items():
             if gid not in old:
-                con.execute("INSERT INTO zl_group_pick(account_id,group_id,name,picked_by,picked_at) VALUES(?,?,?,?,?)",
-                            (aid, gid, name, user["username"], t))
-            elif name and name != old[gid]:
+                con.execute("INSERT INTO zl_group_pick(account_id,group_id,name,picked_by,picked_at,mode) VALUES(?,?,?,?,?,?)",
+                            (aid, gid, name, user["username"], t, mode))
+            elif mode != old[gid][1]:
+                con.execute("UPDATE zl_group_pick SET mode=?, name=COALESCE(NULLIF(?,''),name), picked_by=?, picked_at=? WHERE account_id=? AND group_id=?",
+                            (mode, name, user["username"], t, aid, gid))
+            elif name and name != old[gid][0]:
                 con.execute("UPDATE zl_group_pick SET name=? WHERE account_id=? AND group_id=?", (name, aid, gid))
     added = [g for g in want if g not in old]
+    changed = [g for g in want if g in old and want[g][1] != old[g][1]]
     applied = None
-    if added or gone:
-        log.info("zalo: %s chọn nhóm nick %s: +%d −%d (còn %d)", user["username"], aid, len(added), len(gone), len(want))
+    if added or gone or changed:
+        log.info("zalo: %s sửa nhóm tính trả lời nick %s: +%d −%d đổi %d (còn %d)", user["username"], aid, len(added), len(gone), len(changed), len(want))
         try:
-            applied = refresh_local(wait=20)                      # áp ngay: lượt khách các ngày chưa chốt, đánh dấu "không tính" nhóm bỏ chọn
+            applied = refresh_local(wait=20)                      # áp ngay: lượt khách các ngày chưa chốt, đánh dấu "không tính" nhóm thôi tính
             if applied is not None:
                 live.emit("zalo", who=user["username"])
         except Exception:
             log.exception("zalo refresh_local")
-    return {"ok": True, "picked": len(want), "added": len(added), "removed": len(gone), "applied": applied is not None,
-            "shared": len(shared), "moved": len(mv), "moved_from": moved_from}
+    return {"ok": True, "picked": len(want), "include": len(inc), "exclude": len(want) - len(inc), "added": len(added), "removed": len(gone),
+            "changed": len(changed), "applied": applied is not None, "shared": len(shared), "moved": len(mv), "moved_from": moved_from}
+
+
+@router.post("/owner-alias")
+async def owner_alias_save(request: Request, user=Depends(current_user)):
+    """Ghép một tên viết tắt trong tên nhóm («… – <tên> LyByn») với sale CRM: short, sale (tên sale CRM; '' = không phải tên sale — nhóm đó
+    theo thẻ nhóm khách), delete = bỏ ghép. Lưu là dữ liệu (zl_owner_alias), dùng cho mọi nick; áp ngay cho lượt khách các ngày chưa chốt.
+    Quyền như ghép nick."""
+    _need_mgr(user)
+    b = await request.json()
+    return await asyncio.to_thread(_owner_alias_save, b if isinstance(b, dict) else {}, user)
+
+
+def _owner_alias_save(b, user):
+    raw = b.get("short")
+    n = _lname(raw) if isinstance(raw, str) else ""
+    if not n or len(n) > SHORT_MAX or any(unicodedata.category(ch) in ("Cc", "Cs") and not ch.isspace() for ch in raw):
+        raise HTTPException(400, f"Tên viết tắt không hợp lệ (tối đa {SHORT_MAX} ký tự)")
+    k = _skey(n)
+    if b.get("delete"):
+        with db.cursor() as con:
+            con.execute("DELETE FROM zl_owner_alias WHERE short=?", (k,))
+    else:
+        sale = b.get("sale")
+        if not isinstance(sale, str):
+            raise HTTPException(400, "Chọn sale cho tên viết tắt")
+        sale = sale.strip()
+        if sale and sale not in _sale_names():
+            raise HTTPException(400, "Không thấy sale này trong CRM (Xếp team / tài khoản sale)")
+        with db.cursor() as con:
+            con.execute("""INSERT INTO zl_owner_alias(short,name,sale,by,at) VALUES(?,?,?,?,?) ON CONFLICT(short) DO UPDATE SET
+                           name=excluded.name, sale=excluded.sale, by=excluded.by, at=excluded.at""", (k, n, sale, user["username"], work._iso(_now())))
+    log.info("zalo: %s ghép tên viết tắt nhóm «%s» → %s", user["username"], n, "(bỏ)" if b.get("delete") else b.get("sale") or "(không phải sale)")
+    applied = None
+    try:
+        applied = refresh_local(wait=20)
+        if applied is not None:
+            live.emit("zalo", who=user["username"])
+    except Exception:
+        log.exception("zalo refresh_local")
+    return {"ok": True, "applied": applied is not None}
 
 
 def refresh_local(now=None, wait=60):

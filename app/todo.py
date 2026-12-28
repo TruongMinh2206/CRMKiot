@@ -5,7 +5,8 @@ và tải ảnh minh chứng ngay trên CRM; kế toán / quản lý / trưởng
 Danh sách việc, yêu cầu, KPI lưu ở meta todo_items (quản lý sửa trên giao diện). Việc ⚡ (auto="zalo" / "dangbai", chỉ số ở zsrc — xem
 zalo.ZSRC) tự điền số (app/zalo.py): từ nick Zalo công ty của sale (Zalo cá nhân = khách 1-1 đã nhắn, Nhóm cộng đồng Zalo = số nhóm cộng đồng
 đã nhắn, Kết bạn Zalo = bạn mới; cuộc gọi Zalo là số tối thiểu) hoặc từ trang Đăng bài (bài fanpage, số tối thiểu); sale không sửa tay số
-"khoá", người chấm vẫn chấm như việc báo tay. Các việc khác (nhóm Facebook, bài sản phẩm, nhóm sỉ riêng / content / tư liệu ảnh…) sale báo tay.
+"khoá", người chấm vẫn chấm như việc báo tay. Nhóm tư liệu ảnh = số bài sale đăng vào nhóm Zalo có chữ TƯ LIỆU trong tên (tối thiểu). Các việc
+khác (nhóm Facebook, bài sản phẩm, nhóm sỉ riêng / content…) sale báo tay.
 Quyền: sale xem cả team, sửa phần báo cáo của mình (trong 3 ngày gần nhất); trưởng nhóm chấm team mình; quản lý / BGĐ tất cả.
 """
 import json
@@ -38,7 +39,8 @@ DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SAL
     {"k": "grp_si", "cat": "Kết bạn", "name": "Nhóm sỉ riêng của NVKD", "req": "Add tối thiểu 50 người/ngày", "kpi": 50, "unit": "người"},
     {"k": "grp_content", "cat": "Kết bạn", "name": "Nhóm content", "req": "Add tối thiểu 50 người/ngày", "kpi": 50, "unit": "người"},
     {"k": "grp_photo", "cat": "Đăng bài", "name": "Nhóm tư liệu ảnh SP đẹp",
-     "req": "Linh Bé: 3 sp tồn lâu/ngày · Vân Anh: 3 sp cận date/ngày · TL Linh: 3 bài sp độc quyền", "kpi": 3, "unit": "bài"},
+     "req": "Linh Bé: 3 sp tồn lâu/ngày · Vân Anh: 3 sp cận date/ngày · TL Linh: 3 bài sp độc quyền", "kpi": 3, "unit": "bài",
+     "auto": "zalo"},     # ⚡ số bài sale đăng vào nhóm Zalo có chữ TƯ LIỆU trong tên (tối thiểu; nick không ở nhóm tư liệu nào: báo tay)
     # tính vào phần "Trả lời KH" và "Làm việc trên nhóm" của KPI chấm điểm (kpi_score.py); các việc trên tính vào "List công việc"
     {"k": "reply_cust", "cat": "Trả lời KH", "name": "Trả lời khách hàng", "req": "Trả lời tin nhắn / cuộc gọi của khách đầy đủ, kịp thời trong ngày",
      "kpi": None, "unit": "", "group": "reply"},

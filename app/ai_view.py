@@ -187,8 +187,9 @@ VIEWS = {
                   "(hội thoại gắn thẻ nội bộ skip_labels — VD Nội Bộ Cty — hoặc nhóm đã thôi gắn thẻ nhóm khách; không phải lượt khách); pct = % "
                   "đúng hạn; waiting = khách đang chờ quá 30 phút làm việc mà chưa trả lời (waiting_oldest = tin lâu nhất); offline_min = phút "
                   "mất kết nối trong giờ làm; days = số ngày có số; wdays = số ngày làm việc đã qua, avg = trung bình to-do / ngày làm việc "
-                  "(khoảng nhiều ngày); comm_rule = thẻ nhóm cộng đồng; pick_nicks = số nick quản lý đã chọn nhóm (Nick Zalo › Chọn nhóm: chỉ các nhóm "
-                  "đã chọn là nhóm khách TÍNH CHO SALE của nick đó; nhóm đã chọn cho sale khác thì nick này không có lượt khách ở nhóm đó); "
+                  "(khoảng nhiều ngày); comm_rule = thẻ nhóm cộng đồng; owner_by_name = 1: nhóm khách của ai tự nhận theo tên nhóm («… – <tên viết "
+                  "tắt> LyByn» = nhóm của sale đó, chỉ sale đó có lượt khách); pick_nicks = số nick quản lý đã sửa tay ngoại lệ ở Nick Zalo › "
+                  "Sửa ngoại lệ (thêm / bỏ nhóm tính trả lời); to-do (Zalo cá nhân, nhóm cộng đồng, kết bạn, gọi) luôn đủ, không theo nhóm của ai; "
                   "nick status removed = đã gỡ khỏi máy Zalo",
                   ["from", "to"]),
     "thong_ke_dang_bai": ("/api/dangbai/stats", "Thống kê đăng bài: mỗi sale được giao / đã đăng / bỏ lỡ (đã duyệt, quá giờ chưa đăng) / "
@@ -453,13 +454,15 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ), Kết bạn Zalo = số bạn mới; sale không sửa các số đó, người chấm / quy tắc 48 giờ vẫn
   như việc báo tay; nick mất kết nối quá lâu trong giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Gọi điện khách hàng = số khách
   sale gọi qua Zalo và Đăng bài Fanpage = số bài fanpage đã đăng qua trang Đăng bài do chính sale tạo là số TỐI THIỂU (sale ghi số lớn
-  hơn nếu gọi điện thoại / đăng ngoài CRM, không ghi nhỏ hơn được). Các việc khác (Facebook, Sản phẩm 24 bài, Nhóm sỉ riêng, Nhóm content,
-  Nhóm tư liệu ảnh, Chi tiết cuộc gọi, Làm việc nhóm) sale báo tay. Quản lý có thể CHỌN NHÓM cho từng nick (Zalo sale › Nick Zalo › Chọn
-  nhóm, dùng chung cho mọi người xem) = nhóm khách TÍNH CHO SALE của nick đó: nick đã chọn nhóm thì chỉ các nhóm đã chọn là nhóm khách theo
-  dõi trả lời (thay cho thẻ nhóm khách, thẻ nội bộ vẫn thắng) và chỉ các nhóm đó hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ,
-  trừ nhóm đã chọn cho sale khác (sale A ở trong nhóm của sale B: khách nhắn trong nhóm tính cho B thì A không trả lời là bình thường, không
-  tính chậm cho A); một nhóm chọn cho hai sale thì mỗi sale tính lượt riêng; trong nhóm tính cho B, nick công ty khác (kể cả A) trả lời vẫn
-  là đã trả lời cho B. Số Nhóm cộng đồng Zalo không đổi theo việc chọn nhóm. Đăng bài có thể thêm nơi
+  hơn nếu gọi điện thoại / đăng ngoài CRM, không ghi nhỏ hơn được). Nhóm tư liệu ảnh SP đẹp = số bài sale đăng vào nhóm Zalo có chữ
+  "TƯ LIỆU" trong tên nhóm (tin cách nhau ≤ 5 phút là một bài; số tối thiểu; nick không ở nhóm tư liệu nào thì sale báo tay). Các việc
+  khác (Facebook, Sản phẩm 24 bài, Nhóm sỉ riêng, Nhóm content, Chi tiết cuộc gọi, Làm việc nhóm) sale báo tay. HAI PHẦN TÁCH BẠCH: KPI /
+  to-do là ĐỦ mọi hoạt động của nick (chào hàng, nhóm cộng đồng, kết bạn, gọi điện, tư liệu) — không bao giờ lọc theo nhóm của ai; còn TRẢ
+  LỜI KHÁCH (Trả lời chậm, % đúng hạn, KPI Trả lời KH) chỉ tính khách của CHÍNH sale đó: chat 1-1 (trừ thẻ nội bộ) + nhóm khách của sale
+  đó. Nhóm của ai tự nhận theo TÊN nhóm: tên kết thúc bằng "– <tên viết tắt> LyByn" là nhóm của sale đó — chỉ nick của sale đó có lượt khách,
+  sale khác ở trong nhóm không trả lời là bình thường (nick công ty khác trả lời vẫn là đã trả lời); nhóm không có đuôi đó thì theo thẻ nhóm
+  khách của nick; nhóm cộng đồng không tính trả lời. Quản lý chỉ sửa ngoại lệ ở Zalo sale › Nick Zalo › Sửa ngoại lệ (thêm / bỏ nhóm tính
+  trả lời cho nick, ghép tên viết tắt chưa nhận ra với sale; ⚙ tắt được việc nhận theo tên). Đăng bài có thể thêm nơi
   đăng "Nhóm Zalo": bài đã duyệt, tới giờ CRM gửi vào các nhóm đã chọn qua nick đó (giới hạn lượt / nick / ngày, không đăng trang cá nhân).
 - Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
 - Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Một lần
