@@ -678,12 +678,23 @@ CREATE INDEX IF NOT EXISTS ix_zl_daily_sale ON zl_daily(sale, d);
 CREATE TABLE IF NOT EXISTS zl_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, account_id TEXT, d TEXT, at TEXT, groups INTEGER DEFAULT 0,
   ok INTEGER DEFAULT 0, result TEXT DEFAULT '[]', by_user TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_zl_posts ON zl_posts(account_id, d);
--- zl_todo_groups: quản lý ghép nhóm Zalo (của nick sale) cho việc to-do theo nhóm (Nhóm sỉ riêng, Nhóm content: thành viên mới; Nhóm tư liệu
--- ảnh: số bài); zl_group_days: theo ngày × nhóm đã ghép — số thành viên lần chụp đầu / cuối trong ngày, số bài sale đăng
+-- zl_todo_groups / zl_group_days: tab "Nhóm to-do" cũ (ghép nhóm Zalo cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh — tự đếm thành viên
+-- mới / số bài). Đã bỏ 28/12/2026 (các việc đó sale báo tay); bảng giữ nguyên dữ liệu cũ, CRM không đọc / ghi nữa
 CREATE TABLE IF NOT EXISTS zl_todo_groups (sale TEXT, item TEXT, account_id TEXT, group_id TEXT, name TEXT DEFAULT '', updated TEXT, updated_by TEXT,
   PRIMARY KEY(sale, item, account_id, group_id));
 CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT, m_first INTEGER, m_last INTEGER, posts INTEGER DEFAULT 0, at TEXT,
   PRIMARY KEY(d, account_id, group_id));
+-- zl_labels: thẻ phân loại Zalo của từng nick (Nội Bộ Cty, KHÁCH VIP…) đọc từ máy Zalo — tên, màu, các hội thoại gắn thẻ (threads = mã hội thoại
+-- phía Zalo; groups = phần của threads là nhóm — chỉ id nhóm khách vào fullGroupIds khi đọc tin). Bộ nhớ đệm đọc lại được (không sao lưu): lọc
+-- tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do) và hội thoại nội bộ không tính (zl_turns.skip_label)
+CREATE TABLE IF NOT EXISTS zl_labels (account_id TEXT, label_id TEXT, name TEXT DEFAULT '', color TEXT DEFAULT '', emoji TEXT DEFAULT '',
+  threads TEXT DEFAULT '[]', groups TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
+-- zl_group_pick: nhóm Zalo quản lý chọn cho từng nick = nhóm khách TÍNH CHO SALE của nick đó (Zalo sale › Nick Zalo › Chọn nhóm; nhập tay,
+-- dùng chung cho mọi người xem). Nick có chọn thì CHỈ các nhóm này là nhóm khách theo dõi trả lời (đọc đủ tin thành viên) và chỉ các nhóm này
+-- hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ nhóm khách, trừ nhóm đã chọn cho nick khác. group_id = groupId máy Zalo
+-- (= externalThreadId của hội thoại nhóm)
+CREATE TABLE IF NOT EXISTS zl_group_pick (account_id TEXT, group_id TEXT, name TEXT DEFAULT '', picked_by TEXT DEFAULT '', picked_at TEXT DEFAULT '',
+  PRIMARY KEY(account_id, group_id));
 """
 
 
@@ -770,7 +781,21 @@ def init():
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
                         # calls: cuộc gọi Zalo đi; work_min: phút làm việc của ngày (0 = ngày nghỉ / lễ / CN — không tính vào trung bình)
                         ("zl_daily", ("calls INTEGER DEFAULT 0", "work_min INTEGER DEFAULT 0")),
-                        ("zl_accounts", ("gone TEXT DEFAULT ''",)),          # lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn
+                        # gone: lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn; labels_at: lần CRM đọc thẻ phân loại của nick (bộ nhớ đệm
+                        # zl_labels), labels_ok: máy Zalo có thẻ (1) / bản cũ chưa có (0), labels_ref: lần bấm "Lấy thẻ mới" (hỏi lại Zalo) gần nhất
+                        # grp_track: các nhóm khách (thẻ nhóm khách) đã đọc tin thành viên — nhóm mới gắn thẻ thì đọc lại tin từ đầu khoảng chưa chốt
+                        ("zl_accounts", ("gone TEXT DEFAULT ''", "labels_at TEXT DEFAULT ''", "labels_ok INTEGER DEFAULT 0", "labels_ref TEXT DEFAULT ''",
+                                         "grp_track TEXT DEFAULT '[]'")),
+                        # skip_label: lượt "không tính" — hội thoại gắn thẻ nội bộ ở ⚙ (Nội Bộ Cty, KHÁCH TEAM…: tên thẻ) hoặc nhóm đã thôi gắn thẻ nhóm
+                        # khách ('-'); lượt này không bao giờ là chậm, không vào KPI Trả lời KH (tháng đã chốt KPI giữ nguyên); zl_daily.skipped: số lượt
+                        # đó trong ngày. thread: user (chat 1-1) | group (nhóm khách — khách = thành viên không phải nick công ty)
+                        ("zl_turns", ("skip_label TEXT DEFAULT ''", "thread TEXT DEFAULT 'user'")),
+                        # cgroups: số nhóm cộng đồng khác nhau sale nhắn / đăng trong ngày (to-do "Nhóm cộng đồng Zalo"; rounds cũ = lượt đăng nhóm, bỏ)
+                        ("zl_daily", ("skipped INTEGER DEFAULT 0", "cgroups INTEGER DEFAULT 0")),
+                        # sender_uid: mã Zalo người gửi (trong nhóm khách: phân biệt tin của nick công ty khác với tin của khách)
+                        ("zl_msgs", ("sender_uid TEXT DEFAULT ''",)),
+                        # groups: id nhóm trong threads của thẻ (máy Zalo từ 3.3.4-lb.5) — chỉ id nhóm khách vào fullGroupIds, không UID khách 1-1
+                        ("zl_labels", ("groups TEXT DEFAULT '[]'",)),
                         # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
                         # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
                         # zl_ref: mã chống đăng trùng gửi kèm lệnh (externalRef) — giữ lại khi không rõ máy Zalo đã đăng chưa (hết giờ chờ) để gửi lại
@@ -780,6 +805,8 @@ def init():
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT")),
+                        # ngày bắt đầu dự kiến của việc (không bắt buộc) — dạng xem Timeline / Lịch; trống = tính từ lúc giao
+                        ("work_items", ("start_at TEXT",)),
                         # OKR bản đầu (chưa từng lên production) → nâng cấp cột cho DB thử nghiệm cũ
                         ("okr_cycles", ("kind TEXT DEFAULT 'quarter'", "parent_id INTEGER", "status TEXT DEFAULT 'open'", "remind_on INTEGER DEFAULT 1",
                                         "remind_dow INTEGER DEFAULT 4", "remind_hour INTEGER DEFAULT 16", "due_dow INTEGER DEFAULT 5",

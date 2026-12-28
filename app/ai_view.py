@@ -193,10 +193,15 @@ VIEWS = {
                       ["from", "to", "kind", "mine"]),
     "zalo_sale": ("/api/zalo", "Zalo sale (nick Zalo công ty của sale, không có nội dung tin nhắn): mỗi sale trong khoảng from–to (mặc định hôm "
                   "nay) — nick và trạng thái kết nối (connected / disconnected / qr_pending), to-do Zalo tự đếm: greet = số khách 1-1 khác "
-                  "nhau sale tự nhắn, group = số lượt đăng nhóm, friend = bạn mới, call = số khách sale gọi qua Zalo (so kpi); lượt khách nhắn: ontime đúng hạn, slow chậm, wait chưa "
-                  "tới hạn, nodata thiếu dữ liệu (nick mất kết nối), exempt được miễn; pct = % đúng hạn; waiting = khách đang chờ quá 30 phút làm "
-                  "việc mà chưa trả lời (waiting_oldest = tin lâu nhất); offline_min = phút mất kết nối trong giờ làm; days = số ngày có số; "
-                  "wdays = số ngày làm việc đã qua, avg = trung bình to-do / ngày làm việc (khoảng nhiều ngày); nick status removed = đã gỡ khỏi máy Zalo",
+                  "nhau sale tự nhắn (bỏ hội thoại gắn thẻ nội bộ), group = số nhóm cộng đồng khác nhau sale nhắn / đăng, friend = bạn mới, "
+                  "call = số khách sale gọi qua Zalo (so kpi); lượt khách nhắn (chat 1-1 + nhóm khách gắn thẻ nhóm khách — cust_rule): ontime "
+                  "đúng hạn, slow chậm, wait chưa tới hạn, nodata thiếu dữ liệu (nick mất kết nối), exempt được miễn, skipped = lượt không tính "
+                  "(hội thoại gắn thẻ nội bộ skip_labels — VD Nội Bộ Cty — hoặc nhóm đã thôi gắn thẻ nhóm khách; không phải lượt khách); pct = % "
+                  "đúng hạn; waiting = khách đang chờ quá 30 phút làm việc mà chưa trả lời (waiting_oldest = tin lâu nhất); offline_min = phút "
+                  "mất kết nối trong giờ làm; days = số ngày có số; wdays = số ngày làm việc đã qua, avg = trung bình to-do / ngày làm việc "
+                  "(khoảng nhiều ngày); comm_rule = thẻ nhóm cộng đồng; pick_nicks = số nick quản lý đã chọn nhóm (Nick Zalo › Chọn nhóm: chỉ các nhóm "
+                  "đã chọn là nhóm khách TÍNH CHO SALE của nick đó; nhóm đã chọn cho sale khác thì nick này không có lượt khách ở nhóm đó); "
+                  "nick status removed = đã gỡ khỏi máy Zalo",
                   ["from", "to"]),
     "thong_ke_dang_bai": ("/api/dangbai/stats", "Thống kê đăng bài: mỗi sale được giao / đã đăng / bỏ lỡ (đã duyệt, quá giờ chưa đăng) / "
                           "chờ duyệt; mỗi fanpage lên lịch / đã đăng / lỗi trong khoảng ngày", ["from", "to"]),
@@ -451,20 +456,33 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   tới giờ CRM nhắc, sale dán link bài để được tính. Bỏ lỡ = đã duyệt, quá giờ mà chưa dán link. Trưởng nhóm duyệt bài sale cùng team.
 - Zalo sale (zalo_sale; nhóm menu Mạng xã hội cùng Đăng bài): sale dùng nick Zalo công ty cấp, máy Zalo chạy ẩn trên VPS, CRM chỉ lưu
   giờ nhắn / ai gửi / tên khách, không lưu nội dung (quản lý / BGĐ xem mọi nick, trưởng nhóm nick của team, sale nick của mình; kế toán không
-  có trang này; nội dung chỉ hiện khi mở hội thoại). Lượt khách = tin đầu tiên của khách sau tin của sale (chat 1-1, không tính nhóm, sticker / cuộc gọi / nhắc hẹn,
-  hội thoại giữa các nick công ty); trả lời = tin đầu tiên sale tự gửi sau đó (tin tự động không tính). Đúng hạn = trả lời trong 30 phút LÀM
+  có trang này; nội dung chỉ hiện khi mở hội thoại). Thẻ phân loại Zalo của nick (sale tự gắn trên Zalo) chia hội thoại: thẻ NỘI BỘ (⚙ chọn,
+  VD Nội Bộ Cty, KHÁCH TEAM — không tính trả lời, không tính chào hàng), thẻ NHÓM KHÁCH (mặc định thẻ có chữ "KHÁCH", VD NHÓM KHÁCH HÀNG ĐANG
+  ĐẢM NHẬN — nhóm cần theo dõi trả lời), thẻ NHÓM CỘNG ĐỒNG (mặc định thẻ có chữ "CỘNG ĐỒNG", VD NHÓM CỘNG ĐỒNG CHÀO HÀNG). Lượt khách = tin
+  đầu tiên của khách sau tin của sale, chỉ ở chat 1-1 (trừ hội thoại nội bộ) và nhóm khách (khách = thành viên không phải nick công ty;
+  nick công ty khác — VD quản lý — trả lời trong nhóm khách thì lượt đó tính là đã trả lời, bài tự đăng không tính);
+  nhóm cộng đồng / nhóm khác không ghi nhận (hoạt động liên tục, CRM không lưu tin thành viên); không tính sticker / cuộc gọi / nhắc hẹn,
+  hội thoại giữa các nick công ty; trả lời = tin đầu tiên sale tự gửi sau đó (tin tự động không tính). Đúng hạn = trả lời trong 30 phút LÀM
   VIỆC: ca của sale ở Bảng công (hoặc giờ cố định ở ⚙), trừ nghỉ trưa (mặc định 12:00–13:30), bỏ ngày lễ / ngày nghỉ, nghỉ nửa ngày chỉ
   tính nửa còn lại; khách nhắn ngoài giờ thì tính từ đầu ca kế tiếp; quá hạn mà chưa trả lời cũng là chậm; nick mất kết nối lúc khách chờ =
   thiếu dữ liệu (không tính chậm, không vào KPI — CRM báo sale + trưởng nhóm khi nick mất kết nối quá lâu trong giờ làm); tin sale đã thu
-  hồi không tính là trả lời; quản lý / trưởng nhóm miễn được một lượt (ghi lý do). Từ 01/2027 (⚙ tháng bắt đầu) KPI "Trả lời KH" của
-  sale có nick = tổng lượt đúng hạn / tổng lượt cả tháng (bỏ lượt miễn, chưa tới hạn, thiếu dữ liệu); tháng đã chốt giữ số chốt; tháng
-  12/2026 trở về trước không đổi. To-do ⚡ tự điền: Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày, Nhóm cộng đồng Zalo =
-  số lượt đăng nhóm (tin cách nhau ≤ 30 phút là một lượt), Kết bạn Zalo = số bạn mới, Nhóm sỉ riêng / Nhóm content = số thành viên tăng
-  trong ngày của nhóm Zalo quản lý đã ghép cho việc đó (Zalo sale › Nhóm to-do), Nhóm tư liệu ảnh = số bài sale đăng vào nhóm đã ghép (chưa
-  ghép nhóm thì báo tay); sale không sửa các số đó, người chấm / quy tắc 48 giờ vẫn như việc báo tay; nick mất kết nối quá lâu trong giờ làm
-  mà chưa đủ KPI thì không tự điền (sale báo tay). Gọi điện khách hàng = số khách sale gọi qua Zalo và Đăng bài Fanpage = số bài fanpage
-  đã đăng qua trang Đăng bài do chính sale tạo là số TỐI THIỂU (sale ghi số lớn hơn nếu gọi điện thoại / đăng ngoài CRM, không ghi nhỏ
-  hơn được). Sản phẩm 24 bài, việc Facebook, Chi tiết cuộc gọi, Làm việc nhóm vẫn báo tay. Đăng bài có thể thêm nơi
+  hồi không tính là trả lời; quản lý / trưởng nhóm miễn được một lượt (ghi lý do); hội thoại gắn thẻ nội bộ / nhóm thôi gắn thẻ nhóm khách
+  thì lượt khách không bao giờ là chậm, không vào KPI (áp cho tháng này và tháng trước nếu chưa chốt KPI; tháng đã chốt giữ nguyên). Tab
+  Tin nhắn lọc theo loại hội thoại (khách chat riêng — mặc định, nhóm — nhóm khách lên trước, tất cả) và thẻ Zalo của nick (chỉ xem / ẩn
+  thẻ, VD ẩn NHÓM CỘNG ĐỒNG CHÀO HÀNG), bộ lọc nhớ theo người xem. Từ 01/2027 (⚙ tháng bắt đầu) KPI "Trả lời KH" của sale có nick = tổng
+  lượt đúng hạn / tổng lượt cả tháng (bỏ lượt miễn, chưa tới hạn, thiếu dữ liệu, không tính); tháng đã chốt giữ số chốt; tháng 12/2026 trở
+  về trước không đổi. To-do ⚡ tự điền (chỉ các cột này): Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày (bỏ hội thoại nội
+  bộ), Nhóm cộng đồng Zalo = số NHÓM cộng đồng khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nhóm gắn thẻ nhóm cộng đồng; nick chưa
+  có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ), Kết bạn Zalo = số bạn mới; sale không sửa các số đó, người chấm / quy tắc 48 giờ vẫn
+  như việc báo tay; nick mất kết nối quá lâu trong giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Gọi điện khách hàng = số khách
+  sale gọi qua Zalo và Đăng bài Fanpage = số bài fanpage đã đăng qua trang Đăng bài do chính sale tạo là số TỐI THIỂU (sale ghi số lớn
+  hơn nếu gọi điện thoại / đăng ngoài CRM, không ghi nhỏ hơn được). Các việc khác (Facebook, Sản phẩm 24 bài, Nhóm sỉ riêng, Nhóm content,
+  Nhóm tư liệu ảnh, Chi tiết cuộc gọi, Làm việc nhóm) sale báo tay. Quản lý có thể CHỌN NHÓM cho từng nick (Zalo sale › Nick Zalo › Chọn
+  nhóm, dùng chung cho mọi người xem) = nhóm khách TÍNH CHO SALE của nick đó: nick đã chọn nhóm thì chỉ các nhóm đã chọn là nhóm khách theo
+  dõi trả lời (thay cho thẻ nhóm khách, thẻ nội bộ vẫn thắng) và chỉ các nhóm đó hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ,
+  trừ nhóm đã chọn cho sale khác (sale A ở trong nhóm của sale B: khách nhắn trong nhóm tính cho B thì A không trả lời là bình thường, không
+  tính chậm cho A); một nhóm chọn cho hai sale thì mỗi sale tính lượt riêng; trong nhóm tính cho B, nick công ty khác (kể cả A) trả lời vẫn
+  là đã trả lời cho B. Số Nhóm cộng đồng Zalo không đổi theo việc chọn nhóm. Đăng bài có thể thêm nơi
   đăng "Nhóm Zalo": bài đã duyệt, tới giờ CRM gửi vào các nhóm đã chọn qua nick đó (giới hạn lượt / nick / ngày, không đăng trang cá nhân).
 - Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
 - Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Một lần

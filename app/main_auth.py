@@ -262,6 +262,25 @@ def seed_roles():
                 if hit:
                     con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_auto2_v1','1')")
+        # Một lần (28/12/2026): bỏ tab "Nhóm to-do" — Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh về báo tay như trước (bỏ cờ ⚡ của chỉ số
+        # members / photo trong danh sách đã lưu). Số đã điền trong todo_checks giữ nguyên, không xoá gì
+        if not con.execute("SELECT 1 FROM meta WHERE key='todo_auto3_v1'").fetchone():
+            r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
+            try:
+                its = json.loads(r["value"]) if r and r["value"] else None
+            except ValueError:
+                its = None
+            if isinstance(its, list):
+                hit = False
+                for i in its:
+                    if isinstance(i, dict) and i.get("auto") and (i.get("zsrc") in ("members", "photo") or
+                                                                  (not i.get("zsrc") and i.get("k") in ("grp_si", "grp_content", "grp_photo"))):
+                        i.pop("auto", None)
+                        i.pop("zsrc", None)
+                        hit = True
+                if hit:
+                    con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_auto3_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
