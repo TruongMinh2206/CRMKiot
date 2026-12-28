@@ -173,7 +173,7 @@ VIEWS = {
     # --- Nội bộ
     "giao_viec": ("/api/work", "Việc giao nội bộ (Giao việc & KPI). view = mine | team | given; state = active | review | all; who = tài khoản; dept = mã phòng",
                   ["view", "who", "dept", "state", "keep"]),
-    "tong_quan_cong_viec": ("/api/work/overview", "Dashboard công việc: BGĐ / quản trị xem toàn công ty, trưởng phòng xem phòng mình — KPI năng suất từng người, "
+    "tong_quan_cong_viec": ("/api/work/overview", "Dashboard công việc: BGĐ / quản trị / quyền xem KPI mọi phòng (vd trưởng phòng HCNS) xem toàn công ty, trưởng phòng xem phòng mình — KPI năng suất từng người, "
                             "trung bình từng phòng, tổng việc / đã làm / đang làm / quá hạn / chưa nhận / chờ duyệt, phòng không có người duyệt", ["from_d", "to_d"]),
     "kpi_nang_suat": ("/api/work/kpi", "KPI năng suất theo giờ của một phòng trong kỳ (giờ khoán, giờ hoàn thành, hệ số hạn, % đạt)", ["dept", "from_d", "to_d"]),
     "kpi_nang_suat_ca_nhan": ("/api/work/kpi/detail", "Chi tiết KPI năng suất một người (who = tài khoản): items_all = mọi việc trong kỳ, mỗi việc một nhóm (done đã làm / doing đang làm / over quá hạn / new chưa nhận), giờ, hệ số", ["who", "dept", "from_d", "to_d"]),

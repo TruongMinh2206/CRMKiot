@@ -22,6 +22,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
          "work_assign": "Giao việc nội bộ cho người khác (trong phòng mình; có quyền xem việc mọi người thì giao cho mọi phòng)",
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
+         "kpi_all": "Xem KPI mọi phòng ban: KPI năng suất, KPI chỉ tiêu, tổng quan công việc toàn công ty (chỉ xem, không duyệt / sửa việc phòng khác)",
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
          "rq_manage": "Quản lý đề xuất: xem mọi đề xuất, rút lại hộ, cài nhóm đề xuất (ô nhập, người duyệt)",
@@ -320,6 +321,15 @@ def seed_roles():
                 if r["code"] in ("bgd", "accountant") and "data_assign" not in pm:
                     con.execute("UPDATE roles SET perms=? WHERE code=?", (json.dumps(pm + ["data_assign"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('newdata_page_v1','1')")
+        # Một lần (28/12/2026): Trưởng phòng HCNS xem KPI mọi phòng ban ở trang Giao việc & KPI (chỉ xem — duyệt / sửa việc vẫn chỉ phòng mình).
+        # Đặt sau work_roles_v1 (tạo nhóm hcns_lead). Quản trị bỏ quyền ở Phân quyền thì không tự thêm lại (dấu kpi_all_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='kpi_all_v1'").fetchone():
+            r = con.execute("SELECT perms FROM roles WHERE code='hcns_lead'").fetchone()
+            if r:
+                cur = json.loads(r["perms"] or "[]")
+                if "kpi_all" not in cur:
+                    con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps(cur + ["kpi_all"]),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('kpi_all_v1','1')")
 
 
 def roles_list():
