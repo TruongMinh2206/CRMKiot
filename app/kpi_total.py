@@ -490,6 +490,17 @@ def _money(v):
     return (f"{v / 1e6:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".") + "tr") if abs(v) >= 1e5 else f"{round(v):,}đ".replace(",", ".")
 
 
+def _zl_cfg():
+    """Cách tính Trả lời KH theo Zalo lúc chốt (ngưỡng phút, giờ làm, nghỉ trưa, tháng bắt đầu, thẻ Zalo: nội bộ không tính, nhóm khách theo dõi
+    trả lời — None = thẻ có chữ KHÁCH, nhóm cộng đồng — None = thẻ có chữ CỘNG ĐỒNG; group_pick = số nhóm quản lý đã chọn của từng nick ở Nick
+    Zalo › Chọn nhóm — nick có chọn thì chỉ các nhóm đó là nhóm khách) — ghi vào bản chốt để đối chiếu."""
+    from . import zalo
+    c = zalo.cfg()
+    return {**{k: c[k] for k in ("threshold", "lunch", "hours_src", "hours", "workdays", "skip_types", "kpi_from", "todo_from", "offline_max",
+                                 "skip_labels", "cust_labels", "comm_labels")},
+            "group_pick": {a: len(v) for a, v in sorted(zalo._picks().items())}}
+
+
 def build_snapshot(ym):
     """Bản chụp KPI cả tháng ym lúc chốt (tính xong trước khi mở giao dịch ghi): total = KPI tổng hợp, rev = Doanh số & chỉ tiêu,
     score = KPI chấm điểm (mọi sale, chưa lọc theo người xem; to-do đã báo chưa chấm tính theo quy tắc tự động), inputs = cài đặt
@@ -505,7 +516,8 @@ def build_snapshot(ym):
               "todo_items": [{"k": i.get("k"), "name": i.get("name"), "group": i.get("group") or "list", "kpi": i.get("kpi")} for i in todo.items()],
               "kpi_score_cfg": kpi_score.cfg(), "kpi_total_cfg": cfg(ym),
               "plan": {"ym": P["ym"], "items": P["items"], "sales": [{"sale": s, "item": k, "target": t} for (s, k), t in P["sales"].items()]},
-              "last_sync": db.get_meta("last_sync"), "rules_from": kpi_close.RULES_FROM, "def_from": kpi_close.DEF_FROM}
+              "last_sync": db.get_meta("last_sync"), "rules_from": kpi_close.RULES_FROM, "def_from": kpi_close.DEF_FROM,
+              "zl_cfg": _zl_cfg()}
     # rev = tab Doanh số & chỉ tiêu (extras.kpi_view: kpi_report + team từng dòng + thứ tự team, chưa lọc theo người xem) — GET /api/kpi đọc
     return {"v": 1, "ym": ym, "at": work._iso(work.now()), "total": total, "rev": extras.kpi_view(ym), "score": kpi_score.close_view(ym),
             "inputs": inputs}

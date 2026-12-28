@@ -54,14 +54,22 @@ VIEWS = {
                           "÷ tổng của mức cha; boss = all | boss | sale", ["from", "to", "sale", "boss"]),
     "hang_tang": ("/api/gifts/day", "Hàng tặng (tab Hàng tặng của trang Hàng hoá, mặc định hôm qua): dòng 0 đồng trên hoá đơn = quà tặng, CRM tra luật "
                   "file chính sách bán hàng. codes = mỗi mã quà một dòng như file theo dõi của kế toán: SL tặng (qty) / trả, KD lên đơn (sellers), "
-                  "ghi chú (note: KD … lên đơn … mua … tặng … (chương trình mua N tặng M)), nhóm KM (km_vn), thuộc quà của hàng mua nào (for), kết quả "
-                  "(verdict_vn: Đúng / Tặng thừa / Sai quà / Hết chương trình / Chưa có chương trình / Cần xem; bad = số HĐ chưa đúng); groups = từng "
-                  "hoá đơn (HĐ chỉ có quà gộp với HĐ cùng khách cùng ngày): hàng mua, hàng tặng, tối đa được tặng (max), thừa (over), lời giải (explain); "
-                  "counts = số HĐ theo kết quả", ["from", "to", "sale"]),
+                  "ghi chú như kế toán (note: KD <tên gọi> lên đơn HĐ mua … tặng … (CT mua N tặng M), chỉ hàng mua mà quà thuộc về), KM (km_text: "
+                  "HÀNG TẶNG THEO CHƯƠNG TRINH / ĐỘC QUYỀN / MANG SANG VP / SẾP YÊU CẦU — đúng chữ ô chọn của file, trống = không thuộc nhóm nào), "
+                  "thuộc quà của hàng mua nào (for), kết quả "
+                  "(verdict_vn: Đúng / Tặng thừa / Sai quà / Hết chương trình / Chưa có chương trình / Cần xem; bad = số HĐ chưa đúng; remark = ghi chú "
+                  "của CRM: tặng thừa bao nhiêu, file luật chưa có mã nào, khớp qua mã cũ); groups = từng nhóm hoá đơn (đơn gộp HDa+HDb), gifts = mỗi "
+                  "mã quà một dòng: hàng mua, tối đa được tặng (max), thừa (over), lời giải (why); counts = số HĐ theo kết quả. Số trả về ĐÃ GỒM "
+                  "sửa tay của kế toán: dòng có manual = đã sửa tay (by ai sửa, at lúc nào, why lý do, fields các ô đã sửa, orig giá trị CRM tự "
+                  "điền), dòng codes có added = dòng thêm tay (quà CRM không thấy trên hoá đơn), inv_manual = số hoá đơn đã sửa ở bảng Theo hoá "
+                  "đơn; nhóm có quà sửa tay kết quả có crm_verdict = kết quả CRM trước khi sửa (why / explain vẫn là cách CRM tính, không phải "
+                  "kết quả đã sửa); hidden = các dòng kế toán đã ẩn (CRM nhận nhầm là quà, không tính); manual_full = false khi đang lọc sale / chi nhánh "
+                  "(khi đó dòng mã hàng là số CRM tự tính của phần đang lọc, chưa áp sửa tay cả ngày)", ["from", "to", "sale"]),
     "luat_hang_tang": ("/api/gifts/rules", "Luật hàng tặng CRM đọc từ file HÀNG HÓA & CHÍNH SÁCH BÁN HÀNG (src hang = tab HÀNG TẶNG CHƯƠNG TRÌNH "
                        "KHUYẾN MÃI CÁC HÃNG, dq = tab HÀNG TẶNG ĐỘC QUYỀN): mỗi dòng mã hàng mua → mã quà, mua n tặng m, state (on đang chạy, manual "
-                       "cần xem tay, ended hết, not_started chưa chạy, off kế toán tắt), cảnh báo (warn), tồn quà (stock), dòng sheet; q = tìm mã / tên, "
-                       "only = review | on | off | fixed", ["q", "only"]),
+                       "cần xem tay, ended hết, not_started chưa chạy, off kế toán tắt), cảnh báo (warn), tồn quà (stock), dòng sheet; aliases = mã "
+                       "tương đương (mã cũ trong file luật ↔ mã đang bán, CRM dùng luật của mã cũ); changes = thay đổi khi đọc lại sheet 30 ngày gần đây; "
+                       "q = tìm mã / tên, only = review | on | off | fixed", ["q", "only"]),
     "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Trang Khách mục tiêu: top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
     "gia_rieng": ("/api/prices", "Giá riêng: bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP…) và khách giá riêng (custom: khách live / sỉ "
                   "chạy hàng độc quyền, doanh thu kỳ, rev_book = doanh thu hàng trong bảng giá); customers = mọi khách kèm bảng giá áp dụng (tier); "
@@ -167,6 +175,24 @@ VIEWS = {
     "danh_gia_chi_tiet": ("/api/hr/review/{id}", "Kết quả một đợt đánh giá: điểm, xếp loại từng người", []),
     "dao_tao": ("/api/training", "Đào tạo: các khoá học (tên, mô tả, số tài liệu / video, dung lượng) và tài liệu từng khoá (items: tiêu đề, ghi chú, "
                 "loại video / file / link, tên tệp, kích thước byte, người đăng, ngày) — hỏi có tài liệu đào tạo gì về …; find để lọc", []),
+    "lich_dang_bai": ("/api/dangbai/posts", "Đăng bài: lịch bài fanpage công ty (kind=page, CRM tự đăng) và bài nhóm Facebook của sale "
+                      "(kind=group, sale tự đăng, dán link): giờ (at), nơi đăng (target_name), sản phẩm, nội dung, trạng thái (draft chờ duyệt / "
+                      "approved đã duyệt / posted đã đăng / failed lỗi / skipped bỏ qua), link bài; from/to = ngày, mine=1 = bài của tôi",
+                      ["from", "to", "kind", "mine"]),
+    "zalo_sale": ("/api/zalo", "Zalo sale (nick Zalo công ty của sale, không có nội dung tin nhắn): mỗi sale trong khoảng from–to (mặc định hôm "
+                  "nay) — nick và trạng thái kết nối (connected / disconnected / qr_pending), to-do Zalo tự đếm: greet = số khách 1-1 khác "
+                  "nhau sale tự nhắn (bỏ hội thoại gắn thẻ nội bộ), group = số nhóm cộng đồng khác nhau sale nhắn / đăng, friend = bạn mới, "
+                  "call = số khách sale gọi qua Zalo (so kpi); lượt khách nhắn (chat 1-1 + nhóm khách gắn thẻ nhóm khách — cust_rule): ontime "
+                  "đúng hạn, slow chậm, wait chưa tới hạn, nodata thiếu dữ liệu (nick mất kết nối), exempt được miễn, skipped = lượt không tính "
+                  "(hội thoại gắn thẻ nội bộ skip_labels — VD Nội Bộ Cty — hoặc nhóm đã thôi gắn thẻ nhóm khách; không phải lượt khách); pct = % "
+                  "đúng hạn; waiting = khách đang chờ quá 30 phút làm việc mà chưa trả lời (waiting_oldest = tin lâu nhất); offline_min = phút "
+                  "mất kết nối trong giờ làm; days = số ngày có số; wdays = số ngày làm việc đã qua, avg = trung bình to-do / ngày làm việc "
+                  "(khoảng nhiều ngày); comm_rule = thẻ nhóm cộng đồng; pick_nicks = số nick quản lý đã chọn nhóm (Nick Zalo › Chọn nhóm: chỉ các nhóm "
+                  "đã chọn là nhóm khách TÍNH CHO SALE của nick đó; nhóm đã chọn cho sale khác thì nick này không có lượt khách ở nhóm đó); "
+                  "nick status removed = đã gỡ khỏi máy Zalo",
+                  ["from", "to"]),
+    "thong_ke_dang_bai": ("/api/dangbai/stats", "Thống kê đăng bài: mỗi sale được giao / đã đăng / bỏ lỡ (đã duyệt, quá giờ chưa đăng) / "
+                          "chờ duyệt; mỗi fanpage lên lịch / đã đăng / lỗi trong khoảng ngày", ["from", "to"]),
     "quy_trinh": ("/api/wf/board", "Quy trình (pipeline phiếu, mặc định tpl = xld Xử lý đơn hàng): các bước (steps), từng phiếu đang ở bước nào (step = vị trí trong steps; phiếu có path thì bước là steps[path[step]]), "
                   "người xử lý, hạn, quá hạn (over), hoàn thành / thất bại trong days ngày gần đây; mine=1 = chỉ việc đến lượt tôi", ["tpl", "mine", "q", "days"]),
     "de_xuat": ("/api/rq", "Đề xuất (Request): nhân sự tạo, người duyệt chấp thuận / trả lại / từ chối theo nhóm đề xuất. box = todo (chờ tôi duyệt) | "
@@ -184,7 +210,7 @@ VIEWS = {
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
 INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su", "dao_tao",
-            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi"}
+            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi", "lich_dang_bai", "thong_ke_dang_bai"}
 
 
 def tool_def(internal=False):
@@ -364,11 +390,19 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   gần như luôn "giảm" — muốn nói về phần đuôi thì so tỉ trọng top 10 của từng kỳ.
 - Hàng tặng (tab trong trang Hàng hoá): chỉ để theo dõi quà có tặng đúng sản phẩm không, không tính thưởng / phạt. Dòng 0 đồng trên hoá đơn
   (thành tiền 0, kể cả chiết khấu 100%; hoá đơn Hoàn thành + Đang xử lý) = hàng tặng; quà khớp luật 2 tab của file chính sách bán hàng: tab
-  HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRÌNH", tab HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN", không khớp →
-  "CHƯA CÓ CHƯƠNG TRÌNH". Được tặng tối đa = Σ sàn(SL mua từng mã ÷ N) × M (sàn từng mã rồi mới cộng); các quà của cùng một hàng mua mặc định
-  chọn 1, chia nhau số mua (không chia đủ mà chưa xác nhận cách tặng → Cần xem); quà của hàng khác / dòng đã tắt → Sai quà; HĐ chỉ có quà gộp
-  với HĐ cùng khách cùng ngày; đơn sửa .01 chấm theo luật ngày đơn gốc; hàng trả trừ vào số mua / số quà. KD lên đơn = người bán trên hoá đơn.
-  CRM tự đọc lại sheet mỗi giờ (7h–21h); chương trình bị xoá khỏi sheet thì CRM giữ ngày kết thúc để chấm đơn cũ (Hết chương trình).
+  HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG → KM "HÀNG TẶNG THEO CHƯƠNG TRINH" (đúng chữ ô chọn của file, "TRINH" không dấu), tab
+  HÀNG TẶNG ĐỘC QUYỀN → "HÀNG TẶNG ĐỘC QUYỀN"; khách HÀNG MANG SANG VP → "HÀNG MANG SANG VP"; khách sếp (mã khách ở Cài đặt Hàng tặng)
+  mà ghi chú hoá đơn có chữ "tặng" → "HÀNG TẶNG SẾP YÊU CẦU"; không thấy ở đâu → để trống (Chưa có chương trình). Được tặng tối đa = Σ sàn(SL mua ÷ N) × M, các mã cùng tỉ lệ N:M cộng chung số mua; tab độc quyền mỗi quà một chương
+  trình riêng (tặng chồng); tab các hãng "A + B" là tặng kèm cả hai, xuống dòng / "/" / "hoặc" là chọn 1. File luật còn ghi mã cũ thì CRM dùng
+  luật đó cho mã đang bán (mã tương đương). Quà của hàng khác → Cần xem (thường do file luật chưa có mã), dòng kế toán đã tắt → Sai quà. Hoá
+  đơn có 2 mã quà ra 2 dòng; ghi chú chỉ ghi hàng mua mà quà thuộc về; đơn gộp theo ghi chú KiotViet ("GỘP CÙNG HDx") ghi "HDa+HDb"; đơn sửa .01
+  chấm theo luật ngày đơn gốc; hàng trả trừ vào số mua / số quà. KD lên đơn = tên gọi người bán (Cài đặt Hàng tặng). Quà ngoài chương trình ghi lý do trung tính
+  (tặng khách trải nghiệm, hàng tặng sự kiện…), không chép tên / số điện thoại / địa chỉ trong ghi chú KiotViet. CRM tự đọc lại sheet mỗi
+  giờ (7h–21h); thay đổi trên sheet mặc định áp từ ngày đọc, quản lý chọn "sửa nhầm" để áp cho cả ngày trước.
+  Sai / thiếu thì kế toán, BGĐ, quản trị sửa ngay trên CRM (kế toán không cần file theo dõi nữa): ✎ sửa dòng mã hàng của một ngày (SL tặng,
+  KD lên đơn, ghi chú, KM, kết quả) hoặc dòng của một hoá đơn (dòng mã hàng tự tính lại), "＋ Thêm dòng" cho quà CRM không thấy trên hoá
+  đơn, "Không phải quà" để ẩn dòng CRM nhận nhầm (xem lại / bỏ ẩn ở mục Dòng đã ẩn). Số trên trang, Excel và số trợ lý đọc đều đã gồm các
+  bản sửa này (nhãn "sửa tay" / "thêm tay"); đang lọc sale / chi nhánh thì dòng mã hàng hiện số CRM tự tính của phần đang lọc.
 - Thưởng chiến dịch: CRM tự tính tiến độ thưởng từng khách theo hoá đơn KiotViet cho các chương trình của nhãn hàng; chương trình Nạ Krlab tính theo
   quà khách đăng ký (cột THƯỞNG): 6.600 set = 1 vé Hàn Quốc, 10.000 set = iPhone 18 Pro Max 512GB, 12.000 set = iPhone 18 Pro Max 1TB.
 - Khách tiềm năng có 3 bảng: Chân dung KH, Tặng quà (mỗi đợt quà là một chiến dịch, bước: làm banner → gửi quà → nhắn chúc → hẹn gặp → đã gặp;
@@ -394,6 +428,39 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   NT nghỉ tuần, NB nghỉ bù; OF nghỉ việc. HCNS khoá đăng ký theo tuần / tháng.
 - Đào tạo (dao_tao): tài liệu học theo khoá (video / tệp tải lên máy chủ, hoặc link YouTube / Google Drive); mọi tài khoản xem và tải về;
   tạo khoá, đăng / sửa / xoá tài liệu cần quyền Đào tạo (mặc định BGĐ, quản trị); tệp tối đa 2 GB; video nên là MP4 để xem được trên mọi máy.
+- Đăng bài (lich_dang_bai, thong_ke_dang_bai): 16h AI soạn bài ngày mai theo khung giờ của từng fanpage công ty và từng sale; bài fanpage
+  phải được duyệt rồi CRM tự đăng đúng giờ qua API Meta; bài nhóm Facebook sale tự đăng tay (Meta không cho API đăng vào nhóm / trang cá nhân),
+  tới giờ CRM nhắc, sale dán link bài để được tính. Bỏ lỡ = đã duyệt, quá giờ mà chưa dán link. Trưởng nhóm duyệt bài sale cùng team.
+- Zalo sale (zalo_sale; nhóm menu Mạng xã hội cùng Đăng bài): sale dùng nick Zalo công ty cấp, máy Zalo chạy ẩn trên VPS, CRM chỉ lưu
+  giờ nhắn / ai gửi / tên khách, không lưu nội dung (quản lý / BGĐ xem mọi nick, trưởng nhóm nick của team, sale nick của mình; kế toán không
+  có trang này; nội dung chỉ hiện khi mở hội thoại). Thẻ phân loại Zalo của nick (sale tự gắn trên Zalo) chia hội thoại: thẻ NỘI BỘ (⚙ chọn,
+  VD Nội Bộ Cty, KHÁCH TEAM — không tính trả lời, không tính chào hàng), thẻ NHÓM KHÁCH (mặc định thẻ có chữ "KHÁCH", VD NHÓM KHÁCH HÀNG ĐANG
+  ĐẢM NHẬN — nhóm cần theo dõi trả lời), thẻ NHÓM CỘNG ĐỒNG (mặc định thẻ có chữ "CỘNG ĐỒNG", VD NHÓM CỘNG ĐỒNG CHÀO HÀNG). Lượt khách = tin
+  đầu tiên của khách sau tin của sale, chỉ ở chat 1-1 (trừ hội thoại nội bộ) và nhóm khách (khách = thành viên không phải nick công ty;
+  nick công ty khác — VD quản lý — trả lời trong nhóm khách thì lượt đó tính là đã trả lời, bài tự đăng không tính);
+  nhóm cộng đồng / nhóm khác không ghi nhận (hoạt động liên tục, CRM không lưu tin thành viên); không tính sticker / cuộc gọi / nhắc hẹn,
+  hội thoại giữa các nick công ty; trả lời = tin đầu tiên sale tự gửi sau đó (tin tự động không tính). Đúng hạn = trả lời trong 30 phút LÀM
+  VIỆC: ca của sale ở Bảng công (hoặc giờ cố định ở ⚙), trừ nghỉ trưa (mặc định 12:00–13:30), bỏ ngày lễ / ngày nghỉ, nghỉ nửa ngày chỉ
+  tính nửa còn lại; khách nhắn ngoài giờ thì tính từ đầu ca kế tiếp; quá hạn mà chưa trả lời cũng là chậm; nick mất kết nối lúc khách chờ =
+  thiếu dữ liệu (không tính chậm, không vào KPI — CRM báo sale + trưởng nhóm khi nick mất kết nối quá lâu trong giờ làm); tin sale đã thu
+  hồi không tính là trả lời; quản lý / trưởng nhóm miễn được một lượt (ghi lý do); hội thoại gắn thẻ nội bộ / nhóm thôi gắn thẻ nhóm khách
+  thì lượt khách không bao giờ là chậm, không vào KPI (áp cho tháng này và tháng trước nếu chưa chốt KPI; tháng đã chốt giữ nguyên). Tab
+  Tin nhắn lọc theo loại hội thoại (khách chat riêng — mặc định, nhóm — nhóm khách lên trước, tất cả) và thẻ Zalo của nick (chỉ xem / ẩn
+  thẻ, VD ẩn NHÓM CỘNG ĐỒNG CHÀO HÀNG), bộ lọc nhớ theo người xem. Từ 01/2027 (⚙ tháng bắt đầu) KPI "Trả lời KH" của sale có nick = tổng
+  lượt đúng hạn / tổng lượt cả tháng (bỏ lượt miễn, chưa tới hạn, thiếu dữ liệu, không tính); tháng đã chốt giữ số chốt; tháng 12/2026 trở
+  về trước không đổi. To-do ⚡ tự điền (chỉ các cột này): Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày (bỏ hội thoại nội
+  bộ), Nhóm cộng đồng Zalo = số NHÓM cộng đồng khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nhóm gắn thẻ nhóm cộng đồng; nick chưa
+  có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ), Kết bạn Zalo = số bạn mới; sale không sửa các số đó, người chấm / quy tắc 48 giờ vẫn
+  như việc báo tay; nick mất kết nối quá lâu trong giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Gọi điện khách hàng = số khách
+  sale gọi qua Zalo và Đăng bài Fanpage = số bài fanpage đã đăng qua trang Đăng bài do chính sale tạo là số TỐI THIỂU (sale ghi số lớn
+  hơn nếu gọi điện thoại / đăng ngoài CRM, không ghi nhỏ hơn được). Các việc khác (Facebook, Sản phẩm 24 bài, Nhóm sỉ riêng, Nhóm content,
+  Nhóm tư liệu ảnh, Chi tiết cuộc gọi, Làm việc nhóm) sale báo tay. Quản lý có thể CHỌN NHÓM cho từng nick (Zalo sale › Nick Zalo › Chọn
+  nhóm, dùng chung cho mọi người xem) = nhóm khách TÍNH CHO SALE của nick đó: nick đã chọn nhóm thì chỉ các nhóm đã chọn là nhóm khách theo
+  dõi trả lời (thay cho thẻ nhóm khách, thẻ nội bộ vẫn thắng) và chỉ các nhóm đó hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ,
+  trừ nhóm đã chọn cho sale khác (sale A ở trong nhóm của sale B: khách nhắn trong nhóm tính cho B thì A không trả lời là bình thường, không
+  tính chậm cho A); một nhóm chọn cho hai sale thì mỗi sale tính lượt riêng; trong nhóm tính cho B, nick công ty khác (kể cả A) trả lời vẫn
+  là đã trả lời cho B. Số Nhóm cộng đồng Zalo không đổi theo việc chọn nhóm. Đăng bài có thể thêm nơi
+  đăng "Nhóm Zalo": bài đã duyệt, tới giờ CRM gửi vào các nhóm đã chọn qua nick đó (giới hạn lượt / nick / ngày, không đăng trang cá nhân).
 - Nhân sự: hồ sơ, hợp đồng (báo trước 30 ngày khi sắp hết hạn), tuyển dụng (tin, ứng viên theo vòng), đánh giá định kỳ (tự chấm → quản lý chấm, xếp loại A/B/C/D).
 - Sự kiện có 2 tab: Lặp lại (hoạt động làm đi làm lại: Hỗ trợ khách, Chiến dịch banner — mỗi tab con chỉ hiện khi có quyền trang đó) và Sự Kiện Lớn
   (vd sự kiện Hàn Quốc: quy trình liên phòng ban theo từng bước, có cách làm và điều cần chú ý; Timeline xem ai làm việc gì từ ngày nào tới

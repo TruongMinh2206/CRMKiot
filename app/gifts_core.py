@@ -1,16 +1,27 @@
 """Hàng tặng: gom hoá đơn có dòng 0 đồng thành nhóm để chấm, chấm theo luật quà tặng, tổng hợp theo mã hàng (suggest: tra quà, chưa có giao diện).
-Chỉ để theo dõi quà có tặng đúng sản phẩm không — không tính thưởng / phạt, không lưu kết quả (app/gifts.py tính lại mỗi lần xem).
+Chỉ để theo dõi quà có tặng đúng sản phẩm không — không tính thưởng / phạt, không lưu kết quả (app/gifts.py tính lại mỗi lần xem; sửa tay /
+thêm tay / ẩn dòng của kế toán nằm ở bảng gift_manual, app/gifts.py áp lên kết quả của module này — xem app/gift_manual.py).
 
 Dòng quà = invoice_details có sub_total = 0 và quantity > 0 (giá > 0 mà chiết khấu 100% vẫn là quà); dòng có tiền (sub_total > 0) = hàng mua.
-Nhóm chấm = một hoá đơn có quà; khách có hoá đơn *chỉ có quà* trong ngày thì gộp mọi hoá đơn của khách ngày đó (khách lẻ không gộp).
+Nhóm chấm = một hoá đơn có quà, gộp thêm (đơn gộp của kế toán "HDa+HDb"):
+  * hoá đơn mà ghi chú KiotViet nhắc mã HĐ khác ("GỘP CÙNG HDx", "Gộp đơn kho B mã HDx", "Quà của HDx"…; đơn đã sửa thì lấy bản .01),
+    trừ khi hai HĐ khác ngày và HĐ nào cũng có hàng mua lẫn quà riêng (hai đơn trọn vẹn — _own);
+  * HĐ *chỉ có quà* của khách (không phải khách lẻ) + các HĐ cùng khách cùng ngày chỉ có hàng mua (không có quà riêng); khách không có HĐ
+    như vậy thì gộp với mọi HĐ có tiền của khách ngày đó;
+  * HĐ chỉ có hàng mua cách HĐ có quà gần nhất của cùng khách ≤ MERGE_MIN phút (đơn tách làm hai).
 Đơn sửa (mã gốc + .01 .02 …): khoá nhóm theo mã gốc, chấm theo luật của ngày sớm nhất trong chuỗi sửa (rule_day).
 
-Chấm từng mã quà s (B = số mua từng mã đã trừ trả, G = số quà đã trừ trả; luật = gift_rules.load(rule_day)):
-  1. Không có dòng luật đang chạy cho hàng đã mua → Sai quà / Hết chương trình / Cần xem / Chưa có chương trình.
-  2. Dễ: tối đa = Σ sàn(B[p] ÷ N) × M (sàn từng mã mua rồi mới cộng); vượt → Tặng thừa (đúng với mọi cách hiểu luật).
+Chấm từng mã quà s (B = số mua từng mã đã trừ trả, G = số quà đã trừ trả; luật = gift_rules.load(rule_day) + mã tương đương):
+  1. Không có dòng luật đang chạy cho hàng đã mua → tên hàng KiotViet có "(Mua N tặng M …)" thì theo đó; không thì Cần xem (file luật
+     chưa có hàng đã mua — thường là sheet chưa đổi mã) / Sai quà (dòng kế toán đã tắt) / Hết chương trình / Chưa có chương trình.
+  2. Dễ: tối đa = Σ sàn(B[p] ÷ N) × M (sàn từng mã mua rồi mới cộng); vượt → Tặng thừa (đúng với mọi cách hiểu luật) — trừ khi HĐ có hàng
+     cùng dòng mà file luật chưa ghi (khi đó Cần xem).
   3. Chặt: các lựa chọn cùng (mã mua, khối, nhóm A/B…) chia nhau số mua; một bộ quà (cùng "set") tính một lần.
      Một mã mua: Σ N·U ≤ B; nhiều mã mua: tìm cách chia (giới hạn số bước → Cần xem).
      Không chia được: khối đã xác nhận cách tặng → Tặng thừa, chưa xác nhận → Cần xem (+ block_todo).
+KM (cột KM của file theo dõi, đúng chữ trong ô chọn của file — KM_VN): mã quà ở tab HÀNG TẶNG CHƯƠNG TRÌNH KHUYẾN MÃI CÁC HÃNG →
+HÀNG TẶNG THEO CHƯƠNG TRINH, ở tab HÀNG TẶNG ĐỘC QUYỀN → HÀNG TẶNG ĐỘC QUYỀN; khách HÀNG MANG SANG VP → HÀNG MANG SANG VP; khách sếp
+(mã khách ở Cài đặt) mà ghi chú HĐ có chữ "tặng" → HÀNG TẶNG SẾP YÊU CẦU; không thuộc nhóm nào → để trống.
 check() / suggest() / summary() thuần (không đọc DB): check chạy cho từng nhóm mỗi lần mở trang nên phải nhanh.
 """
 import hashlib
@@ -25,24 +36,26 @@ from . import db, reports
 VERDICTS = ("over", "wrong", "ended", "none", "review", "ok")          # nặng → nhẹ
 VERDICT_VN = {"ok": "Đúng", "over": "Tặng thừa", "wrong": "Sai quà", "ended": "Hết chương trình",
               "none": "Chưa có chương trình", "review": "Cần xem"}
-KM_VN = {"hang": "HÀNG TẶNG THEO CHƯƠNG TRÌNH", "dq": "HÀNG TẶNG ĐỘC QUYỀN", "none": "CHƯA CÓ CHƯƠNG TRÌNH",
+# đúng từng chữ các giá trị của ô chọn KM trong file theo dõi (ô chọn chặn chữ khác: "THEO CHƯƠNG TRINH" không dấu là chữ của file);
+# "none" (không thuộc nhóm nào) để trống vì ô chọn không có mục "chưa có chương trình"
+KM_VN = {"hang": "HÀNG TẶNG THEO CHƯƠNG TRINH", "dq": "HÀNG TẶNG ĐỘC QUYỀN", "none": "",
          "vp": "HÀNG MANG SANG VP", "sep": "HÀNG TẶNG SẾP YÊU CẦU"}
 KM_ORDER = ("hang", "dq", "vp", "sep", "none")                        # hoà số lần: nhãn có chương trình trước
 SPECIAL_WHY = {"vp": "hàng mang sang VP — không theo chương trình", "sep": "sếp tặng khách — không theo chương trình"}
+_TANG = re.compile(r"\btang\b")
 
 
-def special(customer, cfg=None):
+def special(customer, cfg=None, desc=""):
     """Khách đặc biệt trên KiotViet: quà trên HĐ của khách này không theo chương trình và không tính lỗi.
-    "vp" = hàng mang sang văn phòng, "sep" = sếp tặng khách. Nhận theo mã khách quản trị nhập ở Cài đặt, hoặc theo tên khách
-    (tên có "mang sang VP"; tên bắt đầu bằng "Sếp ")."""
+    "vp" = hàng mang sang văn phòng: mã khách trong Cài đặt (vp) hoặc tên khách có "mang sang VP".
+    "sep" = sếp tặng khách: mã khách nằm trong danh sách "Mã khách sếp" ở Cài đặt (sep) *và* ghi chú hoá đơn (desc) có chữ "tặng"
+    (không phân biệt dấu). Chỉ theo mã khách — không đoán theo tên (khách tên "Sếp …" hay có đuôi tên sale không phải khách sếp).
+    HĐ của khách sếp mà ghi chú không có "tặng" → None: chấm như khách thường (KM theo tab luật)."""
     c, cfg = customer or {}, cfg or {}
     code, nm = _code(c.get("code")), _fold(c.get("name"))
-    for k in ("vp", "sep"):
-        if code and code in {_code(x) for x in cfg.get(k) or ()}:
-            return k
-    if "mang sang vp" in nm:
+    if (code and code in {_code(x) for x in cfg.get("vp") or ()}) or "mang sang vp" in nm:
         return "vp"
-    if nm.startswith("sep "):
+    if code and code in {_code(x) for x in cfg.get("sep") or ()} and _TANG.search(_fold(desc)):
         return "sep"
     return None
 
@@ -115,6 +128,78 @@ def _short(name):
     """Tên gọn cho lời giải: bỏ phần "(Hàng tặng …)" trong tên KiotViet."""
     s = re.sub(r"\s+", " ", _PAREN.sub("", str(name or ""))).strip(" -")
     return s or str(name or "").strip()
+
+
+_SIZE_IN = re.compile(r"\s*\d+(?:[.,]\d+)?\s*(?:ml|g|gr|l|kg)\s*", re.I)
+_TAIL = re.compile(r"(?:^|(?<=[\s)]))(?:X?VAT|XAT|MÓP|\(D\)|\(C\))\s*$", re.I)
+
+
+def note_name(name):
+    """Tên hàng như kế toán ghi trong cột Ghi chú: cắt từ dấu "(" đầu tiên (ngoặc chỉ có dung tích như "(50ml)" thì giữ, cắt ở
+    ngoặc sau), bỏ đuôi VAT / XVAT / XAT / MÓP, gộp khoảng trắng; giữ "MẪU MỚI", dung tích và chữ hoa / thường như KiotViet.
+    "Gội Xả Rosemine Tím 1000ml MẪU MỚI VAT (18C/TH)(Tặng …) (D)" → "Gội Xả Rosemine Tím 1000ml MẪU MỚI"."""
+    raw = unicodedata.normalize("NFC", str(name or "")).strip()
+    s, i = raw, 0
+    while True:
+        j = s.find("(", i)
+        if j < 0:
+            break
+        k = s.find(")", j)
+        if k > j and _SIZE_IN.fullmatch(s[j + 1:k]):
+            i = k + 1
+            continue
+        s = s[:j]
+        break
+    for _ in range(4):
+        t = _TAIL.sub("", s.rstrip()).rstrip()
+        if t == s.rstrip():
+            break
+        s = t
+    s = re.sub(r"\s+", " ", s).strip(" -")
+    return s or re.sub(r"\s+", " ", raw)
+
+
+# so tên hàng (mã cũ ↔ mã "Mẫu Mới", hàng cùng dòng): bỏ ngoặc quy cách, "Mẫu Mới", dung tích, VAT; viết tắt quen dùng → chữ đầy đủ
+_SYN = ((r"\bkcn\b", "kem chong nang"), (r"\btpcn\b", "thuc pham chuc nang"), (r"\bsrm\b", "sua rua mat"), (r"\bmn\b", "mat na"),
+        (r"\bgx\b", "goi xa"), (r"\bbroad spectrum\b", "pho rong"), (r"\b([a-z]{2,})(b\d)\b", r"\1 \2"), (r"\bkr lab\b", "krlab"))
+_PSTOP = {"vat", "xvat", "xat", "mop", "hhk", "hang", "tang", "loai", "va", "mau", "moi", "set"}
+_PSIZE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(ml|g|gr|l|kg)\b")
+
+
+def ptoks(name):
+    """Tên hàng → (tập từ khoá, tập dung tích). "Serum Exosome HAB5 Plus Dermaxilic Mẫu Mới 100ml (40H/TH) (D)" →
+    ({serum, exosome, ha, b5, plus, dermaxilic}, {"100ml"})."""
+    s = _fold(name)
+    s = re.sub(r"\([^()]*\)?", " ", s)
+    for a, b in _SYN:
+        s = re.sub(a, b, s)
+    sizes = {f"{float(n.replace(',', '.')):g}{'g' if u == 'gr' else u}" for n, u in _PSIZE.findall(s)}
+    s = _PSIZE.sub(" ", s)
+    return {t for t in re.findall(r"[a-z0-9]+", s) if t not in _PSTOP and not (len(t) == 1 and t.isalpha())}, sizes
+
+
+def psim(a, b):
+    """Độ giống tên hai mặt hàng (0..1, không phụ thuộc thứ tự từ): Jaccard từ khoá; khác dung tích (cả hai đều ghi) → 0."""
+    (A, sa), (B, sb) = (a if isinstance(a, tuple) else ptoks(a)), (b if isinstance(b, tuple) else ptoks(b))
+    if not A or not B or (sa and sb and not sa & sb):
+        return 0.0
+    return len(A & B) / len(A | B)
+
+
+# từ chỉ loại hàng / màu (không phải tên hãng, tên dòng): hai tên chỉ chung các từ này thì không phải cùng dòng hàng
+# ("Gội Xả Hãng R Tím" và "Gội Xả Hãng B Màu Tím" chung "gội xả tím" nhưng khác hãng)
+_PGEN = set("""goi xa dau sua tam rua mat kem serum tinh chat duong da toc u xit khoang chong nang nuoc hoa son phan tay trang body
+lotion toner mask na gel bot thuc pham chuc vien uong hop qua tui combo tone nen cushion lam sach ve sinh dung dich phuc hoi tri mun
+ngua gay rung min mem muot sang cap am lan nach khu mui bong chai goi tuyp lo mini plus new hong xanh do tim vang nau den cam bac xam
+be kids""".split())
+
+
+def pfamily(a, b):
+    """Cùng dòng hàng (khác dung tích / mẫu vẫn tính): phần chung ≥ 60 % tập từ khoá nhỏ hơn, ≥ 2 từ, và có ít nhất một từ riêng
+    (tên hãng / tên dòng — không chỉ là loại hàng, màu như "gội xả tím")."""
+    (A, _), (B, _) = (a if isinstance(a, tuple) else ptoks(a)), (b if isinstance(b, tuple) else ptoks(b))
+    k = len(A & B)
+    return k >= 2 and k >= 0.6 * min(len(A), len(B)) and bool((A & B) - _PGEN)
 
 
 def _line1(text, n=80):
@@ -196,7 +281,7 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
     lo, hi, st = frm, _next_day(to), _sts(statuses)
     ign = sorted({_code(c) for c in (ignore or ()) if _code(c)})
     ig_sql = f" AND UPPER(TRIM(COALESCE(d.product_code,''))) NOT IN ({','.join('?' * len(ign))})" if ign else ""
-    cand = db.rows(f"""SELECT i.id, i.customer_id cid, substr(i.purchase_date,1,10) day,
+    cand = db.rows(f"""SELECT i.id, i.customer_id cid, substr(i.purchase_date,1,10) day, COALESCE(i.description,'') descr,
             MAX(CASE WHEN COALESCE(d.sub_total,0)=0 AND d.quantity>0{ig_sql} THEN 1 ELSE 0 END) g,
             MAX(CASE WHEN d.sub_total>0 THEN 1 ELSE 0 END) p
         FROM invoices i JOIN invoice_details d ON d.invoice_id=i.id
@@ -204,8 +289,8 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
         GROUP BY i.id HAVING g=1""", tuple(ign) + (lo, hi))
     if not cand:
         return []
-    # khách có hoá đơn chỉ có quà trong ngày → lấy thêm mọi hoá đơn của khách ngày đó (khách lẻ không gộp)
-    pairs = {(r["cid"], r["day"]) for r in cand if not r["p"] and r["cid"]}
+    # khách có hoá đơn có quà trong ngày → lấy các hoá đơn của khách ngày đó để gộp (khách lẻ không gộp; xem _parts)
+    pairs = {(r["cid"], r["day"]) for r in cand if r["cid"]}
     ids = {r["id"] for r in cand}
     for part in _chunks(sorted({c for c, _ in pairs})):
         for r in db.rows(f"""SELECT id, customer_id cid, substr(purchase_date,1,10) day FROM invoices
@@ -213,14 +298,32 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
                          tuple(part) + (lo, hi)):
             if (r["cid"], r["day"]) in pairs:
                 ids.add(r["id"])
+    # ghi chú HĐ có quà nhắc mã HĐ khác ("GỘP CÙNG HD000123", "Quà của HD000120.01") → lấy HĐ đó (cùng khoảng ngày) để gộp
+    # (đơn được nhắc đã sửa thành .01 → lấy bản đang hiệu lực; HĐ được nhắc ngoài khoảng ngày (≤ 7 ngày) chỉ lấy hàng mua, không lấy quà)
+    refs = {r["id"]: [base_code(c.upper()) for c in _REF.findall(r["descr"])] for r in cand if _REF.search(r["descr"] or "")}
+    want = sorted({c for cs in refs.values() for c in cs})
+    ref_id, outside = defaultdict(list), set()
+    wlo = (date.fromisoformat(lo) - timedelta(days=7)).isoformat()
+    whi = (date.fromisoformat(hi) + timedelta(days=7)).isoformat()
+    for part in _chunks(want, 200):
+        where = " OR ".join(["(UPPER(code) >= ? AND UPPER(code) < ?)"] * len(part))
+        for r in db.rows(f"""SELECT id, UPPER(code) c, purchase_date pd FROM invoices WHERE ({where})
+                AND purchase_date >= ? AND purchase_date < ? AND status IN ({st})""",
+                         tuple(v for b in part for v in (b, b + "/")) + (wlo, whi)):
+            b = base_code(r["c"])
+            if b in part:
+                ref_id[b].append(r["id"])
+                ids.add(r["id"])
+                if not lo <= (r["pd"] or "") < hi:
+                    outside.add(r["id"])
     seller, igs = reports.inv_seller("i"), set(ign)
     inv = {}
     for part in _chunks(sorted(ids)):
         q = ",".join("?" * len(part))
         for r in db.rows(f"""SELECT i.id, i.code, i.purchase_date pd, i.status, COALESCE(i.branch_name,'') branch, {seller} seller,
-                i.customer_id cid, i.customer_code ccode, i.customer_name cname, i.total
+                i.customer_id cid, i.customer_code ccode, i.customer_name cname, i.total, COALESCE(i.description,'') descr
                 FROM invoices i WHERE i.id IN ({q})""", tuple(part)):
-            r.update(code=r["code"] or f"#{r['id']}", pd=r["pd"] or "", lines=[], rets=[], gift=False, paid=False)
+            r.update(code=r["code"] or f"#{r['id']}", pd=r["pd"] or "", lines=[], rets=[], gift=False, paid=False, has0=False)
             r["day"] = r["pd"][:10]
             inv[r["id"]] = r
         for d in db.rows(f"""SELECT d.invoice_id iid, d.product_code pc, d.product_name pn, d.quantity q, d.price, d.sub_total st,
@@ -231,10 +334,11 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
             if v is None:
                 continue
             d["code"] = _code(d["pc"]) or f"({(d['pn'] or '').strip()})"
-            d["is_gift"] = is_gift_line(d["st"], d["q"])
+            d["is_gift"] = is_gift_line(d["st"], d["q"]) and d["iid"] not in outside
             d["ignored"] = d["is_gift"] and d["code"] in igs
             v["gift"] = v["gift"] or (d["is_gift"] and not d["ignored"])
             v["paid"] = v["paid"] or (d["st"] or 0) > 0
+            v["has0"] = v["has0"] or (is_gift_line(d["st"], d["q"]) and d["code"] not in igs)   # có quà riêng (kể cả HĐ ngoài khoảng ngày)
             v["lines"].append(d)
         # trả hàng của các hoá đơn này (trả sau ngày mua nên lọc theo ngày trả để dùng chỉ mục)
         for x in db.rows(f"""SELECT x.code rcode, x.invoice_id iid, x.return_date rd, rd.product_code pc, rd.product_name pn,
@@ -251,15 +355,7 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
             p = by_code.get(d["code"]) if d["cost"] is None else None
             if p:
                 d["cost"], d["cat"], d["tm"] = p["cost"], d["cat"] or p["cat"] or "", d["tm"] or p["tm"] or ""
-    # nhóm: khách-ngày có HĐ chỉ quà, còn lại mỗi HĐ có quà một nhóm
-    pairs = {(v["cid"], v["day"]) for v in inv.values() if v["gift"] and not v["paid"] and v["cid"]}
-    merged, solo = defaultdict(list), []
-    for v in sorted(inv.values(), key=lambda v: (v["pd"], v["code"])):
-        if v["cid"] and (v["cid"], v["day"]) in pairs:
-            merged[(v["cid"], v["day"])].append(v)
-        elif v["gift"]:
-            solo.append([v])
-    parts = list(merged.values()) + solo
+    parts = _parts(inv, refs, ref_id)
     edited = {base_code(v["code"]) for p in parts for v in p if v["gift"] and EDIT_RE.search(v["code"])}
     chains = _chains(edited) if edited else {}
     stset = {int(x) for x in _sts(statuses).split(",")}
@@ -271,6 +367,61 @@ def load_groups(frm: str, to: str, statuses=(1, 3), ignore=()) -> list:
         if seen[g["key"]] > 1:
             g["key"] += f"#{seen[g['key']]}"
     return out
+
+
+_REF = re.compile(r"\bHD\d{3,}(?:\.\d{2})*", re.I)
+MERGE_MIN = 30                     # HĐ chỉ có hàng mua cách HĐ có quà của cùng khách ≤ 30 phút → cùng đơn (kế toán ghi "HDa+HDb")
+
+
+def _mins(pd):
+    try:
+        return int(pd[11:13]) * 60 + int(pd[14:16])
+    except (TypeError, ValueError):
+        return 0
+
+
+def _own(a, b):
+    """Hai HĐ khác ngày mà mỗi HĐ đều có hàng mua và quà riêng: hai đơn trọn vẹn (VD đơn sửa .01 hôm sau ghi "gộp cùng" đơn hôm trước
+    đã tặng đủ) → không gộp theo ghi chú, để hàng mua của đơn trước không bị tính lại cho quà của đơn sau."""
+    return b is not None and a["day"] != b["day"] and a["paid"] and b["paid"] and a["has0"] and b["has0"]
+
+
+def _parts(inv, refs, by_code):
+    """Gom hoá đơn thành nhóm chấm (mỗi nhóm có ít nhất một HĐ có quà), HĐ trong nhóm xếp theo giờ. Xem docstring đầu file."""
+    root = {i: i for i in inv}
+
+    def find(x):
+        while root[x] != x:
+            root[x] = root[root[x]]
+            x = root[x]
+        return x
+
+    def join(a, b):
+        if a in root and b in root:
+            root[find(a)] = find(b)
+
+    day = defaultdict(list)                         # (khách, ngày) → HĐ
+    for v in inv.values():
+        if v["cid"]:
+            day[(v["cid"], v["day"])].append(v)
+    for v in inv.values():
+        same = [x for x in day[(v["cid"], v["day"])] if x is not v] if v["cid"] else []
+        if v["gift"] and not v["paid"] and v["cid"]:  # HĐ chỉ có quà → HĐ chỉ có hàng mua cùng khách cùng ngày (không có: mọi HĐ có tiền)
+            paid = [x for x in same if x["paid"]]
+            for x in [x for x in paid if not x["gift"]] or paid:
+                join(x["id"], v["id"])
+        elif v["paid"] and not v["gift"] and v["cid"]:   # HĐ chỉ có hàng mua → HĐ có quà gần nhất cùng khách (≤ MERGE_MIN phút): đơn tách
+            near = sorted((abs(_mins(x["pd"]) - _mins(v["pd"])), x["pd"], x["id"]) for x in same if x["gift"])
+            if near and near[0][0] <= MERGE_MIN and not any(x["gift"] and not x["paid"] for x in same):
+                join(near[0][2], v["id"])
+        for c in refs.get(v["id"], ()):             # ghi chú nhắc mã HĐ khác (mọi bản đang hiệu lực của chuỗi sửa)
+            for o in by_code.get(c, ()):
+                if o != v["id"] and not _own(v, inv.get(o)):
+                    join(o, v["id"])
+    comp = defaultdict(list)
+    for v in sorted(inv.values(), key=lambda v: (v["pd"], v["code"])):
+        comp[find(v["id"])].append(v)
+    return [p for p in comp.values() if any(v["gift"] for v in p)]
 
 
 def _build(invs, chains, stset, igs):
@@ -336,7 +487,8 @@ def _build(invs, chains, stset, igs):
         "key": "i:" + key, "day": k0["day"], "time": k0["pd"][11:16], "rule_day": rule_day,
         "invoices": [{"id": v["id"], "code": v["code"], "status": v["status"], "day": v["day"], "time": v["pd"][11:16],
                       "branch": v["branch"], "seller": v["seller"], "customer_code": v["ccode"] or "",
-                      "customer_name": v["cname"] or "", "total": v["total"], "gift": v["gift"]} for v in invs],
+                      "customer_name": v["cname"] or "", "total": v["total"], "gift": v["gift"],
+                      "desc": (v.get("descr") or "").strip()[:400]} for v in invs],
         "customer": {"id": k0["cid"], "code": k0["ccode"] or "", "name": k0["cname"] or ("" if k0["cid"] else "Khách lẻ")},
         "branch": k0["branch"], "sellers": sellers, "buys": buys, "gifts": gifts,
         "sig": hashlib.md5("\n".join(sorted(sig)).encode("utf-8")).hexdigest()[:12],
@@ -570,15 +722,25 @@ def check(group: dict, rules: dict, cfg: dict | None = None) -> dict:
         gnm.setdefault(s, _short(v.get("name")) or s)
     gname = lambda s: gnm.get(s) or s           # noqa: E731
     bname = lambda p: bnm.get(p) or p           # noqa: E731
-    sp = special(group.get("customer"), cfg)
+    desc = "\n".join(str(i.get("desc") or "") for i in group.get("invoices") or ())
+    sp = special(group.get("customer"), cfg, desc)
     if sp:                                      # hàng mang sang VP / sếp tặng khách: ghi đúng nhãn KM, không chấm theo luật
         gifts = []
         for s, v in gl:
             gifts.append({"code": s, "name": v.get("name") or s, "qty": _n(G[s]), "km": sp, "km_vn": KM_VN[sp], "verdict": "ok",
-                          "verdict_vn": VERDICT_VN["ok"], "max": None, "over": 0, "rules": [], "why": SPECIAL_WHY[sp]})
+                          "verdict_vn": VERDICT_VN["ok"], "max": None, "over": 0, "rules": [], "why": SPECIAL_WHY[sp], "ties": [],
+                          "alias": [], "missing": []})
         return {"verdict": "ok", "verdict_vn": VERDICT_VN["ok"], "gifts": gifts,
                 "explain": f"{(group.get('customer') or {}).get('name') or ''}: {SPECIAL_WHY[sp]}".strip(": ") if gifts else "Không có hàng tặng",
                 "spare": [], "block_todo": [], "block_titles": {}, "programs": {}}
+    tabs_g, tabs_b = defaultdict(Counter), defaultdict(Counter)     # mã nằm ở tab luật nào (cột quà / cột hàng mua)
+    for r in act + exp:
+        if not r.get("alias_of"):
+            if _code(r.get("gift_code")):
+                tabs_g[_code(r["gift_code"])][r.get("src") or "hang"] += 1
+            if _code(r.get("buy_code")):
+                tabs_b[_code(r["buy_code"])][r.get("src") or "hang"] += 1
+    fam = {p: ptoks(v.get("name")) for p, v in buys.items()}
 
     # --- 1 + 2: từng mã quà — có luật đang chạy cho hàng đã mua thì kiểm dễ (sàn từng mã rồi cộng), không thì phân loại ---
     res, man_of, lmax = {}, {}, {}
@@ -588,24 +750,41 @@ def check(group: dict, rules: dict, cfg: dict | None = None) -> dict:
         Rs = [r for r in mine if _on(r)]
         man = man_of[s] = [r for r in mine if _manual(r)]
         e = res[s] = {"code": s, "name": v.get("name") or s, "qty": _n(g), "km": "none", "verdict": "ok", "max": 0, "over": 0,
-                      "rules": [], "why": ""}
+                      "rules": [], "why": "", "ties": [], "alias": [], "missing": []}
         if Rs:
             mx, why, km = _lenient(Rs, B, ret, bname)
             lmax[s] = mx
-            e.update(max=_n(mx), km=km, rules=[r.get("id") for r in Rs])
+            e.update(max=_n(mx), km=km, rules=[r.get("id") for r in Rs], ties=[_tie(r) for r in Rs + man])
+            e["alias"] = [{"code": _code(r["buy_code"]), "old": r["alias_of"]} for r in Rs if r.get("alias_of")]
+            miss = _missing(rows, B, buys, fam) if g > mx + EPS else []
             if g <= EPS:
                 e["why"] = "đã trả lại hết"
             elif g > mx + EPS and man:
                 e.update(verdict="review", rules=e["rules"] + [r.get("id") for r in man],
                          why=f"{why} — còn luật cần xem tay: {_line1(man[0].get('text'), 60)} (dòng {man[0].get('sheet_row') or '?'})")
+            elif g > mx + EPS and miss and mx + sum(_fl(B[p] / _num(r["n"])) * _num(r["m"]) for p, r in miss) + EPS >= g:
+                # HĐ có hàng cùng dòng mà file luật chưa ghi cho quà này (VD bản 960ml của chai 500ml): chưa kết luận thừa
+                e.update(verdict="review", missing=[{"code": p, "name": buys[p].get("name") or p, "like": _code(r.get("buy_code"))}
+                                                    for p, r in miss],
+                         why=f"{why} — file luật chưa có {', '.join(f'{bname(p)} ({p})' for p, _ in miss)} cho quà này; "
+                             f"nếu có thì đủ")
             elif g > mx + EPS:
                 e.update(verdict="over", over=_n(g - mx), why=f"{why} → thừa {_q(g - mx)}")
             else:
                 e["why"] = why
+            if e["alias"]:
+                e["why"] += " · khớp luật qua mã cũ " + ", ".join(dict.fromkeys(f"{a['old']} (= {a['code']})" for a in e["alias"]))
         elif g <= EPS:
             e["why"] = "đã trả lại hết"
-        else:
-            _classify(e, v, rows, mine, man, exp_gift.get(s, []), B, bname, mine_rules)
+        elif man:                               # luật cần xem tay đứng trước tên hàng KiotViet; tên hàng (nếu có tỉ lệ) chỉ để ghi chú / tham khảo
+            _classify(e, v, rows, mine, man, exp_gift.get(s, []), B, bname, mine_rules, buys, fam)
+            t = dict(e)
+            if _named(t, s, v, buys, B, bname):
+                e.update(ties=t["ties"], max=t["max"], why=e["why"] + " · " + t["why"].split(" — ")[0])
+        elif not _named(e, s, v, buys, B, bname):
+            _classify(e, v, rows, mine, man, exp_gift.get(s, []), B, bname, mine_rules, buys, fam)
+        if e["km"] == "none":                   # KM theo tab luật có mã quà (cột quà, rồi cột hàng mua), hàng độc quyền
+            e["km"] = _tab_km(s, v, tabs_g, tabs_b)
 
     # --- 3: chặt — lựa chọn = (khối, nhóm, bộ); các lựa chọn cùng (mã mua, khối, nhóm) = cg chia nhau số mua của mã đó ---
     opts = {}
@@ -736,16 +915,25 @@ def check(group: dict, rules: dict, cfg: dict | None = None) -> dict:
 
 
 def _lenient(Rs, B, ret, bname):
-    """Tối đa theo từng chương trình: Σ sàn(B[p] ÷ N) × M → (tối đa, lời giải, nguồn KM góp nhiều nhất)."""
-    terms, mx, by_src = [], 0.0, Counter()
+    """Tối đa theo từng chương trình: các mã mua cùng tỉ lệ N:M với quà này cộng chung số mua rồi mới chia (như kế toán: 25 + 10 + 5 sữa
+    tắm ba mùi, mua 2 tặng 1 → 20 hộp), khác tỉ lệ thì cộng các phần: Σ sàn(ΣB ÷ N) × M → (tối đa, lời giải, nguồn KM góp nhiều nhất)."""
+    terms, mx, by_src, pool = [], 0.0, Counter(), {}
     for r in sorted(Rs, key=lambda r: (r.get("src") or "", r.get("sheet_row") or 0, str(r.get("id")))):
-        p, n, m = _code(r["buy_code"]), _num(r["n"]), _num(r["m"])
-        c = _fl(B[p] / n) * m
+        e = pool.setdefault((_num(r["n"]), _num(r["m"])), {"ps": [], "src": Counter()})
+        if _code(r["buy_code"]) not in e["ps"]:
+            e["ps"].append(_code(r["buy_code"]))
+        e["src"][r.get("src") or "hang"] += 1
+    for (n, m), e in pool.items():
+        ps = e["ps"]
+        c = _fl(sum(B[p] for p in ps) / n) * m
         mx += c
-        by_src[r.get("src") or "hang"] += c
-        t = f"{_q(B[p])} {bname(p)} ÷ {_q(n)}" + (f" × {_q(m)}" if abs(m - 1) > EPS else "")
-        if ret.get(p):
-            t += f", đã trừ {_q(ret[p])} trả lại"
+        for k, v in e["src"].items():
+            by_src[k] += v * (c + EPS)
+        items = " + ".join(f"{_q(B[p])} {bname(p)}" for p in ps)
+        t = (f"({items})" if len(ps) > 1 else items) + f" ÷ {_q(n)}" + (f" × {_q(m)}" if abs(m - 1) > EPS else "")
+        rp = [f"{_q(ret[p])}" for p in ps if ret.get(p)]
+        if rp:
+            t += f", đã trừ {' + '.join(rp)} trả lại"
         terms.append((c, t))
     km = max(by_src, key=lambda k: (by_src[k], k == "hang"))
     why = (f"tối đa {_q(mx)} ({terms[0][1]})" if len(terms) == 1 else
@@ -753,12 +941,80 @@ def _lenient(Rs, B, ret, bname):
     return mx, why, km
 
 
-def _classify(e, v, rows, mine, man, expd, B, bname, mine_rules):
+def _tie(r, buy=None, via=None):
+    """Hàng mua mà quà thuộc về (cho ghi chú "mua … tặng … (CT mua N tặng M)"): mã mua, tỉ lệ, đường khớp."""
+    on = _on(r)
+    return {"buy": buy or _code(r.get("buy_code")), "n": _n(r["n"]) if on else None, "m": _n(r["m"]) if on else None,
+            "unit": r.get("unit") or "", "text": "" if on else _line1(r.get("text"), 60), "rule": r.get("id"),
+            "via": via or ("alias" if r.get("alias_of") else "rule"), "old": r.get("alias_of") or ""}
+
+
+def _missing(rows, B, buys, fam):
+    """Hàng trên HĐ chưa có trong file luật của quà này nhưng cùng dòng với một hàng có trong luật (khác dung tích / mẫu):
+    [(mã, dòng luật giống nhất)] — để không kết luận "Tặng thừa" khi có thể chỉ là sheet thiếu mã."""
+    listed = {_code(r.get("buy_code")) for r in rows}
+    out = []
+    for p in B:
+        if p in listed or B[p] <= EPS:
+            continue
+        best = max((r for r in rows if _on(r) and r.get("buy_name")), key=lambda r: psim(fam[p], ptoks(r["buy_name"])), default=None)
+        if best is not None and pfamily(fam[p], ptoks(best["buy_name"])):
+            out.append((p, best))
+    return out
+
+
+_ANN = re.compile(r"\(\s*(?:mua\s*(\d+)?\s*(?:cap|thung)?\s*)?tang\s*(\d+)\s*([^()]*)\)?")
+
+
+def _named(e, s, v, buys, B, bname):
+    """Không có dòng luật: tên hàng mua trên KiotViet có "(Mua N tặng M <quà>)" khớp tên quà → chấm theo tỉ lệ đó (KM theo chương
+    trình). Vượt thì Cần xem (tên hàng chỉ là ghi chú của KiotViet). Trả về True khi đã chấm."""
+    gt = ptoks(v.get("name"))
+    ties = []
+    for p, b in buys.items():
+        if B.get(p, 0) <= EPS:
+            continue
+        for m in _ANN.finditer(_fold(b.get("name"))):
+            n, mm = int(m.group(1) or 1), int(m.group(2))
+            for part in re.split(r"[+/]", m.group(3)):
+                pt = ptoks(part)
+                if pt[0] and n > 0 and mm > 0 and len(pt[0] & gt[0]) >= max(1, 0.5 * len(pt[0])) and not (pt[1] and gt[1] and not pt[1] & gt[1]):
+                    ties.append({"buy": p, "n": n, "m": mm, "unit": "", "text": "", "rule": None, "via": "name", "old": ""})
+                    break
+            else:
+                continue
+            break
+    if not ties:
+        return False
+    mx = sum(_fl(B[t["buy"]] / t["n"]) * t["m"] for t in ties)
+    parts = ", ".join(f"{bname(t['buy'])}: mua {t['n']} tặng {t['m']}" for t in ties)
+    why = f"tối đa {_q(mx)} theo tên hàng trên KiotViet ({parts})"
+    e.update(km="hang", ties=ties, max=_n(mx))
+    if e["qty"] > mx + EPS:
+        e.update(verdict="review", why=why + " — file luật chưa có chương trình này, cần xem")
+    else:
+        e["why"] = why + " — file luật chưa có chương trình này"
+    return True
+
+
+def _tab_km(s, v, tabs_g, tabs_b):
+    """KM khi quà không khớp luật nào: tab có mã quà ở cột quà → cột hàng mua → hàng độc quyền (thương hiệu / nhãn KiotViet) → chưa có."""
+    for t in (tabs_g.get(s), tabs_b.get(s)):
+        if t:
+            return max(t, key=lambda k: (t[k], k == "hang"))
+    tm = _fold(v.get("brand"))
+    if "doc quyen" in tm or tm == "qua tang" or reports.excl_brand(v.get("name")) != "Khác":
+        return "dq"
+    return "none"
+
+
+def _classify(e, v, rows, mine, man, expd, B, bname, mine_rules, buys=None, fam=None):
     """Quà không có dòng luật đang chạy cho hàng đã mua: Cần xem / Sai quà / Hết chương trình / Chưa có chương trình."""
     bn = lambda r: bname(_code(r.get("buy_code")))      # noqa: E731
+    buys, fam = buys or {}, fam or {}
     if man:
         r = man[0]
-        e.update(verdict="review", km=r.get("src") or "none", rules=[x.get("id") for x in man],
+        e.update(verdict="review", km=r.get("src") or "none", rules=[x.get("id") for x in man], ties=[_tie(x) for x in man],
                  why=f"luật cần xem tay: {_line1(r.get('text'), 60) or '(trống)'} (dòng {r.get('sheet_row') or '?'})")
         return
     fg = _fold(v.get("name"))
@@ -790,15 +1046,25 @@ def _classify(e, v, rows, mine, man, expd, B, bname, mine_rules):
         e.update(verdict="none", why="HĐ chỉ có quà, không có hàng mua — ngoài chương trình")
         return
     other = [r for r in rows if _on(r) and _code(r.get("buy_code")) not in B]
-    if other:                                    # quà của hàng khác (không có trong nhóm HĐ)
+    if other:                                    # quà của hàng khác: thường do file luật chưa đổi sang mã đang bán → Cần xem, không kết luận sai
         names = []
         for r in other:
             nm = _short(r.get("buy_name")) or _code(r.get("buy_code"))
             if nm not in names:
                 names.append(nm)
-        e.update(verdict="wrong", rules=[x.get("id") for x in other[:20]],
-                 why=("HĐ không có hàng mua; " if not B else "") +
-                 f"quà của chương trình khác — đi với: {', '.join(names[:3])}{' …' if len(names) > 3 else ''}")
+        km = Counter(r.get("src") or "hang" for r in other)
+        e.update(verdict="review", km=max(km, key=lambda k: (km[k], k == "hang")), rules=[x.get("id") for x in other[:20]])
+        miss = _missing(other, B, buys, fam) if fam else []
+        if miss:                                 # hàng đã mua cùng dòng với hàng có trong luật: tạm tính theo dòng luật đó
+            mx = sum(_fl(B[p] / _num(r["n"])) * _num(r["m"]) for p, r in miss)
+            e.update(max=_n(mx), ties=[_tie(r, buy=p, via="like") for p, r in miss],
+                     missing=[{"code": p, "name": buys[p].get("name") or p, "like": _code(r.get("buy_code"))} for p, r in miss])
+            like = "; ".join(f"{bname(p)} ({p}) giống {_short(r.get('buy_name')) or _code(r.get('buy_code'))} "
+                             f"({_code(r.get('buy_code')) or 'chưa có mã'}) mua {_q(r['n'])} tặng {_q(r['m'])}" for p, r in miss)
+            e["why"] = (f"file luật chưa có {', '.join(f'{bname(p)} ({p})' for p, _ in miss)} cho quà này — {like}: "
+                        f"tính như vậy thì tối đa {_q(mx)}")
+        else:
+            e["why"] = f"file luật chưa có hàng nào của HĐ này cho quà này — quà đang đi với: {', '.join(names[:3])}{' …' if len(names) > 3 else ''}"
         return
     e.update(verdict="none", why="không có chương trình cho hàng đã mua" if B else "HĐ chỉ có quà, không có hàng mua")
 

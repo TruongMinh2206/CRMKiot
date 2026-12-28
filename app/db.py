@@ -397,7 +397,8 @@ CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user
 CREATE INDEX IF NOT EXISTS ix_push_user ON push_subs(username);
 -- Hàng tặng (chỉ theo dõi, không tính thưởng / phạt): luật đọc từ Google Sheet "chính sách bán hàng" (có phiên bản: chương trình hết
 -- bị xoá khỏi sheet thì đóng ngày kết thúc) + sửa tay trong CRM (gift_fixes: một dòng luật / cách tặng của một nhóm quà).
--- Kết quả từng ngày tính lại mỗi lần mở trang từ hoá đơn KiotViet, không lưu (app/gifts.py)
+-- Kết quả từng ngày tính lại mỗi lần mở trang từ hoá đơn KiotViet, không lưu (app/gifts.py); kế toán sửa / thêm / ẩn dòng của bảng
+-- kết quả ở gift_manual (app/gift_manual.py), áp lên kết quả mỗi lần xem
 CREATE TABLE IF NOT EXISTS gift_rules (
   id INTEGER PRIMARY KEY, rkey TEXT NOT NULL, src TEXT NOT NULL, block TEXT NOT NULL, brand TEXT,
   buy_code TEXT NOT NULL, buy_name TEXT, gift_code TEXT NOT NULL DEFAULT '', gift_name TEXT,
@@ -407,6 +408,15 @@ CREATE TABLE IF NOT EXISTS gift_rules (
 CREATE INDEX IF NOT EXISTS ix_gift_rules_key ON gift_rules(rkey, valid_to);
 CREATE TABLE IF NOT EXISTS gift_fixes (
   fkey TEXT PRIMARY KEY, data TEXT NOT NULL, note TEXT, updated TEXT, updated_by TEXT);
+-- kind: code = sửa tay dòng mã quà của một ngày (bảng Theo mã hàng, rkey '<ngày>|<mã quà>') · inv = sửa tay dòng mã quà của một hoá đơn
+-- (bảng Theo hoá đơn, rkey '<mã HĐ gốc>|<mã quà>', không đổi khi đơn sửa .01) · add = dòng thêm tay (rkey 'add:<mã ngẫu nhiên>');
+-- data = các ô đã sửa / cả dòng thêm tay (JSON), hidden = "Không phải quà" (ẩn dòng), orig = giá trị CRM tự điền lúc sửa (để so)
+CREATE TABLE IF NOT EXISTS gift_manual (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+  hidden INTEGER NOT NULL DEFAULT 0, reason TEXT DEFAULT '', orig TEXT DEFAULT '',
+  created TEXT, created_by TEXT, updated TEXT, updated_by TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_gift_manual ON gift_manual(kind, rkey);
+CREATE INDEX IF NOT EXISTS ix_gift_manual_day ON gift_manual(day);
 -- KPI tổng hợp: trọng số + chỉ tiêu chung từng mục theo tháng (sale = ''), chỉ tiêu riêng từng sale ghi đè (app/kpi_total.py)
 CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', weight REAL DEFAULT 0, target REAL DEFAULT 0,
   PRIMARY KEY (ym, item, sale));
@@ -631,6 +641,68 @@ CREATE TABLE IF NOT EXISTS ai_brief (id INTEGER PRIMARY KEY AUTOINCREMENT, d TEX
 CREATE INDEX IF NOT EXISTS ix_ai_brief ON ai_brief(username, d);
 CREATE TABLE IF NOT EXISTS ai_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, tool TEXT, summary TEXT, method TEXT, path TEXT,
   body TEXT, status TEXT DEFAULT 'pending', result TEXT, created TEXT, done_at TEXT);
+
+-- Đăng bài (app/dangbai.py): fanpage công ty (token page là khoá bí mật, không trả ra giao diện), người đăng bài nhóm,
+-- ghi chú / nhãn sản phẩm cho AI, lịch bài. kind: page = CRM tự đăng fanpage · group = sale tự đăng vào nhóm Facebook
+CREATE TABLE IF NOT EXISTS fbp_pages (page_id TEXT PRIMARY KEY, name TEXT, token TEXT, active INTEGER DEFAULT 0, slots TEXT DEFAULT '09:00,20:00',
+  topic TEXT DEFAULT '', style TEXT DEFAULT '', footer TEXT DEFAULT '', approvers TEXT DEFAULT '', updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS fbp_people (username TEXT PRIMARY KEY, active INTEGER DEFAULT 1, slots TEXT DEFAULT '09:30,15:30', topic TEXT DEFAULT '',
+  signature TEXT DEFAULT '', groups TEXT DEFAULT '', updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS fbp_products (code TEXT PRIMARY KEY, note TEXT DEFAULT '', tags TEXT DEFAULT '', off INTEGER DEFAULT 0,
+  images TEXT DEFAULT '[]', updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS fbp_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, target TEXT, d TEXT, at TEXT, product TEXT DEFAULT '',
+  text TEXT DEFAULT '', images TEXT DEFAULT '[]', status TEXT DEFAULT 'draft', ai INTEGER DEFAULT 0, fb_id TEXT DEFAULT '', link TEXT DEFAULT '',
+  error TEXT DEFAULT '', reminded TEXT DEFAULT '', created TEXT, created_by TEXT, approved TEXT DEFAULT '', approved_by TEXT DEFAULT '',
+  posted TEXT DEFAULT '', updated TEXT DEFAULT '', updated_by TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_fbp_posts_d ON fbp_posts(d);
+CREATE INDEX IF NOT EXISTS ix_fbp_posts_due ON fbp_posts(status, at);
+
+-- Zalo sale (app/zalo.py): nick Zalo công ty cấp chạy trên máy Zalo ẩn (ZL-CRM) — CRM chỉ lưu metadata, KHÔNG lưu nội dung tin.
+-- zl_accounts: nick ↔ tài khoản CRM (quản lý ghép tay); zl_msgs: giờ nhắn / ai gửi / loại tin (giữ 45 ngày); zl_convs: hội thoại → nick, tên khách;
+-- zl_status: lịch kết nối của nick; zl_friends: bạn mới; zl_turns: lượt khách nhắn → lần trả lời đầu (phút làm việc, trạng thái, miễn);
+-- zl_daily: số theo ngày × nick (sale chụp tại ngày đó); zl_posts: lượt đăng bài vào nhóm Zalo (giới hạn / nick / ngày)
+CREATE TABLE IF NOT EXISTS zl_accounts (account_id TEXT PRIMARY KEY, name TEXT DEFAULT '', phone TEXT DEFAULT '', zalo_uid TEXT DEFAULT '',
+  status TEXT DEFAULT '', last_connected TEXT DEFAULT '', username TEXT DEFAULT '', active INTEGER DEFAULT 1, seen TEXT, updated TEXT, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS zl_msgs (id TEXT PRIMARY KEY, account_id TEXT, conv_id TEXT, thread TEXT, ext_id TEXT DEFAULT '', contact_id TEXT DEFAULT '',
+  sender TEXT, via TEXT DEFAULT 'user', ctype TEXT DEFAULT 'text', at TEXT, deleted INTEGER DEFAULT 0, backfill INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_zl_msgs_at ON zl_msgs(at);
+CREATE INDEX IF NOT EXISTS ix_zl_msgs_conv ON zl_msgs(conv_id, at);
+CREATE TABLE IF NOT EXISTS zl_convs (conv_id TEXT PRIMARY KEY, account_id TEXT, thread TEXT, ext_id TEXT DEFAULT '', name TEXT DEFAULT '',
+  phone TEXT DEFAULT '', last_at TEXT);
+CREATE TABLE IF NOT EXISTS zl_status (account_id TEXT, status TEXT, started TEXT, ended TEXT, reason TEXT DEFAULT '', PRIMARY KEY(account_id, started));
+CREATE TABLE IF NOT EXISTS zl_friends (account_id TEXT, contact_id TEXT, name TEXT DEFAULT '', at TEXT, PRIMARY KEY(account_id, contact_id));
+CREATE TABLE IF NOT EXISTS zl_turns (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT, conv_id TEXT, in_id TEXT, sale TEXT DEFAULT '', d TEXT,
+  in_at TEXT, due_at TEXT, out_at TEXT, wmin INTEGER DEFAULT 0,
+  state TEXT,                      -- ontime đúng hạn | slow chậm (cả chưa trả lời mà quá hạn) | wait chưa tới hạn | nodata nick mất kết nối lúc khách chờ
+  exempt INTEGER DEFAULT 0, exempt_by TEXT DEFAULT '', exempt_note TEXT DEFAULT '', exempt_at TEXT DEFAULT '', updated TEXT,
+  UNIQUE(account_id, conv_id, in_id));
+CREATE INDEX IF NOT EXISTS ix_zl_turns_d ON zl_turns(d, sale);
+CREATE INDEX IF NOT EXISTS ix_zl_turns_in ON zl_turns(in_at);
+CREATE TABLE IF NOT EXISTS zl_daily (d TEXT, account_id TEXT, sale TEXT DEFAULT '', greet INTEGER DEFAULT 0, rounds INTEGER DEFAULT 0,
+  friends INTEGER DEFAULT 0, calls INTEGER DEFAULT 0, msg_in INTEGER DEFAULT 0, msg_out INTEGER DEFAULT 0, turns INTEGER DEFAULT 0, ontime INTEGER DEFAULT 0,
+  slow INTEGER DEFAULT 0, wait INTEGER DEFAULT 0, nodata INTEGER DEFAULT 0, exempt INTEGER DEFAULT 0, offline_min INTEGER DEFAULT 0,
+  final INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(d, account_id));
+CREATE INDEX IF NOT EXISTS ix_zl_daily_sale ON zl_daily(sale, d);
+CREATE TABLE IF NOT EXISTS zl_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, account_id TEXT, d TEXT, at TEXT, groups INTEGER DEFAULT 0,
+  ok INTEGER DEFAULT 0, result TEXT DEFAULT '[]', by_user TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_zl_posts ON zl_posts(account_id, d);
+-- zl_todo_groups / zl_group_days: tab "Nhóm to-do" cũ (ghép nhóm Zalo cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh — tự đếm thành viên
+-- mới / số bài). Đã bỏ 28/12/2026 (các việc đó sale báo tay); bảng giữ nguyên dữ liệu cũ, CRM không đọc / ghi nữa
+CREATE TABLE IF NOT EXISTS zl_todo_groups (sale TEXT, item TEXT, account_id TEXT, group_id TEXT, name TEXT DEFAULT '', updated TEXT, updated_by TEXT,
+  PRIMARY KEY(sale, item, account_id, group_id));
+CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT, m_first INTEGER, m_last INTEGER, posts INTEGER DEFAULT 0, at TEXT,
+  PRIMARY KEY(d, account_id, group_id));
+-- zl_labels: thẻ phân loại Zalo của từng nick (Nội Bộ Cty, KHÁCH VIP…) đọc từ máy Zalo — tên, màu, các hội thoại gắn thẻ (threads = mã hội thoại
+-- phía Zalo; groups = phần của threads là nhóm — chỉ id nhóm khách vào fullGroupIds khi đọc tin). Bộ nhớ đệm đọc lại được (không sao lưu): lọc
+-- tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do) và hội thoại nội bộ không tính (zl_turns.skip_label)
+CREATE TABLE IF NOT EXISTS zl_labels (account_id TEXT, label_id TEXT, name TEXT DEFAULT '', color TEXT DEFAULT '', emoji TEXT DEFAULT '',
+  threads TEXT DEFAULT '[]', groups TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
+-- zl_group_pick: nhóm Zalo quản lý chọn cho từng nick = nhóm khách TÍNH CHO SALE của nick đó (Zalo sale › Nick Zalo › Chọn nhóm; nhập tay,
+-- dùng chung cho mọi người xem). Nick có chọn thì CHỈ các nhóm này là nhóm khách theo dõi trả lời (đọc đủ tin thành viên) và chỉ các nhóm này
+-- hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ nhóm khách, trừ nhóm đã chọn cho nick khác. group_id = groupId máy Zalo
+-- (= externalThreadId của hội thoại nhóm)
+CREATE TABLE IF NOT EXISTS zl_group_pick (account_id TEXT, group_id TEXT, name TEXT DEFAULT '', picked_by TEXT DEFAULT '', picked_at TEXT DEFAULT '',
+  PRIMARY KEY(account_id, group_id));
 """
 
 
@@ -681,6 +753,8 @@ def init():
         if "trade_mark" not in pcols:
             con.execute("ALTER TABLE products ADD COLUMN trade_mark TEXT")
             con.execute("DELETE FROM meta WHERE key='trade_mark_filled'")
+        if "images" not in pcols:
+            con.execute("ALTER TABLE products ADD COLUMN images TEXT")         # link ảnh sản phẩm KiotViet (JSON) – trang Đăng bài
         ccols = [r[1] for r in con.execute("PRAGMA table_info(customers)")]
         if "is_boss" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN is_boss INTEGER DEFAULT 0")
@@ -711,10 +785,37 @@ def init():
                         ("ls_proposals", ("status TEXT", "owner TEXT", "back TEXT", "reply TEXT", "result TEXT", "rtpl TEXT", "rver INTEGER", "rstep_id TEXT",
                                           "rstep_name TEXT", "applied INTEGER", "got_at TEXT", "start_at TEXT", "end_at TEXT", "applied_at TEXT")),
                         ("care_members", ("src TEXT",)),
+                        # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
+                        ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
+                        # calls: cuộc gọi Zalo đi; work_min: phút làm việc của ngày (0 = ngày nghỉ / lễ / CN — không tính vào trung bình)
+                        ("zl_daily", ("calls INTEGER DEFAULT 0", "work_min INTEGER DEFAULT 0")),
+                        # gone: lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn; labels_at: lần CRM đọc thẻ phân loại của nick (bộ nhớ đệm
+                        # zl_labels), labels_ok: máy Zalo có thẻ (1) / bản cũ chưa có (0), labels_ref: lần bấm "Lấy thẻ mới" (hỏi lại Zalo) gần nhất
+                        # grp_track: các nhóm khách (thẻ nhóm khách) đã đọc tin thành viên — nhóm mới gắn thẻ thì đọc lại tin từ đầu khoảng chưa chốt
+                        ("zl_accounts", ("gone TEXT DEFAULT ''", "labels_at TEXT DEFAULT ''", "labels_ok INTEGER DEFAULT 0", "labels_ref TEXT DEFAULT ''",
+                                         "grp_track TEXT DEFAULT '[]'")),
+                        # skip_label: lượt "không tính" — hội thoại gắn thẻ nội bộ ở ⚙ (Nội Bộ Cty, KHÁCH TEAM…: tên thẻ) hoặc nhóm đã thôi gắn thẻ nhóm
+                        # khách ('-'); lượt này không bao giờ là chậm, không vào KPI Trả lời KH (tháng đã chốt KPI giữ nguyên); zl_daily.skipped: số lượt
+                        # đó trong ngày. thread: user (chat 1-1) | group (nhóm khách — khách = thành viên không phải nick công ty)
+                        ("zl_turns", ("skip_label TEXT DEFAULT ''", "thread TEXT DEFAULT 'user'")),
+                        # cgroups: số nhóm cộng đồng khác nhau sale nhắn / đăng trong ngày (to-do "Nhóm cộng đồng Zalo"; rounds cũ = lượt đăng nhóm, bỏ)
+                        ("zl_daily", ("skipped INTEGER DEFAULT 0", "cgroups INTEGER DEFAULT 0")),
+                        # sender_uid: mã Zalo người gửi (trong nhóm khách: phân biệt tin của nick công ty khác với tin của khách)
+                        ("zl_msgs", ("sender_uid TEXT DEFAULT ''",)),
+                        # groups: id nhóm trong threads của thẻ (máy Zalo từ 3.3.4-lb.5) — chỉ id nhóm khách vào fullGroupIds, không UID khách 1-1
+                        ("zl_labels", ("groups TEXT DEFAULT '[]'",)),
+                        # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
+                        # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
+                        # zl_ref: mã chống đăng trùng gửi kèm lệnh (externalRef) — giữ lại khi không rõ máy Zalo đã đăng chưa (hết giờ chờ) để gửi lại
+                        # không trùng; zl_try_at: lúc bắt đầu gửi (bài kẹt "đang gửi" quá lâu → báo lỗi)
+                        ("fbp_posts", ("zl_account TEXT DEFAULT ''", "zl_groups TEXT DEFAULT ''", "zl_state TEXT DEFAULT ''", "zl_result TEXT DEFAULT ''",
+                                       "zl_at TEXT DEFAULT ''", "zl_error TEXT DEFAULT ''", "zl_ref TEXT DEFAULT ''", "zl_try_at TEXT DEFAULT ''")),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER", "steps TEXT", "fields TEXT", "info TEXT", "rev INTEGER DEFAULT 0")),
                         ("event_lessons", ("step TEXT", "level INTEGER DEFAULT 0", "done_by TEXT", "done_at TEXT", "keep INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT", "start INTEGER", "owner_user TEXT", "told TEXT")),
+                        # ngày bắt đầu dự kiến của việc (không bắt buộc) — dạng xem Timeline / Lịch; trống = tính từ lúc giao
+                        ("work_items", ("start_at TEXT",)),
                         # OKR bản đầu (chưa từng lên production) → nâng cấp cột cho DB thử nghiệm cũ
                         ("okr_cycles", ("kind TEXT DEFAULT 'quarter'", "parent_id INTEGER", "status TEXT DEFAULT 'open'", "remind_on INTEGER DEFAULT 1",
                                         "remind_dow INTEGER DEFAULT 4", "remind_hour INTEGER DEFAULT 16", "due_dow INTEGER DEFAULT 5",

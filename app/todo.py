@@ -2,7 +2,10 @@
 
 Mỗi ngày, mỗi sale có một dòng gồm các việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn…). Sale tự báo số đã làm
 và tải ảnh minh chứng ngay trên CRM; kế toán / quản lý / trưởng nhóm soát lại, chấm ĐẠT hoặc CHƯA ĐẠT, ghi đánh giá.
-Danh sách việc, yêu cầu, KPI lưu ở meta todo_items (quản lý sửa trên giao diện). Việc có auto="zalo" sẽ tự điền số khi nối Zalo CRM.
+Danh sách việc, yêu cầu, KPI lưu ở meta todo_items (quản lý sửa trên giao diện). Việc ⚡ (auto="zalo" / "dangbai", chỉ số ở zsrc — xem
+zalo.ZSRC) tự điền số (app/zalo.py): từ nick Zalo công ty của sale (Zalo cá nhân = khách 1-1 đã nhắn, Nhóm cộng đồng Zalo = số nhóm cộng đồng
+đã nhắn, Kết bạn Zalo = bạn mới; cuộc gọi Zalo là số tối thiểu) hoặc từ trang Đăng bài (bài fanpage, số tối thiểu); sale không sửa tay số
+"khoá", người chấm vẫn chấm như việc báo tay. Các việc khác (nhóm Facebook, bài sản phẩm, nhóm sỉ riêng / content / tư liệu ảnh…) sale báo tay.
 Quyền: sale xem cả team, sửa phần báo cáo của mình (trong 3 ngày gần nhất); trưởng nhóm chấm team mình; quản lý / BGĐ tất cả.
 """
 import json
@@ -24,10 +27,11 @@ DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SAL
     {"k": "zl_group", "cat": "Chào hàng", "name": "Nhóm cộng đồng Zalo", "req": "Full nhóm – 5 lần/ngày", "kpi": 5, "unit": "lần", "auto": "zalo"},
     {"k": "fb_friend", "cat": "Chào hàng", "name": "Bạn bè Facebook", "req": "Chào 5 người/ngày", "kpi": 5, "unit": "KH"},
     {"k": "fb_group", "cat": "Chào hàng", "name": "Nhóm cộng đồng Facebook", "req": "Chào & tìm hàng 5 lần/ngày (data NCC chuyển thu mua)", "kpi": 5, "unit": "lần"},
-    {"k": "post_page", "cat": "Đăng bài", "name": "Fanpage", "req": "Mỗi thành viên đăng 2 bài/ngày lên fanpage của team", "kpi": 2, "unit": "bài"},
+    {"k": "post_page", "cat": "Đăng bài", "name": "Fanpage", "req": "Mỗi thành viên đăng 2 bài/ngày lên fanpage của team", "kpi": 2, "unit": "bài",
+     "auto": "dangbai"},
     {"k": "post_product", "cat": "Đăng bài", "name": "Sản phẩm",
      "req": "Zalo 8 bài – FB 8 bài – nhóm sỉ riêng 8 bài: 2 bài hàng độc quyền mới, 2 độc quyền cũ, 2 tồn kho / cận date, 2 hàng hot", "kpi": 24, "unit": "bài"},
-    {"k": "call_cust", "cat": "Gọi điện", "name": "Khách hàng", "req": "Gọi 5 khách/ngày (5 khách cũ + 5 khách mới)", "kpi": 5, "unit": "KH"},
+    {"k": "call_cust", "cat": "Gọi điện", "name": "Khách hàng", "req": "Gọi 5 khách/ngày (5 khách cũ + 5 khách mới)", "kpi": 5, "unit": "KH", "auto": "zalo"},
     {"k": "call_detail", "cat": "Gọi điện", "name": "Chi tiết cuộc gọi", "req": "Ghi rõ khách nào, nội dung gì (mời hàng, công nợ, kết thân, check giá, khiếu nại…)", "kpi": None, "unit": "ghi chú"},
     {"k": "add_fb", "cat": "Kết bạn", "name": "Facebook", "req": "Kết bạn 10 người/ngày, ghi số người chấp nhận", "kpi": 10, "unit": "người"},
     {"k": "add_zl", "cat": "Kết bạn", "name": "Zalo", "req": "Kết bạn 10 người/ngày, ghi số người chấp nhận", "kpi": 10, "unit": "người", "auto": "zalo"},
@@ -112,7 +116,9 @@ def day_view(d: str = None, user=Depends(current_user)):
             checks[s][it["k"]] = c
     me = (user.get("sale_name") or "").strip()
     can_edit_day = (work.now().date() - day).days < EDIT_DAYS and day <= work.now().date()
+    from . import zalo
     return {"d": day.isoformat(), "items": items(), "sales": sales, "checks": checks, "auto": sorted(auto),
+            "zalo": zalo.todo_info(day.isoformat(), [s["sale"] for s in sales]), "zdefs": zalo.defs(), "zmeta": zalo.ZMETA,
             "me": {"sale": me, "full": full(user), "review": None if rv is None else sorted(rv),
                    "edit_day": can_edit_day, "edit_days": EDIT_DAYS}}
 
@@ -179,6 +185,15 @@ async def report(request: Request, user=Depends(current_user)):
             raise HTTPException(403, "Bạn chỉ báo cáo việc của chính mình")
         if (work.now().date() - date.fromisoformat(day)).days >= EDIT_DAYS or date.fromisoformat(day) > work.now().date():
             raise HTTPException(409, f"Chỉ báo cáo trong {EDIT_DAYS} ngày gần nhất — nhờ trưởng nhóm / kế toán sửa hộ")
+        if "value" in b:
+            from . import zalo
+            why = zalo.todo_locked(day, sale, item, b.get("value"))
+            if why:
+                raise HTTPException(409, why)
+    tag = ""
+    if "value" in b:
+        from . import zalo
+        tag = zalo.manual_tag(day, sale, item)           # đọc trước khi mở giao dịch ghi
     with db.cursor() as con:
         r = _check(con, day, sale, item)
         vals = {}
@@ -200,6 +215,8 @@ async def report(request: Request, user=Depends(current_user)):
                 vals["value"] = None if v in (None, "") else max(0.0, float(str(v).replace(",", ".")))
             except ValueError:
                 raise HTTPException(400, "Số đã làm không hợp lệ")
+            if vals["value"] != r["value"]:
+                vals["auto_src"] = tag                   # người nhập số: CRM không tự điền đè nữa; việc ⚡ ngày nick mất kết nối → đánh dấu báo tay
         if "note" in b:
             vals["note"] = str(b.get("note") or "")[:2000]
         if not vals:
@@ -270,6 +287,18 @@ async def import_history(request: Request, user=Depends(current_user)):
     return {"ok": True, "imported": n, "kept": kept}
 
 
+def _auto(it, k):
+    """Cờ ⚡ của việc khi lưu danh sách: chỉ số tự đếm hợp lệ (zalo.ZSRC; việc mặc định chưa ghi thì theo mã việc) → auto + zsrc;
+    không rõ chỉ số (kể cả chỉ số đã bỏ như thành viên / bài của nhóm đã ghép) → việc báo tay, bỏ cờ ⚡."""
+    from .zalo import AUTO_TAGS, KEY_SRC, ZSRC
+    if it.get("auto") not in AUTO_TAGS:
+        return {}
+    v = it.get("zsrc") or KEY_SRC.get(k)
+    if v not in ZSRC:
+        return {}
+    return {"auto": "dangbai" if v == "fanpage" else "zalo", "zsrc": v}
+
+
 @router.post("/items")
 async def items_save(request: Request, user=Depends(current_user)):
     if not full(user):
@@ -291,7 +320,7 @@ async def items_save(request: Request, user=Depends(current_user)):
             kpi = None
         out.append({"k": k, "cat": str(it.get("cat") or "Khác").strip()[:40], "name": name, "req": str(it.get("req") or "")[:400],
                     "kpi": kpi, "unit": str(it.get("unit") or "")[:20], "group": it.get("group") if it.get("group") in ("reply", "team") else "list",
-                    **({"auto": "zalo"} if it.get("auto") == "zalo" else {})})
+                    **_auto(it, k)})
     if not out:
         raise HTTPException(400, "Cần ít nhất một việc")
     db.set_meta("todo_items", json.dumps(out, ensure_ascii=False))

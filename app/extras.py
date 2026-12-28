@@ -571,7 +571,9 @@ def inbox(user):
     todo_box, bds, pos_today, pos_soon = None, [], [], []
     if sale:
         if today.weekday() != 6 and sale in {s["sale"] for s in todo._sales(None)} and sale not in todo.auto_sales():
-            items = todo.items()
+            from . import zalo
+            auto = zalo.todo_auto_keys(sale, t)                     # việc ⚡ tự lấy số từ nick Zalo công ty: không nhắc báo
+            items = [i for i in todo.items() if i["k"] not in auto]
             done = {r["item"] for r in db.rows("SELECT item FROM todo_checks WHERE d=? AND sale=? AND status IN ('sent','pass','fail')", (t, sale))}
             left = [i for i in items if i["k"] not in done]
             todo_box = {"total": len(items), "left": len(left), "names": [i["name"] for i in left[:8]]}

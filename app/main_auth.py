@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "sales", "trend", "customers", "prices",
-         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "training", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "training", "dangbai", "zalo", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -57,10 +57,11 @@ _ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho,
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
     ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all", "training_manage"]),
-    ("accountant", "Kế toán", _ALL, "all", ["manage", "event_edit", "export", "sync"]),
+    # Kế toán: không có trang Zalo sale (nội dung tin nhắn khách — chỉ sale / trưởng nhóm / quản lý, BGĐ); KPI Trả lời KH vẫn ở trang KPI
+    ("accountant", "Kế toán", [p for p in _ALL if p != "zalo"], "all", ["manage", "event_edit", "export", "sync"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events", "banner", "workflow", "training"], "all", ["export"]),
+    ("mkt", "Marketing", ["events", "banner", "workflow", "training", "dangbai"], "all", ["export"]),
     ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow", "training"], "all", ["export"]),
     ("hcns", "Hành chính – Nhân sự", ["events", "workflow", "training"], "all", ["export"]),
     ("head", "Trưởng phòng", ["events", "workflow", "training"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
@@ -68,7 +69,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
-API_PAGES = (("/api/training", "training"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
+API_PAGES = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
@@ -208,6 +209,24 @@ def seed_roles():
                 if r["code"] == "bgd" and "training_manage" not in pm:
                     con.execute("UPDATE roles SET perms=? WHERE code=?", (json.dumps(pm + ["training_manage"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('training_page_v1','1')")
+        # Một lần: trang Đăng bài (AI soạn bài fanpage + bài nhóm của sale) cho Ban giám đốc, Marketing và các nhóm đang xem Công việc
+        # (sale, trưởng nhóm, kế toán…). Quản trị bỏ trang ở Phân quyền thì không tự thêm lại (dấu dangbai_page_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='dangbai_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code<>'admin'").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "dangbai" not in pg and (r["code"] in ("bgd", "mkt", "lead", "sale") or "tasks" in pg):
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["dangbai"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('dangbai_page_v1','1')")
+        # Một lần: trang Zalo sale (tin nhắn khách trên nick Zalo công ty, tốc độ trả lời) cho Ban giám đốc, trưởng nhóm sale, sale — đúng phạm
+        # vi người dùng chốt: sale xem nick của mình, trưởng nhóm cả team, quản lý / BGĐ mọi nick. Không cho Kế toán / Marketing / Kho / HCNS /
+        # Trưởng phòng (nội dung tin nhắn của khách; kế toán vẫn thấy KPI Trả lời KH ở trang KPI). Quản trị thêm / bỏ ở Phân quyền thì không tự
+        # đổi lại (dấu zalo_page_v1)
+        if not con.execute("SELECT 1 FROM meta WHERE key='zalo_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('bgd','lead','sale')").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "zalo" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["zalo"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('zalo_page_v1','1')")
         # Một lần: To-do list sale — KPI "Zalo cá nhân" (chào hàng) là 50 khách, không phải 99
         if not con.execute("SELECT 1 FROM meta WHERE key='todo_zl50_v1'").fetchone():
             r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
@@ -221,6 +240,45 @@ def seed_roles():
                         i["kpi"] = 50
                 con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_zl50_v1','1')")
+        # Một lần: To-do list sale — bật ⚡ tự đếm cho Gọi điện khách hàng (cuộc gọi Zalo, tối thiểu), Fanpage (bài đã đăng qua Đăng bài,
+        # tối thiểu), Nhóm sỉ riêng / Nhóm content (thành viên mới) và Nhóm tư liệu ảnh (số bài) — hai việc nhóm chỉ tự đếm khi quản lý đã
+        # ghép nhóm Zalo (Zalo sale › Nhóm to-do). Việc quản lý đã đặt ⚡ / báo tay riêng thì giữ nguyên. Tự điền từ zl_cfg.todo_from (2027-01-01)
+        if not con.execute("SELECT 1 FROM meta WHERE key='todo_auto2_v1'").fetchone():
+            r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
+            try:
+                its = json.loads(r["value"]) if r and r["value"] else None
+            except ValueError:
+                its = None
+            new = {"call_cust": ("zalo", "call"), "post_page": ("dangbai", "fanpage"), "grp_si": ("zalo", "members"),
+                   "grp_content": ("zalo", "members"), "grp_photo": ("zalo", "photo")}
+            if isinstance(its, list):
+                hit = False
+                for i in its:
+                    if isinstance(i, dict) and i.get("k") in new and not i.get("auto"):
+                        i["auto"], i["zsrc"] = new[i["k"]]
+                        hit = True
+                if hit:
+                    con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_auto2_v1','1')")
+        # Một lần (28/12/2026): bỏ tab "Nhóm to-do" — Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh về báo tay như trước (bỏ cờ ⚡ của chỉ số
+        # members / photo trong danh sách đã lưu). Số đã điền trong todo_checks giữ nguyên, không xoá gì
+        if not con.execute("SELECT 1 FROM meta WHERE key='todo_auto3_v1'").fetchone():
+            r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
+            try:
+                its = json.loads(r["value"]) if r and r["value"] else None
+            except ValueError:
+                its = None
+            if isinstance(its, list):
+                hit = False
+                for i in its:
+                    if isinstance(i, dict) and i.get("auto") and (i.get("zsrc") in ("members", "photo") or
+                                                                  (not i.get("zsrc") and i.get("k") in ("grp_si", "grp_content", "grp_photo"))):
+                        i.pop("auto", None)
+                        i.pop("zsrc", None)
+                        hit = True
+                if hit:
+                    con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_auto3_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
