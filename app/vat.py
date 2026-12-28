@@ -264,28 +264,30 @@ def cfg():
 
 
 def _sold(d1, d2):
-    """Mã KiotViet (chữ hoa) → số lượng bán ròng trong [d1, d2]: hoá đơn hoàn thành − hàng trả chưa huỷ."""
+    """Mã KiotViet (chữ hoa) → (số lượng, doanh thu) bán ròng trong [d1, d2]: hoá đơn hoàn thành − hàng trả chưa huỷ."""
     t = _next(d2)
-    q = {}
-    for r in db.rows("""SELECT UPPER(TRIM(d.product_code)) c, SUM(d.quantity) q FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+    q, a = {}, {}
+    for r in db.rows("""SELECT UPPER(TRIM(d.product_code)) c, SUM(d.quantity) q, SUM(d.sub_total) a FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
                         WHERE i.status=1 AND i.purchase_date >= ? AND i.purchase_date < ? GROUP BY 1""", (d1, t)):
-        q[r["c"]] = r["q"] or 0
-    for r in db.rows("""SELECT UPPER(TRIM(d.product_code)) c, SUM(d.quantity) q FROM return_details d JOIN returns x ON x.id=d.return_id
+        q[r["c"]], a[r["c"]] = r["q"] or 0, r["a"] or 0
+    for r in db.rows("""SELECT UPPER(TRIM(d.product_code)) c, SUM(d.quantity) q, SUM(d.sub_total) a FROM return_details d JOIN returns x ON x.id=d.return_id
                         WHERE COALESCE(x.status,0)<>2 AND x.return_date >= ? AND x.return_date < ? GROUP BY 1""", (d1, t)):
         q[r["c"]] = q.get(r["c"], 0) - (r["q"] or 0)
-    return q
+        a[r["c"]] = a.get(r["c"], 0) - (r["a"] or 0)
+    return q, a
 
 
 def _kiot_stock(d2, today):
     """Tồn KiotViet cuối ngày d2: {src: file | snap | live, q: {mã: SL}, names, file, at} hoặc None nếu CRM chưa có."""
     f = db.one("SELECT id, d1, d2, name, at, by_name FROM vat_files WHERE src='kiot' AND d2=? ORDER BY id DESC LIMIT 1", (d2,))
     if f:
-        q, names = {}, {}
-        for r in db.rows("SELECT code, name, q1 FROM vat_rows WHERE file_id=?", (f["id"],)):
+        q, names, v = {}, {}, {}
+        for r in db.rows("SELECT code, name, q1, v1 FROM vat_rows WHERE file_id=?", (f["id"],)):
             c = _up(r["code"])
             q[c] = q.get(c, 0) + (r["q1"] or 0)
+            v[c] = v.get(c, 0) + (r["v1"] or 0)
             names.setdefault(c, r["name"])
-        return {"src": "file", "q": q, "names": names, "file": f}
+        return {"src": "file", "q": q, "names": names, "file": f, "cost": {c: v[c] / q[c] for c in q if q[c] > EPS and v[c] > 0}}
     if d2 >= today:
         q = {}
         for r in db.rows("SELECT code, on_hand FROM products WHERE on_hand IS NOT NULL AND on_hand<>0"):
@@ -302,7 +304,7 @@ def _kiot_stock(d2, today):
 
 def _products():
     by = {}
-    for p in db.rows("SELECT code, name, unit, category_name cat, is_active FROM products WHERE code IS NOT NULL AND code<>''"):
+    for p in db.rows("SELECT code, name, unit, category_name cat, is_active, cost FROM products WHERE code IS NOT NULL AND code<>''"):
         c = _up(p["code"])
         if c not in by or (p["is_active"] and not by[c]["is_active"]):
             by[c] = p
@@ -346,7 +348,8 @@ def _compute(fid):
     maps = {r["misa_code"]: r for r in db.rows("SELECT * FROM vat_map")}
     st = _kiot_stock(d2, today)
     kq, names = (st["q"], st["names"]) if st else ({}, {})
-    sold = _sold(d1, d2)
+    sold, amt = _sold(d1, d2)
+    fcost = (st or {}).get("cost") or {}
     c = cfg()
     skip_cats, skip_codes = {_na(x) for x in c["skip_cats"]}, {_up(x) for x in c["skip_codes"]}
     R, unmatched, ignored = {}, [], []
@@ -389,6 +392,8 @@ def _compute(fid):
     rows = []
     for kc, r in R.items():
         K1, ks = (kq.get(kc, 0.0) if st else None), sold.get(kc, 0.0)
+        p = P.get(kc) or {}
+        r.update(amt=amt.get(kc, 0.0), cost=p.get("cost") or fcost.get(kc))       # doanh thu ròng trong kỳ, giá vốn đơn vị (xem theo tiền)
         M1, mo, in_m = r["m_q1"], r["m_qo"], bool(r["misa"])
         sk, smo = max(ks, 0), max(mo, 0)
         r.update(k1=K1, ks=ks, s_vat=min(sk, smo))
@@ -424,7 +429,7 @@ def _compute(fid):
                                "set": bool(m["factor"]), "how": None, "q1": m["q1"], "qo": m["qo"], "note": m["note"]}],
                      "m_q0": m["q0"] or 0, "m_qi": m["qi"] or 0, "m_qo": m["qo"] or 0, "m_q1": m["q1"] or 0, "m_v1": m["v1"] or 0,
                      "k1": None, "ks": 0.0, "s_vat": 0.0, "s_novat": 0.0, "s_extra": 0.0, "t_vat": None, "t_novat": None, "t_extra": None,
-                     "grp": "unmatched", "flags": [], "unit_hint": None})
+                     "grp": "unmatched", "flags": [], "unit_hint": None, "amt": 0.0, "cost": None})
     stock = {"src": st["src"], "at": st.get("at") or (st.get("file") or {}).get("at"),
              "file": {k: st["file"][k] for k in ("id", "d1", "d2", "name", "at", "by_name")} if st.get("file") else None} if st else None
     return {"file": {k: f[k] for k in ("id", "d1", "d2", "name", "n", "at", "by_name")}, "warn": json.loads(f["warn"] or "[]"),

@@ -216,14 +216,15 @@ def test_ghep_tay_quy_doi_bo_qua(ready):
 
 def test_nghi_lech_don_vi_va_goi_y(client):
     with db.cursor() as con:
-        con.execute("INSERT INTO products(id,code,name,on_hand,is_active) VALUES(1,'SP201','Mặt nạ G Hộp',10,1)")
+        con.execute("INSERT INTO products(id,code,name,on_hand,is_active,cost) VALUES(1,'SP201','Mặt nạ G Hộp',10,1,50000)")
         con.execute("INSERT INTO invoices(id,code,purchase_date,status) VALUES(1,'HD1','2026-12-02 10:00:00',1)")
-        con.execute("INSERT INTO invoice_details(invoice_id,line,product_code,quantity) VALUES(1,0,'SP201',20)")
+        con.execute("INSERT INTO invoice_details(invoice_id,line,product_code,quantity,sub_total) VALUES(1,0,'SP201',20,2000000)")
     fid = vat.save_file("misa", "a.xlsx", {"d1": D1, "d2": D2, "warn": [], "rows": [
         {"code": "SP201", "name": "Mặt nạ G", "unit": "Hộp", "q0": 200, "v0": 0, "qi": 0, "vi": 0, "qo": 100, "vo": 0, "q1": 100, "v1": 0}]},
         {"username": "admin"})
     r = rows_by(vat.compute(fid))["SP201"]
     assert "unit" in r["flags"] and r["unit_hint"] == 5                            # MISA xuất 100 = 5 × 20 bán KiotViet
+    assert (r["amt"], r["cost"]) == (2000000, 50000)                              # doanh thu kỳ, giá vốn đơn vị — trang xem theo tiền
 
 
 def test_quyen_xem_va_sua(client, monkeypatch):

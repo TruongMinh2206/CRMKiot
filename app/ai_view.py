@@ -77,7 +77,7 @@ VIEWS = {
                       "(VAT trên sổ, kho không có), codes_stock / codes_vat = số mã còn tồn / còn VAT; groups = số mã theo nhóm (both còn cả hai, "
                       "kiot_novat Kiot còn – MISA hết VAT, kiot_only không có trên MISA, misa_only MISA còn – Kiot hết, none hết cả hai, unmatched mã "
                       "MISA chưa ghép); labels = theo nhãn tên KiotViet (XVAT = bắt buộc xuất VAT / (VAT) / không ghi) so với thực tế MISA; flags xvat_novat = hàng XVAT bán không VAT; rows = từng mã (k1 tồn Kiot, "
-                      "ks bán Kiot, m_q1 / m_qo tồn / xuất MISA đã quy đổi, misa = các mã MISA ghép vào, flags); trend = tỉ lệ có VAT từng kỳ; "
+                      "ks bán Kiot, amt doanh thu, cost giá vốn đơn vị, m_q1 / m_qo tồn / xuất MISA đã quy đổi, misa = các mã MISA ghép vào, flags); trend = tỉ lệ có VAT từng kỳ; "
                       "concl = kết luận nhanh", ["file"]),
     "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Trang Khách mục tiêu: top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
     "gia_rieng": ("/api/prices", "Giá riêng: bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP…) và khách giá riêng (custom: khách live / sỉ "
