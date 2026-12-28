@@ -1687,6 +1687,284 @@ def test_ten_the_dai_dau_phay_ky_tu_dieu_khien_luu_duoc(eng, client, clock):
         assert ad.post("/api/zalo/setup", json={"cfg": {"skip_labels": bad}}).status_code == 400
 
 
+# ---------------------------------------------------------------------------
+# Nick Zalo › Chọn nhóm (zl_group_pick): nhóm đã chọn = nhóm khách theo dõi trả lời + chỉ nhóm đó hiện ở Tin nhắn
+# ---------------------------------------------------------------------------
+def test_chon_nhom_uu_tien_hon_the_noi_bo_van_thang():
+    """Nick có chọn nhóm: nhóm khách CHỈ là nhóm đã chọn (thẻ nhóm khách của nick đó hết tác dụng), thẻ nội bộ vẫn thắng; nick chưa chọn theo thẻ.
+    Nhóm cộng đồng (is_comm) vẫn theo thẻ — số Nhóm cộng đồng Zalo không đổi khi chọn / bỏ chọn nhóm."""
+    rows = [{"account_id": "a", "name": "NHÓM KHÁCH", "threads": '["66", "u1"]', "groups": '["66"]'},
+            {"account_id": "a", "name": "Nội Bộ", "threads": ["55"]},
+            {"account_id": "b", "name": "NHÓM KHÁCH", "threads": ["88"], "groups": ["88"]}]
+    c = zalo._clean_cfg({"skip_labels": ["Nội Bộ"]})
+    T0 = zalo.track_map(rows, c)
+    T = zalo.track_map(rows, c, picks={"a": {"55", "g77", "99"}, "z": set()})
+    assert T0["cust_g"] == {("a", "66"), ("b", "88")} and T0["picked"] == set()
+    assert {k for k in T["cust"] if k[0] == "a"} == {("a", "g77"), ("a", "77"), ("a", "99")}      # 55 gắn thẻ nội bộ: không theo dõi; 66 theo thẻ: bỏ
+    assert T["cust_g"] == {("a", "g77"), ("a", "77"), ("a", "99"), ("b", "88")} and T["picked"] == {"a"}   # nick b chưa chọn: theo thẻ
+    assert T["cust_l"] == T0["cust"] and T["excl"] == T0["excl"]
+    for t in ("66", "77", "99", "55", "123"):
+        assert zalo.is_comm(T, "a", t) == zalo.is_comm(T0, "a", t)                                  # nhóm cộng đồng không phụ thuộc chọn nhóm
+    assert zalo.picked({"123"}, "g123") and zalo.picked({"g123"}, "123") and zalo.picked({"x-1"}, "x-1")
+    assert not zalo.picked({"123"}, "") and not zalo.picked(set(), "123") and not zalo.picked({"123"}, "1234")
+
+
+def _pick_setup(eng):
+    eng.groups["acc-a"] = [{"groupId": "uid-gk", "name": "Nhóm Khách Lan", "membersCount": 12},
+                           {"groupId": "uid-go", "name": "Đại lý Minh", "membersCount": 5},
+                           {"groupId": "uid-gc", "name": "Cộng đồng Mỹ phẩm", "membersCount": 900},
+                           {"groupId": "uid-gn", "name": "Nội bộ Team T", "membersCount": 4},
+                           {"groupId": "bad id!", "name": "Mã lạ"}, {"groupId": "uid-gk", "name": "trùng"}]
+    eng.labels["acc-a"] = [{"labelId": 31, "name": LB_KH, "color": "#43A047", "emoji": "", "threads": ["uid-gk"]},
+                           {"labelId": 32, "name": LB_CD, "color": "#E53935", "emoji": "", "threads": ["uid-gc"]},
+                           {"labelId": 33, "name": LB_NB, "color": "#1E88E5", "emoji": "", "threads": ["uid-gn"]}]
+    db.set_meta("zl_cfg", json.dumps({"skip_labels": [LB_NB]}))
+
+
+def _ids_set(d):
+    return {c["id"] for c in d["convs"]}
+
+
+def test_chon_nhom_luu_quyen_va_kiem_tra(eng, client, clock, monkeypatch):
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    _pick_setup(eng)
+    add_user("bgd.a", role="bgd", dept="BGD", display_name="BGĐ A")
+    zalo.pull()                                                                                  # lưu thẻ của nick
+    for who in ("sale.a", "lead.t", "ketoan", "mkt.a"):                                         # quyền như ghép nick: quản trị / quản lý dữ liệu
+        cl = login(client, who)
+        assert cl.get("/api/zalo/group-pick?account=acc-a").status_code == 403
+        assert cl.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "uid-go"}]}).status_code == 403
+    assert not db.rows("SELECT * FROM zl_group_pick")
+    ad = login(client, "admin", "admin-test")
+    eng.calls.clear()
+    r = ad.get("/api/zalo/group-pick?account=acc-a&refresh=1")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [c[2].get("refresh") for c in eng.calls if c[1] == "/groups"] == ["1"]               # ↻ Lấy danh sách nhóm: máy Zalo hỏi lại Zalo
+    assert [g["id"] for g in d["groups"]] == ["uid-gc", "uid-go", "uid-gk", "uid-gn"]            # theo tên (không dấu), bỏ mã lạ / trùng
+    G = {g["id"]: g for g in d["groups"]}
+    assert G["uid-gk"] == {"id": "uid-gk", "name": "Nhóm Khách Lan", "members": 12, "gone": False, "picked": False, "skip": False, "cust": True,
+                           "labels": [{"name": LB_KH, "color": "#43A047"}], "others": []}
+    assert (G["uid-gn"]["skip"], G["uid-gn"]["cust"], G["uid-gc"]["cust"], G["uid-go"]["labels"]) == (True, False, False, [])
+    assert d["picked"] == 0 and d["account"] == {"id": "acc-a", "name": "Zalo A", "sale": "Sale A"} and "KHÁCH" in d["cust_rule"]
+    assert ad.get("/api/zalo/group-pick?account=khong-co").status_code == 404
+    # kiểm tra dữ liệu gửi lên
+    for bad in ({"account_id": "acc-a", "groups": "uid-go"}, {"account_id": "acc-a", "groups": [{"id": "a b"}]},
+                {"account_id": "acc-a", "groups": [{"id": True}]}, {"account_id": "acc-a", "groups": [{"id": "x" * 65}]},
+                {"account_id": "acc-a", "groups": ["uid-go"]}, {"account_id": "acc-a", "groups": [{"id": "uid-go", "name": 5}]}):
+        assert ad.post("/api/zalo/group-pick", json=bad).status_code == 400, bad
+    assert ad.post("/api/zalo/group-pick", json={"account_id": "acc-khong", "groups": []}).status_code == 404
+    monkeypatch.setattr(zalo, "MAX_PICK", 2)
+    assert ad.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": f"g{i}"} for i in range(3)]}).status_code == 400
+    assert not db.rows("SELECT * FROM zl_group_pick")
+    r = ad.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "uid-gk", "name": "Nhóm\x01 Khách  Lan"},
+                                                                               {"id": "uid-go", "name": "Đại lý Minh"}, {"id": "uid-gk"}]})
+    assert r.status_code == 200 and r.json() == {"ok": True, "picked": 2, "added": 2, "removed": 0, "applied": True, "shared": 0, "moved": 0,
+                                                 "moved_from": []}
+    assert {x["group_id"]: (x["name"], x["picked_by"]) for x in db.rows("SELECT * FROM zl_group_pick")} == {
+        "uid-gk": ("Nhóm Khách Lan", "admin"), "uid-go": ("Đại lý Minh", "admin")}
+    bg = login(client, "bgd.a")                                                                  # BGĐ (quyền quản lý dữ liệu) chọn được
+    r = bg.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "uid-go", "name": "Đại lý Minh"},
+                                                                               {"id": "uid-gn", "name": "Nội bộ Team T"}]})
+    assert r.json() == {"ok": True, "picked": 2, "added": 1, "removed": 1, "applied": True, "shared": 0, "moved": 0, "moved_from": []}
+    assert {x["group_id"]: x["picked_by"] for x in db.rows("SELECT * FROM zl_group_pick")} == {"uid-go": "admin", "uid-gn": "bgd.a"}   # giữ người chọn
+    acc = {a["account_id"]: a for a in bg.get("/api/zalo/setup").json()["accounts"]}
+    assert (acc["acc-a"]["picks"], acc["acc-b"]["picks"]) == (2, 0)
+    # nhóm đã chọn mà máy Zalo không còn trả về (rời nhóm) / máy Zalo lỗi: vẫn hiện để lưu lại không mất
+    eng.groups["acc-a"] = [g for g in eng.groups["acc-a"] if g["groupId"] != "uid-gn"]
+    G = {g["id"]: g for g in bg.get("/api/zalo/group-pick?account=acc-a").json()["groups"]}
+    assert (G["uid-gn"]["gone"], G["uid-gn"]["picked"], G["uid-gn"]["name"], G["uid-gn"]["skip"]) == (True, True, "Nội bộ Team T", True)
+    eng.read = "khoa-khac-" + "x" * 20
+    d = bg.get("/api/zalo/group-pick?account=acc-a").json()
+    assert d["error"] and sorted(g["id"] for g in d["groups"]) == ["uid-gn", "uid-go"] and all(g["gone"] and g["picked"] for g in d["groups"])
+    eng.read = READ
+    assert "zl_group_pick" in backup.TABLES
+    from app import kpi_total
+    assert kpi_total._zl_cfg()["group_pick"] == {"acc-a": 2}                                   # bản chốt KPI ghi số nhóm đã chọn
+    assert login(client, "admin", "admin-test").get("/api/zalo").json()["pick_nicks"] == 1
+
+
+def test_chon_nhom_theo_doi_hien_tin_va_doc_bu(eng, client, clock):
+    """Nick có chọn nhóm: chỉ nhóm đã chọn vào fullGroupIds, có lượt khách, hiện ở Tin nhắn (mọi vai trò; mở tin nhóm khác → 404); nhóm mới chọn
+    đọc bù tin từ đầu ngày; tin thành viên nhóm không chọn không lưu; bỏ chọn → lượt ngày chưa chốt tính lại, lượt còn lại đánh dấu "-" (tháng
+    đã chốt KPI giữ nguyên); bỏ chọn hết → theo thẻ như cũ. Số Nhóm cộng đồng Zalo (to-do) không đổi."""
+    clock.set(datetime(2027, 1, 5, 8, 0))
+    _pick_setup(eng)
+    eng.labels["acc-b"] = [{"labelId": 41, "name": "NHÓM KHÁCH", "color": "", "emoji": "", "threads": ["uid-gb"]}]
+    G = {"thread": "group"}
+    eng.msg("k1", "acc-a", "gk", "contact", "2027-01-05T09:00", uid="kh-1", **G)               # nhóm gắn thẻ nhóm khách
+    eng.msg("k2", "acc-a", "gk", "self", "2027-01-05T09:10", **G)
+    eng.msg("o1", "acc-a", "go", "contact", "2027-01-05T09:00", uid="kh-8", **G)               # nhóm chưa gắn thẻ
+    eng.msg("o2", "acc-a", "go", "self", "2027-01-05T11:00", **G)
+    eng.msg("c1", "acc-a", "gc", "contact", "2027-01-05T09:00", uid="kh-9", **G)               # nhóm cộng đồng: sale đăng
+    eng.msg("c2", "acc-a", "gc", "self", "2027-01-05T09:30", **G)
+    eng.msg("n1", "acc-a", "gn", "contact", "2027-01-05T09:00", uid="kh-7", **G)               # nhóm nội bộ
+    eng.msg("n2", "acc-a", "gn", "self", "2027-01-05T09:05", **G)
+    eng.msg("u1", "acc-a", "cu", "contact", "2027-01-05T09:00")                                # chat 1-1
+    eng.msg("u2", "acc-a", "cu", "self", "2027-01-05T09:10")
+    eng.msg("b1", "acc-b", "gb", "contact", "2027-01-05T09:00", uid="kh-2", **G)               # nick B: nhóm khách theo thẻ
+    eng.msg("b2", "acc-b", "gb", "self", "2027-01-05T09:20", **G)
+    eng.msg("b3", "acc-b", "gx", "self", "2027-01-05T10:00", **G)                              # nick B (chưa có thẻ cộng đồng): nhóm cộng đồng
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    zalo.pull()
+
+    def cg():
+        dd = {r["account_id"]: r["cgroups"] for r in db.rows("SELECT * FROM zl_daily WHERE d='2027-01-05'")}
+        return dd["acc-a"], dd["acc-b"], _checks("Sale A")["zl_group"]["value"], _checks("Sale B")["zl_group"]["value"]
+
+    def turns():
+        return {(r["conv_id"], r["state"], r["skip_label"] or "") for r in db.rows("SELECT * FROM zl_turns WHERE thread='group'")}
+    assert [c[2]["fullGroupIds"] for c in eng.calls if c[1] == "/messages" and "accountId" not in c[2]] == ["uid-gb,uid-gk"]
+    assert turns() == {("gk", "ontime", ""), ("gb", "ontime", "")} and cg() == (1, 1, 1.0, 1.0)
+    with db.cursor() as con:                                                                    # lượt cũ của nhóm gk: ngày đã chốt tháng này / tháng đã chốt KPI
+        con.execute("INSERT INTO zl_turns(account_id,conv_id,in_id,sale,d,in_at,out_at,state,thread) VALUES('acc-a','gk','old1','Sale A','2027-01-02',"
+                    "'2027-01-02T09:00:00','2027-01-02T10:00:00','slow','group'),"
+                    "('acc-a','gk','old0','Sale A','2026-12-20','2026-12-20T09:00:00','2026-12-20T10:00:00','slow','group')")
+        con.execute("INSERT INTO kpi_close(ym) VALUES('2026-12')")
+    # quản lý chọn go + gn cho nick A (gk không chọn — dù gắn thẻ nhóm khách); nick B chọn gx
+    ad = login(client, "admin", "admin-test")
+    assert ad.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "uid-go", "name": "Đại lý Minh"},
+                                                                                   {"id": "uid-gn", "name": "Nội bộ Team T"}]}).json()["applied"]
+    assert ad.post("/api/zalo/group-pick", json={"account_id": "acc-b", "groups": [{"id": "uid-gx", "name": "Nhóm X"}]}).status_code == 200
+    assert {(r["in_id"], r["skip_label"]) for r in db.rows("SELECT * FROM zl_turns WHERE conv_id='gk'")} == {("old1", "-"), ("old0", "")}
+    assert ("gb", "ontime", "") not in turns() and cg() == (1, 1, 1.0, 1.0)                     # gb bỏ (nick B chọn gx); nhóm cộng đồng không đổi
+    # Tin nhắn: chỉ nhóm đã chọn hiện, với mọi người xem
+    for who in ("sale.a", "lead.t", "admin"):
+        cl = login(client, who, "admin-test" if who == "admin" else "secret123")
+        r = cl.get("/api/zalo/convs?account=acc-a&kind=group&fresh=1").json()
+        assert _ids_set(r) == {"go", "gn"} and r["pick"] == 2 and r["kinds"]["group"]["n"] == 2, who
+        assert {c["id"]: c["role"] for c in r["convs"]} == {"go": "cust", "gn": "skip"}
+        r = cl.get("/api/zalo/convs?account=acc-a&kind=all").json()
+        assert _ids_set(r) == {"go", "gn", "cu"} and r["kinds"]["all"]["n"] == 3
+        assert cl.get("/api/zalo/convs/gk/messages").status_code == 404 and cl.get("/api/zalo/convs/gc/messages").status_code == 404
+        assert cl.get("/api/zalo/convs/cu/messages").status_code == 200
+    assert login(client, "sale.b").get("/api/zalo/convs?account=acc-b&kind=group").json()["pick"] == 1
+    # lượt lấy số kế tiếp: fullGroupIds = nhóm đã chọn (gn nội bộ: bỏ), đọc bù go từ đầu ngày; tin thành viên nhóm không chọn không lưu
+    eng.msg("k3", "acc-a", "gk", "contact", "2027-01-05T15:01", uid="kh-1", **G)
+    eng.msg("k4", "acc-a", "gk", "self", "2027-01-05T15:02", **G)
+    eng.calls.clear()
+    clock.set(datetime(2027, 1, 5, 15, 5))
+    zalo.pull()
+    mc = [c[2] for c in eng.calls if c[1] == "/messages"]
+    assert [c["fullGroupIds"] for c in mc if "accountId" not in c] == ["uid-go,uid-gx"]
+    bf = {c["accountId"]: c for c in mc if c.get("accountId")}
+    assert (bf["acc-a"]["fullGroupIds"], bf["acc-a"]["threadType"], bf["acc-a"]["from"]) == ("uid-go", "group", U("2027-01-05T00:00")[:19] + ".000Z")
+    assert bf["acc-b"]["fullGroupIds"] == "uid-gx"
+    assert db.one("SELECT 1 x FROM zl_msgs WHERE id='o1'") and db.one("SELECT 1 x FROM zl_msgs WHERE id='k4'")
+    assert not db.one("SELECT 1 x FROM zl_msgs WHERE id='k3'")                                  # thành viên nhóm không chọn: không lưu
+    assert json.loads(db.one("SELECT grp_track FROM zl_accounts WHERE account_id='acc-a'")["grp_track"]) == ["uid-go"]
+    assert db.one("SELECT state, wmin FROM zl_turns WHERE conv_id='go'") == {"state": "slow", "wmin": 120}
+    assert not db.one("SELECT 1 x FROM zl_turns WHERE conv_id='gn'") and cg() == (1, 1, 1.0, 1.0)
+    assert zalo.reply_days(["Sale A"], ["2027-01-05"]) == {("Sale A", "2027-01-05"): (1, 2)}      # cu + go (gk không còn theo dõi)
+    # bỏ chọn hết: nick A quay về theo thẻ — gk theo dõi lại, go thôi; các nhóm hiện lại
+    r = login(client, "admin", "admin-test").post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": []})
+    assert r.json() == {"ok": True, "picked": 0, "added": 0, "removed": 2, "applied": True, "shared": 0, "moved": 0, "moved_from": []}
+    assert ("go", "slow", "") not in turns() and ("gk", "ontime", "") in turns()
+    assert {(r["in_id"], r["skip_label"]) for r in db.rows("SELECT * FROM zl_turns WHERE conv_id='gk' AND in_id LIKE 'old%'")} == {
+        ("old1", ""), ("old0", "")}
+    r = login(client, "sale.a").get("/api/zalo/convs?account=acc-a&kind=group").json()
+    assert _ids_set(r) == {"gk", "go", "gc", "gn"} and r["pick"] == 0 and cg() == (1, 1, 1.0, 1.0)
+    assert login(client, "sale.a").get("/api/zalo/convs/gk/messages").status_code == 200
+
+
+def test_chon_nhom_tinh_cho_sale_nick_khac_khong_tinh_theo_the():
+    """Nhóm đã chọn cho một nick = nhóm tính cho sale đó: nick khác chưa chọn nhóm nào thôi tính nhóm đó theo thẻ (kể cả khi gắn thẻ nhóm khách,
+    cả dạng g<id>); nhóm khác của nick đó vẫn theo thẻ; chọn cho hai nick thì mỗi nick tính riêng; thẻ nội bộ vẫn thắng; nhóm cộng đồng không đổi."""
+    rows = [{"account_id": "a", "name": "NHÓM KHÁCH", "threads": ["G", "g123", "u1"], "groups": ["G", "123"]},
+            {"account_id": "b", "name": "NHÓM KHÁCH", "threads": ["G", "H"], "groups": ["G", "H"]},
+            {"account_id": "c", "name": "Nội Bộ", "threads": ["G"]}]
+    c = zalo._clean_cfg({"skip_labels": ["Nội Bộ"]})
+    T0 = zalo.track_map(rows, c)
+    assert T0["cust_g"] == {("a", "G"), ("a", "123"), ("b", "G"), ("b", "H")}
+    T = zalo.track_map(rows, c, picks={"b": {"G"}})
+    assert T["cust_g"] == {("a", "123"), ("b", "G")}                                        # A thôi tính G; B chỉ nhóm đã chọn (H bỏ)
+    assert ("a", "u1") in T["cust"] and ("a", "G") not in T["cust"] and T["picked"] == {"b"}
+    T2 = zalo.track_map(rows, c, picks={"b": {"G"}, "a": {"G"}})
+    assert T2["cust_g"] == {("a", "G"), ("b", "G")}                                           # chọn cho cả hai: mỗi nick tính riêng
+    T3 = zalo.track_map(rows, c, picks={"b": {"123"}})
+    assert not {("a", "g123"), ("a", "123")} & T3["cust"] and ("a", "G") in T3["cust_g"] and T3["cust_g"] >= {("b", "123")}
+    T4 = zalo.track_map(rows, c, picks={"c": {"G"}})                                          # chọn cho nick gắn thẻ nội bộ: không tính cho ai
+    assert not {k for k in T4["cust"] if k[1] == "G"}
+    for t in ("G", "H", "123", "g123", "X"):
+        for n in ("a", "b", "c"):
+            assert zalo.is_comm(T, n, t) == zalo.is_comm(T0, n, t) == zalo.is_comm(T4, n, t)   # Nhóm cộng đồng Zalo không đổi
+    assert zalo.owners({"a": {"1"}, "b": {"g1"}, "c": set(), "d": {"2"}}, "1", "a") == ["b"]
+    assert zalo.who({"sale": "Sale B", "name": "Zalo B"}) == "Sale B" and zalo.who({"sale": "", "name": "Zalo B"}) == "Zalo B"
+
+
+def test_chon_nhom_nhom_chung_hai_sale_chi_tinh_cho_sale_duoc_chon(eng, client, clock):
+    """Sale A ở trong nhóm của sale B: nhóm chọn cho B thì A không có lượt khách ở nhóm đó (A gắn thẻ nhóm khách cũng vậy), tin thành viên
+    không lưu cho A; B đọc bù nhóm, lượt của B đóng khi A trả lời (công ty đã trả lời); Trả lời chậm / % đúng hạn của từng sale chỉ gồm nhóm tính
+    cho sale đó; Tin nhắn của A hiện nhóm đó "tính cho Sale B". Chọn thêm cho A: mỗi sale tính lượt riêng."""
+    clock.set(datetime(2027, 1, 5, 8, 0))
+    eng.labels["acc-a"] = [{"labelId": 31, "name": LB_KH, "color": "#43A047", "emoji": "", "threads": ["uid-gg", "uid-gh"]}]
+    eng.groups["acc-a"] = [{"groupId": "uid-gg", "name": "Nhóm chung Lan", "membersCount": 8}, {"groupId": "uid-gh", "name": "Nhóm riêng A", "membersCount": 3}]
+    eng.groups["acc-b"] = [{"groupId": "uid-gg", "name": "Nhóm chung Lan", "membersCount": 8}]
+    GG, GH = {"thread": "group", "ext": "uid-gg"}, {"thread": "group", "ext": "uid-gh"}
+    eng.msg("a1", "acc-a", "ga", "contact", "2027-01-05T09:00", uid="kh-1", **GG)             # khách hỏi trong nhóm chung (nick A thấy)…
+    eng.msg("b1", "acc-b", "gb", "contact", "2027-01-05T09:00", uid="kh-1", **GG)             # …nick B cũng thấy
+    eng.msg("a2", "acc-a", "ga", "self", "2027-01-05T09:20", **GG)                             # sale A trả lời giúp
+    eng.msg("b2", "acc-b", "gb", "contact", "2027-01-05T09:20", uid="uid-acc-a", **GG)
+    eng.msg("a3", "acc-a", "ga", "contact", "2027-01-05T10:00", uid="kh-2", **GG)             # khách khác hỏi, không ai trả lời
+    eng.msg("b3", "acc-b", "gb", "contact", "2027-01-05T10:00", uid="kh-2", **GG)
+    eng.msg("h1", "acc-a", "gh", "contact", "2027-01-05T11:00", uid="kh-5", **GH)             # nhóm riêng của A (theo thẻ)
+    eng.msg("h2", "acc-a", "gh", "self", "2027-01-05T11:10", **GH)
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    zalo.pull()
+
+    def turns(aid):
+        return sorted((r["conv_id"], r["in_at"][11:16], r["state"], (r["out_at"] or "")[11:16])
+                      for r in db.rows("SELECT * FROM zl_turns WHERE account_id=? AND COALESCE(skip_label,'')=''", (aid,)))
+
+    def cg():
+        return {r["account_id"]: r["cgroups"] for r in db.rows("SELECT account_id, cgroups FROM zl_daily WHERE d='2027-01-05'")}
+    assert turns("acc-a") == [("ga", "09:00", "ontime", "09:20"), ("ga", "10:00", "slow", ""), ("gh", "11:00", "ontime", "11:10")]
+    assert turns("acc-b") == [] and not db.one("SELECT 1 x FROM zl_msgs WHERE id='b1'")      # B chưa tính nhóm nào: tin thành viên không lưu
+    cg0 = cg()
+    ad = login(client, "admin", "admin-test")
+    G = {g["id"]: g for g in ad.get("/api/zalo/group-pick?account=acc-b").json()["groups"]}
+    assert G["uid-gg"]["others"] == [{"nick": "Zalo A", "sale": "Sale A", "by": "label"}] and not G["uid-gg"]["cust"]
+    # quản lý chọn nhóm chung cho sale B
+    r = ad.post("/api/zalo/group-pick", json={"account_id": "acc-b", "groups": [{"id": "uid-gg", "name": "Nhóm chung Lan"}]}).json()
+    assert (r["applied"], r["shared"], r["moved"], r["moved_from"]) == (True, 0, 1, ["Sale A"])
+    assert turns("acc-a") == [("gh", "11:00", "ontime", "11:10")]                             # A không còn lượt ở nhóm chung (ngày chưa chốt)
+    G = {g["id"]: g for g in ad.get("/api/zalo/group-pick?account=acc-a").json()["groups"]}
+    assert G["uid-gg"]["others"] == [{"nick": "Zalo B", "sale": "Sale B", "by": "pick"}] and G["uid-gg"]["cust"] and G["uid-gh"]["others"] == []
+    # Tin nhắn của A (chưa chọn nhóm): nhóm chung hiện "tính cho Sale B", nhóm riêng vẫn theo dõi trả lời
+    for who in ("sale.a", "admin"):
+        d = login(client, who, "admin-test" if who == "admin" else "secret123").get("/api/zalo/convs?account=acc-a&kind=group&fresh=1").json()
+        assert {c["id"]: (c["role"], c.get("for")) for c in d["convs"]} == {"ga": ("other", "Sale B"), "gh": ("cust", None)} and d["other"] == 1
+        assert d["pick"] == 0
+    # lượt lấy số kế tiếp: B đọc bù nhóm chung; lượt của B đóng khi sale A trả lời; tin thành viên mới chỉ lưu cho B
+    eng.msg("a4", "acc-a", "ga", "contact", "2027-01-05T15:01", uid="kh-3", **GG)
+    eng.msg("b4", "acc-b", "gb", "contact", "2027-01-05T15:01", uid="kh-3", **GG)
+    eng.calls.clear()
+    clock.set(datetime(2027, 1, 5, 15, 5))
+    zalo.pull()
+    mc = [c[2] for c in eng.calls if c[1] == "/messages"]
+    assert [c["fullGroupIds"] for c in mc if "accountId" not in c] == ["uid-gg,uid-gh"]
+    assert [(c["accountId"], c["fullGroupIds"]) for c in mc if c.get("accountId")] == [("acc-b", "uid-gg")]
+    assert db.one("SELECT 1 x FROM zl_msgs WHERE id='b4'") and not db.one("SELECT 1 x FROM zl_msgs WHERE id='a4'")
+    assert turns("acc-b") == [("gb", "09:00", "ontime", "09:20"), ("gb", "10:00", "slow", "")]   # 15:01: khách nhắn tiếp, cùng lượt
+    assert turns("acc-a") == [("gh", "11:00", "ontime", "11:10")]
+    assert zalo.reply_days(["Sale A", "Sale B"], ["2027-01-05"]) == {("Sale A", "2027-01-05"): (1, 1), ("Sale B", "2027-01-05"): (1, 2)}
+    late = ad.get("/api/zalo/turns?from=2027-01-05&to=2027-01-05&state=late&_=1").json()["turns"]
+    assert [(t["sale"], t["conv_id"], t["in_at"][11:16]) for t in late] == [("Sale B", "gb", "10:00")]   # A không bị tính chậm ở nhóm của B
+    ov = {x["sale"]: x for x in ad.get("/api/zalo?from=2027-01-05&to=2027-01-05").json()["rows"]}
+    assert (ov["Sale A"]["pct"], ov["Sale A"]["slow"], ov["Sale B"]["pct"], ov["Sale B"]["slow"]) == (100.0, 0, 50.0, 1)
+    assert cg() == cg0                                                                          # Nhóm cộng đồng Zalo không đổi
+    # chọn nhóm chung cho cả sale A: mỗi sale tính lượt riêng (A đọc bù lại nhóm chung)
+    r = ad.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "uid-gg"}, {"id": "uid-gh"}]}).json()
+    assert (r["shared"], r["moved"], r["added"]) == (1, 0, 2)
+    clock.set(datetime(2027, 1, 5, 15, 10))
+    zalo.pull()
+    assert turns("acc-a") == [("ga", "09:00", "ontime", "09:20"), ("ga", "10:00", "slow", ""), ("gh", "11:00", "ontime", "11:10")]
+    assert len(turns("acc-b")) == 2 and cg() == cg0
+    assert db.one("SELECT 1 x FROM zl_msgs WHERE id='a4'")                                       # A đọc bù lại nhóm chung
+    d = login(client, "sale.a").get("/api/zalo/convs?account=acc-a&kind=group").json()
+    assert {c["id"]: c["role"] for c in d["convs"]} == {"ga": "cust", "gh": "cust"} and d["other"] == 0
+
+
 NODE = pytest.mark.skipif(not shutil.which("node"), reason="Máy chưa cài Node.js")
 
 
@@ -1737,3 +2015,15 @@ def test_giao_dien_tin_nhan_co_bo_loc_va_the():
                                           for m in re.finditer(r"localStorage\.(get|set)Item", code))   # mọi lần đọc / ghi bộ nhớ trình duyệt bọc try
     assert "['user','Khách (chat riêng)']" in code and "'/zalo/labels?refresh=1&account='" in code and "skip_labels:" in code
     assert "zsColor(x.color)" in code and "/^#[0-9a-f]{3,8}$/i" in code                         # màu thẻ chỉ nhận mã hex
+
+
+def test_giao_dien_chon_nhom():
+    a = SRC.index("// Zalo sale (app/zalo.py)")
+    code = SRC[a:SRC.index("// Đào tạo (app/training.py)", a)]
+    for s in ("'/zalo/group-pick?account='", "'/zalo/group-pick',{method:'POST'", "Chọn theo thẻ KHÁCH", "↻ Lấy danh sách nhóm", "Bỏ chọn hết",
+              "nhóm đã chọn</b> cho nick này", "Nick Zalo › Chọn nhóm", "onclick=\"zsGp(${i})\"",
+              # nhóm tính cho sale: nhóm đang tính cho sale khác hiện tên sale, chọn trùng thì cảnh báo, Chọn theo thẻ KHÁCH bỏ qua nhóm đó
+              "đang tính cho ${esc(zsGpWho(o))}", "mỗi sale tính lượt riêng", "L=C.filter(g=>!g.others.length)", "c.role==='other'",
+              "tính cho ${esc(c.for||'sale khác')}", "kể cả nick này", "Chỉ nhóm đã tick"):
+        assert s in code, s
+    assert "S.d.me.mgr?'<a href=\"#\" onclick=\"zsGpGo();return false\">Nick Zalo › Chọn nhóm</a>'" in code   # chỉ quản lý thấy liên kết

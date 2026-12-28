@@ -27,7 +27,8 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "ls_shares", "ls_to_event", "ls_useful", "ls_told", "ls_trash",
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes",
           "zl_accounts", "zl_turns", "zl_daily", "zl_posts",          # Zalo sale: ghép nick (tay), lượt khách (miễn tay, KPI Trả lời KH), số ngày, lượt đăng nhóm
-          "zl_todo_groups", "zl_group_days"]                          # tab "Nhóm to-do" cũ (đã bỏ 28/12/2026): giữ dữ liệu ghép tay cũ, CRM không dùng nữa
+          "zl_group_pick",                                            # Zalo sale: nhóm quản lý chọn cho từng nick (Nick Zalo › Chọn nhóm)
+          "zl_todo_groups", "zl_group_days"]                        # tab "Nhóm to-do" cũ (đã bỏ 28/12/2026): giữ dữ liệu ghép tay cũ, CRM không dùng nữa
 
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "debt_remind", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "kpi_total_cfg", "push_vapid", "push_brief_day", "sync_minutes", "gift_sheet_id", "gift_cfg", "gift_alias", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",

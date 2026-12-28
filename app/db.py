@@ -672,6 +672,12 @@ CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT
 -- tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do) và hội thoại nội bộ không tính (zl_turns.skip_label)
 CREATE TABLE IF NOT EXISTS zl_labels (account_id TEXT, label_id TEXT, name TEXT DEFAULT '', color TEXT DEFAULT '', emoji TEXT DEFAULT '',
   threads TEXT DEFAULT '[]', groups TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
+-- zl_group_pick: nhóm Zalo quản lý chọn cho từng nick = nhóm khách TÍNH CHO SALE của nick đó (Zalo sale › Nick Zalo › Chọn nhóm; nhập tay,
+-- dùng chung cho mọi người xem). Nick có chọn thì CHỈ các nhóm này là nhóm khách theo dõi trả lời (đọc đủ tin thành viên) và chỉ các nhóm này
+-- hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ nhóm khách, trừ nhóm đã chọn cho nick khác. group_id = groupId máy Zalo
+-- (= externalThreadId của hội thoại nhóm)
+CREATE TABLE IF NOT EXISTS zl_group_pick (account_id TEXT, group_id TEXT, name TEXT DEFAULT '', picked_by TEXT DEFAULT '', picked_at TEXT DEFAULT '',
+  PRIMARY KEY(account_id, group_id));
 """
 
 
