@@ -8,6 +8,7 @@ from .main_auth import is_mgr
 
 RULES_FROM = "2027-01"   # [MẶC ĐỊNH] to-do mới, trưởng nhóm không chấm to-do, Hỗ trợ khách chỉ tính lần đã duyệt chi phí
 DEF_FROM = "2027-01"     # Doanh số = TỔNG Bảng doanh số, KH mới = mua lần đầu > 0đ, KH có mua = có hoá đơn > 0đ
+LEAD_TODO_FROM = "2027-01"   # [MẶC ĐỊNH] ba phần to-do trong KPI chấm điểm của trưởng nhóm sale = % To-do leader (app/todo_lead.py)
 CLOSE_FROM_DAY = 3       # [MẶC ĐỊNH] chốt tháng trước từ ngày 3 (sale còn báo to-do ngày cuối tháng tới hết ngày 2 — todo.EDIT_DAYS)
 REMIND_TO_DAY = 5        # [MẶC ĐỊNH] nhắc từ ngày 1; sau ngày 5 ghi "quá hạn chốt"
 

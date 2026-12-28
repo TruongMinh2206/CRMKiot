@@ -404,6 +404,21 @@ CREATE TABLE IF NOT EXISTS todo_checks (
   UNIQUE(d, sale, item)
 );
 
+-- To-do leader (app/todo_lead.py): việc của trưởng nhóm sale theo 4 bước. tdl_forms = mẫu kế hoạch tháng / tuần, check-in tuần, việc riêng
+-- (data JSON, status draft | sent, submitted_at = lần nộp đầu); tdl_grades = BGĐ / quản lý chấm (đè kết quả CRM); tdl_confirms = bấm "Đã xem"
+-- báo cáo ngày (snap = số lúc bấm); tdl_reviews = buổi review 1-1 / họp team (week = thứ Hai); tdl_auto = kết quả tự chấm chốt lúc hết hạn
+-- (đặt chỉ tiêu); tdl_remind = dấu đã nhắc (mỗi mốc một lần)
+CREATE TABLE IF NOT EXISTS tdl_forms (id INTEGER PRIMARY KEY AUTOINCREMENT, leader TEXT, item TEXT, period TEXT, data TEXT,
+  status TEXT DEFAULT 'draft', submitted_at TEXT, created TEXT, updated TEXT, by TEXT, UNIQUE(leader, item, period));
+CREATE TABLE IF NOT EXISTS tdl_grades (leader TEXT, item TEXT, period TEXT, status TEXT, note TEXT, by TEXT, by_name TEXT, at TEXT,
+  PRIMARY KEY(leader, item, period));
+CREATE TABLE IF NOT EXISTS tdl_confirms (leader TEXT, d TEXT, at TEXT, note TEXT, snap TEXT, by TEXT, PRIMARY KEY(leader, d));
+CREATE TABLE IF NOT EXISTS tdl_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, leader TEXT, week TEXT, kind TEXT, sales TEXT, d TEXT,
+  content TEXT, agreed TEXT, created TEXT, by TEXT);
+CREATE INDEX IF NOT EXISTS ix_tdl_reviews ON tdl_reviews(leader, week);
+CREATE TABLE IF NOT EXISTS tdl_auto (leader TEXT, item TEXT, period TEXT, status TEXT, why TEXT, at TEXT, PRIMARY KEY(leader, item, period));
+CREATE TABLE IF NOT EXISTS tdl_remind (slot TEXT PRIMARY KEY, at TEXT);
+
 -- KPI chấm điểm: số khách đang nợ / quá hạn của từng sale chốt mỗi ngày (app/kpi_score.py)
 CREATE TABLE IF NOT EXISTS kpi_debt_daily (d TEXT, sale TEXT, owing INTEGER, overdue INTEGER, detail TEXT, at TEXT, PRIMARY KEY(d, sale));
 -- % theo ngày nhập từ sheet KPI cũ (trả lời KH / làm việc nhóm / list công việc): có thì dùng thay cho số tính từ to-do list

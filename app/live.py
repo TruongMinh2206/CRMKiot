@@ -42,13 +42,13 @@ _hooks = []
 AREA_PAGES = {
     "training": {"training"}, "dangbai": {"dangbai"}, "zalo": {"zalo"},
     "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": {"workflow"}, "ls": {"workflow"}, "lsr": {"workflow"}, "lsp": {"workflow"}, "rq": None,
-    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"}, "todo": {"tasks", "overview"},
+    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"}, "todo": {"tasks", "overview"}, "todolead": {"tasks", "kpi"},
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"}, "gifts": {"gifts"},
     "newdata": {"newdata"},
 }
-PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"),
+PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"), ("/api/todolead", "todolead"),
              ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
              ("/api/debts", "debts"), ("/api/kpi", "kpi"), ("/api/report/birthdays", "birthdays"), ("/api/birthday", "birthdays"),
              ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"), ("/api/wf", "wf"), ("/api/rq", "rq"), ("/api/pos", "pos"), ("/api/gifts", "gifts"),

@@ -15,7 +15,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from . import config, db, kpi_total, live, reports, timesheet, todo, wkgoal, work
+from . import config, db, kpi_close, kpi_total, live, reports, timesheet, todo, wkgoal, work
 from .main_auth import PAGES, allowed, can, current_user, is_admin, scope, task_cond, team_names
 
 log = logging.getLogger("dash")
@@ -66,8 +66,8 @@ RULES_PEOPLE = [
     "người chưa có việc (khác tab Toàn công ty ở Giao việc & KPI).",
     "Kinh doanh — chỉ số chính doanh số so chỉ tiêu: tháng đang chạy từ ngày 5, đạt từ 100% tiến độ thời gian là tốt, dưới 90% là xấu; "
     "tháng đã qua từ 100% là tốt, dưới 80% là xấu. KPI tổng hợp chỉ so khi tháng đã qua (tháng đang chạy là tạm tính). Nhóm KPI chấm "
-    "điểm lệch từ 5 điểm; trưởng nhóm không so phần này (to-do tự ĐẠT từ 22/12/2026). Chưa đủ số: chưa có điểm, hoặc mới có số dưới "
-    "50% trọng số.",
+    "điểm lệch từ 5 điểm; trưởng nhóm không so phần này tới hết 01/2027 (to-do tự ĐẠT từ 22/12/2026; từ 01/2027 to-do trưởng nhóm = "
+    "% To-do leader nên tháng 01 không so với tháng 12). Chưa đủ số: chưa có điểm, hoặc mới có số dưới 50% trọng số.",
 ]
 
 # ---------------------------------------------------------------------------
@@ -366,7 +366,8 @@ def sale_eval(r, p, ctx):
     g = ctx.get("grp")
     if g:
         if r.get("lead") and ctx.get("lead_auto"):
-            why.append(f"• {g}: trưởng nhóm tự ĐẠT to-do từ {_dmy(todo.LEAD_AUTO_FROM)}, không so với tháng trước")
+            why.append(f"• {g}: trưởng nhóm tính to-do theo To-do leader từ tháng này (tháng trước tự ĐẠT), không so với tháng trước"
+                       if ctx.get("lead_new") else f"• {g}: trưởng nhóm tự ĐẠT to-do từ {_dmy(todo.LEAD_AUTO_FROM)}, không so với tháng trước")
         else:
             s, txt = _pdiff(g, (r.get("groups") or {}).get(g), (p.get("groups") or {}).get(g), TH["kpi_pt"])
             if s:
@@ -839,7 +840,8 @@ def _sale_users():
 
 def _sale_ctx(W, rep):
     return {"current": W["current"], "days_passed": W["days_passed"], "time_pct": W["time_pct"], "rev_key": _rev_key(rep),
-            "grp": _grp(rep), "lead_auto": W["ym"] >= todo.LEAD_AUTO_FROM[:7]}
+            "grp": _grp(rep), "lead_auto": todo.LEAD_AUTO_FROM[:7] <= W["ym"] <= kpi_close.LEAD_TODO_FROM,     # tháng đầu To-do leader: tháng trước tự ĐẠT
+            "lead_new": W["ym"] == kpi_close.LEAD_TODO_FROM}
 
 
 def _sale_person(r, p, ctx, att):

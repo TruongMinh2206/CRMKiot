@@ -19,6 +19,8 @@ Từ tháng kpi_close.RULES_FROM (01/2027) — tháng trước đó tính đúng
 * Không tính to-do: hôm nay, ngày lễ (Bảng công), ngày sale nghỉ cả ngày theo Bảng công, trưởng nhóm sale, sale chưa xếp team.
   Ngày lễ không tính cả Công nợ; ngày nghỉ của sale vẫn tính Công nợ.
 * % tháng mỗi phần = trung bình các ngày được tính của phần đó (mỗi phần một mẫu số, trả kèm *_days).
+* Từ tháng kpi_close.LEAD_TODO_FROM (01/2027): ba phần to-do của trưởng nhóm sale (đã xếp team) = % To-do leader của tháng
+  (app/todo_lead.py: việc ĐẠT / việc đã chấm; lúc chốt tháng việc chờ duyệt tính luôn), dòng có thêm lead_todo; theo ngày vẫn "na".
 * Tháng đã chốt (kpi_close): trang đọc bản chụp, không tính lại.
 * Từ tháng zl_cfg.kpi_from (≥ 01/2027): sale có nick Zalo công ty đã ghép (zalo.py) thì "Trả lời KH" = % lượt khách nhắn được trả lời
   trong 30 phút làm việc — ngày = đúng hạn / (đúng hạn + chậm) của ngày đó, tháng = tổng lượt đúng hạn / tổng lượt cả tháng (bỏ lượt được
@@ -372,17 +374,26 @@ def _month_report_v2(sales, ym, final=False):
     have = [d for d in data_days(days, sent=True) if d.isoformat() not in hol]
     c = cfg()
     leads, in_team = todo.auto_sales(), {s["sale"] for s in todo._sales(None)}
+    lt = {}
+    if ym >= kpi_close.LEAD_TODO_FROM:                                     # trưởng nhóm sale: to-do = % To-do leader của tháng
+        from . import todo_lead
+        lt = todo_lead.month_pcts([s["sale"] for s in sales if s["sale"] in leads and s["sale"] in in_team], ym, final=final)
     rows = []
     for s in sales:
         per = D.get(s["sale"], {})
         lead = s["sale"] in leads
-        na = list(TODO_PARTS) if lead or s["sale"] not in in_team else []
+        ld = lt.get(s["sale"]) if lead and s["sale"] in in_team else None
+        na = list(TODO_PARTS) if (lead and ld is None) or s["sale"] not in in_team else []
         r = {"sale": s["sale"], "team": s["team"], "lead": lead, "na": na, "na_why": ("lead" if lead else "no_team") if na else None}
         for k, _ in PARTS:
             vals = [v[k] for v in per.values() if v.get(k) is not None]
             r[k] = round(sum(vals) / len(vals) * 100, 1) if vals else None
             r[k + "_days"] = len(vals)
-        zd = [v for v in per.values() if v.get("reply_src") == "zalo"]
+        if ld is not None:
+            for k in TODO_PARTS:                                           # cùng một % cho cả ba phần to-do; *_days = số việc đã chấm
+                r[k], r[k + "_days"] = ld["pct"], ld["n"]
+            r["lead_todo"] = {f: ld[f] for f in ("pass", "fail", "wait", "todo", "n", "pct")}
+        zd = [v for v in per.values() if v.get("reply_src") == "zalo"] if ld is None else []
         if zd:                                                              # Trả lời KH theo Zalo: tổng lượt đúng hạn / tổng lượt cả tháng
             ok, n = sum(v["reply_ok"] for v in zd), sum(v["reply_n"] for v in zd)
             r.update(reply=round(ok / n * 100, 1) if n else None, reply_days=sum(1 for v in zd if v["reply_n"]), reply_src="zalo",
@@ -399,7 +410,7 @@ def _month_report_v2(sales, ym, final=False):
             "elapsed": len([d for d in days if d.isoformat() not in hol]), "current": current, "base": len(have),
             "no_data": [d.isoformat() for d in days if d not in have and d.isoformat() not in hol],
             "since": st.isoformat() if st and st > date(y, m, 1) else None,
-            "rules": "v2", "rules_from": kpi_close.RULES_FROM, "holidays": sorted(hol), "auto_hours": c["auto_hours"],
+            "rules": "v2", "rules_from": kpi_close.RULES_FROM, "lead_from": kpi_close.LEAD_TODO_FROM, "holidays": sorted(hol), "auto_hours": c["auto_hours"],
             "auto_rule": c["auto_rule"], "today": today.isoformat() if current and not final else None, "final": bool(final)}
 
 

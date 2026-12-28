@@ -12,9 +12,9 @@
   đặt dùng kế hoạch của tháng gần nhất trước đó (chưa tháng nào đặt thì dùng trọng số mặc định, mục đếm chưa có chỉ tiêu).
   Mức trần và phần team của trưởng nhóm cũng lưu theo tháng (dòng _cap / _lead, sale = '', số ở cột weight); tháng gốc chưa có
   thì dùng cài đặt chung cũ (meta kpi_total_cfg). lead_day (meta, mọi tháng): trưởng nhóm đặt chỉ tiêu tháng này tới hết ngày đó.
-* Từ tháng kpi_close.RULES_FROM: ba phần to-do của trưởng nhóm sale / sale chưa xếp team không chấm (na) — trọng số chia lại cho
-  các mục còn lại, độ phủ vẫn 100%; Hỗ trợ khách chỉ tính lần không có chi phí / nhập từ sheet cũ / chi phí đã duyệt (đang chờ
-  duyệt: trả riêng "pending", bị từ chối / đã rút: không tính).
+* Từ tháng kpi_close.RULES_FROM: ba phần to-do của sale chưa xếp team không chấm (na) — trọng số chia lại cho các mục còn lại, độ phủ
+  vẫn 100%; trưởng nhóm sale: ba phần to-do = % To-do leader (từ kpi_close.LEAD_TODO_FROM, app/todo_lead.py); Hỗ trợ khách chỉ
+  tính lần không có chi phí / nhập từ sheet cũ / chi phí đã duyệt (đang chờ duyệt: trả riêng "pending", bị từ chối / đã rút: không tính).
 * Chốt tháng (kpi_close, /close): lưu bản chụp cả tháng — /api/kpitotal, /api/kpi, /api/kpiscore của tháng đã chốt đọc bản chụp,
   đặt chỉ tiêu / kế hoạch của tháng đó trả 409 (to-do, Hỗ trợ khách vẫn sửa được — bản chụp không đổi); mở lại phải ghi lý do
   (kpi_close_log giữ bản chụp cũ).
@@ -270,7 +270,7 @@ def report(ym, live=False, final=False):
     return {"ym": ym, "plan_ym": P["ym"], "items": items, "groups": groups, "cfg": c, "rows": rows, "teams": teams,
             "current": ym == work.now().strftime("%Y-%m"), "time_pct": kr["time_pct"], "days_passed": kr["days_passed"],
             "days_total": kr["days_total"], "unmatched": miss, "rules": kpi_close.rules(ym), "def": kpi_close.defs(ym),
-            "rules_from": kpi_close.RULES_FROM, "def_from": kpi_close.DEF_FROM, "final": bool(final), "closed": None,
+            "rules_from": kpi_close.RULES_FROM, "def_from": kpi_close.DEF_FROM, "lead_from": kpi_close.LEAD_TODO_FROM, "final": bool(final), "closed": None,
             "pending": sum(pend.values()) if v2 else 0, "unassigned_rev": kr.get("unassigned") or []}
 
 
@@ -558,6 +558,14 @@ def close_check(ym):
         add("todo_wait", "bad" if n_sent else "ok",
             f"To-do chờ soát: {n_sent} việc — tháng {mm} tính theo cách cũ: việc chưa chấm tính 0%, chấm trước khi chốt" if n_sent
             else "To-do chờ soát: 0 việc", n_sent, det)
+    # To-do leader còn chờ duyệt (KPI trưởng nhóm từ LEAD_TODO_FROM)
+    if ym >= kpi_close.LEAD_TODO_FROM:
+        from . import todo_lead
+        lw = todo_lead.waiting(ym)
+        n = sum(lw.values())
+        add("lead_wait", "warn" if n else "ok", f"To-do leader chờ duyệt: {n} việc" +
+            (" — khi chốt tính luôn: nộp đúng hạn = ĐẠT, nộp trễ = CHƯA ĐẠT; muốn khác thì duyệt trước khi chốt" if n else ""), n,
+            [f"{s}: {k} việc" for s, k in sorted(lw.items())])
     # Hỗ trợ khách chờ duyệt chi phí
     if v2:
         kn = {i[0][4:]: i[1] for i in ITEMS if i[0].startswith("pos_")}

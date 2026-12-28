@@ -7,6 +7,7 @@ zalo.ZSRC) tự điền số (app/zalo.py): từ nick Zalo công ty của sale (
 đã nhắn, Kết bạn Zalo = bạn mới; cuộc gọi Zalo là số tối thiểu) hoặc từ trang Đăng bài (bài fanpage, số tối thiểu); sale không sửa tay số
 "khoá", người chấm vẫn chấm như việc báo tay. Các việc khác (nhóm Facebook, bài sản phẩm, nhóm sỉ riêng / content / tư liệu ảnh…) sale báo tay.
 Quyền: sale xem cả team, sửa phần báo cáo của mình (trong 3 ngày gần nhất); trưởng nhóm chấm team mình; quản lý / BGĐ tất cả.
+Trưởng nhóm sale: to-do list ở đây tự ĐẠT từ LEAD_AUTO_FROM; từ 01/2027 việc của trưởng nhóm nằm ở To-do leader (app/todo_lead.py).
 """
 import json
 import re
@@ -53,6 +54,12 @@ def items():
     except ValueError:
         v = None
     return v if isinstance(v, list) and v else DEFAULT_ITEMS
+
+
+def _lead_from():
+    """Ngày đầu tháng trưởng nhóm sale chuyển sang To-do leader (app/todo_lead.py) — giao diện thay dòng "tự ĐẠT" bằng liên kết."""
+    from .kpi_close import LEAD_TODO_FROM
+    return LEAD_TODO_FROM + "-01"
 
 
 def full(u):
@@ -119,6 +126,7 @@ def day_view(d: str = None, user=Depends(current_user)):
     from . import zalo
     return {"d": day.isoformat(), "items": items(), "sales": sales, "checks": checks, "auto": sorted(auto),
             "zalo": zalo.todo_info(day.isoformat(), [s["sale"] for s in sales]), "zdefs": zalo.defs(), "zmeta": zalo.ZMETA,
+            "lead_from": _lead_from(),
             "me": {"sale": me, "full": full(user), "review": None if rv is None else sorted(rv),
                    "edit_day": can_edit_day, "edit_days": EDIT_DAYS}}
 
@@ -144,7 +152,7 @@ def month_view(ym: str = None, user=Depends(current_user)):
         for s in auto:
             for it in items():
                 agg.setdefault(s, {}).setdefault(it["k"], {"pass": 0, "fail": 0, "sent": 0})["pass"] += n
-    return {"ym": ym, "items": items(), "sales": sales, "agg": agg, "auto": sorted(auto)}
+    return {"ym": ym, "items": items(), "sales": sales, "agg": agg, "auto": sorted(auto), "lead_from": _lead_from()}
 
 
 def _check(con, day, sale, item):

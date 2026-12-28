@@ -691,7 +691,8 @@ def test_kpi_truong_nhom_khong_cham_tra_loi_zalo(eng, client, clock):
         con.execute("INSERT INTO zl_daily(d,account_id,sale,at) VALUES('2027-01-04','acc-l','Leader T','x')")
     _turns([("Leader T", "2027-01-04", "slow", 0)])
     r = {x["sale"]: x for x in login(client, "admin", "admin-test").get("/api/kpiscore?ym=2027-01").json()["rows"]}["Leader T"]
-    assert r["reply"] is None and r.get("reply_src") is None
+    # không lấy Trả lời KH theo Zalo cho trưởng nhóm; từ 01/2027 ba phần to-do của trưởng nhóm = % To-do leader (tests/test_todo_lead.py)
+    assert r.get("reply_src") is None and r["lead_todo"] and r["reply"] == r["lead_todo"]["pct"]
 
 
 # ---------------------------------------------------------------------------

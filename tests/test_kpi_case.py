@@ -219,7 +219,9 @@ EXP = {"Sale B": {"rev": (184e6, 200e6, 92.0), "new": (3, 4, 75.0), "buy": (24, 
                     "pos_store": (3, 4, 75.0), "pos_gift": (2, 2, 100.0), "pos_office": (1, 1, 100.0), "banner": (3, 3, 100.0)}}
 
 
-def test_vi_du_thang_01_2027_team_nam(client, clock):
+def test_vi_du_thang_01_2027_team_nam(client, clock, monkeypatch):
+    # bài này giữ cách tính trước To-do leader (trưởng nhóm không chấm 3 phần to-do); To-do leader tính KPI: tests/test_todo_lead.py
+    monkeypatch.setattr(kpi_close, "LEAD_TODO_FROM", "2099-01")
     clock.set(datetime(2026, 12, 28, 9, 0))
     canc = _seed()
     assert reports.history_start() == "2025-06-10"                     # KH-A7 (thẻ 2023) tạo trước mốc này

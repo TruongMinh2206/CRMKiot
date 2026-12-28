@@ -187,7 +187,7 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
 | | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py, debt_remind.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale – khách + 6 tháng (nợ cuối tháng ÷ doanh số tháng, chia trong hạn / quá hạn ≤30 / 31–90 / >90 ngày) — khối dùng chung với Tổng quan. Khối **Nhắc công nợ tự động** (`GET/POST /api/debts/remind`, meta `debt_remind` = `{on, to, from}`): bật / tắt (mặc định bật), ngày bắt đầu (mặc định 25/12/2026), người nhận khách chưa có sale / sale không có tài khoản CRM có trang Công việc, dòng "khách nợ quá hạn · việc nhắc đang mở · khách chưa có người nhận", nút Tạo việc nhắc ngay; sửa = quyền quản lý dữ liệu (như hạn nợ chung), người khác chỉ thấy trạng thái. Quy tắc ở mục 8 |
 | | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
-| Công việc | Công việc (`tasks`) | extras.py (inbox), todo.py, pos.py (lịch Hỗ trợ khách ở Việc cần làm), camnghi.py | Việc hằng ngày của sale, 3 tab. Tab mặc định **Việc cần làm** (`/api/tasks/today`) gom việc trong ngày của chính mình: việc được giao / nhắc (kế toán, quản lý nhắc được cho mọi sale, có thông báo; việc **Nhắc công nợ** CRM tự tạo khi khách nợ quá hạn — người tạo "CRM tự động", không có thông báo riêng), to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới, bấm Đã chúc), Hỗ trợ khách (lịch hôm nay + sắp hết hạn chưa đạt, bấm mở lần hỗ trợ), đề xuất chờ duyệt / bị trả lại, **Data khách mới** (`lead_data.inbox_box`: kế toán thấy data chưa chia team — quá 4 giờ đỏ; trưởng nhóm data của team chưa giao sale; sale data giao cho mình chưa liên hệ, bỏ data đã tự khớp đơn — quá 24 giờ đỏ; bấm mở tab Data khách mới đúng bộ lọc qua `#newdata?f=…`; mỗi khối chia / giao +1 việc, mỗi data sale chưa liên hệ +1 việc), việc mình đã nhắc người khác; gợi ý hệ thống và việc đã xong thu gọn ở cuối. Hai tab còn lại: **To-do list sale** (báo số + ảnh, chấm ĐẠT), cảm nghĩ video. Hỗ trợ khách, Chiến dịch banner đã chuyển sang **Sự kiện → Lặp lại** (link cũ `#pos`, `#banner`, và `#tasks` của người không có trang Công việc, tự mở đúng tab mới); KPI sale chỉ để theo dõi tổng |
+| Công việc | Công việc (`tasks`) | extras.py (inbox), todo.py, todo_lead.py, pos.py (lịch Hỗ trợ khách ở Việc cần làm), camnghi.py | Việc hằng ngày của sale, 3 tab. Tab mặc định **Việc cần làm** (`/api/tasks/today`) gom việc trong ngày của chính mình: việc được giao / nhắc (kế toán, quản lý nhắc được cho mọi sale, có thông báo; việc **Nhắc công nợ** CRM tự tạo khi khách nợ quá hạn — người tạo "CRM tự động", không có thông báo riêng), to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới, bấm Đã chúc), Hỗ trợ khách (lịch hôm nay + sắp hết hạn chưa đạt, bấm mở lần hỗ trợ), đề xuất chờ duyệt / bị trả lại, **Data khách mới** (`lead_data.inbox_box`: kế toán thấy data chưa chia team — quá 4 giờ đỏ; trưởng nhóm data của team chưa giao sale; sale data giao cho mình chưa liên hệ, bỏ data đã tự khớp đơn — quá 24 giờ đỏ; bấm mở tab Data khách mới đúng bộ lọc qua `#newdata?f=…`; mỗi khối chia / giao +1 việc, mỗi data sale chưa liên hệ +1 việc), việc mình đã nhắc người khác; gợi ý hệ thống và việc đã xong thu gọn ở cuối. Các tab còn lại: **To-do list sale** (báo số + ảnh, chấm ĐẠT; từ 01/2027 dòng trưởng nhóm sale thành liên kết sang To-do leader), **To-do leader** (`todo_lead.py`, `/api/todolead`, chỉ trưởng nhóm sale và BGĐ / quản lý thấy — BGĐ chưa có trang Công việc thì trang chỉ có tab này; xem mục 8), cảm nghĩ video. Hỗ trợ khách, Chiến dịch banner đã chuyển sang **Sự kiện → Lặp lại** (link cũ `#pos`, `#banner`, và `#tasks` của người không có trang Công việc, tự mở đúng tab mới); KPI sale chỉ để theo dõi tổng |
 | | Giao việc & KPI (`work`) | work.py, wkgoal.py, wkpub.py | Giao việc nội bộ, độ khó × giờ chuẩn, duyệt, việc định kỳ, giao đồng cấp, KPI năng suất, chỉ tiêu tuần. Việc của tôi / cả phòng xem dạng Bảng (kanban), Timeline (thanh từ ngày bắt đầu — trống thì ngày giao — tới hạn, kéo để dời) hoặc Lịch tháng / tuần (việc nằm ở ngày hạn, kéo sang ngày khác = dời hạn); hai dạng này mặc định ẩn việc đã xong và hiện mờ các lần việc định kỳ tuần / tháng sắp tới (`/work/recur_plan` — CRM chỉ sinh việc định kỳ trước hạn ≤ 6 ngày); `start_at` không bắt buộc, có thì workload chia từ ngày đó |
 | | Bảng công (`timesheet`) | timesheet.py | Lịch ca, chấm công, đơn từ, công tháng |
 | | Nhân sự (`hrm`) | hrm.py | Hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ |
@@ -268,8 +268,28 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   **Từ 01/2027** (`kpi_close.RULES_FROM`): mỗi phần một mẫu số = số ngày được tính của phần đó; to-do đã báo chưa chấm là "chờ soát"
   (chưa tính) trong 48 giờ kể từ lần báo / sửa cuối (⚙ Quy tắc `auto_hours`), quá hạn thì tự tính (`auto_rule` "kpi": đủ KPI của việc
   = ĐẠT, thiếu = CHƯA ĐẠT; không ghi DB nên người chấm vẫn đổi được); không tính hôm nay, ngày lễ (`ts_holidays`, mọi phần), ngày
-  nghỉ cả ngày của sale ở Bảng công (chỉ to-do); ngày đã qua không báo = 0%; ngày thiếu số chốt công nợ không tính 0; trưởng nhóm
-  sale và sale chưa xếp team không chấm to-do (KPI tổng hợp chia lại trọng số). Tháng đã chốt đọc bản chụp `kpi_close`.
+  nghỉ cả ngày của sale ở Bảng công (chỉ to-do); ngày đã qua không báo = 0%; ngày thiếu số chốt công nợ không tính 0; sale chưa xếp
+  team không chấm to-do (KPI tổng hợp chia lại trọng số); trưởng nhóm sale: ba phần to-do = % To-do leader cả tháng (`kpi_close.LEAD_TODO_FROM`
+  = 01/2027, dòng có `lead_todo`; trước mốc này trưởng nhóm không chấm to-do). Tháng đã chốt đọc bản chụp `kpi_close`.
+- **To-do leader** (`todo_lead.py`, tab trong Công việc): việc riêng của trưởng nhóm sale theo 4 bước. Trưởng nhóm = tài khoản vai trò
+  Trưởng nhóm sale có tên sale (`todo.auto_sales`); thành viên = sale cùng team ở Xếp team, trừ chính mình và trưởng nhóm khác.
+  1. *Đặt chỉ tiêu tháng* — mọi thành viên (chấm KPI) có chỉ tiêu ở `kpi_targets` đặt trước hết hạn `lead_day` (mặc định 05) → tự chấm;
+  kết quả chốt lúc hết hạn vào `tdl_auto` (sửa chỉ tiêu sau đó không đổi). 2. *Kế hoạch tháng* (hạn 05: mục tiêu team, trọng tâm, phân việc
+  từng sale, CRM hiện sẵn chỉ tiêu) và *kế hoạch tuần* (thứ Hai) → BGĐ / quản lý duyệt. 3. *Chấm to-do team trong 48 giờ* (⚙ `auto_hours`
+  của KPI chấm điểm; việc đã báo của thành viên, tính từ lần báo / sửa cuối) → tự chấm; *xem báo cáo ngày* (doanh số ngày làm việc trước so
+  chỉ tiêu ngày = chỉ tiêu tháng ÷ ngày làm việc, luỹ kế tháng, Zalo đúng hạn, khách chờ quá hạn, to-do chờ chấm) và bấm Đã xem ngay trong ngày
+  (`tdl_confirms`, lưu số lúc bấm) → tự chấm; *check-in tuần* thứ Sáu (CRM điền sẵn và lưu lúc nộp: doanh số tuần so chỉ tiêu, % to-do ĐẠT,
+  % Zalo đúng hạn) → BGĐ duyệt. 4. *Review 1-1 / họp team* trong tuần (`tdl_reviews`, cần 1-1 đủ thành viên hoặc có họp team, hạn thứ Bảy)
+  → BGĐ duyệt; *bài học trong tháng* (`ls_posts` kind lesson của trưởng nhóm) → tự chấm. Ngày làm việc thứ Hai – thứ Bảy trừ ngày lễ và ngày
+  trưởng nhóm nghỉ cả ngày (`kpi_score.holidays`, `off_days`); hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp; việc có hạn trước
+  ngày bắt đầu tính (`todo_lead_cfg.from`, mặc định 28/12/2026) không tính. Mẫu đã nộp (`tdl_forms`, giữ giờ nộp đầu) chưa ai duyệt sau 48 giờ
+  kể từ hạn (hoặc lúc nộp nếu trễ): đúng hạn = ĐẠT, trễ = CHƯA ĐẠT. BGĐ / quản lý (`todo.full`) chấm đè mọi việc (`tdl_grades`, CHƯA ĐẠT phải
+  ghi lý do, trưởng nhóm nhận thông báo), không tự chấm mình. % tháng = ĐẠT ÷ (ĐẠT + CHƯA ĐẠT); lúc chốt KPI tháng việc đang chờ tính luôn
+  (danh sách kiểm tra chốt có dòng "To-do leader chờ duyệt"). Danh sách việc (đổi tên, yêu cầu, hạn, bật / tắt, thêm việc riêng một ô Nội dung)
+  ở meta `todo_lead_cfg`. Nhắc (`todo_lead.remind`, vòng nền `push.start` mỗi 5 phút, chuông + đẩy, không Zalo, bản thử không nhắc; mỗi mốc
+  một lần — `tdl_remind`): ngày 03 – 05 chỉ tiêu và kế hoạch tháng chưa xong, thứ Hai kế hoạch tuần, thứ Sáu 14h check-in, 3 ngày cuối tháng
+  bài học. Quyền: trưởng nhóm xem / làm việc của mình, BGĐ / quản lý xem mọi trưởng nhóm, sale và người khác 403 (`/api/todolead` cần trang
+  Công việc hoặc KPI sale).
 - **KPI sale – Doanh số & chỉ tiêu** (`extras.kpi_report`): tới 12/2026 theo `customers_by_sale` (khách đang mở theo sale phụ
   trách, KH mới = thẻ khách tạo trong tháng, KH có mua tính cả hoá đơn 0đ); từ 01/2027 (`kpi_close.DEF_FROM`) theo
   `reports.kpi_actuals` (xem dòng KPI sale ở mục 7). Đề xuất KPI chọn cách tính theo tháng đích.
@@ -387,7 +407,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 - Một file ~1 MB: CSS ở đầu, khung HTML, rồi toàn bộ JS. Định tuyến `#trang` (`hashPage()`), `loadPage()` gọi hàm trùng tên
   khoá trang.
 - **Mọi hàm đều toàn cục** → kiểm tra trùng tên trước khi thêm (`tests/test_frontend.py` bắt trùng và chạy `node --check`).
-  Tiền tố ví dụ: `ts…` bảng công, `wk…` giao việc, `hm…` nhân sự, `hr…` báo cáo nhân sự ngày, `tdo…` to-do, `bn…` banner, `ev…` sự kiện,
+  Tiền tố ví dụ: `ts…` bảng công, `wk…` giao việc, `hm…` nhân sự, `hr…` báo cáo nhân sự ngày, `tdo…` to-do, `tdl…` To-do leader, `bn…` banner, `ev…` sự kiện,
   `evk…` vỏ 2 tab của trang Sự kiện (Lặp lại / Sự Kiện Lớn),
   `kps…` KPI chấm điểm, `xtop…` khách mục tiêu, `prc…` giá riêng, `okr…` OKR, `dt…` đào tạo, `nd…` Data khách mới (tab trong Khách
   tiềm năng: `ndMain` vẽ tab, `ndReload` tải lại báo cáo + danh sách tại chỗ, `ndView` cửa sổ chi tiết, `ndForm` / `ndSave` thêm / sửa,
@@ -421,7 +441,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 | Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
 | Khách & bán hàng | `notes`, `leads`, `lead_data` (Data khách mới: data các bộ phận nhập, team / sale được chia, chăm sóc, khách KiotViet đã khớp, nhật ký; sao lưu), `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale), `gift_rules` (luật hàng tặng đọc từ sheet, theo phiên bản), `gift_fixes` (sửa tay luật hàng tặng), `gift_manual` (sửa tay / thêm tay / ẩn dòng của bảng hàng tặng) |
-| Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `kpi_plan` (trọng số / chỉ tiêu chung / trần theo tháng), `kpi_close` (bản chốt KPI tháng), `kpi_close_log` (nhật ký chốt / mở lại), `banner_campaigns`, `banner_rows` (Chiến dịch banner, hiện ở Sự kiện → Lặp lại), `cn_posts`, `cn_people` |
+| Công việc sale | `todo_checks`, `tdl_forms` / `tdl_grades` / `tdl_confirms` / `tdl_reviews` / `tdl_auto` / `tdl_remind` (To-do leader: mẫu, BGĐ chấm, Đã xem báo cáo ngày, review 1-1, kết quả tự chấm đã chốt, dấu đã nhắc — sao lưu), `kpi_debt_daily`, `kpi_day_manual`, `kpi_plan` (trọng số / chỉ tiêu chung / trần theo tháng), `kpi_close` (bản chốt KPI tháng), `kpi_close_log` (nhật ký chốt / mở lại), `banner_campaigns`, `banner_rows` (Chiến dịch banner, hiện ở Sự kiện → Lặp lại), `cn_posts`, `cn_people` |
 | Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools`, `training_courses`, `training_items`, `fbp_pages`, `fbp_people`, `fbp_products`, `fbp_posts` (Đăng bài) (tệp ở thư mục `training/`, xem mục 5) |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |
 | Đề xuất | `rq_groups`, `rq_requests`, `rq_log`, `rq_files`, `rq_versions`, `rq_drafts`, `rq_rounds`, `rq_changes`; tài khoản nguồn chi ở `meta` khoá `rq_accounts` (không để ở bảng: trợ lý ảo đọc được bảng) |
@@ -453,5 +473,6 @@ python -m pytest -q
 | Hàng ĐQ mới / cũ | Hàng độc quyền mới / cũ theo nhãn hiệu mã hàng trên KiotViet |
 | Team | Nhóm sale theo trưởng nhóm (bảng `teams`, Bảng doanh số → Xếp team) |
 | To-do list sale | Danh sách việc hằng ngày của sale (chào hàng, đăng bài, gọi điện, kết bạn…), chấm ĐẠT / CHƯA ĐẠT |
+| To-do leader | Việc của trưởng nhóm sale theo 4 bước: mục tiêu, kế hoạch, bám sát & điều chỉnh, review & rút kinh nghiệm; tính vào KPI từ 01/2027 |
 | Bảng giá nền | Bảng giá nhóm mà khách đang theo (Chung, A2, Megalive, A1, A, VVIP/VIP) |
 | Base | Base Workflow (base.vn) — hệ thống quy trình đơn hàng đang dùng song song |
