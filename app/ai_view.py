@@ -144,9 +144,21 @@ VIEWS = {
                                  ["sale", "win"]),
     "pheu_lead": ("/api/leads", "Phễu lead cũ: khách tiềm năng theo trạng thái", ["status", "sale", "q"]),
     "pheu_lead_thong_ke": ("/api/leads/stats", "Thống kê phễu lead theo nguồn, sale, tỉ lệ chốt", ["from_d", "to_d", "sale"]),
+    "data_khach_moi": ("/api/leaddata", "Data khách mới (tab trong Khách tiềm năng): data khách các bộ phận nhập (nguồn: sếp, hotline, marketing, "
+                       "HCNS…) → kế toán chia team → trưởng nhóm giao sale → sale chăm. Mỗi dòng: tên, SĐT, nguồn (source, src_from), mã quan tâm "
+                       "(interest), ngày nhận (received), team, sale, stage (chua-chia | cho-giao | open chưa liên hệ | care đang chăm | won đã lấy "
+                       "hàng | lost chưa lấy hàng), value, auto = tự khớp hoá đơn KiotViet, late = quá hạn (chưa chia / chờ giao quá 4 giờ, sale chưa "
+                       "liên hệ quá 24 giờ); counts = số theo stage; report như data_khach_moi_bao_cao. from / to = kỳ theo ngày nhận (trống = mọi "
+                       "ngày), state = stage để lọc, q = tìm tên / SĐT / mã, lim = số dòng (mặc định 200); máy chủ tự lọc đúng phạm vi người hỏi",
+                       ["from", "to", "source", "team", "sale", "state", "q", "lim"]),
+    "data_khach_moi_bao_cao": ("/api/leaddata/report", "Báo cáo Data khách mới theo kỳ ngày nhận (from / to): total (tổng data, đã phân bổ = có sale "
+                               "nhận, chưa phân bổ, % phân bổ, đã lấy hàng, chưa lấy hàng, chưa cập nhật, % ra đơn trên tổng / trên đã phân, giá trị "
+                               "ghi nhận, số data tự khớp KiotViet), by_source / by_team / by_sale (n, assigned, won, lost, won_pct, value; by_sale "
+                               "share = % nhận data; by_src = số data theo từng nguồn trong src_cols)", ["from", "to", "source", "team", "sale"]),
     "viec_can_lam_hom_nay": ("/api/tasks/today", "Việc cần làm hôm nay của chính người hỏi: việc được giao / nhắc (quá hạn, hôm nay, sắp tới), "
                              "to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới), Hỗ trợ khách (lịch hôm nay, sắp hết hạn chưa đạt doanh số), "
-                             "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong", []),
+                             "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
+                             "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
     "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
     # --- Nội bộ
@@ -205,7 +217,8 @@ VIEWS = {
 # Tài khoản không có trang bán hàng / khách (HCNS, Marketing…) chỉ được các trang nội bộ này
 INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su", "dao_tao",
-            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi", "lich_dang_bai", "thong_ke_dang_bai"}
+            "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi", "lich_dang_bai", "thong_ke_dang_bai",
+            "data_khach_moi", "data_khach_moi_bao_cao"}       # Data khách mới: MKT, HCNS… xem data mình nhập (máy chủ tự lọc phạm vi)
 
 
 def tool_def(internal=False):
@@ -404,6 +417,16 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   so doanh số trước / sau khi nhận quà), Đi tương tác (khách mới gom link Facebook sau sự kiện: sẽ tương tác → sếp đã tương tác → đã chia sale →
   sale đang làm quen → đã có Zalo → đang trao đổi bán hàng → có đơn). Loại khách: khách cũ (đã có đơn KiotViet), khách mới, đối tác / khác.
   Trạng thái chăm: Sẽ = khách mới chưa có đơn; Đang = khách cũ, đối tác, khách mới đã có đơn. Nhân viên công ty không tính ở phần này.
+- Data khách mới (tab thứ 4 của Khách tiềm năng; data_khach_moi, data_khach_moi_bao_cao; thay sheet "theo dõi khách mới các bộ phận phân bổ
+  cho sale"): mỗi bộ phận nhận khách (sếp, hotline, marketing, HCNS, trợ lý…) tự nhập hoặc dán từ Excel → kế toán (quyền chia data) chia cho
+  team → trưởng nhóm giao cho sale trong team → sale chăm, ghi trạng thái (chưa liên hệ / đang chăm / đã lấy hàng / chưa lấy hàng), lý do chưa
+  lấy hàng, giải pháp, link nhóm Zalo. Ai cũng xem được data mình nhập; trưởng nhóm data của team; sale data giao cho mình; kế toán / BGĐ tất
+  cả. Đã lấy hàng = CRM tự thấy hoá đơn KiotViet hoàn thành > 0đ của khách đó (khớp mã KH, không có thì 9 số cuối SĐT) TỪ NGÀY NHẬN trở đi
+  ("tự khớp KiotViet"; đè trạng thái sale chọn); giá trị = tổng tiền hàng các hoá đơn đó tới nay, trừ hàng trả của chính các hoá đơn đó;
+  một khách có nhiều dòng data thì mỗi hoá đơn chỉ tính cho dòng nhận gần nhất trước hoá đơn. Không khớp được KiotViet thì theo trạng thái +
+  giá trị sale nhập tay. Báo cáo như tab BÁO CÁO của sheet: đã phân bổ = đã có sale nhận; % ra đơn / tổng = đã lấy hàng ÷ tổng data; % ra
+  đơn / đã phân = đã lấy hàng ÷ đã phân bổ; chưa cập nhật = tổng − đã lấy − chưa lấy; % nhận data của sale = data sale nhận ÷ tổng đã phân bổ.
+  Việc cần làm: kế toán thấy data chưa chia (quá 4 giờ đỏ), trưởng nhóm data của team chưa giao sale, sale data chưa liên hệ (quá 24 giờ đỏ).
 - Công việc: 3 tab — Việc cần làm (việc chăm sóc khách của sale, việc được giao / nhắc, to-do chưa báo, sinh nhật khách, lịch Hỗ trợ khách hôm nay /
   sắp hết hạn chưa đạt, đề xuất chờ duyệt / bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale, Cảm nghĩ video.
   Hỗ trợ khách và Chiến dịch banner không còn là tab của Công việc: nằm ở trang Sự kiện → tab Lặp lại.

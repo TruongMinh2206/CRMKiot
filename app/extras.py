@@ -537,7 +537,7 @@ def tasks_people(user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # Việc cần làm hôm nay: gom việc của chính người đang đăng nhập từ các nơi — việc được giao / nhắc (kế toán, trưởng nhóm,
 # hồ sơ khách, trợ lý ảo), to-do list chưa báo, sinh nhật khách, Hỗ trợ khách (lịch hôm nay + lần sắp hết hạn chưa đạt),
-# đề xuất chờ mình duyệt / bị trả lại; quản lý thấy thêm việc mình đã nhắc người khác mà chưa xong.
+# đề xuất chờ mình duyệt / bị trả lại, Data khách mới (lead_data.inbox_box); quản lý thấy thêm việc mình đã nhắc người khác mà chưa xong.
 # ---------------------------------------------------------------------------
 BD_AHEAD = 2                 # sinh nhật hôm nay, ngày mai, ngày kia
 POS_SOON = 7                 # lần hỗ trợ còn ≤ 7 ngày là hết hạn mà chưa đạt doanh số
@@ -548,7 +548,7 @@ def _fold(s):
 
 
 def inbox(user):
-    from . import pos, request as rq, todo
+    from . import lead_data, pos, request as rq, todo
     today = date.today()
     t = today.isoformat()
     me = task_key(user)
@@ -599,10 +599,13 @@ def inbox(user):
     wait = rq.count(user)["todo"]
     back = db.rows("""SELECT r.id, r.code, r.title, r.updated, r.grp, p.id pos_id FROM rq_requests r LEFT JOIN pos_support p ON p.rq_id=r.id
                       WHERE r.created_by=? AND r.status='returned' ORDER BY r.updated DESC LIMIT 50""", (user["username"],))
+    # Data khách mới: chưa chia (người có quyền chia data) · chờ giao sale (trưởng nhóm) · chưa liên hệ (sale)
+    nd = lead_data.inbox_box(user) if "newdata" in (user.get("pages") or []) else {}
     due = sum(1 for r in rows if r["overdue"] or r["today"])
-    count = due + (1 if todo_box and todo_box["left"] else 0) + sum(1 for b in bds if b["days"] == 0) + len(pos_today) + len(pos_soon) + wait + len(back)
+    count = (due + (1 if todo_box and todo_box["left"] else 0) + sum(1 for b in bds if b["days"] == 0) + len(pos_today) + len(pos_soon) + wait + len(back)
+             + lead_data.inbox_count(nd))
     return {"today": t, "me": me, "count": count, "tasks": rows, "sent": sent, "todo": todo_box, "birthdays": bds,
-            "pos_today": pos_today, "pos_soon": pos_soon, "rq_wait": wait, "rq_back": back,
+            "pos_today": pos_today, "pos_soon": pos_soon, "rq_wait": wait, "rq_back": back, "newdata": nd,
             "can_assign": _is_mgr(user) or user.get("scope") == "team" or task_names(user) is None}
 
 

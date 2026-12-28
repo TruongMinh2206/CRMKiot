@@ -175,6 +175,9 @@ def brief_text(box):
         parts.append(f"{box['rq_wait']} đề xuất chờ bạn duyệt")
     if box["rq_back"]:
         parts.append(f"{len(box['rq_back'])} đề xuất bị trả lại")
+    if box.get("newdata"):
+        from . import lead_data
+        parts += lead_data.brief_parts(box["newdata"])
     return f"Hôm nay bạn có {box['count']} việc cần làm: " + ", ".join(parts) + "."
 
 

@@ -113,6 +113,15 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   `wf_manage`, `export`, `sync`, `training_manage` (Đào tạo: tạo khoá học, đăng / sửa / xoá tài liệu — mặc định BGĐ, quản trị).
 - **Trang Đào tạo** (`training`): mọi nhóm quyền có sẵn (kể cả nhóm tự tạo, bước nâng cấp `training_page_v1` — dấu có trong
   `backup.SETTING_KEYS`); quản trị bỏ tích ở Phân quyền thì khởi động lại không tự thêm lại.
+- **Data khách mới** (trang `newdata`, quyền `data_assign`): trang riêng nhưng **không có mục menu** — là tab thứ 4 của Khách tiềm năng
+  (giao diện: `canPage('leads')` đúng khi có `newdata`; người chỉ có `newdata` như MKT, HCNS chỉ thấy tab này, không gọi API của trang `leads`).
+  Mọi nhóm quyền có trang này (mỗi bộ phận tự nhập data khách của mình); bước nâng cấp một lần `newdata_page_v1` (cuối `seed_roles`, sau
+  `work_roles_v2`; dấu có trong `backup.SETTING_KEYS`) thêm trang cho mọi nhóm đang có kể cả nhóm tự tạo và quyền `data_assign` cho Ban giám
+  đốc, Kế toán — quản trị bỏ ở Phân quyền thì không tự thêm lại. API `/api/leaddata…` thuộc trang `newdata` (`API_PAGES`). Luật máy chủ:
+  ai có trang nhập / dán và xem data mình nhập, sửa / xoá data mình nhập khi chưa chia; `data_assign` (hoặc phạm vi "Tất cả" có trang
+  `leads`, vd BGĐ) xem mọi data, `data_assign` chia team / giao sale / sửa xoá mọi data; trưởng nhóm (phạm vi Team) xem data của team, giao
+  cho sale trong team; sale xem data giao cho mình; cập nhật chăm sóc: sale được giao, trưởng nhóm của team, `data_assign`. Quyền từng
+  dòng máy chủ trả trong `can` (e sửa · d xoá · t chia team · s giao sale · c chăm sóc).
 - **Quy trình và Bài Học**: ô Quy trình (`workflow`) chỉ có hiệu lực khi quản trị bật ở Cài đặt → Phân quyền (khoá meta `wf_access` = `on`,
   API `/api/wf/access`: xem trước ai được thêm / bớt quyền, bật, quay lại bảng cũ chụp ở `wf_access_old`).
   Bảng Phân quyền chỉ có hai ô chọn mỗi nhóm, khai ở `main_auth.LEVELS`: Quy trình (Không vào, Làm việc được giao, Xem phiếu phòng mình, Thiết kế quy trình, Quản lý toàn bộ),
@@ -165,11 +174,11 @@ Menu trái chia nhóm (`NAV_GROUPS` trong `index.html`). Hàm giao diện của 
 | | Doanh số KH (`customers`) | reports.py | Doanh số từng khách, phân nhóm VIP / giảm mua / ngừng mua |
 | | Giá riêng (`prices`) | prices.py | Bảng giá theo nhóm khách (Chung, A2, Megalive, A1, A, VVIP/VIP), khách giá riêng, popup giá từng sản phẩm, sửa giá / thêm khách trên CRM |
 | | Biến động KH (`trend`) | reports.py (trend_flow, trend_flow_list) | Dòng khách theo tháng / quý: khách mới (= mua lần đầu + khách cũ nghỉ trên 6 tháng được sale mới bán lại, `NEW_IDLE_DAYS`), quay lại đều, tái kích hoạt (quay lại sau hơn số ngày ngừng mua), ngừng mua, tỷ lệ rời bỏ, giữ chân so kỳ trước, doanh số theo nhóm khách, DS/khách; theo sale; giữ chân theo tháng mua đầu; lọc team · khách sếp/sale · tỉnh · nhóm KiotViet; bấm số ra danh sách khách |
-| | Khách tiềm năng (`leads`) | extras.py, care.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác |
+| | Khách tiềm năng (`leads`) | extras.py, care.py, lead_data.py | Lead, chăm sóc, chiến dịch tặng quà / đi tương tác; tab **Data khách mới** (trang riêng `newdata`, `lead_data.py`, API `/api/leaddata`; thay sheet theo dõi khách mới các bộ phận phân bổ cho sale): bộ phận nhận khách (sếp, hotline, marketing, HCNS, trợ lý…) thêm từng khách hoặc **dán từ Excel / Google Sheet** (có dòng tiêu đề thì ghép cột theo tên tiêu đề, không có thì theo đúng 17 cột của sheet cũ; **Xem trước** do máy chủ kiểm — trùng SĐT / mã KH với data 90 ngày hoặc trong bảng dán, đã là khách KiotViet (tên, sale đang phụ trách), TEAM / người nhận không khớp, ngày sai — bỏ tích dòng không muốn rồi Lưu; máy chủ đọc lại chính bảng dán). Người có quyền chia data dán thì giữ TEAM / người nhận / kế toán phân bổ / trạng thái / giá trị / lý do / giải pháp (chuyển dữ liệu cũ của sheet; khớp mềm tên team / sale: bỏ dấu, bỏ tiền tố "sale"…, tên không khớp để trống và ghi chữ gốc vào ghi chú; sale đang ở team khác theo Xếp team thì ghi team của sale), người khác dán thì bỏ các cột đó. Kế toán chia cho team (tích nhiều dòng một lúc, hoặc ô chọn ngay trên dòng) → báo mọi trưởng nhóm của team; trưởng nhóm giao sale trong team → báo sale; sale cập nhật trạng thái (chưa liên hệ / đang chăm / đã lấy hàng / chưa lấy hàng), lý do, giải pháp, link nhóm Zalo, giá trị khi chưa khớp KiotViet. Nhật ký chia / giao / cập nhật ở cột `log`. Báo cáo trong cùng tab như tab BÁO CÁO của sheet (ô tổng + theo nguồn / team / sale, kèm số data theo từng nguồn); cách tính ở mục 8 |
 | | Sinh nhật KH (`birthdays`) | reports.py | Khách sắp sinh nhật, quà sinh nhật |
 | | Công nợ (`debts`) | reports.debt_aging, reports.debt_ratio, extras.py, debt_sheet.py, debt_remind.py | Tuổi nợ, quá hạn, hạn nợ & hạn mức tiền từng khách, xuất sheet; tỉ lệ công nợ / doanh số theo team – sale – khách + 6 tháng (nợ cuối tháng ÷ doanh số tháng, chia trong hạn / quá hạn ≤30 / 31–90 / >90 ngày) — khối dùng chung với Tổng quan. Khối **Nhắc công nợ tự động** (`GET/POST /api/debts/remind`, meta `debt_remind` = `{on, to, from}`): bật / tắt (mặc định bật), ngày bắt đầu (mặc định 25/12/2026), người nhận khách chưa có sale / sale không có tài khoản CRM có trang Công việc, dòng "khách nợ quá hạn · việc nhắc đang mở · khách chưa có người nhận", nút Tạo việc nhắc ngay; sửa = quyền quản lý dữ liệu (như hạn nợ chung), người khác chỉ thấy trạng thái. Quy tắc ở mục 8 |
 | | Thưởng chiến dịch (`campaign`) | campaign*.py | Tự tính tiến độ thưởng từng khách theo hoá đơn; người phụ trách chọn theo tài khoản CRM (tên gõ tay từ sheet ghép một lần qua khung “Đổi theo tài khoản CRM”) |
-| Công việc | Công việc (`tasks`) | extras.py (inbox), todo.py, pos.py (lịch Hỗ trợ khách ở Việc cần làm), camnghi.py | Việc hằng ngày của sale, 3 tab. Tab mặc định **Việc cần làm** (`/api/tasks/today`) gom việc trong ngày của chính mình: việc được giao / nhắc (kế toán, quản lý nhắc được cho mọi sale, có thông báo; việc **Nhắc công nợ** CRM tự tạo khi khách nợ quá hạn — người tạo "CRM tự động", không có thông báo riêng), to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới, bấm Đã chúc), Hỗ trợ khách (lịch hôm nay + sắp hết hạn chưa đạt, bấm mở lần hỗ trợ), đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác; gợi ý hệ thống và việc đã xong thu gọn ở cuối. Hai tab còn lại: **To-do list sale** (báo số + ảnh, chấm ĐẠT), cảm nghĩ video. Hỗ trợ khách, Chiến dịch banner đã chuyển sang **Sự kiện → Lặp lại** (link cũ `#pos`, `#banner`, và `#tasks` của người không có trang Công việc, tự mở đúng tab mới); KPI sale chỉ để theo dõi tổng |
+| Công việc | Công việc (`tasks`) | extras.py (inbox), todo.py, pos.py (lịch Hỗ trợ khách ở Việc cần làm), camnghi.py | Việc hằng ngày của sale, 3 tab. Tab mặc định **Việc cần làm** (`/api/tasks/today`) gom việc trong ngày của chính mình: việc được giao / nhắc (kế toán, quản lý nhắc được cho mọi sale, có thông báo; việc **Nhắc công nợ** CRM tự tạo khi khách nợ quá hạn — người tạo "CRM tự động", không có thông báo riêng), to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới, bấm Đã chúc), Hỗ trợ khách (lịch hôm nay + sắp hết hạn chưa đạt, bấm mở lần hỗ trợ), đề xuất chờ duyệt / bị trả lại, **Data khách mới** (`lead_data.inbox_box`: kế toán thấy data chưa chia team — quá 4 giờ đỏ; trưởng nhóm data của team chưa giao sale; sale data giao cho mình chưa liên hệ, bỏ data đã tự khớp đơn — quá 24 giờ đỏ; bấm mở tab Data khách mới đúng bộ lọc qua `#newdata?f=…`; mỗi khối chia / giao +1 việc, mỗi data sale chưa liên hệ +1 việc), việc mình đã nhắc người khác; gợi ý hệ thống và việc đã xong thu gọn ở cuối. Hai tab còn lại: **To-do list sale** (báo số + ảnh, chấm ĐẠT), cảm nghĩ video. Hỗ trợ khách, Chiến dịch banner đã chuyển sang **Sự kiện → Lặp lại** (link cũ `#pos`, `#banner`, và `#tasks` của người không có trang Công việc, tự mở đúng tab mới); KPI sale chỉ để theo dõi tổng |
 | | Giao việc & KPI (`work`) | work.py, wkgoal.py, wkpub.py | Giao việc nội bộ, độ khó × giờ chuẩn, duyệt, việc định kỳ, giao đồng cấp, KPI năng suất, chỉ tiêu tuần |
 | | Bảng công (`timesheet`) | timesheet.py | Lịch ca, chấm công, đơn từ, công tháng |
 | | Nhân sự (`hrm`) | hrm.py | Hồ sơ, hợp đồng, tuyển dụng, đánh giá định kỳ |
@@ -208,6 +217,16 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   về trước không trừ hàng trả. Đơn sửa trên KiotViet = huỷ đơn cũ + đơn mới đuôi `.01`.
 - **Sale hiệu lực của khách** = `COALESCE(sale_manual, sale_name, '(Chưa gán)')` (`reports.sale_expr`). Meta `sale_map` gộp /
   ẩn tên sale (sale nghỉ chuyển khách sang người khác; tên ẩn về "(Chưa gán)").
+- **Data khách mới** (`lead_data.py`, tính lúc đọc): khớp khách KiotViet theo mã KH, không có thì 9 số cuối SĐT (ưu tiên khách đang mở;
+  lưu `customer_id`, dòng chưa khớp được khớp lại mỗi lần đọc — khách tạo trên KiotViet sau khi nhận data; `customer_id = 0` = kế toán bỏ
+  khớp tay). **Đã lấy hàng** = có hoá đơn hoàn thành > 0đ của khách đó **từ ngày nhận** trở đi (đè trạng thái sale chọn, nhãn "tự khớp
+  KiotViet"); **giá trị** = tổng tiền hàng các hoá đơn đó tới nay, trừ hàng trả của chính các hoá đơn; một khách có nhiều dòng data thì mỗi
+  hoá đơn tính cho dòng có ngày nhận gần nhất trước hoá đơn (xét mọi dòng của khách, báo cáo không cộng trùng). Không khớp / chưa có đơn:
+  theo trạng thái + giá trị sale nhập. Báo cáo (kỳ theo ngày nhận, đúng phạm vi xem): **đã phân bổ** = đã có sale nhận; % ra đơn / tổng =
+  đã lấy hàng ÷ tổng data; % ra đơn / đã phân = đã lấy hàng của data đã có sale ÷ đã phân bổ; chưa cập nhật = tổng − đã lấy − chưa lấy;
+  % nhận data của sale = data sale nhận ÷ tổng đã phân bổ. Giai đoạn (ô lọc + Việc cần làm): đã lấy hàng → không có sale: chờ giao sale (có
+  team) / chưa chia → còn lại theo trạng thái. Giao sale khác → về chưa liên hệ (trừ đã lấy hàng); đổi team mà sale đang giữ thuộc team khác →
+  bỏ sale. Gộp tên sale (`sale_map`) đổi luôn `lead_data.sale`; đổi tên team ở Xếp team thì **không** đổi `lead_data.team`.
 - **Doanh số tính cho ai** (`report_basis`, chọn ở Xếp team → cách tính): theo sale phụ trách khách (`customer` — mặc định khi chưa
   đặt), theo người bán trên hoá đơn (`invoice`), hoặc "như kế toán" (`accounting`: khách sale theo người bán, khách sếp theo sale phụ
   trách); khách của tên dùng chung (`split_sales`, mặc định "Kế toán bán hàng") và đơn của người bán trong `seller_rules` tính cho người
@@ -335,7 +354,9 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 - **Mọi hàm đều toàn cục** → kiểm tra trùng tên trước khi thêm (`tests/test_frontend.py` bắt trùng và chạy `node --check`).
   Tiền tố ví dụ: `ts…` bảng công, `wk…` giao việc, `hm…` nhân sự, `hr…` báo cáo nhân sự ngày, `tdo…` to-do, `bn…` banner, `ev…` sự kiện,
   `evk…` vỏ 2 tab của trang Sự kiện (Lặp lại / Một lần),
-  `kps…` KPI chấm điểm, `xtop…` khách mục tiêu, `prc…` giá riêng, `okr…` OKR, `dt…` đào tạo.
+  `kps…` KPI chấm điểm, `xtop…` khách mục tiêu, `prc…` giá riêng, `okr…` OKR, `dt…` đào tạo, `nd…` Data khách mới (tab trong Khách
+  tiềm năng: `ndMain` vẽ tab, `ndReload` tải lại báo cáo + danh sách tại chỗ, `ndView` cửa sổ chi tiết, `ndForm` / `ndSave` thêm / sửa,
+  `ndImp` / `ndImpPrev` / `ndImpGo` dán Excel, `ndAssign` / `ndBulkBar` chia team / giao sale, `ndGo` mở từ link `#newdata?f=…&id=…`).
 - Tiện ích dùng chung: `api(path, {method, body, quiet, done})` (có bộ nhớ tạm cho GET, POST xoá bộ nhớ), `topbar()` +
   `bindTopbar()` (lọc ngày / sale / xuất Excel), `qs()` (tham số from/to/sale), `evModal()` / `closeModal()`, `toast()`,
   `chart()` / `pieChart()` (Chart.js), `sortable()`, `fUpload()` (nén ảnh trước khi tải), `hasPg()`, `can()`, `isMgr()`.
@@ -346,6 +367,8 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   (`request._live_src`) — tab Hỗ trợ khách hiện nút, Tổng quan bỏ số KPI nhớ tạm (`dash._CLEAR_AREAS`).
 - Tab trong trang ghi vào địa chỉ bằng `history.replaceState` (không gán `location.hash`, không sinh `hashchange`): `#overview?tab=nguoi`,
   `#events?tab=pos` / `banner` / `mot-lan`. Link cũ `#pos`, `#banner` (thông báo, Ctrl+K, nút Xem ở KPI tổng hợp) đi qua `posGo` / `bnGo`.
+  Data khách mới: link `#newdata` (thông báo, chuông, Ctrl+K, Việc cần làm) đi qua `ndGo` → `state.ldTab='data-moi'` rồi `#leads`; sự
+  kiện khu vực `newdata` chỉ hiện nút cập nhật khi đang xem tab đó hoặc trang Công việc (`ndLive`, `LIVE_PAGES.newdata`).
 
 ## 10. Trợ lý ảo LB (Claude)
 
@@ -362,7 +385,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
 |---|---|
 | Từ KiotViet | `customers`, `products`, `invoices`, `invoice_details`, `returns`, `return_details`, `orders`, `cashbook`, `cashflow`, `product_stock`, `product_batches`, `branches`, `users` |
 | Tài khoản & quyền | `crm_users`, `roles`, `sale_aliases`, `teams` |
-| Khách & bán hàng | `notes`, `leads`, `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale), `gift_rules` (luật hàng tặng đọc từ sheet, theo phiên bản), `gift_fixes` (sửa tay luật hàng tặng), `gift_manual` (sửa tay / thêm tay / ẩn dòng của bảng hàng tặng) |
+| Khách & bán hàng | `notes`, `leads`, `lead_data` (Data khách mới: data các bộ phận nhập, team / sale được chia, chăm sóc, khách KiotViet đã khớp, nhật ký; sao lưu), `tasks`, `kpi_targets`, `campaign_entries`, `debt_terms`, `birthday_gifts`, `pos_support`, `cust_profiles`, `care_*`, `cust_sale_log` (lịch sử đổi sale), `gift_rules` (luật hàng tặng đọc từ sheet, theo phiên bản), `gift_fixes` (sửa tay luật hàng tặng), `gift_manual` (sửa tay / thêm tay / ẩn dòng của bảng hàng tặng) |
 | Công việc sale | `todo_checks`, `kpi_debt_daily`, `kpi_day_manual`, `kpi_plan` (trọng số / chỉ tiêu chung / trần theo tháng), `kpi_close` (bản chốt KPI tháng), `kpi_close_log` (nhật ký chốt / mở lại), `banner_campaigns`, `banner_rows` (Chiến dịch banner, hiện ở Sự kiện → Lặp lại), `cn_posts`, `cn_people` |
 | Nội bộ | `work_*`, `kpi_goals`, `kpi_vals`, `kpi_logs`, `kpi_board`, `dept_docs`, `ts_*`, `hr_*`, `rooms`, `room_bookings`, `tools`, `training_courses`, `training_items`, `fbp_pages`, `fbp_people`, `fbp_products`, `fbp_posts` (Đăng bài) (tệp ở thư mục `training/`, xem mục 5) |
 | Sự kiện & quy trình | `events`, `event_*`, `wf_templates`, `wf_tickets`, `wf_log`, `wf_files`, `base_stages`, `base_jobs`, `pack_scans` |

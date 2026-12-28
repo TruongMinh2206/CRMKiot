@@ -828,7 +828,7 @@ def drop_inactive_sales():
             if not old or not new or old == new:
                 continue
             for tbl, col in (("crm_users", "sale_name"), ("tasks", "assigned_to"), ("leads", "sale"), ("cust_profiles", "sale"),
-                             ("care_members", "sale"), ("care_fb", "sale")):
+                             ("care_members", "sale"), ("care_fb", "sale"), ("lead_data", "sale")):
                 try:
                     con.execute(f"UPDATE {tbl} SET {col}=? WHERE TRIM({col})=?", (new, old))
                 except Exception:

@@ -22,6 +22,7 @@ from . import extras, campaign, events, tools, work, rooms, camnghi, ai, live, t
 from . import gift_rules, gifts  # noqa: E402
 from . import dangbai  # noqa: E402
 from . import zalo  # noqa: E402
+from . import lead_data  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +106,7 @@ app.include_router(dash.router)
 app.include_router(dangbai.router)
 app.include_router(zalo.router)
 app.include_router(zalo.post_router)
+app.include_router(lead_data.router)
 
 
 def sale_scope(user, sale):

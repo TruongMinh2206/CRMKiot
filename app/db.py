@@ -248,6 +248,23 @@ CREATE TABLE IF NOT EXISTS leads (
   value REAL DEFAULT 0, note TEXT, lost_reason TEXT, address TEXT, product_interest TEXT,
   created TEXT, updated TEXT, created_by TEXT, converted_customer_id INTEGER, next_action TEXT, next_date TEXT
 );
+-- Data khách mới (app/lead_data.py; tab trong Khách tiềm năng): data khách từ mọi nguồn → kế toán chia team (team_by / team_at) →
+-- trưởng nhóm giao sale (sale_by / sale_at) → sale chăm: status open chưa liên hệ | care đang chăm | won đã lấy hàng | lost chưa lấy hàng.
+-- customer_id: khách KiotViet đã khớp (mã KH / 9 số cuối SĐT; 0 = bỏ khớp tay) để tự đo đơn từ ngày nhận; value_manual: giá trị sale nhập
+-- khi không khớp được; log: nhật ký chia / giao / cập nhật (JSON); created_by: tên đăng nhập người nhập (kiểm quyền)
+CREATE TABLE IF NOT EXISTS lead_data (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT DEFAULT '', name TEXT DEFAULT '', phone TEXT DEFAULT '', fb TEXT DEFAULT '',
+  source TEXT DEFAULT '', src_from TEXT DEFAULT '', interest TEXT DEFAULT '', received TEXT DEFAULT '',
+  team TEXT DEFAULT '', team_by TEXT DEFAULT '', team_at TEXT DEFAULT '', sale TEXT DEFAULT '', sale_by TEXT DEFAULT '', sale_at TEXT DEFAULT '',
+  status TEXT DEFAULT 'open', reason TEXT DEFAULT '', solution TEXT DEFAULT '', zalo TEXT DEFAULT '', value_manual REAL,
+  customer_id INTEGER, note TEXT DEFAULT '', log TEXT DEFAULT '[]',
+  created TEXT, created_by TEXT DEFAULT '', created_name TEXT DEFAULT '', updated TEXT, updated_by TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_lead_data_recv ON lead_data(received);
+CREATE INDEX IF NOT EXISTS ix_lead_data_team ON lead_data(team, sale);
+CREATE INDEX IF NOT EXISTS ix_lead_data_sale ON lead_data(sale, status);
+CREATE INDEX IF NOT EXISTS ix_lead_data_cust ON lead_data(customer_id);
+CREATE INDEX IF NOT EXISTS ix_lead_data_by ON lead_data(created_by);
 
 CREATE TABLE IF NOT EXISTS campaign_entries (
   id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT, stt INTEGER, customer_code TEXT, member TEXT,
