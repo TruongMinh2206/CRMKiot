@@ -1147,3 +1147,29 @@ def test_khoa_va_dia_chi_lay_tu_bien_moi_truong_khi_chua_dan(client, monkeypatch
     assert zalo.read_key().startswith("dan-tren-giao-dien-")
     monkeypatch.delenv("ZL_SEND_KEY")
     assert zalo.send_key() is None
+
+
+def test_tin_cuoc_goi_thong_bao_lien_ket_hien_cau_doc_duoc():
+    """Máy Zalo trả cuộc gọi / thông báo kết bạn / liên kết dạng JSON thô → trang Tin nhắn hiện câu tiếng Việt, không hiện JSON."""
+    call = json.dumps({"title": "sendBubbleMessage", "description": "Cuộc gọi", "action": "recommened.calltime",
+                       "params": json.dumps({"callId": 1, "duration": 4, "isCaller": 1, "calltype": 0})})
+    assert zalo.pretty_msg("call", call) == ("call", "Gọi đi · 4 giây")
+    missed = json.dumps({"action": "recommened.calltime", "params": json.dumps({"callId": 2, "duration": 0, "isCaller": 0, "calltype": 0})})
+    assert zalo.pretty_msg("call", missed) == ("call", "Cuộc gọi nhỡ")
+    longcall = json.dumps({"action": "recommened.calltime", "params": json.dumps({"callId": 3, "duration": 125, "isCaller": 1, "calltype": 1})})
+    assert zalo.pretty_msg("call", longcall) == ("call", "Gọi đi · 2 phút 5 giây (video)")
+    friend = json.dumps({"title": "Bạn vừa kết bạn với Khách Demo", "action": "msginfo.actionlist",
+                         "params": json.dumps({"msg": {"vi": "%1$s đã đồng ý kết bạn", "en": "%1$s is now your friend"},
+                                               "highLightsV2": [{"uid": "1", "dpn": "Khách Demo"}]})})
+    assert zalo.pretty_msg("reminder", friend) == ("system", "Khách Demo đã đồng ý kết bạn")
+    link = json.dumps({"title": "Bảng giá tháng 1", "href": "https://example.com/gia"})
+    assert zalo.pretty_msg("link", link) == ("link", "Bảng giá tháng 1 — https://example.com/gia")
+    assert zalo.pretty_msg("text", "Chào chị") == ("text", "Chào chị")
+    assert zalo.pretty_msg("text", "{không phải json") == ("text", "{không phải json")
+
+
+def test_anh_va_danh_thiep_giu_loai_khong_hien_duong_dan_tho():
+    img = json.dumps({"title": "", "description": "", "href": "https://example.com/a.jpg", "thumb": "https://example.com/t.jpg"})
+    assert zalo.pretty_msg("image", img) == ("image", "")
+    card = json.dumps({"title": "Khách Demo", "description": "0900000000", "href": "https://example.com/u"})
+    assert zalo.pretty_msg("contact_card", card) == ("contact_card", "Khách Demo")

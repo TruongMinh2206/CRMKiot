@@ -1475,6 +1475,59 @@ def convs(request: Request, user=Depends(current_user)):
     return {"convs": out}
 
 
+def _jload(v):
+    if isinstance(v, (dict, list)):
+        return v
+    try:
+        return json.loads(v) if isinstance(v, str) and v.strip()[:1] in "{[" else None
+    except ValueError:
+        return None
+
+
+def pretty_msg(kind, content):
+    """Tin không phải chữ thường (cuộc gọi, thông báo kết bạn, liên kết, nhắc hẹn…) máy Zalo trả về dạng JSON thô
+    → câu tiếng Việt ngắn để người xem đọc được. Trả (loại, nội dung)."""
+    kind = str(kind or "text")
+    o = _jload(content)
+    if not isinstance(o, dict):
+        return kind, str(content or "")
+    prm = _jload(o.get("params")) or {}
+    act = str(o.get("action") or "")
+    title = str(o.get("title") or "").strip()
+    desc = str(o.get("description") or "").strip()
+    if kind == "call" or act.startswith("recommened.call") or "callId" in prm or "callid" in {k.lower() for k in prm}:
+        dur = prm.get("duration")
+        try:
+            dur = int(float(dur))
+        except (TypeError, ValueError):
+            dur = None
+        way = "Gọi đi" if str(prm.get("isCaller", "1")) in ("1", "True", "true") else "Gọi đến"
+        if dur == 0:
+            txt = way + " · không nghe máy" if way == "Gọi đi" else "Cuộc gọi nhỡ"
+        elif dur:
+            txt = f"{way} · {dur // 60} phút {dur % 60} giây" if dur >= 60 else f"{way} · {dur} giây"
+        else:
+            txt = way
+        if str(prm.get("calltype", "0")) not in ("0", ""):
+            txt += " (video)"
+        return "call", txt
+    if act == "msginfo.actionlist" or "highLightsV2" in prm or "simpleInfos" in prm:
+        msg = prm.get("msg") or {}
+        tpl = str((msg.get("vi") if isinstance(msg, dict) else "") or "")
+        names = [str(x.get("dpn") or "") for x in (prm.get("highLightsV2") or prm.get("simpleInfos") or []) if isinstance(x, dict)]
+        if tpl and names:
+            for i, n in enumerate(names, 1):
+                tpl = tpl.replace(f"%{i}$s", n)
+            return "system", tpl
+        return "system", title or desc or "Thông báo của Zalo"
+    if kind == "link":
+        href = str(o.get("href") or "")
+        return "link", " — ".join(x for x in (title or desc, href if href.startswith("https://") else "") if x) or "Liên kết"
+    # ảnh / tệp / danh thiếp…: giữ loại, chỉ lấy chú thích (không hiện đường dẫn thô; tệp đính kèm có link riêng)
+    cap = next((x for x in (title, desc) if x and not x.startswith(("http://", "https://"))), "")
+    return kind, cap
+
+
 @router.get("/convs/{cid}/messages")
 def conv_messages(cid: str, request: Request, user=Depends(current_user)):
     """Tin nhắn của một hội thoại (nội dung lấy từ máy Zalo lúc xem, không lưu ở CRM)."""
@@ -1497,8 +1550,9 @@ def conv_messages(cid: str, request: Request, user=Depends(current_user)):
     log.info("zalo: %s xem hội thoại %s (nick %s)", user["username"], cid, c["account_id"])
     out = []
     for m in L if isinstance(L, list) else []:
+        kind, text = pretty_msg(m.get("contentType") or "text", m.get("content"))
         out.append({"id": str(m.get("id") or ""), "self": m.get("senderType") == "self", "sender": str(m.get("senderName") or "")[:200],
-                    "type": str(m.get("contentType") or "text")[:30], "content": str(m.get("content") or "")[:8000],
+                    "type": str(kind)[:30], "content": str(text or "")[:8000],
                     "at": _s(from_utc(m.get("sentAt"))), "raw_at": m.get("sentAt"),
                     "files": [{"type": str(x.get("type") or "")[:20], "url": str(x.get("url") or "") if re.match(r"^https://", str(x.get("url") or "")) else "",
                                "name": str(x.get("name") or "")[:200]} for x in (m.get("attachments") or []) if isinstance(x, dict)][:10]})
