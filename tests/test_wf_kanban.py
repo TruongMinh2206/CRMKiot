@@ -87,7 +87,7 @@ def test_css_chi_trong_khung_bang():
 
 def test_the_giu_nhan_base_va_ma_hoa_don(tmp_path):
     """Phiếu lấy từ Base có nhãn Base; mã hoá đơn đứng đầu tên phiếu và không ghi lặp."""
-    r = node_chay("""const state={wf:{kp:{dense:false},sel:new Set(),meta:{me:'a'}}},wfLow=x=>x,fmt=x=>x,ic=()=>'',wfDue=()=>'',wfHoldTag=()=>'',wfSelBox=()=>'',wfMoreBtn=()=>'',wfClaimTag=()=>'';
+    r = node_chay("""const state={wf:{kp:{dense:false},sel:new Set(),meta:{me:'a'}}},wfLow=x=>x,wfAtCol=t=>t.step,fmt=x=>x,ic=()=>'',wfDue=()=>'',wfHoldTag=()=>'',wfSelBox=()=>'',wfMoreBtn=()=>'',wfClaimTag=()=>'';
 """ + khoi("const esc=", "// ") + "\n" + khoi("const evNoAcc=", "function ") + "\n" + khoi("function wfCard(", "async function wfKCopy") + """
 const P=o=>({id:1,code:'QT-1',title:'Shop giả',status:'open',step:0,...o}),R={};
 R.base=wfCard(P({base:'99',invoice_code:'HD01',doc_code:'HD01'}),[{}]);R.thuong=wfCard(P({title:'HD01 - Shop giả',invoice_code:'HD01'}),[{}]);console.log(JSON.stringify(R));""", tmp_path)

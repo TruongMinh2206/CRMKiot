@@ -3,6 +3,9 @@
 Bối cảnh đầy đủ, lịch sử quyết định và việc tồn: xem `HANDOFF.md` (file cục bộ, **không commit** – đã loại trong `.git/info/exclude`).
 Toàn cảnh hệ thống (module, trang, quyền, luồng dữ liệu, cách tính số): `docs/TONG_QUAN.md` — thêm / đổi module thì cập nhật file này.
 
+Quy tắc kiểm thử (một bản localhost, dọn ổ cứng sau khi thử):
+@AGENTS.md
+
 ## Đọc trước
 1. Repo **công khai**. Bản thật chạy trên **VPS riêng: https://crm.lbglobal.vn** (từ 25/12/2026, Docker + Caddy).
    Railway (crmkiot-production.up.railway.app) đã tắt sau khi chuyển; Render đã hết hạn — không dùng cả hai.
@@ -74,3 +77,14 @@ python -m pytest -q          # bộ kiểm tra trong tests/ – mỗi bài chạ
   Postgres cũ dừng ở 25/12/2026 (lúc chuyển) — **không** dùng làm nguồn dữ liệu thật nữa, và không để bản nào ghi vào đó.
 - `/health` trả `last_sync`, `syncing`. Trang tĩnh có chứa tên hàm mới nghĩa là bản deploy đã lên (`curl https://crm.lbglobal.vn/ | grep <tên hàm>`).
 - Đổi địa chỉ CRM → mọi người phải kéo lại nút dấu trang (chấm công, Facebook), sửa Apps Script HCNS, bật lại webhook bot Zalo, thêm lại biểu tượng CRM trên iPhone (thông báo đẩy).
+
+## Agent skills
+
+### Issue tracker
+Đặc tả và đầu việc là file markdown cục bộ trong `.scratch/` (không commit – repo công khai). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+Dùng 5 nhãn mặc định, ghi ở dòng `Status:` của mỗi file việc. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+Single-context: `GLOSSARY.md` + `docs/adr/` ở gốc repo. See `docs/agents/domain.md`.

@@ -192,7 +192,23 @@ def test_sua_giai_phap_o_trang_su_kien(gop):
     assert chot(gop, tao(gop), id=i, text="y").status_code == 404                                   # giải pháp của sự kiện khác
     login(gop, "xetbai")
     assert gop.get("/api/events/carry").status_code == 403 and gop.get(f"{L}/events/{gop.eid}/tasks").status_code == 403
-    assert [t["id"] for t in login(gop, "qly").get(f"{L}/events/{gop.eid}/tasks").json()] == [gop.t]
+    d = login(gop, "qly").get(f"{L}/events/{gop.eid}/tasks").json()
+    assert [t["id"] for t in d["tasks"]] == [gop.t] and [s["name"] for s in d["steps"]][:2] == ["Lên kế hoạch", "Chuẩn bị"]
+
+
+def test_duyet_chon_ca_buoc_va_muc_quan_trong(gop):
+    s = login(gop, "qly").get(f"{L}/events/{gop.eid}/tasks").json()["steps"][2]
+    assert lam(gop, gop.fix, "ack", "qly", share=False, text="Đặt hai bàn đón", event=True, step="khongco").status_code == 400 and gp(gop.eid) == []
+    assert lam(gop, gop.fix, "ack", "qly", share=False, text="Đặt hai bàn đón", event=True, step=s["sid"], level=1).json()["ok"]
+    x, = login(gop, "qly").get(f"/api/events/{gop.eid}").json()["solutions"]
+    assert (x["body"], x["step"], x["task_id"], x["level"]) == ("Đặt hai bàn đón", s["sid"], None, 1)
+
+
+def test_dua_vao_su_kien_sau_khi_duyet_cung_chon_duoc(gop):
+    assert lam(gop, gop.fix, "ack", "qly").json()["ok"]
+    assert goi(gop, gop.fix, "event", "qly", text="Đặt hai bàn đón", task=gop.t, level=1).json()["ok"]
+    x, = login(gop, "qly").get(f"/api/events/{gop.eid}").json()["solutions"]
+    assert (x["task_id"], x["level"]) == (gop.t, 1)
 
 
 def test_mang_sang_su_kien_moi_dung_viec(gop):
@@ -253,8 +269,9 @@ dung('danh sách bài',lsLeftT({ideas:2,left:0,unread:true})[1]==='Chưa đọc'
 @node
 def test_giao_dien_ghi_nhan_chon_viec(tmp_path):
     chay(F_JS + r"""
-globalThis.EV_PH=[['Lên kế hoạch'],['Chuẩn bị']];globalThis.evShort=s=>s;L().post=9;L().d=D();globalThis.wfReload=async()=>{};L().p=DP([F(1,{grp:'fix',event:{id:5,name:'Hội',text:null,can:false}}),F(2,{grp:'fix'})]);state.wf.lsTk=[{id:7,text:'Mời <b>khách</b>',phase:1}];
-let h=lsTkSel('7','x()',1);dung('ô chọn việc',h.includes('Chung cho cả sự kiện')&&h.includes('value="7" selected')&&h.includes('Không đưa vào sự kiện')&&!h.includes('<b>khách'));
+globalThis.evShort=s=>s;L().post=9;L().d=D();globalThis.wfReload=async()=>{};L().p=DP([F(1,{grp:'fix',event:{id:5,name:'Hội',text:null,can:false}}),F(2,{grp:'fix'})]);state.wf.lsTk={steps:[{sid:'b1',name:'Lên kế hoạch'},{sid:'b2',name:'Chạy <i>thử</i>'}],tasks:[{id:7,text:'Mời <b>khách</b>',phase:1}]};
+let h=lsTkSel('7','x()',1);dung('ô chọn việc',h.includes('Chung cho cả sự kiện')&&h.includes('value="7" selected')&&h.includes('Không đưa vào sự kiện')&&!h.includes('<b>khách')&&h.includes('label="Chạy &lt;i')&&!h.includes('<i>thử'));
+dung('chọn được cả bước',lsTkSel('s:b1','x()').includes('value="s:b1" selected')&&JSON.stringify([lsEvAt({task:'s:b2',imp:true}),lsEvAt({task:'7'}),lsEvAt({task:''})])==='[{"task":null,"step":"b2","level":1},{"task":7,"step":null,"level":0},{"task":null,"step":null,"level":0}]');
 dung('đưa rồi thì không hỏi lại',!lsEvOf({event:{id:5,name:'Hội',text:'x'}})&&!lsEvOf({event:null})&&lsEvOf(L().p.ideas[0]).id===5);
 const x={id:1,text:'Câu',grp:'fix',at:'2026-12-24',event:{id:5,name:'Hội'},useful:0};dung('nút ở Thư viện',lsLibCard({...x,to_event:{in:false,rev:1}}).includes('Đưa vào sự kiện…')&&lsLibCard({...x,to_event:{in:true,rev:1}}).includes('Đã vào bài học sự kiện')&&!lsLibCard(x).includes('sự kiện…'));""", tmp_path)
 

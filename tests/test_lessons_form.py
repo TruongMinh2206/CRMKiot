@@ -176,4 +176,4 @@ w.dirty=true;const m=goi.length;await lswSave(w);dung('gửi xong không lưu nh
 def test_nhan_bai_hoc():
     from test_wf_kanban import SRC
     assert "['lessons','Bài Học','pencil']" in SRC and "?['Bài Học',lsHTML()]" in SRC
-    assert SRC.lower().count("kinh nghiệm") == 3 and "Bài học rút kinh nghiệm" in SRC           # chỉ còn ở trang Sự kiện, là phần khác
+    assert SRC.lower().count("kinh nghiệm") == 2 and "Bài học rút kinh nghiệm" in SRC           # chỉ còn ở trang Sự kiện, là phần khác
