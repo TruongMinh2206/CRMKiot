@@ -661,12 +661,17 @@ CREATE INDEX IF NOT EXISTS ix_zl_daily_sale ON zl_daily(sale, d);
 CREATE TABLE IF NOT EXISTS zl_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, account_id TEXT, d TEXT, at TEXT, groups INTEGER DEFAULT 0,
   ok INTEGER DEFAULT 0, result TEXT DEFAULT '[]', by_user TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_zl_posts ON zl_posts(account_id, d);
--- zl_todo_groups: quản lý ghép nhóm Zalo (của nick sale) cho việc to-do theo nhóm (Nhóm sỉ riêng, Nhóm content: thành viên mới; Nhóm tư liệu
--- ảnh: số bài); zl_group_days: theo ngày × nhóm đã ghép — số thành viên lần chụp đầu / cuối trong ngày, số bài sale đăng
+-- zl_todo_groups / zl_group_days: tab "Nhóm to-do" cũ (ghép nhóm Zalo cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh — tự đếm thành viên
+-- mới / số bài). Đã bỏ 28/12/2026 (các việc đó sale báo tay); bảng giữ nguyên dữ liệu cũ, CRM không đọc / ghi nữa
 CREATE TABLE IF NOT EXISTS zl_todo_groups (sale TEXT, item TEXT, account_id TEXT, group_id TEXT, name TEXT DEFAULT '', updated TEXT, updated_by TEXT,
   PRIMARY KEY(sale, item, account_id, group_id));
 CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT, m_first INTEGER, m_last INTEGER, posts INTEGER DEFAULT 0, at TEXT,
   PRIMARY KEY(d, account_id, group_id));
+-- zl_labels: thẻ phân loại Zalo của từng nick (Nội Bộ Cty, KHÁCH VIP…) đọc từ máy Zalo — tên, màu, các hội thoại gắn thẻ (threads = mã hội thoại
+-- phía Zalo). Bộ nhớ đệm đọc lại được (không sao lưu): lọc tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do)
+-- và hội thoại nội bộ không tính (zl_turns.skip_label)
+CREATE TABLE IF NOT EXISTS zl_labels (account_id TEXT, label_id TEXT, name TEXT DEFAULT '', color TEXT DEFAULT '', emoji TEXT DEFAULT '',
+  threads TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
 """
 
 
@@ -753,7 +758,19 @@ def init():
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
                         # calls: cuộc gọi Zalo đi; work_min: phút làm việc của ngày (0 = ngày nghỉ / lễ / CN — không tính vào trung bình)
                         ("zl_daily", ("calls INTEGER DEFAULT 0", "work_min INTEGER DEFAULT 0")),
-                        ("zl_accounts", ("gone TEXT DEFAULT ''",)),          # lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn
+                        # gone: lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn; labels_at: lần CRM đọc thẻ phân loại của nick (bộ nhớ đệm
+                        # zl_labels), labels_ok: máy Zalo có thẻ (1) / bản cũ chưa có (0), labels_ref: lần bấm "Lấy thẻ mới" (hỏi lại Zalo) gần nhất
+                        # grp_track: các nhóm khách (thẻ nhóm khách) đã đọc tin thành viên — nhóm mới gắn thẻ thì đọc lại tin từ đầu khoảng chưa chốt
+                        ("zl_accounts", ("gone TEXT DEFAULT ''", "labels_at TEXT DEFAULT ''", "labels_ok INTEGER DEFAULT 0", "labels_ref TEXT DEFAULT ''",
+                                         "grp_track TEXT DEFAULT '[]'")),
+                        # skip_label: lượt "không tính" — hội thoại gắn thẻ nội bộ ở ⚙ (Nội Bộ Cty, KHÁCH TEAM…: tên thẻ) hoặc nhóm đã thôi gắn thẻ nhóm
+                        # khách ('-'); lượt này không bao giờ là chậm, không vào KPI Trả lời KH (tháng đã chốt KPI giữ nguyên); zl_daily.skipped: số lượt
+                        # đó trong ngày. thread: user (chat 1-1) | group (nhóm khách — khách = thành viên không phải nick công ty)
+                        ("zl_turns", ("skip_label TEXT DEFAULT ''", "thread TEXT DEFAULT 'user'")),
+                        # cgroups: số nhóm cộng đồng khác nhau sale nhắn / đăng trong ngày (to-do "Nhóm cộng đồng Zalo"; rounds cũ = lượt đăng nhóm, bỏ)
+                        ("zl_daily", ("skipped INTEGER DEFAULT 0", "cgroups INTEGER DEFAULT 0")),
+                        # sender_uid: mã Zalo người gửi (trong nhóm khách: phân biệt tin của nick công ty khác với tin của khách)
+                        ("zl_msgs", ("sender_uid TEXT DEFAULT ''",)),
                         # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
                         # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
                         # zl_ref: mã chống đăng trùng gửi kèm lệnh (externalRef) — giữ lại khi không rõ máy Zalo đã đăng chưa (hết giờ chờ) để gửi lại

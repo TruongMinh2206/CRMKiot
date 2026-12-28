@@ -491,10 +491,12 @@ def _money(v):
 
 
 def _zl_cfg():
-    """Cách tính Trả lời KH theo Zalo lúc chốt (ngưỡng phút, giờ làm, nghỉ trưa, tháng bắt đầu) — ghi vào bản chốt để đối chiếu."""
+    """Cách tính Trả lời KH theo Zalo lúc chốt (ngưỡng phút, giờ làm, nghỉ trưa, tháng bắt đầu, thẻ Zalo: nội bộ không tính, nhóm khách theo dõi
+    trả lời — None = thẻ có chữ KHÁCH, nhóm cộng đồng — None = thẻ có chữ CỘNG ĐỒNG) — ghi vào bản chốt để đối chiếu."""
     from . import zalo
     c = zalo.cfg()
-    return {k: c[k] for k in ("threshold", "lunch", "hours_src", "hours", "workdays", "skip_types", "kpi_from", "todo_from", "offline_max", "group_gap")}
+    return {k: c[k] for k in ("threshold", "lunch", "hours_src", "hours", "workdays", "skip_types", "kpi_from", "todo_from", "offline_max",
+                              "skip_labels", "cust_labels", "comm_labels")}
 
 
 def build_snapshot(ym):

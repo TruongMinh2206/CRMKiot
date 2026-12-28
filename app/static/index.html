@@ -867,7 +867,11 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 .zsb.me{align-self:flex-end;background:var(--brand-2)}.zsb small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .zsqr{display:flex;flex-direction:column;align-items:center;gap:8px;margin:8px 0}.zsqr img{width:240px;height:240px;image-rendering:pixelated;border:1px solid var(--border);border-radius:var(--r-md);background:#fff}
 .dgbzl{max-height:40vh;overflow:auto;border:1px solid var(--border);border-radius:var(--r-md);padding:6px 8px;display:flex;flex-direction:column;gap:4px;margin-top:6px}
-@media (max-width:760px){.zsmsg{grid-template-columns:1fr}.zsconv{max-height:40vh}}
+.zsflt{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}.zsflt .chip{display:inline-flex;align-items:center;gap:2px;font:inherit;font-size:14px}
+.zsflt .chips{align-items:center}.zslab .zsdot{margin-right:2px}.zslab.show{background:var(--text);border-color:var(--text);color:var(--surface)}
+.zslab.show .tkn{background:color-mix(in srgb,currentColor 20%,transparent);color:inherit}.zslab.hide{text-decoration:line-through;opacity:.62;border-style:dashed}
+.zsltag{display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-2);margin-left:6px;white-space:nowrap}
+@media (max-width:760px){.zsmsg{grid-template-columns:1fr}.zsconv{max-height:40vh}.zsflt .zslabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.zsflt .zslabs>*{flex:none}}
 /* Đào tạo */
 .dtcard .dtnote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.dtmeta{color:var(--text-2)}
 .dtcard .toolmain>*,.dtqm>span,.dtwrap{min-width:0;overflow-wrap:anywhere}   /* tên tệp / tiêu đề dài không dấu cách: xuống dòng, không tràn ngang trên điện thoại */
@@ -5459,9 +5463,9 @@ async function tdoLoad(){const S=state.tdo||(state.tdo={d:iso(new Date()),team:'
      <div class="card tile"><h3>Việc ĐẠT</h3><div class="v" style="color:var(--good)">${cnt(x=>x==='pass')}</div><div class="d">trên ${L.length*I.length} ô việc</div></div>
      <div class="card tile"><h3>Chờ soát</h3><div class="v" style="color:var(--s1)">${cnt(x=>x==='sent')}</div><div class="d">sale đã báo, chưa chấm</div></div>
      <div class="card tile"><h3>CHƯA ĐẠT</h3><div class="v" style="color:var(--bad)">${cnt(x=>x==='fail')}</div><div class="d">+ ${cnt(x=>!x)} ô chưa báo</div></div></div>
-   <p class="small muted" style="margin:10px 0">Sale bấm ô của mình để báo số đã làm và tải ảnh minh chứng${me.edit_days?` (trong ${me.edit_days} ngày gần nhất)`:''}. Kế toán / trưởng nhóm bấm ô để chấm ĐẠT / CHƯA ĐẠT — trưởng nhóm sale chấm các thành viên team mình; to-do của trưởng nhóm sale tự ĐẠT (lo đào tạo team). Cột có ⚡ CRM tự đếm số (di chuột vào tên cột để xem cách đếm): từ nick Zalo công ty của sale (trang Zalo sale) hoặc từ trang Đăng bài — sale không phải báo tay; Gọi điện và Fanpage là số tối thiểu (làm thêm ngoài CRM thì sale ghi tổng số lớn hơn); người chấm vẫn chấm như thường.</p>
+   <p class="small muted" style="margin:10px 0">Sale bấm ô của mình để báo số đã làm và tải ảnh minh chứng${me.edit_days?` (trong ${me.edit_days} ngày gần nhất)`:''}. Kế toán / trưởng nhóm bấm ô để chấm ĐẠT / CHƯA ĐẠT — trưởng nhóm sale chấm các thành viên team mình; to-do của trưởng nhóm sale tự ĐẠT (lo đào tạo team). ${tdoZtxt(d,I)}</p>
    <div class="card tdocard"><div class="tablewrap"><table class="tdotbl"><thead><tr><th rowspan="2" class="tdosale">Sale</th>${cats.map(([c,n])=>`<th colspan="${n}" class="tdocat">${esc(c)}</th>`).join('')}<th rowspan="2" class="r">Đạt</th></tr>
-     <tr>${I.map(i=>`<th class="tdoit" title="${esc(i.req||'')}${i.kpi!=null?' — KPI '+i.kpi+' '+esc(i.unit||''):''}${tdoZ(d,i)[1]?' · ⚡ tự động từ '+esc(tdoZ(d,i)[0])+': '+esc(tdoZ(d,i)[1]):''}">${i.auto?'⚡ ':''}${esc(i.name)}${i.kpi!=null?`<small>KPI ${okrNum(i.kpi)} ${esc(i.unit||'')}</small>`:''}</th>`).join('')}</tr></thead><tbody>
+     <tr>${I.map(i=>`<th class="tdoit" title="${esc(i.req||'')}${i.kpi!=null?' — KPI '+i.kpi+' '+esc(i.unit||''):''}${tdoZ(d,i)[1]?' · ⚡ tự động từ '+esc(tdoZ(d,i)[0])+': '+esc(tdoZ(d,i)[1]):''}">${tdoZ(d,i)[2]?'⚡ ':''}${esc(i.name)}${i.kpi!=null?`<small>KPI ${okrNum(i.kpi)} ${esc(i.unit||'')}</small>`:''}</th>`).join('')}</tr></thead><tbody>
      ${teams.filter(t=>!S.team||t===S.team).map(t=>`<tr class="tdoteam"><td colspan="${I.length+2}">${esc(t)}</td></tr>`+L.filter(s=>s.team===t).map(s=>{const p=I.filter(i=>st(s.sale,i.k)==='pass').length,snt=I.filter(i=>st(s.sale,i.k)==='sent'&&tdoOk(i,(C[s.sale]||{})[i.k])).map(i=>i.k);
        return `<tr><td class="tdosale"><b>${esc(s.sale)}</b>${s.sale===me.sale?' <span class="tag info">bạn</span>':''}${(d.auto||[]).includes(s.sale)?' <span class="tag good" title="Trưởng nhóm sale lo đào tạo team nên to-do list tự ĐẠT">trưởng nhóm · tự ĐẠT</span>':''}${canRv(s.sale)&&snt.length?`<button class="btn small tdoall" onclick="tdoPassAll('${esc(s.sale)}')" title="Chấm ĐẠT cho ${snt.length} việc sale đã báo đủ KPI">✓ Đạt ${snt.length} việc đủ KPI</button>`:''}</td>
          ${I.map(i=>{const c=(C[s.sale]||{})[i.k]||{},x=TDO_ST[c.status||'']||TDO_ST[''],low=c.status==='sent'&&!tdoOk(i,c);return `<td><button class="tdoc ${low?'tdo-low':x[1]}" title="${low?'Dưới KPI':''}${c.auto_src==='nodata'?' · ⚠ sale báo tay lúc nick Zalo mất kết nối (CRM không tự đếm được ngày này)':c.auto_src?` · ⚡ tự động từ ${c.auto_src==='dangbai'?'Đăng bài':'Zalo'}: ${esc(tdoZ(d,i)[1])}`:''}" onclick="tdoOpen('${esc(s.sale)}','${i.k}')" aria-label="${esc(i.name)} — ${esc(s.sale)}: ${x[0]}">${c.status==='pass'||c.status==='fail'?x[0]:c.value!=null?okrNum(c.value):c.status==='sent'?'Đã báo':'–'}${c.auto_src==='nodata'?'<small>⚠</small>':c.auto_src?'<small>⚡</small>':''}${(c.proof||[]).length?`<small>📎${c.proof.length}</small>`:''}</button></td>`}).join('')}
@@ -5476,7 +5480,7 @@ function tdoOpen(sale,k){const d=state.tdoD,me=d.me,it=d.items.find(i=>i.k===k),
   const zk=tdoZ(d,it)[2],zm=(d.zmeta||{})[zk]||{},z=zk?(d.zalo||{})[sale]:null,has=!!(z&&z.vals&&k in z.vals),zv=has?z.vals[k]:null,zf=zm.from||'Zalo',zmin=zm.mode==='min';
   const zoff=has&&z.nodata&&zf==='Zalo'&&!zmin,zl=has&&!zmin&&!zoff&&!rv,zdef=`<div class="small muted">${esc(tdoZ(d,it)[1])}</div>`;
   const zt=!zk?'':has?`<div class="small" style="margin-top:6px;color:${zoff?'var(--warn-ink)':'var(--good-ink)'}">${zoff?`⚠ Nick Zalo mất kết nối ${z.offline_min} phút trong giờ làm — số tự lấy có thể thiếu, sale báo tay số đã làm.`:`⚡ Tự động từ ${esc(zf)}${z.at&&zf==='Zalo'?' lúc '+z.at.slice(11,16):''}: <b>${okrNum(zv??0)}</b> ${esc(it.unit||'')}${zmin?` <span class="muted">(số tối thiểu — làm thêm ngoài ${zf==='Zalo'?'Zalo':'CRM'} thì ghi tổng số lớn hơn)</span>`:''}`}</div>${zdef}`
-    :`<div class="small muted" style="margin-top:6px">⚡ ${zm.groups?'Tự đếm khi quản lý ghép nhóm Zalo cho việc này (Zalo sale › Nhóm to-do) — chưa ghép thì báo tay.':zf==='Zalo'?'Tự lấy số khi sale có nick Zalo công ty đã ghép (trang Zalo sale) — chưa có thì báo tay.':'Chưa có số tự đếm — báo tay.'}</div>${zdef}`;
+    :`<div class="small muted" style="margin-top:6px">⚡ ${zf==='Zalo'?'Tự lấy số khi sale có nick Zalo công ty đã ghép (trang Zalo sale) — chưa có thì báo tay.':'Chưa có số tự đếm — báo tay.'}</div>${zdef}`;
   evModal(`<h2>${esc(it.name)} <span class="small muted">· ${esc(it.cat)}</span></h2><div class="small muted">${esc(sale)} · ngày ${dmy(d.d)} · <span class="tdoc ${x[1]}" style="display:inline-flex;min-height:0;padding:1px 8px">${x[0]}</span></div>
    ${it.req||it.kpi!=null?`<div class="okdk small" style="margin-top:8px"><b>Yêu cầu:</b> ${esc(it.req||'')}${it.kpi!=null?` · <b>KPI:</b> ${okrNum(it.kpi)} ${esc(it.unit||'')}`:''}</div>`:''}
    ${c.auto?'<div class="small" style="color:var(--good);margin-top:6px">✓ Trưởng nhóm sale lo đào tạo team — to-do list tự ĐẠT, không cần chấm. Vẫn báo số / ảnh được nếu muốn.</div>':zt}
@@ -5516,7 +5520,7 @@ async function tdoMonth(){const S=state.tdo,W=$('#tdoWrap');const d=await api('/
      return `<tr><td class="tdosale"><b>${esc(s.sale)}</b> <span class="small muted">${esc(s.team)}</span>${(d.auto||[]).includes(s.sale)?' <span class="tag good" title="Trưởng nhóm sale: to-do list tự ĐẠT">tự ĐẠT</span>':''}</td>${I.map(i=>cell(A[i.k])).join('')}<td class="r"><b>${t?Math.round(100*p/t)+'%':'–'}</b></td></tr>`}).join('')||`<tr><td colspan="${I.length+2}" class="muted">Chưa có dữ liệu.</td></tr>`}</tbody></table></div></div>`}
 function tdoItems(){state.tdoIt=structuredClone(state.tdoD.items);tdoItemsDraw()}
 function tdoItemsDraw(){const L=state.tdoIt;
-  evModal(`<h2>Danh sách việc của to-do list</h2><p class="small muted">Sửa yêu cầu / KPI áp dụng cho mọi sale từ hôm nay. Đổi tên nhóm (Chào hàng, Đăng bài…) để gom cột. “Tính vào KPI”: việc ĐẠT được tính vào phần nào của KPI chấm điểm (trang KPI sale). ⚡ = CRM tự đếm số: từ nick Zalo công ty của sale (khách 1-1 đã nhắn, lượt đăng nhóm, bạn mới, cuộc gọi Zalo; thành viên mới / số bài của nhóm quản lý đã ghép ở Zalo sale › Nhóm to-do) hoặc từ trang Đăng bài (bài fanpage). Cuộc gọi và fanpage là số tối thiểu, sale ghi thêm được.</p>
+  evModal(`<h2>Danh sách việc của to-do list</h2><p class="small muted">Sửa yêu cầu / KPI áp dụng cho mọi sale từ hôm nay. Đổi tên nhóm (Chào hàng, Đăng bài…) để gom cột. “Tính vào KPI”: việc ĐẠT được tính vào phần nào của KPI chấm điểm (trang KPI sale). ⚡ = CRM tự đếm số: từ nick Zalo công ty của sale (khách 1-1 đã nhắn, số nhóm cộng đồng đã nhắn, bạn mới, cuộc gọi Zalo) hoặc từ trang Đăng bài (bài fanpage). Cuộc gọi và fanpage là số tối thiểu, sale ghi thêm được. Việc khác sale báo tay.</p>
    <div class="tablewrap" style="max-height:60vh"><table class="small"><thead><tr><th>Nhóm</th><th>Việc</th><th>Yêu cầu</th><th>KPI</th><th>Đơn vị</th><th>Tính vào KPI</th><th>⚡</th><th></th></tr></thead><tbody>
    ${L.map((i,n)=>`<tr><td><input class="f tdi" data-n="${n}" data-f="cat" value="${esc(i.cat)}" style="width:110px"></td><td><input class="f tdi" data-n="${n}" data-f="name" value="${esc(i.name)}" style="width:150px"></td>
      <td><input class="f tdi" data-n="${n}" data-f="req" value="${esc(i.req||'')}" style="width:260px"></td><td><input class="f tdi" data-n="${n}" data-f="kpi" value="${i.kpi??''}" style="width:60px" inputmode="decimal"></td>
@@ -7084,16 +7088,22 @@ async function dgbCfgSave(){await api('/dangbai/setup/cfg',{method:'PUT',body:{a
 // Zalo sale (app/zalo.py): nick Zalo công ty của sale chạy trên máy Zalo ẩn (cùng VPS, không ai đăng nhập). CRM lấy số mỗi 5 phút: to-do Zalo
 // tự đếm, lượt khách nhắn → phút làm việc tới lần trả lời đầu (≤ 30′ = đúng hạn), khách đang chờ quá hạn; xem tin nhắn (nội dung lấy từ máy Zalo
 // lúc mở, CRM không lưu) theo phạm vi xem; quản lý ghép nick ↔ sale, quét QR; quản trị nhập địa chỉ / khoá và cách tính.
-// Tab: Theo sale · Trả lời chậm · Tin nhắn · Nick Zalo, Nhóm to-do (quản lý) · Cài đặt (quản trị). Không tự tải lại trang — số mới chỉ hiện nút nhỏ (liveChip).
+// Tab: Theo sale · Trả lời chậm · Tin nhắn · Nick Zalo (quản lý) · Cài đặt (quản trị). Không tự tải lại trang — số mới chỉ hiện nút nhỏ (liveChip).
+// Thẻ phân loại Zalo (⚙): nhóm khách (theo dõi trả lời), nhóm cộng đồng (to-do Nhóm cộng đồng Zalo), nội bộ (không tính) — zalo.Rules.
 // ============================================================================
 const ZS_TAG={ontime:'good',slow:'bad',wait:'warn',nodata:''};
 const ZS_NICK={connected:['good','đang kết nối'],disconnected:['bad','mất kết nối'],qr_pending:['warn','chờ quét QR'],connecting:['warn','đang kết nối lại'],
   removed:['','đã gỡ khỏi máy Zalo']};
-const ZS_KEY={zl_greet:'greet',zl_group:'group',add_zl:'friend',call_cust:'call',grp_si:'members',grp_content:'members',grp_photo:'photo',post_page:'fanpage'};   // việc mặc định ⚡ → chỉ số tự đếm (khớp zalo.KEY_SRC)
-const ZS_SRC=[['','Báo tay'],['greet','Zalo: khách 1-1 đã nhắn'],['group','Zalo: lượt đăng nhóm'],['friend','Zalo: bạn mới'],['call','Zalo: khách đã gọi (tối thiểu)'],
-  ['members','Zalo: thành viên mới của nhóm đã ghép'],['photo','Zalo: số bài trong nhóm đã ghép'],['fanpage','Đăng bài: bài fanpage đã đăng (tối thiểu)']];
-// việc ⚡ của To-do list → [nguồn, định nghĩa, chỉ số] (định nghĩa do máy chủ gửi: zalo.defs)
-function tdoZ(d,i){const k=i&&i.auto?i.zsrc||ZS_KEY[i.k]||'':'';return k?[((d.zmeta||{})[k]||{}).from||'Zalo',(d.zdefs||{})[k]||'',k]:['','','']}
+const ZS_KEY={zl_greet:'greet',zl_group:'group',add_zl:'friend',call_cust:'call',post_page:'fanpage'};   // việc mặc định ⚡ → chỉ số tự đếm (khớp zalo.KEY_SRC)
+const ZS_SRC=[['','Báo tay'],['greet','Zalo: khách 1-1 đã nhắn'],['group','Zalo: số nhóm cộng đồng đã nhắn'],['friend','Zalo: bạn mới'],['call','Zalo: khách đã gọi (tối thiểu)'],
+  ['fanpage','Đăng bài: bài fanpage đã đăng (tối thiểu)']];
+// câu ngắn cho dòng giải thích ⚡ của To-do list (định nghĩa đầy đủ ở tên cột: zalo.defs)
+const TDO_ZS={greet:'số khách 1-1 khác nhau sale nhắn trên Zalo công ty',group:'số nhóm cộng đồng Zalo khác nhau sale nhắn / đăng',friend:'số bạn Zalo mới',
+  call:'số khách gọi qua Zalo (tối thiểu – gọi thêm thì ghi số lớn hơn)',fanpage:'số bài đã đăng qua trang Đăng bài (tối thiểu)'};
+// việc ⚡ của To-do list → [nguồn, định nghĩa, chỉ số] (định nghĩa do máy chủ gửi: zalo.defs; chỉ số máy chủ không còn đếm → báo tay)
+function tdoZ(d,i){const k=i&&i.auto?i.zsrc||ZS_KEY[i.k]||'':'';return k&&(d.zmeta||{})[k]?[d.zmeta[k].from||'Zalo',(d.zdefs||{})[k]||'',k]:['','','']}
+function tdoZtxt(d,I){const Z=I.filter(i=>tdoZ(d,i)[2]);if(!Z.length)return '';
+  return ` <b>⚡ CRM tự đếm, sale không phải báo:</b> ${Z.map(i=>`${esc(i.cat)} › <b>${esc(i.name)}</b> = ${esc(TDO_ZS[tdoZ(d,i)[2]]||tdoZ(d,i)[1])}`).join(' · ')}. Các cột khác sale tự báo. Di chuột vào tên cột để xem cách đếm.`}
 function zsS(){return state.zs||(state.zs={tab:'',from:'',to:'',sale:'__all__',st:'late',hideEx:false,acc:'',conv:'',q:'',convs:[],msgs:[]})}
 const zsAdd=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return iso(x)};
 const zsHm=s=>s?String(s).slice(11,16):'';
@@ -7101,13 +7111,13 @@ const zsWhen=s=>s?(String(s).slice(0,10)===iso(new Date())?'':dmy(s).slice(0,5)+
 function zsNickTag(n,only){const x=ZS_NICK[n.status]||['','chưa rõ'];return `<span class="zsdot ${x[0]}" aria-hidden="true"></span>${only?`<span class="small">${x[1]}</span>`:`${esc(n.name||n.account_id)} <span class="small muted">${x[1]}</span>`}`}
 async function zalo(){const S=zsS();if(!S.from)S.from=S.to=iso(new Date());
   const d=await api(`/zalo?from=${S.from}&to=${S.to}`);S.d=d;const me=d.me;
-  const T=[['sale','Theo sale'],['late','Trả lời chậm'],['msg','Tin nhắn'],...(me.mgr?[['nick','Nick Zalo'],['grp','Nhóm to-do']]:[]),...(me.admin?[['setup','⚙ Cài đặt']]:[])];
+  const T=[['sale','Theo sale'],['late','Trả lời chậm'],['msg','Tin nhắn'],...(me.mgr?[['nick','Nick Zalo']]:[]),...(me.admin?[['setup','⚙ Cài đặt']]:[])];
   if(!T.some(t=>t[0]===S.tab))S.tab='sale';
   $('#main').innerHTML=topbar('Zalo sale',{dates:false,sale:false,extra:me.mgr&&d.engine.configured?`<button class="btn" onclick="zsPull()">↻ Lấy số ngay</button>`:''})+zsEng(d)+
     `<div class="subtabs">${T.map(([k,l])=>`<span class="chip ${S.tab===k?'on':''}" role="button" tabindex="0" onclick="zsTab('${k}')" onkeydown="if(event.key==='Enter')zsTab('${k}')">${l}</span>`).join('')}</div><div id="zsBody"><div class="empty">Đang tải…</div></div>`;
   await zsRe()}
 function zsTab(k){zsS().tab=k;zalo()}
-function zsRe(){return ({sale:zsSale,late:zsLate,msg:zsMsg,nick:zsNick,grp:zsGrp,setup:zsSetup})[zsS().tab]()}
+function zsRe(){return ({sale:zsSale,late:zsLate,msg:zsMsg,nick:zsNick,setup:zsSetup})[zsS().tab]()}
 function zsEng(d){const e=d.engine,l=e.last||{};
   if(!e.configured)return `<div class="card" style="margin-bottom:10px;border-left:4px solid var(--warn,#d97706)"><b>Chưa nối máy Zalo.</b> <span class="small">${d.me.admin?'Nhập địa chỉ và khoá đọc ở tab ⚙ Cài đặt.':'Nhờ quản trị nhập khoá máy Zalo (Zalo sale › ⚙ Cài đặt).'}</span></div>`;
   return `<p class="small ${l.ok===false?'':'muted'}" style="margin:0 0 8px;${l.ok===false?'color:var(--bad-ink)':''}">${l.at?`Số lấy lúc ${zsWhen(l.at)}${l.ok===false?' — lỗi: '+esc(l.error):''}`:'Chưa lấy số lần nào.'} · CRM tự lấy số mỗi 5 phút trong giờ làm${e.test_mode?' · <b>Bản thử</b>: không tự lấy số, không gửi lệnh sang máy Zalo':''}</p>`}
@@ -7128,7 +7138,7 @@ async function zsSale(){const S=zsS(),d=S.d,b=$('#zsBody');if(!b)return;const K=
   const row=r=>`<tr class="ovclick" data-s="${esc(r.sale)}" onclick="zsGo(this.dataset.s)" title="Xem lượt khách của sale này"><td><b>${r.sale?esc(r.sale):'<i>Nick chưa ghép</i>'}</b>${r.lead?' <span class="tag info">trưởng nhóm</span>':''}${r.sale&&r.sale===d.me.sale?' <span class="tag info">bạn</span>':''}</td>
     <td style="white-space:normal;min-width:170px">${r.nicks.length?r.nicks.map(n=>zsNickTag(n)).join('<br>'):'<span class="small muted">chưa có nick</span>'}</td>
     ${cell(r.greet,'greet',r)}${cell(r.group,'group',r)}${cell(r.friend,'friend',r)}${cell(r.call||0,'call',r,1)}
-    <td class="r">${r.ontime+r.slow+r.wait+r.nodata+r.exempt||'–'}</td><td class="r">${r.pct==null?'–':`<b style="color:${r.pct>=90?'var(--good-ink)':r.pct>=70?'var(--warn-ink)':'var(--bad-ink)'}">${r.pct}%</b>`}</td>
+    <td class="r" title="${r.skipped?r.skipped+' lượt của hội thoại gắn thẻ Zalo không tính (⚙) – không phải lượt khách':''}">${r.ontime+r.slow+r.wait+r.nodata+r.exempt||'–'}${r.skipped?`<div class="small muted">+${r.skipped} không tính</div>`:''}</td><td class="r">${r.pct==null?'–':`<b style="color:${r.pct>=90?'var(--good-ink)':r.pct>=70?'var(--warn-ink)':'var(--bad-ink)'}">${r.pct}%</b>`}</td>
     <td class="r" style="${r.slow?'color:var(--bad-ink);font-weight:600':''}">${r.slow||'–'}</td>
     <td class="r" style="${r.waiting?'color:var(--bad-ink);font-weight:600':''}" title="${r.waiting_oldest?'Khách chờ lâu nhất nhắn lúc '+zsWhen(r.waiting_oldest):''}">${r.waiting||'–'}</td>
     <td class="r muted" title="Nick mất kết nối lúc khách chờ: không tính chậm">${r.nodata||'–'}</td><td class="r muted">${r.offline_min?r.offline_min+'′':'–'}</td></tr>`;
@@ -7136,54 +7146,105 @@ async function zsSale(){const S=zsS(),d=S.d,b=$('#zsBody');if(!b)return;const K=
      <div class="card tile"><h3>Lượt trả lời chậm</h3><div class="v" style="color:var(--bad-ink)">${tot.sl}</div><div class="d">kể cả quá hạn mà chưa trả lời</div></div>
      <div class="card tile"><h3>Khách đang chờ quá ${thr}′</h3><div class="v" style="color:${tot.w?'var(--bad-ink)':'inherit'}">${tot.w}</div><div class="d">ngay lúc này, chưa ai trả lời</div></div>
      <div class="card tile"><h3>Sale có nick Zalo</h3><div class="v">${tot.n}/${tot.s}</div><div class="d">nick công ty đã ghép</div></div></div>
-   <p class="small muted" style="margin:10px 0">Lượt khách = tin đầu tiên của khách sau tin của sale (chat 1-1; không tính nhóm, sticker, cuộc gọi). Đúng hạn = sale tự trả lời trong <b>${thr} phút làm việc</b>
+   <p class="small muted" style="margin:10px 0">Lượt khách = tin đầu tiên của khách sau tin của sale — chat 1-1 và <b>nhóm khách</b> (nhóm gắn ${esc(d.cust_rule||'thẻ nhóm khách')}; khách = thành viên không phải nick công ty). Nhóm cộng đồng / nhóm khác không ghi nhận; không tính sticker, cuộc gọi${(d.skip_labels||[]).length?', hội thoại gắn thẻ nội bộ '+d.skip_labels.map(n=>'«'+esc(n)+'»').join(', '):''}. Đúng hạn = sale tự trả lời trong <b>${thr} phút làm việc</b>
      (${d.hours_src==='timesheet'?'ca ở Bảng công':'giờ '+esc(d.hours)}${d.lunch?', trừ nghỉ trưa '+esc(d.lunch):''}, bỏ ngày lễ / ngày nghỉ; khách nhắn ngoài giờ thì tính từ đầu ca kế tiếp). Nick mất kết nối lúc khách chờ = thiếu dữ liệu, không tính chậm.
      ${one?'':'Khoảng nhiều ngày: số to-do là trung bình mỗi ngày làm việc đã qua (không tính Chủ nhật, ngày lễ, ngày nghỉ của sale, hôm nay). '}Việc ⚡ tự điền vào To-do list từ ${dmy(d.todo_from)}; KPI Trả lời KH tính theo Zalo từ tháng ${esc(d.kpi_from.slice(5))}/${esc(d.kpi_from.slice(0,4))}. Bấm một sale để xem từng lượt.</p>
-   <div class="card"><div class="tablewrap"><table><thead><tr><th>Sale</th><th>Nick Zalo</th><th class="r">Zalo cá nhân</th><th class="r">Nhóm Zalo</th><th class="r">Bạn mới</th><th class="r" title="${esc(d.defs.call||'')}">Gọi Zalo</th><th class="r">Lượt khách</th><th class="r">Đúng hạn</th><th class="r">Chậm</th><th class="r">Đang chờ quá hạn</th><th class="r">Thiếu dữ liệu</th><th class="r">Mất kết nối</th></tr></thead><tbody>
+   <div class="card"><div class="tablewrap"><table><thead><tr><th>Sale</th><th>Nick Zalo</th><th class="r">Zalo cá nhân</th><th class="r" title="${esc(d.defs.group||'')}">Nhóm cộng đồng</th><th class="r">Bạn mới</th><th class="r" title="${esc(d.defs.call||'')}">Gọi Zalo</th><th class="r">Lượt khách</th><th class="r">Đúng hạn</th><th class="r">Chậm</th><th class="r">Đang chờ quá hạn</th><th class="r">Thiếu dữ liệu</th><th class="r">Mất kết nối</th></tr></thead><tbody>
    ${teams.map(t=>`<tr class="tdoteam"><td colspan="12">${esc(t||'Nick chưa ghép với sale')}</td></tr>`+R.filter(r=>r.team===t).map(row).join('')).join('')||'<tr><td colspan="12" class="empty">Chưa có sale nào trong bảng Xếp team.</td></tr>'}</tbody></table></div></div>`}
 function zsGo(sale){const S=zsS();S.sale=sale;S.tab='late';zalo()}
 
 // ---- Trả lời chậm: từng lượt khách, miễn có lý do ----
 async function zsLate(){const S=zsS(),d=S.d;
   const r=await api(`/zalo/turns?from=${S.from}&to=${S.to}&state=${S.st}${S.sale!=='__all__'?'&sale='+encodeURIComponent(S.sale):''}${S.hideEx?'&exempt=0':''}`);const b=$('#zsBody');if(!b)return;
-  const F=[['late','Chậm + đang chờ'],['slow','Chậm'],['wait','Đang chờ (chưa tới hạn)'],['ontime','Đúng hạn'],['nodata','Thiếu dữ liệu'],['all','Tất cả']];
+  const F=[['late','Chậm + đang chờ'],['slow','Chậm'],['wait','Đang chờ (chưa tới hạn)'],['ontime','Đúng hạn'],['nodata','Thiếu dữ liệu'],['skip','Không tính (thẻ Zalo)'],['all','Tất cả']];
+  const sk=d.skip_labels||[];
   b.innerHTML=zsDates()+`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center"><select class="f" onchange="zsS().sale=this.value;zsLate()" aria-label="Sale" data-nosearch><option value="__all__">Mọi sale</option>${d.rows.map(x=>`<option value="${esc(x.sale)}" ${S.sale===x.sale?'selected':''}>${x.sale?esc(x.sale):'Nick chưa ghép'}</option>`).join('')}</select>
       <select class="f" onchange="zsS().st=this.value;zsLate()" aria-label="Kết quả" data-nosearch>${F.map(([k,l])=>`<option value="${k}" ${S.st===k?'selected':''}>${l}</option>`).join('')}</select>
       <label class="small"><input type="checkbox" ${S.hideEx?'checked':''} onchange="zsS().hideEx=this.checked;zsLate()"> Ẩn lượt đã miễn</label></div>
-    <p class="small muted" style="margin:0 0 8px">Hạn trả lời = đủ ${d.threshold} phút làm việc kể từ lúc khách nhắn. Miễn: khách chỉ nhắn "ok / cảm ơn", đã gọi điện cho khách… (quản lý / BGĐ, trưởng nhóm với thành viên team) — lượt miễn không tính vào KPI.</p>
+    <p class="small muted" style="margin:0 0 8px">Hạn trả lời = đủ ${d.threshold} phút làm việc kể từ lúc khách nhắn. Miễn: khách chỉ nhắn "ok / cảm ơn", đã gọi điện cho khách… (quản lý / BGĐ, trưởng nhóm với thành viên team) — lượt miễn không tính vào KPI. Nhóm: chỉ nhóm khách (gắn ${esc(d.cust_rule||'thẻ nhóm khách')}).${sk.length?` Hội thoại gắn thẻ nội bộ ${sk.map(n=>'«'+esc(n)+'»').join(', ')} không tính (⚙ Cài đặt).`:''}</p>
     <div class="card"><div class="tablewrap"><table><thead><tr><th>Sale · nick</th><th>Khách</th><th>Nhắn lúc</th><th>Hạn trả lời</th><th>Trả lời lúc</th><th class="r">Phút làm việc</th><th>Kết quả</th><th></th></tr></thead><tbody>
     ${r.turns.map(zsTurnRow).join('')||'<tr><td colspan="8" class="empty">Không có lượt nào trong khoảng này.</td></tr>'}</tbody></table></div></div>`}
-function zsTurnRow(t){const L=zsS().d.states,st=t.exempt?['','Đã miễn']:[ZS_TAG[t.state]||'',t.state==='slow'&&!t.replied?'Chậm – chưa trả lời':L[t.state]||t.state];
-  return `<tr><td>${esc(t.sale||'–')}<div class="small muted">${esc(t.nick||'')}</div></td><td style="white-space:normal">${esc(t.contact||'(không rõ tên)')}</td>
+function zsTurnRow(t){const L=zsS().d.states,st=t.skip_label?['',t.skip_label==='-'?'Không tính · nhóm đã bỏ thẻ nhóm khách':'Không tính · thẻ «'+t.skip_label+'»']:t.exempt?['','Đã miễn']:[ZS_TAG[t.state]||'',t.state==='slow'&&!t.replied?'Chậm – chưa trả lời':L[t.state]||t.state];
+  return `<tr><td>${esc(t.sale||'–')}<div class="small muted">${esc(t.nick||'')}</div></td><td style="white-space:normal">${esc(t.contact||'(không rõ tên)')}${t.thread==='group'?' <span class="tag">nhóm</span>':''}</td>
     <td>${zsWhen(t.in_at)}</td><td>${t.due_at?zsWhen(t.due_at):'–'}</td><td>${t.out_at?zsWhen(t.out_at):'–'}</td><td class="r">${t.wmin}</td>
-    <td><span class="tag ${st[0]}">${esc(st[1])}</span>${t.exempt?`<div class="small muted">${esc(t.exempt_note)}</div>`:''}</td>
-    <td style="white-space:nowrap"><button class="btn small" onclick="zsOpenConv('${esc(t.account_id)}','${esc(t.conv_id)}')">Xem tin</button> ${t.can_exempt?`<button class="btn small" onclick="zsEx(${t.id},${t.exempt?1:0})">${t.exempt?'Bỏ miễn':'Miễn'}</button>`:''}</td></tr>`}
+    <td><span class="tag ${st[0]}">${esc(st[1])}</span>${t.exempt&&!t.skip_label?`<div class="small muted">${esc(t.exempt_note)}</div>`:''}</td>
+    <td style="white-space:nowrap"><button class="btn small" onclick="zsOpenConv('${esc(t.account_id)}','${esc(t.conv_id)}')">Xem tin</button> ${t.can_exempt&&!t.skip_label?`<button class="btn small" onclick="zsEx(${t.id},${t.exempt?1:0})">${t.exempt?'Bỏ miễn':'Miễn'}</button>`:''}</td></tr>`}
 async function zsEx(id,undo){let note='';if(!undo){note=prompt('Lý do miễn lượt này (VD: khách chỉ nhắn cảm ơn, đã gọi điện cho khách):','');if(note===null)return;if(!note.trim())return toast('Ghi lý do miễn','err')}
   await api('/zalo/exempt',{method:'POST',body:{id,note,undo:!!undo},done:undo?'Đã bỏ miễn':'Đã miễn lượt này'});zsLate()}
 function zsOpenConv(acc,conv){const S=zsS();S.acc=acc;S.conv=conv;S.tab='msg';zalo()}
 
 // ---- Tin nhắn: hội thoại của nick trong phạm vi xem; nội dung lấy từ máy Zalo lúc mở ----
+// Lọc ở máy chủ (/zalo/convs): loại hội thoại (Khách chat riêng — mặc định / Nhóm / Tất cả) và thẻ phân loại Zalo của nick — bấm thẻ: lần 1 chỉ
+// xem thẻ đó, lần 2 ẩn thẻ đó (VD NHÓM CỘNG ĐỒNG CHÀO HÀNG), lần 3 bỏ chọn. Bộ lọc nhớ theo người xem (localStorage theo tên đăng nhập; hỏng /
+// trống / trình duyệt chặn thì về mặc định), thẻ nhớ theo TÊN nên dùng chung cho các nick. Máy Zalo bản cũ chưa có thẻ: chỉ lọc theo loại.
 function zsAccs(){return zsS().d.rows.flatMap(r=>r.nicks.map(n=>({...n,sale:r.sale})))}
 const ZS_TYPE={image:'ảnh',photo:'ảnh',sticker:'nhãn dán',gif:'ảnh động',voice:'ghi âm',video:'video',link:'liên kết',file:'tệp',call:'cuộc gọi',reminder:'nhắc hẹn',todo:'việc cần làm',contact_card:'danh thiếp',location:'vị trí',poll:'bình chọn',system:'thông báo'};
+const ZS_KIND=[['user','Khách (chat riêng)'],['group','Nhóm'],['all','Tất cả']];
+const zsLk=s=>String(s||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
+const zsColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'var(--muted)';
+function zsMf(){const S=zsS();if(S.mf&&S.mf.who===state.user.username)return S.mf;let v=null;try{v=JSON.parse(localStorage.getItem('crm-zs-mf:'+state.user.username)||'null')}catch(e){}
+  const o=v&&typeof v==='object'&&!Array.isArray(v)?v:{},arr=x=>Array.isArray(x)?[...new Set(x.filter(t=>typeof t==='string'&&t.trim()&&t.length<=60).map(zsLk))].slice(0,30):[];
+  const f={who:state.user.username,kind:ZS_KIND.some(k=>k[0]===o.kind)?o.kind:'user',show:arr(o.show),hide:arr(o.hide),none:o.none===true};f.show=f.show.filter(k=>!f.hide.includes(k));return S.mf=f}
+function zsMfSave(){const f=zsMf();try{localStorage.setItem('crm-zs-mf:'+state.user.username,JSON.stringify({kind:f.kind,show:f.show,hide:f.hide,none:f.none}))}catch(e){}}
 async function zsMsg(){const S=zsS(),b=$('#zsBody');if(!b)return;const A=zsAccs();if(!A.some(a=>a.account_id===S.acc)){S.acc=(A[0]||{}).account_id||'';S.conv=''}
+  S.cv=null;S.convs=[];
   b.innerHTML=`<p class="tkhelp">Nội dung tin lấy thẳng từ máy Zalo lúc bạn mở, CRM không lưu. Phạm vi xem: sale — nick của mình; trưởng nhóm — nick của team; quản lý / BGĐ — mọi nick (kế toán không có trang này). Danh sách: hội thoại 90 ngày gần nhất.</p>
-    ${A.length?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><select class="f" id="zsAcc" onchange="zsS().acc=this.value;zsS().conv='';zsMsg()" aria-label="Nick Zalo">${A.map(a=>`<option value="${esc(a.account_id)}" ${a.account_id===S.acc?'selected':''}>${esc(a.name||a.account_id)}${a.sale?' · '+esc(a.sale):''}</option>`).join('')}</select>
-      <input class="f" type="search" id="zsQ" placeholder="Tìm tên khách / nhóm" value="${esc(S.q)}" oninput="zsS().q=this.value;zsConvDraw()" style="flex:1;min-width:180px" aria-label="Tìm hội thoại"></div>
+    ${A.length?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><select class="f" id="zsAcc" onchange="zsS().acc=this.value;zsS().conv='';zsMsg()" aria-label="Nick Zalo">${A.map(a=>`<option value="${esc(a.account_id)}" ${a.account_id===S.acc?'selected':''}>${esc(a.name||a.account_id)}${a.sale?' · '+esc(a.sale):''}</option>`).join('')}</select>
+      <input class="f" type="search" id="zsQ" placeholder="Tìm tên khách / nhóm / SĐT" value="${esc(S.q)}" oninput="zsQin(this.value)" style="flex:1;min-width:180px" aria-label="Tìm hội thoại"></div>
+    <div class="zsflt" id="zsFlt"></div>
     <div class="zsmsg"><div class="card zsconv" id="zsConvs"><div class="empty">Đang tải…</div></div><div class="card zsthr"><div id="zsHead" class="small muted">Chọn một hội thoại</div><div class="zsthread" id="zsThread"></div></div></div>`
     :'<div class="card empty">Chưa có nick Zalo nào trong phạm vi của bạn.</div>'}`;
   if(!A.length)return;
-  const acc=S.acc;let cv;try{cv=(await api('/zalo/convs?account='+encodeURIComponent(acc),{mute:true})).convs}catch(e){if(zsS().acc!==acc)return;const c=$('#zsConvs');if(c)c.innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
-  if(zsS().acc!==acc)return;   // đã chọn nick khác trong lúc chờ: bỏ danh sách về muộn của nick cũ
-  S.convs=cv;zsConvDraw();if(S.conv)zsConvOpen(S.conv)}
-function zsConvDraw(){const S=zsS(),el=$('#zsConvs');if(!el)return;const q=cbxFold(S.q||'').trim(),L=S.convs.filter(c=>!q||cbxFold(c.name).includes(q));
-  el.innerHTML=L.map(c=>`<button class="${c.id===S.conv?'on':''}" onclick="zsConvOpen('${esc(c.id)}')"><b>${esc(c.name||'(không rõ tên)')}</b>${c.thread==='group'?' <span class="tag">nhóm</span>':''}${c.unread?` <span class="tag warn">${c.unread} chưa đọc</span>`:''}<div class="small muted">${zsWhen(c.last_at)}</div></button>`).join('')||'<div class="empty">Không có hội thoại.</div>'}
+  await zsConvLoad(1);if(S.conv&&zsS().cv)zsConvOpen(S.conv)}
+// tải danh sách theo bộ lọc (fresh: hỏi lại máy Zalo — lúc mở tab / đổi nick; đổi bộ lọc dùng danh sách máy chủ vừa lấy)
+async function zsConvLoad(fresh){const S=zsS(),f=zsMf(),acc=S.acc,tok=S.cvTok=(S.cvTok||0)+1,qq=(S.q||'').trim();
+  const p=new URLSearchParams({account:acc,kind:f.kind,limit:'150'});f.show.forEach(x=>p.append('lab',x));f.hide.forEach(x=>p.append('hide',x));
+  if(f.none)p.set('untagged','1');if(qq)p.set('q',qq);if(fresh)p.set('fresh','1');
+  let r;try{r=await api('/zalo/convs?'+p,{mute:true})}catch(e){if(S.cvTok!==tok||zsS().acc!==acc)return;const c=$('#zsConvs');if(c)c.innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
+  if(S.cvTok!==tok||zsS().acc!==acc)return;   // đã chọn nick / bộ lọc khác trong lúc chờ: bỏ danh sách về muộn
+  S.cv=r;S.convs=r.convs;S.cvQ=qq;zsFltDraw();zsConvDraw()}
+function zsFltDraw(){const S=zsS(),el=$('#zsFlt'),r=S.cv;if(!el||!r)return;const f=zsMf(),K=r.kinds||{};
+  const un=n=>n?` <span class="tkn bad" title="${n} hội thoại có tin chưa đọc">${n}</span>`:'';
+  let h=`<div class="chips" role="group" aria-label="Loại hội thoại">${ZS_KIND.map(([k,l])=>{const x=K[k]||{n:0,unread:0};
+    return `<button class="chip ${f.kind===k?'on':''}" aria-pressed="${f.kind===k}" onclick="zsKind('${k}')">${l}<span class="tkn" title="${x.n} hội thoại${x.more?' (còn nữa — máy Zalo trả 500 hội thoại mới nhất mỗi loại)':''}">${x.n}${x.more?'+':''}</span>${un(x.unread)}</button>`}).join('')}</div>`;
+  const L=r.labels||[];
+  if(r.labels_ok&&L.length){const st=x=>f.hide.includes(zsLk(x.name))?'hide':f.show.includes(zsLk(x.name))?'show':'';
+    h+=`<div class="chips zslabs" role="group" aria-label="Thẻ phân loại Zalo"><span class="small muted">Thẻ Zalo:</span>${L.map(x=>{const s=st(x);
+      return `<button class="chip zslab ${s}" data-n="${esc(x.name)}" onclick="zsLab(this.dataset.n)" aria-pressed="${s?'true':'false'}" title="${s==='show'?'Đang chỉ xem thẻ này – bấm để ẩn thẻ này':s==='hide'?'Đang ẩn thẻ này – bấm để bỏ ẩn':'Bấm để chỉ xem thẻ này (bấm lần nữa để ẩn)'}"><span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${s==='hide'?'⊘ ':''}${x.emoji?esc(x.emoji)+' ':''}${esc(x.name)}<span class="tkn">${x.n}</span>${s==='hide'?'':un(x.unread)}</button>`}).join('')}
+      <button class="chip zslab ${f.none?'show':''}" aria-pressed="${f.none}" onclick="zsNone()" title="Xem cả hội thoại chưa gắn thẻ nào">Chưa gắn thẻ<span class="tkn">${(r.untagged||{}).n||0}</span></button>
+      ${f.show.length||f.hide.length||f.none?'<button class="btn small" onclick="zsLabClear()">Bỏ lọc thẻ</button>':''}
+      <button class="btn small" onclick="zsLabRefresh()" title="Hỏi lại Zalo thẻ phân loại mới nhất của nick (vừa gắn / đổi thẻ trên điện thoại)">↻ Lấy thẻ mới</button></div>`}
+  else if(r.labels_ok)h+=`<div class="small muted">Nick này chưa có thẻ phân loại Zalo. <button class="btn small" onclick="zsLabRefresh()">↻ Lấy thẻ mới</button></div>`;
+  else if(S.d.me.mgr)h+='<div class="small muted">Máy Zalo chưa gửi thẻ phân loại (bản máy Zalo cũ) – đang lọc theo loại hội thoại.</div>';
+  const A=r.active||{show:[],hide:[]},on=[...A.show.map(n=>'chỉ thẻ «'+n+'»'),...(A.untagged?['chưa gắn thẻ']:[]),...A.hide.map(n=>'ẩn «'+n+'»')];
+  const miss=f.show.length&&!A.show.length&&!A.untagged&&L.length?' · Nick này không có thẻ đã chọn để chỉ xem – đang hiện mọi thẻ':'';
+  h+=`<div class="small muted">${r.total>r.convs.length?`Hiện ${r.convs.length} / ${r.total} hội thoại mới nhất – gõ tên để tìm hội thoại cũ hơn`:`${r.total} hội thoại`}${on.length?' · Đang lọc: '+esc(on.join(', ')):''}${esc(miss)}${r.labels_ok&&L.length?' · Bấm thẻ: lần 1 chỉ xem thẻ đó, lần 2 ẩn, lần 3 bỏ chọn':''}</div>`;
+  if(f.kind!=='user')h+=`<div class="small muted">Nhóm khách (gắn ${esc(S.d.cust_rule||'thẻ nhóm khách')}) lên trước — CRM theo dõi trả lời; nhóm cộng đồng / nhóm khác không ghi nhận (ẩn bằng thẻ nếu muốn).</div>`;
+  el.innerHTML=h}
+function zsKind(k){const f=zsMf();f.kind=k;zsMfSave();zsConvLoad()}
+function zsLab(n){const f=zsMf(),k=zsLk(n);if(f.show.includes(k)){f.show=f.show.filter(x=>x!==k);f.hide.push(k)}else if(f.hide.includes(k))f.hide=f.hide.filter(x=>x!==k);else f.show.push(k);zsMfSave();zsConvLoad()}
+function zsNone(){const f=zsMf();f.none=!f.none;zsMfSave();zsConvLoad()}
+function zsLabClear(){const f=zsMf();f.show=[];f.hide=[];f.none=false;zsMfSave();zsConvLoad()}
+async function zsLabRefresh(){const acc=zsS().acc;let r;try{r=await api('/zalo/labels?refresh=1&account='+encodeURIComponent(acc),{mute:true})}catch(e){if(e.message!=='stale')toast(e.message,'err');return}
+  toast(r.throttled?'Vừa lấy thẻ lúc '+zsWhen(r.at)+' – chờ ít giây rồi bấm lại':r.ok?`Đã lấy ${r.labels.length} thẻ phân loại mới nhất của nick`:'Máy Zalo chưa gửi thẻ phân loại (bản máy Zalo cũ)',r.ok?'ok':'');
+  if(zsS().acc===acc&&$('#zsFlt'))zsConvLoad(!r.throttled)}
+// gõ tìm: lọc ngay danh sách đang có; danh sách đã cắt bớt (hoặc vừa tìm ở máy chủ) thì hỏi lại máy chủ sau khi ngừng gõ
+function zsQin(v){const S=zsS();S.q=v;zsConvDraw();clearTimeout(S.qT);
+  if(S.cv&&(S.cv.total>S.cv.convs.length||S.cvQ))S.qT=setTimeout(()=>{if(zsS().q===v&&$('#zsConvs'))zsConvLoad()},400)}
+function zsConvDraw(){const S=zsS(),el=$('#zsConvs');if(!el||!S.cv)return;const q=cbxFold(S.q||'').trim(),L=S.convs.filter(c=>!q||cbxFold(c.name+' '+(c.phone||'')).includes(q));
+  const lab=Object.fromEntries((S.cv.labels||[]).map(x=>[x.id,x]));
+  const tags=c=>(c.labels||[]).map(i=>lab[i]).filter(Boolean).map(x=>`<span class="zsltag"><span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${esc(x.name)}</span>`).join('');
+  const role=c=>c.role==='cust'?' <span class="tag info" title="Nhóm khách: CRM theo dõi trả lời">theo dõi trả lời</span>':c.role==='skip'?' <span class="tag" title="Hội thoại gắn thẻ nội bộ (⚙): không tính trả lời, không tính chào hàng">nội bộ</span>':'';
+  el.innerHTML=L.map(c=>`<button class="${c.id===S.conv?'on':''}" onclick="zsConvOpen('${esc(c.id)}')"><b>${esc(c.name||'(không rõ tên)')}</b>${c.thread==='group'?' <span class="tag">nhóm</span>':''}${role(c)}${c.unread?` <span class="tag warn">${c.unread} chưa đọc</span>`:''}${tags(c)}<div class="small muted">${zsWhen(c.last_at)}</div></button>`).join('')
+    ||`<div class="empty">${S.cv.total||q?'Không có hội thoại nào khớp bộ lọc / tìm kiếm.':'Không có hội thoại.'}</div>`}
 async function zsConvOpen(id,older){const S=zsS();S.conv=id;zsConvDraw();const th=$('#zsThread');if(!th)return;
   const before=older&&S.msgs.length?S.msgs[0].raw_at:'';if(!older)th.innerHTML='<div class="empty">Đang tải…</div>';
   let r;try{r=await api(`/zalo/convs/${encodeURIComponent(id)}/messages?limit=60${before?'&before='+encodeURIComponent(before):''}`,{mute:true})}
   catch(e){th.innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
   if(zsS().conv!==id||!$('#zsThread'))return;
   S.msgs=older?[...r.messages.filter(m=>!S.msgs.some(x=>x.id===m.id)),...S.msgs]:r.messages;const c=r.conv;
-  $('#zsHead').innerHTML=`<b>${esc(c.name||'(không rõ tên)')}</b>${c.phone?' · '+esc(c.phone):''} <span class="muted">· nick ${esc(c.nick)}</span>`;
+  const cl=(S.convs.find(x=>x.id===id)||{}).labels||[],lab=Object.fromEntries(((S.cv||{}).labels||[]).map(x=>[x.id,x]));
+  $('#zsHead').innerHTML=`<b>${esc(c.name||'(không rõ tên)')}</b>${c.phone?' · '+esc(c.phone):''} <span class="muted">· nick ${esc(c.nick)}</span>${cl.map(i=>lab[i]).filter(Boolean).map(x=>`<span class="zsltag"><span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${esc(x.name)}</span>`).join('')}`;
   const fl=m=>(m.files||[]).map(f=>f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(f.name||f.type||'tệp')}</a>`:`📎 ${esc(f.name||f.type||'tệp')}`).join(' ');
   $('#zsThread').innerHTML=(r.messages.length>=60||older?`<button class="btn small" style="align-self:center" onclick="zsConvOpen('${esc(id)}',1)">Tải tin cũ hơn</button>`:'')+
     S.msgs.map(m=>`<div class="zsb ${m.self?'me':''}">${m.type==='text'||!m.type?esc(m.content):`<i>[${esc(ZS_TYPE[m.type]||'tin khác')}]</i> ${esc(m.content)}`}${m.files.length?'<div>'+fl(m)+'</div>':''}<small>${m.self?'Sale':esc(m.sender||'Khách')} · ${zsWhen(m.at)}</small></div>`).join('')||'<div class="empty">Chưa có tin.</div>';
@@ -7225,28 +7286,9 @@ function zsQrModal(id,name){const tok=state.zsQrTok=(state.zsQrTok||0)+1;
     if(!r.done)setTimeout(poll,2500)};
   poll()}
 
-// ---- Nhóm to-do (quản lý): ghép nhóm Zalo của nick sale cho việc to-do tính theo nhóm (thành viên mới / số bài) ----
-async function zsGrp(){const S=zsS(),r=await api('/zalo/todo-groups');const b=$('#zsBody');if(!b)return;S.tg=r;
-  if(!r.items.length){b.innerHTML='<div class="card empty">Chưa có việc to-do nào tính theo nhóm Zalo — bật ở Công việc › To-do list › ⚙ Danh sách việc, cột ⚡ chọn “Zalo: thành viên mới của nhóm đã ghép” hoặc “Zalo: số bài trong nhóm đã ghép”.</div>';return}
-  const teams=[...new Set(r.rows.map(x=>x.team))];
-  b.innerHTML=`<p class="tkhelp">Chọn nhóm Zalo (của nick công ty của sale) cho từng việc ${r.items.map(i=>`<b>${esc(i.name)}</b>`).join(', ')} — CRM tự đếm vào To-do list. ${esc(r.defs.members||'')}. ${esc(r.defs.photo||'')}. Chưa ghép nhóm thì việc đó sale báo tay như cũ.</p>
-   <div class="card"><div class="tablewrap"><table><thead><tr><th>Sale</th>${r.items.map(i=>`<th style="min-width:190px">${esc(i.name)}${i.kpi!=null?`<div class="small muted">KPI ${okrNum(i.kpi)} ${esc(i.unit)}</div>`:''}</th>`).join('')}</tr></thead><tbody>
-   ${teams.map(t=>`<tr class="tdoteam"><td colspan="${r.items.length+1}">${esc(t)}</td></tr>`+r.rows.map((x,n)=>x.team!==t?'':`<tr><td><b>${esc(x.sale)}</b><div class="small muted">${x.nicks.length?x.nicks.map(a=>esc(a.name||a.account_id)).join(', '):'chưa có nick Zalo'}</div></td>
-     ${r.items.map(i=>{const L=x.map[i.k]||[],v=x.today[i.k];return `<td style="white-space:normal">${L.length?L.map(g=>`<span class="tag info">${esc(g.name||g.group_id)}</span>`).join(' '):'<span class="small muted">chưa ghép – sale báo tay</span>'}
-       ${L.length?`<div class="small">${v==null?'<span class="muted">hôm nay: chưa có số</span>':`hôm nay: <b>${okrNum(v)}</b> ${esc(i.unit)}`}</div>`:''}
-       ${x.nicks.length?`<div style="margin-top:4px"><button class="btn small" onclick="zsGrpPick(${n},'${esc(i.k)}')">${L.length?'Sửa nhóm':'Chọn nhóm'}</button></div>`:''}</td>`}).join('')}</tr>`).join('')).join('')}</tbody></table></div></div>`}
-async function zsGrpPick(n,k){const S=zsS(),x=S.tg.rows[n],it=S.tg.items.find(i=>i.k===k);
-  evModal(`<h2>${esc(it.name)} · ${esc(x.sale)}</h2><p class="small muted">Chọn nhóm Zalo của nick sale này tính vào việc “${esc(it.name)}”. ${esc(S.tg.defs[it.src]||'')}.</p><div id="zsGL"><div class="empty">Đang lấy danh sách nhóm từ máy Zalo…</div></div>
-    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" onclick="evRun(this,()=>zsGrpSave(${n},'${esc(k)}'))">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);
-  const on=new Set((x.map[k]||[]).map(g=>g.account_id+'|'+g.group_id));let html='';
-  for(const a of x.nicks){let L;try{L=(await api('/zalo/groups?account='+encodeURIComponent(a.account_id),{mute:true})).groups}catch(e){html+=`<p class="small" style="color:var(--bad-ink)">${esc(a.name||a.account_id)}: ${esc(e.message)}</p>`;continue}
-    html+=`<div class="flabel" style="margin-top:6px">${esc(a.name||a.account_id)}</div><div class="dgbzl">${L.map(g=>`<label class="small"><input type="checkbox" class="zsGc" data-a="${esc(a.account_id)}" data-g="${esc(g.id)}" data-n="${esc(g.name)}" ${on.has(a.account_id+'|'+g.id)?'checked':''}> ${esc(g.name||g.id)}${g.members!=null?` <span class="muted">· ${g.members} thành viên</span>`:''}</label>`).join('')||'<span class="small muted">Nick này chưa có nhóm nào.</span>'}</div>`}
-  const el=$('#zsGL');if(el)el.innerHTML=html||'<div class="empty">Sale này chưa có nick Zalo.</div>'}
-async function zsGrpSave(n,k){const x=zsS().tg.rows[n],G=[...document.querySelectorAll('.zsGc:checked')].map(e=>({account_id:e.dataset.a,group_id:e.dataset.g,name:e.dataset.n}));
-  await api('/zalo/todo-groups',{method:'PUT',body:{sale:x.sale,item:k,groups:G},done:G.length?`Đã ghép ${G.length} nhóm`:'Đã bỏ ghép — việc này sale báo tay'});closeModal();zsGrp()}
-
 // ---- Cài đặt (quản trị): địa chỉ máy Zalo, khoá đọc / gửi (không bao giờ hiện lại), cách tính, đăng nhóm ----
-async function zsSetup(){const r=await api('/zalo/setup');const b=$('#zsBody');if(!b)return;const c=r.cfg;zsS().cfg0=c;zsS().su0=r.skip_types;
+async function zsSetup(){const r=await api('/zalo/setup?labels=1');const b=$('#zsBody');if(!b)return;const c=r.cfg;zsS().cfg0=c;zsS().su0=r.skip_types;
+  const LN=(r.labels||{}).names||[];
   const num=(k,l,u)=>`<label class="lb">${l}<span class="row" style="gap:6px;align-items:center"><input class="f" id="zsC_${k}" value="${esc(c[k])}" inputmode="numeric" style="width:80px"><span class="small muted">${u}</span></span></label>`;
   const hl=r.health,hs=!hl?'':hl.ok===false?`<p class="small" style="color:var(--bad-ink)">Máy Zalo không trả lời: ${esc(hl.error||'')}</p>`
     :`<p class="small"><span class="tag good">Máy Zalo chạy</span> bản ${esc(hl.version||'?')} · ${(hl.accounts||{}).connected??'?'}/${(hl.accounts||{}).total??'?'} nick đang kết nối${hl.monitorOnly===false?' · <b style="color:var(--bad-ink)">KHÔNG ở chế độ chỉ giám sát</b>':''}${hl.groupPostEnabled===false?' · máy Zalo đang tắt đăng nhóm':''}</p>`;
@@ -7261,11 +7303,16 @@ async function zsSetup(){const r=await api('/zalo/setup');const b=$('#zsBody');i
       <label class="lb">Giờ cố định (và sale chưa xếp ca ở Bảng công)<input class="f" id="zsC_hours" value="${esc(c.hours)}" placeholder="08:00-17:30"></label></div>
       <span class="flabel">Ngày làm khi dùng giờ cố định</span><div class="row" style="gap:12px;flex-wrap:wrap">${[1,2,3,4,5,6,7].map(d=>`<label class="small"><input type="checkbox" class="zsWd" value="${d}" ${c.workdays.includes(String(d))?'checked':''}> ${d===7?'CN':'T'+(d+1)}</label>`).join('')}</div>
       <span class="flabel" style="margin-top:10px">Tin của khách không cần trả lời (không tính lượt khách)</span><div class="row" style="gap:12px;flex-wrap:wrap">${Object.entries(r.skip_types).map(([k,l])=>`<label class="small"><input type="checkbox" class="zsSk" value="${esc(k)}" ${c.skip_types.includes(k)?'checked':''}> ${esc(l)}</label>`).join('')}</div>
-      <div class="evgrid" style="margin-top:10px">${num('offline_max','Nick mất kết nối quá','phút trong giờ làm → to-do không tự điền nếu chưa đủ KPI')}${num('group_gap','Tin đăng nhóm cách nhau tối đa','phút thì tính một lượt')}${num('photo_gap','Nhóm tư liệu (to-do): tin cách nhau tối đa','phút thì tính một bài')}
+      <div class="evgrid" style="margin-top:10px">${num('offline_max','Nick mất kết nối quá','phút trong giờ làm → to-do không tự điền nếu chưa đủ KPI')}
         <label class="lb">Tự lấy số trong khung giờ<input class="f" id="zsC_pull" value="${esc(c.pull_hours)}" placeholder="06:30-22:00"></label>
         <label class="lb">Tính KPI Trả lời KH theo Zalo từ tháng (sớm nhất 01/2027)<input class="f" id="zsC_kpi" type="month" min="2027-01" value="${esc(c.kpi_from)}"></label>
         <label class="lb">Tự điền to-do Zalo từ ngày (sớm nhất 01/01/2027)<input class="f" id="zsC_todo" type="date" min="2027-01-01" value="${esc(c.todo_from)}"></label></div>
       <p class="small muted">Tháng đã chốt KPI giữ nguyên số chốt; tháng 12/2026 trở về trước không đổi.${r.closed_to?' Đã chốt số Zalo tới ngày '+dmy(r.closed_to)+'.':''}</p></div>
+    <div class="card" style="margin-top:12px"><h3>Thẻ phân loại Zalo</h3><p class="small muted" style="margin:0 0 8px">Thẻ do sale gắn trên Zalo của nick (vừa đổi thẻ thì bấm ↻ Lấy thẻ mới ở tab Tin nhắn); so tên không phân biệt hoa thường. Đổi ở đây áp ngay cho lượt khách tháng này và tháng trước (tháng đã chốt KPI giữ nguyên) và số to-do các ngày chưa chốt.</p>
+      ${LN.length?'':`<p class="small muted">${(r.labels||{}).ok?'Các nick chưa có thẻ phân loại nào.':'Chưa đọc được thẻ phân loại từ máy Zalo (máy Zalo bản cũ hoặc đang không trả lời) – vẫn gõ tên thẻ được.'}</p>`}
+      ${zsLabSet(r,'cust','Nhóm khách – CRM theo dõi trả lời','Nhóm gắn thẻ này: tin của thành viên không phải nick công ty là tin khách, tính Trả lời chậm / KPI Trả lời KH như chat 1-1. Nhóm không gắn thẻ này không ghi nhận.')}
+      ${zsLabSet(r,'comm','Nhóm cộng đồng – to-do “Nhóm cộng đồng Zalo”','Số nhóm gắn thẻ này sale nhắn / đăng trong ngày. Nick chưa có thẻ nào như vậy thì tính mọi nhóm, trừ nhóm khách và nhóm nội bộ.')}
+      ${zsLabSet(r,'skip','Nội bộ – không tính','Hội thoại / nhóm gắn thẻ này: lượt khách không bao giờ là chậm, không vào KPI; không tính vào Zalo cá nhân (chào hàng). Thắng hai bộ trên. VD: Nội Bộ Cty, KHÁCH TEAM.')}</div>
     <div class="card" style="margin-top:12px"><h3>Đăng bài vào nhóm Zalo</h3>
       <label class="small"><input type="checkbox" id="zsC_post_on" ${c.post_on?'checked':''}> Cho trang Đăng bài gửi bài đã duyệt vào nhóm Zalo đã chọn (không bao giờ đăng lên trang cá nhân)</label>
       <div class="evgrid" style="margin-top:8px">${num('post_cap','Mỗi nick tối đa','lượt đăng / ngày')}${num('post_max_groups','Mỗi lượt tối đa','nhóm (≤ 50)')}${num('post_gap','Hai lượt của một nick cách nhau ít nhất','phút')}</div></div>
@@ -7273,10 +7320,25 @@ async function zsSetup(){const r=await api('/zalo/setup');const b=$('#zsBody');i
 async function zsSetupSave(){const g=id=>$('#'+id).value,ck=id=>!!($('#'+id)||{}).checked,c0=zsS().cfg0||{skip_types:[]};
   const b={base_url:g('zsBase'),read_key:g('zsRK'),send_key:g('zsSK'),clear_read_key:ck('zsRKx'),clear_send_key:ck('zsSKx'),
     cfg:{threshold:g('zsC_threshold'),lunch:g('zsC_lunch'),hours_src:g('zsC_hours_src'),hours:g('zsC_hours'),workdays:[...document.querySelectorAll('.zsWd:checked')].map(x=>x.value).join(''),
-      skip_types:[...document.querySelectorAll('.zsSk:checked')].map(x=>x.value).concat(c0.skip_types.filter(k=>!(k in (zsS().su0||{})))),offline_max:g('zsC_offline_max'),group_gap:g('zsC_group_gap'),photo_gap:g('zsC_photo_gap'),pull_hours:g('zsC_pull'),kpi_from:g('zsC_kpi'),todo_from:g('zsC_todo'),
-      post_on:ck('zsC_post_on')?1:0,post_cap:g('zsC_post_cap'),post_max_groups:g('zsC_post_max_groups'),post_gap:g('zsC_post_gap')}};
+      skip_types:[...document.querySelectorAll('.zsSk:checked')].map(x=>x.value).concat(c0.skip_types.filter(k=>!(k in (zsS().su0||{})))),offline_max:g('zsC_offline_max'),pull_hours:g('zsC_pull'),kpi_from:g('zsC_kpi'),todo_from:g('zsC_todo'),
+      post_on:ck('zsC_post_on')?1:0,post_cap:g('zsC_post_cap'),post_max_groups:g('zsC_post_max_groups'),post_gap:g('zsC_post_gap'),
+      skip_labels:zsLabVal('skip'),cust_labels:zsLabVal('cust'),comm_labels:zsLabVal('comm')}};
   if(b.clear_read_key&&!confirm('Xoá khoá đọc? CRM sẽ ngừng lấy số từ máy Zalo.'))return;
-  await api('/zalo/setup',{method:'POST',body:b});zalo()}
+  const r=await api('/zalo/setup',{method:'POST',body:b});
+  if((r.unknown_labels||[]).length)setTimeout(()=>toast('Đã lưu. Chưa thấy thẻ '+r.unknown_labels.map(n=>'«'+n+'»').join(', ')+' trên nick nào – kiểm tra lại tên thẻ',''),400);
+  zalo()}
+// ⚙ một bộ thẻ Zalo: cust (nhóm khách) / comm (nhóm cộng đồng) — Tự động theo chữ trong tên thẻ (r.words, máy chủ đánh dấu thẻ khớp: x.auto)
+// hoặc chọn thẻ cụ thể; skip (nội bộ) luôn chọn tay. Ô thẻ khác: tên chưa thấy trên nick nào (gõ tay)
+function zsLabSet(r,k,title,help){const c=r.cfg,LN=(r.labels||{}).names||[],v=c[k+'_labels'],auto=k!=='skip'&&v==null,lk=new Set(LN.map(x=>zsLk(x.name)));
+  const sel=new Set((v||[]).map(zsLk)),other=(v||[]).filter(n=>!lk.has(zsLk(n))),sk=new Set((c.skip_labels||[]).map(zsLk));
+  const on=x=>auto?!!(x.auto||{})[k]&&!sk.has(zsLk(x.name)):sel.has(zsLk(x.name));
+  return `<div style="margin-top:10px"><span class="flabel">${esc(title)}</span><p class="small muted" style="margin:0 0 4px">${esc(help)}</p>
+    ${k!=='skip'?`<select class="f" id="zsLm_${k}" data-nosearch onchange="zsLabMode('${k}')" aria-label="${esc(title)}" style="width:100%;max-width:440px"><option value="auto" ${auto?'selected':''}>Tự động: thẻ có chữ «${esc((r.words||{})[k]||'')}» (không phân biệt dấu)</option><option value="pick" ${auto?'':'selected'}>Chọn thẻ bên dưới</option></select>`:''}
+    ${LN.length?`<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px">${LN.map(x=>`<label class="small"><input type="checkbox" class="zsL_${k}" value="${esc(x.name)}" ${on(x)?'checked':''} ${auto?'disabled':''}> <span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${esc(x.name)} <span class="muted">(${x.nicks} nick)</span></label>`).join('')}</div>`:''}
+    <label class="lb" style="margin-top:6px">Tên thẻ khác (cách nhau bằng dấu phẩy)<input class="f zsL_${k}" id="zsLo_${k}" value="${esc(other.join(', '))}" ${auto?'disabled':''} placeholder="${k==='skip'?'VD: Nội Bộ Cty, KHÁCH TEAM':''}"></label></div>`}
+function zsLabMode(k){const a=$('#zsLm_'+k).value==='auto';document.querySelectorAll('.zsL_'+k).forEach(e=>e.disabled=a)}
+function zsLabVal(k){if(k!=='skip'&&$('#zsLm_'+k).value==='auto')return null;
+  return [...document.querySelectorAll('input[type=checkbox].zsL_'+k+':checked')].map(x=>x.value).concat($('#zsLo_'+k).value.split(',').map(x=>x.trim()).filter(Boolean))}
 
 // ============================================================================
 // Đào tạo (app/training.py): tài liệu học theo khoá — video / tệp tải lên máy chủ, hoặc link ngoài. Ai có trang cũng xem và tải về;
