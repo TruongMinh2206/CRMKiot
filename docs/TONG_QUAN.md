@@ -307,15 +307,17 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   (`zl_cursor.bf`), chỉ vào `zl_accounts.grp_track` khi đọc hết.
 - **Zalo sale — HAI PHẦN TÍNH TÁCH BẠCH** (28/12/2026): (A) **KPI / to-do = hoạt động, tính đủ** — Zalo cá nhân, Nhóm cộng đồng Zalo,
   Kết bạn, Gọi điện, Fanpage, Nhóm tư liệu ảnh; không bao giờ lọc theo nhóm của ai / sửa tay / bộ lọc Tin nhắn (`is_comm` chỉ dùng thẻ:
-  `cust_l`, `comm`, cộng nhóm tư liệu đếm riêng). (B) **Trả lời khách** (lượt khách, Trả lời chậm, % đúng hạn, KPI Trả lời KH) = chỉ khách
+  `cust_l`, `comm`; nick chưa có thẻ nhóm cộng đồng thì bỏ cả nhóm tư liệu — đếm riêng — và nhóm có tên theo quy ước nhóm khách `named`
+  «… – tên LyByn», không phụ thuộc nhóm đó của ai hay công tắc ⚙). (B) **Trả lời khách** (lượt khách, Trả lời chậm, % đúng hạn, KPI Trả lời KH) = chỉ khách
   của **chính sale đó**: chat 1-1 (trừ thẻ nội bộ) + nhóm khách của sale đó. Nhóm của ai tự nhận theo **tên nhóm** (`zalo.owner_short`,
   `owner_of`): tên kết thúc bằng «– <tên viết tắt> LyByn» (gạch ngang / gạch dài, LyByn / Lybyn) là nhóm của sale có tên viết tắt đó
-  (`zalo.owner_book`: tên sale ở tài khoản CRM / Xếp team, tên gọi `sale_aliases`, tên gộp `sale_map` về tên mới; quản lý ghép tay
+  (`zalo.owner_book`: tên sale ở tài khoản CRM / Xếp team, tên gọi `sale_aliases`, tên gộp `sale_map` về tên mới — sale của nick cũng so
+  theo tên đã gộp; phần số đứng trước tên viết tắt (SĐT) bỏ đi; quản lý ghép tay
   `zl_owner_alias` thắng — sale '' = "không phải tên sale") → chỉ nick của sale đó có lượt khách, nick khác trong nhóm không (nick công ty
   khác trả lời vẫn đóng lượt). Nhóm không theo quy ước, tên viết tắt chưa nhận ra, hoặc ⚙ tắt `zl_cfg.owner_by_name` → theo thẻ nhóm khách
   của nick. Nhóm của sale này mà nick gắn thẻ nhóm cộng đồng (nhóm sỉ riêng) và nhóm tư liệu không nhận theo tên. Tên mọi nhóm lấy từ
   `GET /groups` (bộ nhớ đệm `zl_groups`, không sao lưu; vòng lấy số đọc lại mỗi 15 phút / nick, `zl_accounts.groups_at`) + `zl_convs`.
-  `zalo.track_map` trả `why[(nick, nhóm)]` = skip | include | exclude | other_pick | name | name_other | comm | label | none; nhóm đang tính
+  `zalo.track_map` trả `why[(nick, nhóm)]` = skip | include | exclude | other_pick | tulieu | name | name_other | comm | label | none; nhóm đang tính
   (`include` / `name` / `label`) vào `fullGroupIds`, nhóm mới tính đọc bù như nhóm mới gắn thẻ, nhóm thôi tính đánh dấu `-`.
 - **Zalo sale — Nick Zalo › Sửa ngoại lệ** (`zl_group_pick` + cột `mode`, quản trị / `manage`, dùng chung cho mọi người xem): chỉ sửa ngoại
   lệ của phần (B). `GET /api/zalo/group-pick?account&refresh=1` = mọi nhóm của nick (máy Zalo lỗi: danh sách đã lưu `zl_groups`) + kết quả tự
@@ -323,10 +325,13 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   `aliases`, `sales`. `POST /api/zalo/group-pick` {account_id, groups [{id, name, mode include | exclude}]} thay toàn bộ sửa tay của nick
   (thiếu mode = include; dòng của bản trước chưa có cột mode = include) — include = tính cho nick này (nick khác chỉ tính tự động thì thôi
   tính nhóm đó; hai nick cùng include thì mỗi nick tính riêng), exclude = không tính cho nick này; thẻ nội bộ thắng. `POST
-  /api/zalo/owner-alias` {short, sale | delete} ghép tên viết tắt. Lưu chạy ở luồng riêng + `refresh_local`. Hộp: thẻ Zalo lọc giống hệt tab
+  /api/zalo/owner-alias` {short, sale | delete} ghép tên viết tắt — tab Nick Zalo hiện ngay tên chưa nhận ra của mọi nick (`/api/zalo/setup`
+  → `unknown`, `sales`) để ghép không cần mở từng nick. Lưu chạy ở luồng riêng + `refresh_local`. Hộp: thẻ Zalo lọc giống hệt tab
   Tin nhắn (chip `zslab`: chỉ xem → ẩn → bỏ chọn, số nhóm + số đang tính), lọc theo cách tính / tìm tên, "Tính / Bỏ tất cả đang hiện", "Xoá
-  sửa tay đang hiện" áp cho mọi nhóm khớp bộ lọc; vẽ từng 100 dòng. Tin nhắn › Nhóm hiện mọi nhóm với vai trò (tính trả lời / nhóm của … /
-  cộng đồng / nội bộ), nút "Chỉ nhóm khách của sale" (`cust=1`). Bản chốt KPI ghi `inputs.zl_cfg.owner_by_name` và số nhóm sửa tay
+  sửa tay đang hiện" áp cho mọi nhóm khớp bộ lọc — "Tính tất cả" không lấy nhóm của sale khác / nhóm tư liệu (Lưu thì sale đó mất nhóm)
+  trừ khi đang lọc "Nhóm của sale khác"; vẽ từng 100 dòng; đóng hộp khi còn sửa tay chưa lưu thì hỏi trước (`state.modalGuard`). Tin nhắn ›
+  Nhóm hiện mọi nhóm với vai trò (tính trả lời / nhóm của … / cộng đồng / nội bộ), nút "Chỉ nhóm khách của sale" (`cust=1`, nhớ cùng bộ lọc
+  Tin nhắn). Bản chốt KPI ghi `inputs.zl_cfg.owner_by_name` và số nhóm sửa tay
   (`group_pick`).
 - **Zalo sale — lượt khách & Trả lời KH** (`zalo.py`): lượt = tin đầu tiên của khách sau tin của nick — chat 1-1 và **nhóm khách** (nhóm
   gắn thẻ nhóm khách; khách = thành viên có `senderUid` khác mọi `zaloUid` nick công ty — tin nick công ty khác không mở lượt mà **đóng**

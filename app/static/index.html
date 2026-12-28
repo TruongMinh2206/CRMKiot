@@ -2449,7 +2449,7 @@ async function evSave(edit){if(!$('#feName').value.trim())return evErr('feName',
   const targets={};for(const [k,,u] of EV_KPIS){const n=u==='đ'?evMoney($('#feT_'+k).value):+$('#feT_'+k).value||0;if(isNaN(n))return evErr('feT_'+k,'Số chưa đúng — ví dụ: 150tr, 1,5 tỷ, 500k');if(n)targets[k]=n}
   const b={name:$('#feName').value,date:$('#feDate').value,place:$('#fePlace').value,hashtag:$('#feTag').value,goal:$('#feGoal').value,targets};if(edit)b.id=state.evId;else{if($('#feSrc')&&$('#feSrc').value)b.clone_from=+$('#feSrc').value;b.carry=[...document.querySelectorAll('.feCr:checked')].map(x=>+x.value)}
   const r=await api('/events',{method:'POST',body:b});closeModal();toast('Đã lưu');state.evId=r.id;state.evPhase=null;if(!edit)state.evTab='tong-quan';events()}
-function evModal(html){const mb=$('#modalBody');state._opener=document.activeElement;mb.style.width='min(720px,100%)';mb.innerHTML=html;mb.setAttribute('aria-labelledby',mb.querySelector('h2')?(mb.querySelector('h2').id||(mb.querySelector('h2').id='mTitle')):'');$('#modal').classList.add('open');
+function evModal(html){const mb=$('#modalBody');state._opener=document.activeElement;state.modalGuard=null;mb.style.width='min(720px,100%)';mb.innerHTML=html;mb.setAttribute('aria-labelledby',mb.querySelector('h2')?(mb.querySelector('h2').id||(mb.querySelector('h2').id='mTitle')):'');$('#modal').classList.add('open');
   const f=mb.querySelector('input:not([type=checkbox]):not([readonly]),textarea,select')||mb.querySelector('button.primary,button');if(f)f.focus()}
 function evDnD(kind){let dragId=null;
   document.querySelectorAll('.evboard .evcard').forEach(c=>{c.addEventListener('dragstart',x=>{dragId=+c.dataset.id;c.classList.add('dragging');x.dataTransfer.effectAllowed='move';try{x.dataTransfer.setData('text/plain',c.dataset.id)}catch(_){}});c.addEventListener('dragend',()=>c.classList.remove('dragging'))});
@@ -7197,8 +7197,8 @@ const zsLk=s=>String(s||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerC
 const zsColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'var(--muted)';
 function zsMf(){const S=zsS();if(S.mf&&S.mf.who===state.user.username)return S.mf;let v=null;try{v=JSON.parse(localStorage.getItem('crm-zs-mf:'+state.user.username)||'null')}catch(e){}
   const o=v&&typeof v==='object'&&!Array.isArray(v)?v:{},arr=x=>Array.isArray(x)?[...new Set(x.filter(t=>typeof t==='string'&&t.trim()&&t.length<=60).map(zsLk))].slice(0,30):[];
-  const f={who:state.user.username,kind:ZS_KIND.some(k=>k[0]===o.kind)?o.kind:'user',show:arr(o.show),hide:arr(o.hide),none:o.none===true};f.show=f.show.filter(k=>!f.hide.includes(k));return S.mf=f}
-function zsMfSave(){const f=zsMf();try{localStorage.setItem('crm-zs-mf:'+state.user.username,JSON.stringify({kind:f.kind,show:f.show,hide:f.hide,none:f.none}))}catch(e){}}
+  const f={who:state.user.username,kind:ZS_KIND.some(k=>k[0]===o.kind)?o.kind:'user',show:arr(o.show),hide:arr(o.hide),none:o.none===true,cust:o.cust===true};f.show=f.show.filter(k=>!f.hide.includes(k));return S.mf=f}
+function zsMfSave(){const f=zsMf();try{localStorage.setItem('crm-zs-mf:'+state.user.username,JSON.stringify({kind:f.kind,show:f.show,hide:f.hide,none:f.none,cust:f.cust}))}catch(e){}}
 async function zsMsg(){const S=zsS(),b=$('#zsBody');if(!b)return;const A=zsAccs();if(!A.some(a=>a.account_id===S.acc)){S.acc=(A[0]||{}).account_id||'';S.conv=''}
   S.cv=null;S.convs=[];
   b.innerHTML=`<p class="tkhelp">Nội dung tin lấy thẳng từ máy Zalo lúc bạn mở, CRM không lưu. Phạm vi xem: sale — nick của mình; trưởng nhóm — nick của team; quản lý / BGĐ — mọi nick (kế toán không có trang này). Danh sách: hội thoại 90 ngày gần nhất.</p>
@@ -7212,7 +7212,7 @@ async function zsMsg(){const S=zsS(),b=$('#zsBody');if(!b)return;const A=zsAccs(
 // tải danh sách theo bộ lọc (fresh: hỏi lại máy Zalo — lúc mở tab / đổi nick; đổi bộ lọc dùng danh sách máy chủ vừa lấy)
 async function zsConvLoad(fresh){const S=zsS(),f=zsMf(),acc=S.acc,tok=S.cvTok=(S.cvTok||0)+1,qq=(S.q||'').trim();
   const p=new URLSearchParams({account:acc,kind:f.kind,limit:'150'});f.show.forEach(x=>p.append('lab',x));f.hide.forEach(x=>p.append('hide',x));
-  if(f.none)p.set('untagged','1');if(qq)p.set('q',qq);if(fresh)p.set('fresh','1');if(S.onlyCust&&f.kind!=='user')p.set('cust','1');
+  if(f.none)p.set('untagged','1');if(qq)p.set('q',qq);if(fresh)p.set('fresh','1');if(f.cust&&f.kind!=='user')p.set('cust','1');
   let r;try{r=await api('/zalo/convs?'+p,{mute:true})}catch(e){if(S.cvTok!==tok||zsS().acc!==acc)return;const c=$('#zsConvs');if(c)c.innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
   if(S.cvTok!==tok||zsS().acc!==acc)return;   // đã chọn nick / bộ lọc khác trong lúc chờ: bỏ danh sách về muộn
   S.cv=r;S.convs=r.convs;S.cvQ=qq;zsFltDraw();zsConvDraw()}
@@ -7235,12 +7235,12 @@ function zsFltDraw(){const S=zsS(),el=$('#zsFlt'),r=S.cv;if(!el||!r)return;const
   const miss=f.show.length&&!A.show.length&&!A.untagged&&L.length?' · Nick này không có thẻ đã chọn để chỉ xem – đang hiện mọi thẻ':'';
   h+=`<div class="small muted">${r.total>r.convs.length?`Hiện ${r.convs.length} / ${r.total} hội thoại mới nhất – gõ tên để tìm hội thoại cũ hơn`:`${r.total} hội thoại`}${on.length?' · Đang lọc: '+esc(on.join(', ')):''}${esc(miss)}${r.labels_ok&&L.length?' · Bấm thẻ: lần 1 chỉ xem thẻ đó, lần 2 ẩn, lần 3 bỏ chọn':''}</div>`;
   if(f.kind!=='user'){
-    // chỉ xem nhóm khách tính trả lời cho sale của nick (theo tên nhóm / thẻ / quản lý thêm tay) — nhớ trong phiên xem, không lưu
-    h+=`<div class="chips zslabact" role="group" aria-label="Nhóm khách tính trả lời"><button class="chip zslab ${S.onlyCust?'show':''}" aria-pressed="${!!S.onlyCust}" onclick="zsOnlyCust()" title="Chỉ hiện nhóm khách tính trả lời cho sale của nick này">Chỉ nhóm khách của sale<span class="tkn">${r.cust_n||0}</span></button>${r.other?`<span class="small muted">${r.other} nhóm của sale khác đang hiện</span>`:''}</div>`;
+    // chỉ xem nhóm khách tính trả lời cho sale của nick (theo tên nhóm / thẻ / quản lý thêm tay) — nhớ cùng bộ lọc Tin nhắn (trình duyệt này)
+    h+=`<div class="chips zslabact" role="group" aria-label="Nhóm khách tính trả lời"><button class="chip zslab ${f.cust?'show':''}" aria-pressed="${!!f.cust}" onclick="zsOnlyCust()" title="Chỉ hiện nhóm khách tính trả lời cho sale của nick này">Chỉ nhóm khách của sale<span class="tkn">${r.cust_n||0}</span></button>${r.other?`<span class="small muted">${r.other} nhóm của sale khác đang hiện</span>`:''}</div>`;
     h+=`<div class="small muted zspick">Trả lời khách chỉ tính <b>nhóm khách của sale này</b> (lên trước)${r.owner_by_name?` — tự nhận theo tên nhóm «… – &lt;tên viết tắt&gt; ${esc(S.d.owner_tag||'LyByn')}», nhóm không theo quy ước thì theo ${esc(S.d.cust_rule||'thẻ nhóm khách')}`:` — theo ${esc(S.d.cust_rule||'thẻ nhóm khách')}`}. Nhóm “nhóm của …” là của sale khác: nick này không trả lời ở đó là bình thường. Nhóm cộng đồng không tính trả lời nhưng vẫn tính KPI Nhóm cộng đồng.${S.d.me.mgr?' Sửa ngoại lệ: <a href="#" onclick="zsGpGo();return false">Nick Zalo › Sửa ngoại lệ</a>.':''}</div>`}
   el.innerHTML=h}
 function zsKind(k){const f=zsMf();f.kind=k;zsMfSave();zsConvLoad()}
-function zsOnlyCust(){const S=zsS();S.onlyCust=!S.onlyCust;zsConvLoad()}
+function zsOnlyCust(){const f=zsMf();f.cust=!f.cust;zsMfSave();zsConvLoad()}
 function zsLab(n){const f=zsMf(),k=zsLk(n);if(f.show.includes(k)){f.show=f.show.filter(x=>x!==k);f.hide.push(k)}else if(f.hide.includes(k))f.hide=f.hide.filter(x=>x!==k);else f.show.push(k);zsMfSave();zsConvLoad()}
 function zsNone(){const f=zsMf();f.none=!f.none;zsMfSave();zsConvLoad()}
 function zsLabClear(){const f=zsMf();f.show=[];f.hide=[];f.none=false;zsMfSave();zsConvLoad()}
@@ -7276,6 +7276,7 @@ async function zsNick(){const S=zsS(),r=await api('/zalo/setup');const b=$('#zsB
   b.innerHTML=`<p class="tkhelp">Mỗi nick Zalo công ty cấp ghép với tài khoản CRM của sale dùng nick đó: to-do Zalo và tốc độ trả lời tính cho sale đó từ lúc ghép (ngày trước giữ người cũ).
       CRM chỉ <b>gợi ý</b> theo số điện thoại hồ sơ nhân sự / tên nick — bấm Lưu mới ghép. Nick mất kết nối: bấm <b>Quét lại QR</b> rồi quét bằng Zalo trên điện thoại của nick đó.
       <b>Nhóm tính trả lời</b> (chỉ phần trả lời khách — KPI / to-do luôn tính đủ): CRM tự nhận nhóm khách của sale nào theo <b>tên nhóm</b> «… – &lt;tên viết tắt&gt; LyByn», nhóm không theo quy ước thì theo thẻ nhóm khách (⚙). Sale ở trong nhóm của sale khác: không trả lời là bình thường, không bị tính chậm. Bấm <b>Sửa ngoại lệ</b> chỉ khi cần thêm / bỏ nhóm cho một nick hoặc ghép tên viết tắt CRM chưa nhận ra.</p>
+    ${(r.unknown||[]).length?`<div class="zsunk">${zsUnkHtml(r.unknown.slice(0,15),r.sales,r.owner_tag,'zsNkA')}${r.unknown.length>15?`<div class="small muted" style="margin-top:4px">… và ${r.unknown.length-15} tên khác – xem ở Sửa ngoại lệ của từng nick</div>`:''}</div>`:''}
     <div class="row" style="margin-bottom:10px;gap:8px"><button class="btn primary" onclick="zsNew()">${ic('plus')} Thêm nick mới (quét QR)</button></div>
     <div class="card"><div class="tablewrap"><table><thead><tr><th>Nick</th><th>Trạng thái</th><th>Ghép với tài khoản CRM</th><th>Theo dõi</th><th>Nhóm tính trả lời</th><th></th></tr></thead><tbody>
     ${r.accounts.map((a,i)=>`<tr><td style="white-space:normal"><b>${esc(a.name||a.account_id)}</b><div class="small muted">${esc(a.phone||'')}</div></td>
@@ -7304,7 +7305,8 @@ function zsGp(i){const a=zsS().su.accounts[i];if(!a)return;
     <p class="small" style="margin:0 0 6px"><b>Tự nhận theo tên nhóm — chỉ sửa khi cần.</b> Tên nhóm kết thúc bằng «– &lt;tên viết tắt của sale&gt; LyByn» là nhóm của sale đó: chỉ tính trả lời cho nick của sale đó, nick khác trong nhóm không bị tính chậm (nick công ty khác trả lời vẫn là đã trả lời). Nhóm không theo quy ước: theo thẻ nhóm khách (⚙). Nhóm cộng đồng, nhóm tư liệu, nhóm gắn thẻ nội bộ không tính trả lời.</p>
     <p class="small muted" style="margin:0 0 8px">Chỉ ảnh hưởng phần <b>Trả lời khách</b> (Trả lời chậm, % đúng hạn, KPI Trả lời KH). KPI / to-do — chào hàng, nhóm cộng đồng, kết bạn, gọi điện, tư liệu — luôn tính đủ, không phụ thuộc màn hình này. <b>Tính</b> = thêm nhóm cho nick này (nick khác chỉ tính tự động thì thôi tính nhóm đó), <b>Bỏ</b> = không tính cho nick này.</p>
     <div id="zsGpBox"><div class="empty">Đang lấy danh sách nhóm từ máy Zalo…</div></div>`);
-  $('#modalBody').style.width='min(880px,100%)';zsGpLoad()}
+  $('#modalBody').style.width='min(880px,100%)';
+  state.modalGuard=()=>{const G=state.zsGp,d=G&&$('#zsGpBox')?zsGpDirty():0;return !d||confirm(`Còn ${d} thay đổi chưa lưu ở Sửa ngoại lệ – đóng và bỏ các thay đổi này?`)};zsGpLoad()}
 async function zsGpLoad(refresh){const G=state.zsGp;if(!G)return;const tok=G.tok=(G.tok||0)+1;
   if(refresh&&$('#zsGpL'))$('#zsGpL').innerHTML='<div class="empty">Đang hỏi lại Zalo danh sách nhóm…</div>';
   let r;try{r=await api('/zalo/group-pick?account='+encodeURIComponent(G.acc)+(refresh?'&refresh=1':''),{mute:true})}
@@ -7368,7 +7370,7 @@ function zsGpRow(g){const L=zsGpLm(),w=zsGpWhy(g),m=zsGpMode(g),on=zsGpOn(g),sk=
   return `<div class="zsgpr${on?' on':''}" data-id="${esc(g.id)}"><div class="zsgpn"><b>${esc(g.name||'(nhóm chưa có tên)')}</b> <span class="small muted">${g.gone?'· không còn trong danh sách nhóm máy Zalo trả về':'· '+fmt(g.members||0)+' thành viên'}</span>
     <div><span class="tag ${w[0]}">${on?'✓ ':''}${w[1]}</span>${sh.map(o=>`<span class="tag warn" title="Quản lý cũng thêm tay cho nick ${esc(o.nick)}: mỗi sale tính lượt riêng">cũng tính cho ${esc(zsGpWho(o))}</span>`).join('')}${g.labels.map(i=>L[i]).filter(Boolean).map(x=>`<span class="zsltag"><span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${esc(x.name)}</span>`).join('')}</div>
     ${mv.length?`<div class="small" style="color:var(--warn-ink)">⚠ Lưu thì ${esc(mv.map(zsGpWho).join(', '))} thôi tính nhóm này — chỉ tính cho nick này</div>`:''}</div>
-    <div class="zsgpa">${!sk&&!on?b('include','Tính'):''}${on?b('exclude','Bỏ'):''}${m?b('','Theo tự động','Bỏ sửa tay – tính theo tên nhóm / thẻ'):''}</div></div>`}
+    <div class="zsgpa">${!sk&&!on?b('include','Tính'):''}${on?b('exclude','Bỏ'):''}${m?b('','Về tự động','Bỏ sửa tay – tính theo tên nhóm / thẻ như mọi nhóm khác'):''}</div></div>`}
 function zsGpDraw(){const G=state.zsGp,el=$('#zsGpL');if(!G||!el)return;zsGpFlt();const V=zsGpVis(),S=V.slice(0,G.lim);
   el.innerHTML=S.map(zsGpRow).join('')+(V.length>S.length?`<button class="btn small" style="align-self:center;margin:6px 0" onclick="zsGpMore()">Hiện thêm ${Math.min(100,V.length-S.length)} nhóm (còn ${V.length-S.length})</button>`:'')
     ||`<div class="empty">${G.groups.length?'Không có nhóm nào khớp bộ lọc / tìm kiếm.':'Nick này chưa có nhóm nào (hoặc máy Zalo chưa lấy được) – bấm ↻ Lấy danh sách nhóm.'}</div>`;
@@ -7381,36 +7383,40 @@ function zsGpCount(nv){const G=state.zsGp,el=$('#zsGpN');if(!G||!el)return;const
 // một nhóm: include / exclude / '' (theo tự động) — chỉ vẽ lại dòng đó + bộ đếm (dòng không nhảy khỏi danh sách đang lọc)
 function zsGpSet(id,m){const G=state.zsGp;if(!G)return;if(m)G.ov.set(id,m);else G.ov.delete(id);const g=G.groups.find(x=>x.id===id);
   const row=[...document.querySelectorAll('#zsGpL .zsgpr')].find(e=>e.dataset.id===id);if(g&&row)row.outerHTML=zsGpRow(g);zsGpFlt();zsGpCount(zsGpVis().length)}
-// cả danh sách đang hiện theo bộ lọc (kể cả phần chưa vẽ): Tính = nhóm chưa tính (trừ nội bộ), Bỏ = nhóm đang tính, '' = bỏ sửa tay
-function zsGpBulk(m){const G=state.zsGp;if(!G)return;const V=zsGpVis();
-  const T=m==='include'?V.filter(g=>g.auto!=='skip'&&!zsGpOn(g)):m==='exclude'?V.filter(zsGpOn):V.filter(g=>zsGpMode(g));
-  if(!T.length)return toast(m==='include'?'Mọi nhóm đang hiện đã tính (hoặc là nhóm nội bộ)':m==='exclude'?'Không có nhóm đang tính nào trong danh sách đang hiện':'Không có sửa tay nào trong danh sách đang hiện','');
+// cả danh sách đang hiện theo bộ lọc (kể cả phần chưa vẽ): Tính = nhóm chưa tính (trừ nội bộ), Bỏ = nhóm đang tính, '' = bỏ sửa tay.
+// Tính hàng loạt KHÔNG lấy nhóm của sale khác (theo tên nhóm / quản lý đã thêm cho nick khác — Lưu thì sale đó mất nhóm) và nhóm tư liệu,
+// trừ khi đang lọc "Nhóm của sale khác" (quản lý chủ ý chọn); muốn lấy từng nhóm thì bấm Tính ở dòng đó
+function zsGpBulk(m){const G=state.zsGp;if(!G)return;const V=zsGpVis(),away=g=>G.st!=='other'&&(['name_other','other_pick'].includes(g.auto)||g.tulieu);
+  const C=m==='include'?V.filter(g=>g.auto!=='skip'&&!zsGpOn(g)):[],T=m==='include'?C.filter(g=>!away(g)):m==='exclude'?V.filter(zsGpOn):V.filter(g=>zsGpMode(g)),sk=m==='include'?C.length-T.length:0;
+  const skt=sk?`${sk} nhóm của sale khác / nhóm tư liệu không tự thêm – bấm Tính ở từng dòng nếu đúng là nhóm của sale này`:'';
+  if(!T.length)return toast(skt||(m==='include'?'Mọi nhóm đang hiện đã tính (hoặc là nhóm nội bộ)':m==='exclude'?'Không có nhóm đang tính nào trong danh sách đang hiện':'Không có sửa tay nào trong danh sách đang hiện'),'');
   T.forEach(g=>{if(m)G.ov.set(g.id,m);else G.ov.delete(g.id)});zsGpDraw();
-  toast(`${m==='include'?'Tính':m==='exclude'?'Bỏ':'Theo tự động'} ${T.length} nhóm${V.length>G.lim?' (cả các nhóm chưa hiện trong danh sách)':''} – bấm Lưu để áp dụng`,'ok')}
+  toast(`${m==='include'?'Tính':m==='exclude'?'Bỏ':'Về tự động'} ${T.length} nhóm${V.length>G.lim?' (cả các nhóm chưa hiện trong danh sách)':''}${skt?' · '+skt:''} – bấm Lưu để áp dụng`,'ok')}
 function zsGpFilter(q){const G=state.zsGp;if(!G)return;G.q=q;G.lim=100;zsGpDraw()}
 function zsGpSt(k){const G=state.zsGp;if(!G)return;G.st=k;G.lim=100;zsGpDraw()}
 function zsGpLab(n){const G=state.zsGp,k=zsLk(n);if(!G)return;if(G.show.includes(k)){G.show=G.show.filter(x=>x!==k);G.hide.push(k)}else if(G.hide.includes(k))G.hide=G.hide.filter(x=>x!==k);else G.show.push(k);G.lim=100;zsGpDraw()}
 function zsGpNone(){const G=state.zsGp;if(!G)return;G.none=!G.none;G.lim=100;zsGpDraw()}
 function zsGpLabClear(){const G=state.zsGp;if(!G)return;G.show=[];G.hide=[];G.none=false;G.lim=100;zsGpDraw()}
 function zsGpMore(){const G=state.zsGp;if(!G)return;G.lim+=100;zsGpDraw()}
-// tên viết tắt trong tên nhóm CRM chưa nhận ra → quản lý ghép một lần với sale CRM (dữ liệu, dùng cho mọi nick)
+// tên viết tắt trong tên nhóm CRM chưa nhận ra → quản lý ghép một lần với sale CRM (dữ liệu, dùng cho mọi nick); pfx = tiền tố id ô chọn
+function zsUnkHtml(U,sales,tag,pfx){const opt=`<option value="">— chọn sale —</option>${(sales||[]).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="-">Không phải tên sale (nhóm theo thẻ)</option>`;
+  return `<div class="small"><b>Tên viết tắt chưa nhận ra</b> trong tên nhóm «… – tên ${esc(tag||'LyByn')}» — ghép một lần, dùng cho mọi nick (chưa ghép thì nhóm đó theo thẻ nhóm khách):</div>
+    ${U.map((u,i)=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><span>«${esc(u.short)}» <span class="small muted">${u.n} nhóm</span></span><select class="f" id="${pfx}${i}" aria-label="Sale của tên viết tắt ${esc(u.short)}" data-nosearch>${opt}</select><button class="btn small" data-s="${esc(u.short)}" data-i="${pfx}${i}" onclick="zsGpAlias(this.dataset.s,$('#'+this.dataset.i).value)">Ghép</button></div>`).join('')}`}
 function zsGpUnk(){const G=state.zsGp,el=$('#zsGpU'),r=G&&G.r;if(!el||!r)return;const U=r.owner_by_name?r.unknown||[]:[],A=r.aliases||[];
   if(!U.length&&!A.length){el.innerHTML='';return}
-  const opt=`<option value="">— chọn sale —</option>${(r.sales||[]).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="-">Không phải tên sale (nhóm theo thẻ)</option>`;
-  el.innerHTML=`<div class="zsunk">${U.length?`<div class="small"><b>Tên viết tắt chưa nhận ra</b> trong tên nhóm «… – tên ${esc(r.tag||'LyByn')}» — ghép một lần, dùng cho mọi nick (nhóm đó tạm theo thẻ nhóm khách):</div>
-    ${U.map((u,i)=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><span>«${esc(u.short)}» <span class="small muted">${u.n} nhóm</span></span><select class="f" id="zsGpA${i}" aria-label="Sale của tên viết tắt ${esc(u.short)}" data-nosearch>${opt}</select><button class="btn small" data-s="${esc(u.short)}" data-i="${i}" onclick="zsGpAlias(this.dataset.s,$('#zsGpA'+this.dataset.i).value)">Ghép</button></div>`).join('')}`:''}
+  el.innerHTML=`<div class="zsunk">${U.length?zsUnkHtml(U,r.sales,r.tag,'zsGpA'):''}
     ${A.length?`<details style="margin-top:6px"><summary class="small">Tên viết tắt đã ghép tay (${A.length})</summary>${A.map(x=>`<div class="small" style="margin-top:3px">«${esc(x.short)}» → <b>${x.sale?esc(x.sale):'không phải tên sale'}</b> <button class="btn small" data-s="${esc(x.short)}" onclick="zsGpAlias(this.dataset.s,null)">Bỏ ghép</button></div>`).join('')}</details>`:''}</div>`}
 async function zsGpAlias(short,sale){if(sale==='')return toast('Chọn sale cho tên viết tắt «'+short+'»','err');
   await api('/zalo/owner-alias',{method:'POST',body:sale===null?{short,delete:true}:{short,sale:sale==='-'?'':sale},done:sale===null?'Đã bỏ ghép «'+short+'»':'Đã ghép «'+short+'» – lượt khách tính lại ngay'});
-  if(state.zsGp)zsGpLoad()}
-async function zsGpSave(){const G=state.zsGp;if(!G)return;if(!zsGpDirty()){closeModal();state.zsGp=null;return}
+  if(state.zsGp&&$('#zsGpBox'))zsGpLoad();if(state.page==='zalo'&&zsS().tab==='nick')zsNick()}
+async function zsGpSave(){const G=state.zsGp;if(!G)return;if(!zsGpDirty()){state.modalGuard=null;closeModal();state.zsGp=null;return}
   const by=new Map(G.groups.map(g=>[g.id,g])),L=[...G.ov].map(([id,mode])=>({id,name:(by.get(id)||{}).name||'',mode}));
   if(L.length>((G.r||{}).max||2000))return toast(`Mỗi nick sửa tay tối đa ${(G.r||{}).max||2000} nhóm`,'err');
   const r=await api('/zalo/group-pick',{method:'POST',body:{account_id:G.acc,groups:L},done:L.length?`Đã lưu sửa tay: ${L.filter(x=>x.mode==='include').length} nhóm thêm, ${L.filter(x=>x.mode==='exclude').length} nhóm bỏ`:'Đã bỏ hết sửa tay – nick theo tự động (tên nhóm / thẻ)'});
   const note=[r.added||r.changed?`Tin cũ của nhóm mới tính được đọc bù ở lượt lấy số kế tiếp (≤ 5 phút, hoặc bấm ↻ Lấy số ngay)`:'',
     r.shared?`${r.shared} nhóm cũng tính cho sale khác – mỗi sale tính lượt riêng`:'',r.moved?`${r.moved} nhóm thôi tính cho ${(r.moved_from||[]).join(', ')}`:''].filter(Boolean);
   if(note.length)setTimeout(()=>toast(note.join(' · '),''),1800);
-  closeModal();state.zsGp=null;if(state.page==='zalo'&&zsS().tab==='nick')zsNick()}
+  state.modalGuard=null;closeModal();state.zsGp=null;if(state.page==='zalo'&&zsS().tab==='nick')zsNick()}
 function zsGpGo(){const S=zsS();S.gpOpen=S.acc;S.tab='nick';zalo()}
 async function zsNew(){const name=prompt('Tên nick mới (VD: Zalo Team A – 01):','');if(!name||!name.trim())return;
   const r=await api('/zalo/qr',{method:'POST',body:{name:name.trim()},busy:'Đang mở phiên quét QR…',done:'Đã mở phiên quét QR'});zsQrModal(r.account_id,name.trim())}
@@ -9385,7 +9391,8 @@ async function openCustomer(id){
   const a=$('#asg');if(a)a.onchange=async()=>{await api(`/customers/${id}/sale`,{method:'POST',body:{sale:a.value}});toast('Đã gán sale');state.sales=await api('/sales')};
   chart('cm',{type:'bar',data:{labels:d.monthly.map(x=>x.ym.slice(5)+'/'+x.ym.slice(2,4)),datasets:[{data:d.monthly.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+d.monthly[c.dataIndex].n+' HĐ'}}}})});
 }
-function closeModal(){$('#modal').classList.remove('open');$('#modalBody').style.width='';$('#modalBody').classList.remove('cmdbox');const o=state._opener;state._opener=null;if(o&&o.isConnected)o.focus()}
+// state.modalGuard: hộp đang mở có thay đổi chưa lưu (VD Zalo sale › Sửa ngoại lệ) — trả false thì không đóng; mở hộp khác thì bỏ
+function closeModal(){const g=state.modalGuard;if(g&&!g())return;state.modalGuard=null;$('#modal').classList.remove('open');$('#modalBody').style.width='';$('#modalBody').classList.remove('cmdbox');const o=state._opener;state._opener=null;if(o&&o.isConnected)o.focus()}
 // Tìm nhanh kiểu Attio: Ctrl/⌘ + K mở ô tìm trang và khách hàng
 function cmdOpen(){if(!state.user)return;state.cmdQ='';state.cmdCust=[];state.cmdSel=0;
   evModal(`<div class="cmdin">${ic('search')}<input id="cmdQ" placeholder="Tìm trang hoặc khách hàng (tên, SĐT, mã KH)…" autocomplete="off" spellcheck="false" aria-label="Tìm nhanh" aria-controls="cmdList"><kbd>Esc</kbd></div><div id="cmdList" role="listbox" aria-label="Kết quả"></div>`);
