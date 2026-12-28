@@ -325,11 +325,27 @@ def _matcher(P):
     for s, t in P["team_of"].items():
         lv[2].setdefault(_nkey(s), set()).add(t)
 
+    alias = {}                        # tên cũ đã gộp sang tên khác (Cài đặt gộp tên sale) → tên mới đang có trong CRM
+    for old, new in reports.merged_sales().items():
+        if new in P["sales"]:
+            alias.setdefault(_nkey(old), set()).add(new)
+
     def sale(x):
-        c = sale_k.get(_nkey(x)) or set()
+        k = _nkey(x)
+        c = sale_k.get(k) or set()
         if len(c) == 1:
             return next(iter(c)), ""
-        return None, ("trùng nhiều sale: " + ", ".join(sorted(c))) if c else "không có sale này trong CRM"
+        if c:
+            return None, "trùng nhiều sale: " + ", ".join(sorted(c))
+        a = alias.get(k) or set()
+        if len(a) == 1:
+            return next(iter(a)), "tên đã gộp trong Cài đặt"
+        p = {s for kk, ss in sale_k.items() if k and kk.startswith(k + " ") for s in ss}     # "Ngân" → "Ngân Bi": chỉ nhận khi đúng một người
+        if len(p) == 1:
+            return next(iter(p)), "khớp gần đúng theo tên đầu"
+        if p:
+            return None, "trùng nhiều sale: " + ", ".join(sorted(p))
+        return None, "không có sale này trong CRM"
 
     def team(x):
         k = _nkey(x)
@@ -1149,7 +1165,7 @@ def _col_fit(ks, below, key, test):
     if key not in ks:
         return None
     j, hit, other = ks.index(key), False, False
-    for r in below[:20]:
+    for r in below[:300]:          # sheet thật: 20 dòng đầu cột SĐT trống, SĐT ghi lẫn trong ô tên — xét rộng để không bỏ sót
         for i, x in enumerate(r):
             if x.strip() and test(x):
                 hit, other = hit or i == j, other or i != j
@@ -1168,6 +1184,8 @@ def _head_keys(cells, below, today):
     hit = sum(1 for x, k in zip(cells, ks) if k and x.strip())
     if not {k for k in ks if k} & {"name", "phone", "code"} or hit < 2:
         return None
+    if hit >= 6 and hit >= math.ceil(len(vals) * 0.6):       # khớp rõ nhiều tên cột (như dòng tiêu đề của sheet): nhận luôn
+        return ks
     fit = _col_fit(ks, below, "phone", lambda x: bool(_phones(x)))
     if fit is None:
         fit = _col_fit(ks, below, "received", lambda x: bool(_day(x, today)))
@@ -1264,6 +1282,8 @@ def _read(text, c):
                     sale = ""
                     w("sale", f"Người nhận “{d['sale']}” {why} — để trống, giao sau")
                     extra.append(f"Người nhận trong sheet: {d['sale']}")
+                elif why:                                                    # gộp tên / khớp gần đúng: báo để người dán kiểm lại
+                    w("sale", f"Người nhận “{d['sale']}” → {sale} ({why})")
             st = P["team_of"].get(sale) if sale else None
             if st:
                 if team and team != st:

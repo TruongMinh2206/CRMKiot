@@ -308,6 +308,40 @@ def test_dan_excel_co_tieu_de_chuyen_du_lieu_cu(client):
     assert (d["counts"]["all"], d["counts"]["chua-chia"], d["counts"]["cho-giao"], d["counts"]["lost"]) == (4, 2, 1, 1)
 
 
+def test_dan_sheet_that_sdt_nam_trong_o_ten(client):
+    """Dạng sheet thật: 20+ dòng đầu cột SĐT trống, SĐT ghi lẫn trong ô tên (có xuống dòng) — vẫn phải nhận đúng dòng tiêu đề, không lệch cột."""
+    _seed()
+    rows = [[str(i + 1), "", f'"Khách Thử {i + 1} \n0912 000 {i:03d}"', "", "", "HOTLINE", "SĐT CÔNG TY", "SALE AN", "SALE BÌNH", "KT A", "KRLAB",
+             "02/11/2026", "CHƯA LẤY HÀNG", "0", "Khách khảo giá"] for i in range(22)]
+    rows.append(["23", "", "Khách Có Số", "0912 999 888", "", "MARKETING", "PAGE CÁC HÃNG", "SALE DŨNG", "SALE EM", "", "DERMAXILIC",
+                 "05/11/2026", "ĐÃ LẤY HÀNG", "1.695.000"])
+    login(client, "kt.a")
+    p = client.post(f"{D}/preview", json={"text": _paste(*rows)}).json()
+    assert p["head"] and len(p["rows"]) == 23
+    a, z = p["rows"][0], p["rows"][-1]
+    assert (a["name"].startswith("Khách Thử 1"), a["source"], a["src_from"], a["team"], a["sale"], a["received"], a["status"]) == \
+        (True, "HOTLINE", "SĐT CÔNG TY", "An", "Sale Bình", "2026-11-02", "lost")
+    assert (z["name"], z["phone"], z["team"], z["sale"], z["status"], z["value"]) == ("Khách Có Số", "0912 999 888", "Dũng", "Sale Em", "won", 1695000)
+    assert not any(w["k"] == "cols" for x in p["rows"] for w in x["warn"])
+
+
+def test_khop_ten_gop_va_ten_dau(client):
+    """Người nhận trong sheet: tên đã gộp ở Cài đặt (sale cũ → sale mới) và tên đầu chỉ khớp một người ("Ngân" → "Sale Ngân Bi") — có báo."""
+    _seed()
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale Ngân Bi','Dũng'),('Sale Thu Hà','An'),('Sale Thu Hương','An')")
+    db.set_meta("sale_map", json.dumps({"Sales Cũ Lan": "Sale Em"}, ensure_ascii=False))
+    rows = [["1", "", "Khách Gộp", "0912 111 001", "", "HOTLINE", "", "SALE DŨNG", "SALE CŨ LAN", "", "", "02/11/2026", "", ""],
+            ["2", "", "Khách Tên Đầu", "0912 111 002", "", "HOTLINE", "", "SALE DŨNG", "SALE NGÂN", "", "", "02/11/2026", "", ""],
+            ["3", "", "Khách Nhập Nhằng", "0912 111 003", "", "HOTLINE", "", "SALE AN", "SALE THU", "", "", "02/11/2026", "", ""]]
+    login(client, "kt.a")
+    p = client.post(f"{D}/preview", json={"text": _paste(*rows)}).json()
+    a, b, c = p["rows"]
+    assert a["sale"] == "Sale Em" and any("tên đã gộp" in w["t"] for w in a["warn"])
+    assert b["sale"] == "Sale Ngân Bi" and any("khớp gần đúng" in w["t"] for w in b["warn"])
+    assert c["sale"] == "" and any("trùng nhiều sale" in w["t"] for w in c["warn"])        # "Thu" khớp 2 người → không đoán
+
+
 def test_dan_khong_tieu_de_nguoi_khong_co_quyen_chia(client):
     _seed()
     row = ["1", "", "Khách Năm", "0933 444 555", "fb.com/khachnam", "MARKETING", "PAGE LB", "SALE AN", "SALE BÌNH", "KT A", "KRLAB",
