@@ -16,7 +16,7 @@ COOKIE = "crm_session"
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
 PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "newdata", "sales", "trend", "customers", "prices",
-         "debts", "products", "gifts", "pack", "journey", "birthdays", "workflow", "training", "dangbai", "zalo", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
+         "debts", "products", "gifts", "vat", "pack", "journey", "birthdays", "workflow", "training", "dangbai", "zalo", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
@@ -54,13 +54,13 @@ LEVEL_KEEP = "keep"
 LEVEL_PERMS = {"wf": {p for p in PERMS if p.startswith("wf_")}, "ls": {p for p in PERMS if p.startswith("lesson_")}}
 WF_ACCESS = "wf_access"     # khoá meta: "on" = ô Quy trình ở Phân quyền có hiệu lực; khác = cách cũ, tài khoản nào cũng vào được Quy trình
 SCOPES = {"all": "Tất cả", "team": "Team của mình", "own": "Chỉ của mình"}
-_ALL = [p for p in PAGES if p not in ("settings", "pack")]     # trang Kho: kho, leader kho, BGĐ
+_ALL = [p for p in PAGES if p not in ("settings", "pack", "vat")]     # trang Kho: kho, leader kho, BGĐ; Đối chiếu VAT: kế toán, BGĐ
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
-    ("bgd", "Ban giám đốc", _ALL + ["pack"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all", "training_manage",
+    ("bgd", "Ban giám đốc", _ALL + ["pack", "vat"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all", "training_manage",
                                                     "data_assign"]),
     # Kế toán: không có trang Zalo sale (nội dung tin nhắn khách — chỉ sale / trưởng nhóm / quản lý, BGĐ); KPI Trả lời KH vẫn ở trang KPI
-    ("accountant", "Kế toán", [p for p in _ALL if p != "zalo"], "all", ["manage", "event_edit", "export", "sync", "data_assign"]),
+    ("accountant", "Kế toán", [p for p in _ALL if p != "zalo"] + ["vat"], "all", ["manage", "event_edit", "export", "sync", "data_assign"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
     ("mkt", "Marketing", ["events", "banner", "workflow", "training", "dangbai", "newdata"], "all", ["export"]),
@@ -76,7 +76,7 @@ API_PAGES = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/kpitotal", "kpi"), ("/api/prices", "prices"), ("/api/gifts", "gifts"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/leaddata", "newdata"), ("/api/debts", "debts"), ("/api/wf", "workflow"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/kpitotal", "kpi"), ("/api/prices", "prices"), ("/api/gifts", "gifts"), ("/api/vat", "vat"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/leaddata", "newdata"), ("/api/debts", "debts"), ("/api/wf", "workflow"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
@@ -168,6 +168,13 @@ def seed_roles():
                 if "products" in pg and "customers" in pg and "gifts" not in pg:
                     con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["gifts"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('gifts_page_v1','1')")
+        # Một lần: Đối chiếu VAT (tab trong trang Hàng hoá: hàng có / không VAT, MISA ↔ KiotViet) cho kế toán và Ban giám đốc
+        if not con.execute("SELECT 1 FROM meta WHERE key='vat_page_v1'").fetchone():
+            for r in con.execute("SELECT code, pages FROM roles WHERE code IN ('accountant','bgd')").fetchall():
+                pg = json.loads(r["pages"] or "[]")
+                if "vat" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["vat"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('vat_page_v1','1')")
         # Một lần: Ban giám đốc xem sổ quỹ đầy đủ (kế toán quỹ: quản trị tích quyền này cho nhóm của họ; kế toán khác chỉ thấy phiếu của khách)
         if not con.execute("SELECT 1 FROM meta WHERE key='cashbook_perm_v1'").fetchone():
             r = con.execute("SELECT perms FROM roles WHERE code='bgd'").fetchone()
