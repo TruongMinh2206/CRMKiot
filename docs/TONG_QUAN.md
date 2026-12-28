@@ -152,8 +152,11 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
 - Khách KiotViet (`pages_for`): mọi đường `/api/customers/…` (hồ sơ, ghi chú, gán sale; đường chỉ nhận chữ số `{cid:int}`) cần một trang về khách
   (`CUSTOMER_PAGES`), ghi chú thêm kiểm phạm vi sale như mở hồ sơ; `page_guard` xét `scope["path"]` (đường bộ định tuyến khớp, không theo Host).
-  Danh sách khách sếp `GET /api/boss` chỉ quản lý dữ liệu; việc gắn khách (`/api/tasks`, `/tasks/bulk`) chỉ khách trong phạm vi sale của người tạo, gắn lead
-  cần trang Khách tiềm năng (`extras._task_target`); gợi ý việc `/tasks/suggest` chỉ người có trang về khách. Ô tìm `/api/customers/search` cần trang về khách
+  Danh sách khách sếp `GET /api/boss` chỉ quản lý dữ liệu; việc gắn khách (`/api/tasks`, `/tasks/bulk`, `/tasks/auto_done` — nút Đã chúc sinh nhật) chỉ
+  khách trong phạm vi sale của người tạo và người có trang về khách / trang Công việc, gắn lead cần trang Khách tiềm năng + lead trong phạm vi
+  (`extras._task_target`); danh sách việc / Việc cần làm không trả SĐT khách / lead cho người không có trang về khách (`_no_phone`); gợi ý việc
+  `/tasks/suggest` chỉ người có trang về khách, trong phạm vi xem (quyền "xem việc mọi người" không mở rộng); `GET /api/leads/{id}` lọc theo sale
+  của lead như danh sách. Ô tìm `/api/customers/search` cần trang về khách
   hoặc trang có ô chọn khách (`CUSTOMER_FIND_PAGES`: Chiến dịch banner, Giá riêng, Công việc). Người chỉ có trang chọn khách (vd Marketing) nhận dòng rút gọn
   mã số / mã / tên / sale — không SĐT, doanh số, công nợ, không tìm theo SĐT (`sees_customers`); HCNS / Trưởng phòng nhận 403. Ctrl+K chỉ tìm khách khi có trang về khách.
 - Khoá trang không có mục menu riêng (hiện thành tab của trang khác, vẫn bật / tắt riêng cho từng nhóm quyền): `pos` (Hỗ trợ khách) và

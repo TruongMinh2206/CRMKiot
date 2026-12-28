@@ -325,3 +325,79 @@ def test_cong_theo_duong_that_khong_theo_host(client):
         r = c.get(path, headers={"host": "crm.local/x"})
         assert r.status_code in (403, 404) and "0912000111" not in r.text and "Spa Hoa Mai" not in r.text, (path, r.status_code)
     client.cookies.clear()
+
+
+# Vòng soát chéo thứ hai: nút "Đã chúc" sinh nhật (auto_done) gắn được khách bất kỳ; SĐT khách trong danh sách việc cho người không có trang
+# về khách; gợi ý việc vượt phạm vi khi có quyền "xem việc mọi người"; lead của sale khác mở được / gắn được vào việc theo mã số
+def test_da_chuc_sinh_nhat_chi_khach_duoc_chon(client):
+    """Trước: POST /api/tasks/auto_done chỉ kiểm allowed() (luôn đúng với phạm vi Tất cả) → Marketing / HCNS gắn mọi khách vào một việc đã xong
+    rồi đọc tên, mã, SĐT ở /api/tasks?status=done."""
+    _seed()
+    for u in ("mkt.a", "hcns.a", "tphcns.a", "head.a", "trong.a"):
+        c = login(client, u)
+        for cid in (1, 4, 99):
+            assert c.post("/api/tasks/auto_done", json={"key": f"bd:{cid}:2026-12-29"}).status_code == 403, (u, cid)
+        assert "0912000" not in c.get("/api/tasks", params={"status": "done"}).text
+    c = login(client, "sale.binh")
+    assert c.post("/api/tasks/auto_done", json={"key": "bd:1:2026-12-29"}).status_code == 403          # khách của Sale An
+    assert c.post("/api/tasks/auto_done", json={"key": "bd:2:2026-12-29", "result": "Đã gọi chúc"}).status_code == 200
+    assert [(r["customer_id"], r["contact_number"]) for r in c.get("/api/tasks", params={"status": "done"}).json()] == [(2, "0912000222")]
+    assert db.one("SELECT COUNT(*) n FROM tasks")["n"] == 1
+    client.cookies.clear()
+
+
+def test_sdt_trong_viec_chi_nguoi_co_trang_ve_khach(client):
+    """Người chỉ có trang Công việc (ô chọn khách rút gọn) hay quyền "xem việc mọi người" mà không có trang về khách: việc vẫn hiện tên / mã
+    khách, không hiện SĐT khách / lead — trước gắn khách vào việc (hay xem việc người khác) là đọc được SĐT của mọi khách."""
+    _seed()
+    _role("truong_vp", ["events", "workflow", "training"], perms=["task_all"])
+    add_user("tvp.a", role="truong_vp", dept="HCNS")
+    with db.cursor() as con:
+        con.execute("INSERT INTO leads(id,name,phone,sale,status,created,updated) VALUES(7,'Chị Lan','0988000777','Sale An','new','2026-12-01','2026-12-01')")
+    c = login(client, "viec.a")                                   # chỉ trang Công việc, phạm vi team An
+    assert c.post("/api/tasks", json={"title": "Gọi Anh Bảo", "customer_id": 2}).status_code == 200
+    assert c.post("/api/tasks/bulk", json={"items": [{"customer_id": 1, "title": "Gọi Hoa Mai", "auto_key": "x1"}]}).json()["created"] == 1
+    L = c.get("/api/tasks").json()
+    assert {(r["customer_code"], r["customer_name"]) for r in L} == {("KH0002", "Anh Bảo Spa"), ("KH0001", "Spa Hoa Mai")}
+    assert all(r["contact_number"] is None for r in L) and "0912000" not in c.get("/api/tasks/today").text
+    c = login(client, "lead.an")                                  # có trang về khách: như cũ
+    assert c.post("/api/tasks", json={"title": "Gọi lead", "lead_id": 7, "assigned_to": "Sale An"}).status_code == 200
+    rows = c.get("/api/tasks", params={"sale": "Sale An"}).json()
+    assert "0988000777" in {r["lead_phone"] for r in rows}
+    assert "0988000777" in c.get("/api/tasks/today").text                       # Việc cần làm (việc giao cho chính mình): như cũ
+    c = login(client, "tvp.a")                                    # thấy việc mọi người (task_all) nhưng không có trang về khách
+    body = c.get("/api/tasks").text
+    assert "Anh Bảo Spa" in body and "0912000" not in body and "0988000777" not in body
+    client.cookies.clear()
+
+
+def test_goi_y_viec_trong_pham_vi_khi_xem_viec_moi_nguoi(client, monkeypatch):
+    """Quyền "xem việc mọi người" (task_all) không mở rộng phạm vi khách: sale phạm vi Của mình có task_all chỉ nhận gợi ý khách của mình."""
+    _seed()
+    monkeypatch.setattr(reports, "birthdays", lambda days, s=None: [
+        {"id": i, "name": n, "contact_number": p, "sale": sl, "birthday_ddmm": "29/12", "days_until": 1, "next_birthday": "2026-12-29",
+         "lifetime_revenue": 1} for i, n, p, sl in ((1, "Spa Hoa Mai", "0912000111", "Sale An"), (2, "Anh Bảo Spa", "0912000222", "Sale Bình"),
+                                                   (3, "Chị Cúc Spa", "0912000333", "Sale Dũng")) if s is None or sl in ([s] if isinstance(s, str) else s)])
+    _role("sale_tall", ["customers", "tasks"], scope="own", perms=["task_all"])
+    add_user("tall.binh", role="sale_tall", dept="SALE", sale_name="Sale Bình")
+    got = login(client, "tall.binh").get("/api/tasks/suggest").json()
+    assert {r["customer_id"] for r in got} == {2}
+    assert {r["customer_id"] for r in login(client, "kt.a").get("/api/tasks/suggest").json()} == set()     # kế toán: việc của mình (như cũ)
+    client.cookies.clear()
+
+
+def test_lead_cua_sale_khac_khong_mo_duoc(client):
+    """GET /api/leads/{id} lọc như danh sách lead (theo sale của lead); việc chỉ gắn lead tồn tại, trong phạm vi."""
+    _seed()
+    with db.cursor() as con:
+        con.executemany("INSERT INTO leads(id,name,phone,sale,status,created,updated) VALUES(?,?,?,?,'new','2026-12-01','2026-12-01')",
+                        [(7, "Chị Lan", "0988000777", "Sale Dũng"), (8, "Anh Minh", "0988000888", "Sale Bình")])
+    c = login(client, "sale.binh")
+    assert "0988000777" not in c.get("/api/leads").text                                        # danh sách: như cũ
+    assert c.get("/api/leads/7").status_code == 403 and c.get("/api/leads/8").json()["lead"]["phone"] == "0988000888"
+    assert c.post("/api/tasks", json={"title": "x", "lead_id": 7}).status_code == 403
+    assert c.post("/api/tasks", json={"title": "x", "lead_id": 99}).status_code == 404
+    assert c.post("/api/tasks", json={"title": "x", "lead_id": "abc"}).status_code == 400
+    assert c.post("/api/tasks", json={"title": "Gọi Anh Minh", "lead_id": 8}).status_code == 200
+    assert login(client, "kt.a").get("/api/leads/7").status_code == 200                         # phạm vi Tất cả: như cũ
+    client.cookies.clear()
