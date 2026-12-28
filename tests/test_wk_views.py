@@ -81,6 +81,37 @@ def test_xem_lui_tai_them_viec_da_xong(client, clock):
     assert [x["code"] for x in c.get("/api/work?view=mine&keep=45").json()["items"]] == ["OLD"]
 
 
+def test_viec_dinh_ky_sap_toi(client, clock):
+    """CRM chỉ sinh việc định kỳ trước hạn tối đa 6 ngày → Timeline / Lịch lấy các lần sắp tới từ mẫu (bỏ lần đã sinh, bỏ việc hằng ngày,
+    không lấy ngày đã qua), theo quyền như tab Việc định kỳ."""
+    _people()
+    add_user("kt.nv", role="accountant", dept="KT", display_name="NV Kế toán")
+    work._people_cache[1] = None
+    clock.set(datetime(2026, 12, 28, 9, 0))                                         # thứ 2
+    with db.cursor() as con:
+        for title, who, cycle, wd, md, act, dept in (("Họp thứ 6", "nv.a", "weekly", 4, None, 1, "HCNS"), ("Báo cáo tháng", "nv.b", "monthly", None, 31, 1, "HCNS"),
+                                                     ("Chấm công", "nv.a", "daily", None, None, 1, "HCNS"), ("Mẫu tắt", "nv.a", "weekly", 1, None, 0, "HCNS"),
+                                                     ("Đối chiếu quỹ", "kt.nv", "weekly", 2, None, 1, "KT")):
+            con.execute("""INSERT INTO work_recurring(dept,title,assigner,assignee,difficulty,hours,cycle,weekday,monthday,due_time,active)
+                           VALUES(?,?,'tp.hc',?,1,1,?,?,?,'17:00',?)""", (dept, title, who, cycle, wd, md, act))
+    work.gen_recurring()                                                             # sinh lần thứ 6 01/01 (trong 6 ngày tới)
+    c = login(client, "tp.hc")
+    q = "&from_d=2026-12-20&to_d=2027-01-31"
+    got = [(x["title"], x["due_at"]) for x in c.get("/api/work/recur_plan?view=team" + q).json()["items"]]
+    fri = [d for t, d in got if t == "Họp thứ 6"]
+    assert fri[:2] == ["2027-01-08T17:00", "2027-01-15T17:00"] and len(fri) == 4      # 01/01 đã sinh thành việc thật → không lặp
+    assert ("Báo cáo tháng", "2027-01-31T17:00") in got and ("Báo cáo tháng", "2026-12-31T17:00") not in got   # 31/12 đã sinh
+    assert not [t for t, d in got if t in ("Chấm công", "Mẫu tắt", "Đối chiếu quỹ")]  # bỏ hằng ngày, mẫu tắt, phòng khác
+    assert all(d >= "2026-12-28" for t, d in got)                                    # không lấy ngày đã qua
+    daily = c.get("/api/work/recur_plan?view=team&daily=1" + q).json()["items"]
+    assert len([x for x in daily if x["title"] == "Chấm công"]) == 29                 # 29/12 → 31/01 trừ 5 Chủ nhật (28/12 đã sinh)
+    assert [x["title"] for x in c.get("/api/work/recur_plan?view=team&who=nv.b" + q).json()["items"]] == ["Báo cáo tháng"]
+    assert c.get("/api/work/recur_plan?view=team&from_d=x&to_d=2027-01-01").status_code == 400
+    c = login(client, "nv.b")                                                        # nhân viên: chỉ mẫu giao cho mình
+    assert {x["title"] for x in c.get("/api/work/recur_plan?view=mine" + q).json()["items"]} == {"Báo cáo tháng"}
+    assert {x["title"] for x in c.get("/api/work/recur_plan?view=team" + q).json()["items"]} == {"Báo cáo tháng"}
+
+
 SRC = HTML.read_text(encoding="utf-8")
 
 
@@ -133,20 +164,23 @@ R.tl2=wkTlRange();wkPref('span','week');R.tl1=wkTlRange();wkPref('span','month')
 
 def test_lich_khoang_thang_tuan_va_tai_them(tmp_path):
     r = _node("""
-wkPref('view','cal');R.thang=wkCalRange();R.keep=wkKeepQ();
+wkPref('view','cal');R.thang=wkCalRange();R.keep_an=wkKeepQ();wkPref('done',true);R.keep=wkKeepQ();
 state.wk.calDay='2027-02-10';R.thang2=wkCalRange();
 wkPref('cm','week');state.wk.calDay='2026-12-31';R.tuan=wkCalRange();
 state.wk.calDay='2027-01-15';R.keep_tuong_lai=wkKeepQ();
 wkPref('view','board');state.wk.calDay='';R.keep_bang=wkKeepQ();
 state.wk.tab='mine';wkPref('view','cal');wkPref('cm','month');R.keep_minh=wkKeepQ();state.wk.calDay='2026-10-05';R.keep_xa=wkKeepQ();
-R.mau=[wkColor({status:'new'}),wkColor({status:'revise'}),wkColor({status:'approved'}),wkColor({status:'paused'}),wkColor({status:'proposed'})];
+R.mau=[wkColor({status:'new'}),wkColor({status:'revise'}),wkColor({status:'approved'}),wkColor({status:'paused'}),wkColor({status:'proposed'}),wkColor({status:'plan'})];
+R.bam=[wkOc({id:7}),wkOc({id:'g3_2027-01-04',ghost:1})];
 R.keo=[wkMovable({status:'doing',can:{edit:true}}),wkMovable({status:'approved',can:{edit:true}}),wkMovable({status:'new',can:{edit:false}})];
 """, tmp_path)
     assert r["thang"] == ["2026-11-30", "2027-01-03"]            # lưới tháng: từ thứ 2 đến chủ nhật, đủ cả tháng 12
     assert r["thang2"] == ["2027-02-01", "2027-02-28"]
     assert r["tuan"] == ["2026-12-28", "2027-01-03"]
-    assert r["keep"] == "&keep=29"                                 # cả phòng mặc định chỉ 7 ngày việc đã xong → tải thêm từ 30/11
+    assert r["keep_an"] == ""                                      # việc đã xong mặc định ẩn → không tải thêm
+    assert r["keep"] == "&keep=29"                                 # bật "Việc đã xong": cả phòng mặc định chỉ 7 ngày → tải thêm từ 30/11
     assert r["keep_tuong_lai"] == "" and r["keep_bang"] == ""
     assert r["keep_minh"] == "" and r["keep_xa"] == "&keep=92"   # cá nhân: 30 ngày đã đủ cho tháng này
-    assert r["mau"] == ["#1f63e0", "#f76b15", "#0f9d58", "var(--muted)", "#8e4ec6"]
+    assert r["mau"] == ["#1f63e0", "#f76b15", "#0f9d58", "var(--muted)", "#8e4ec6", "var(--muted)"]
+    assert r["bam"] == ["wkOpen(7)", "wkGhost('g3_2027-01-04')"]    # việc định kỳ sắp tới (chưa sinh) mở hộp riêng, không mở việc
     assert r["keo"] == [True, False, False]                        # việc đã duyệt / không có quyền sửa thì không kéo được

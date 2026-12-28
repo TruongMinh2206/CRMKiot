@@ -28,6 +28,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes",
           "zl_accounts", "zl_turns", "zl_daily", "zl_posts",          # Zalo sale: ghép nick (tay), lượt khách (miễn tay, KPI Trả lời KH), số ngày, lượt đăng nhóm
           "zl_group_pick",                                            # Zalo sale: nhóm quản lý chọn cho từng nick (Nick Zalo › Chọn nhóm)
+          "vat_files", "vat_rows", "vat_map", "kv_stock_daily",       # Đối chiếu VAT: file MISA / KiotViet tải lên, ghép mã tay, tồn KiotViet từng ngày (không lấy lại được)
           "zl_todo_groups", "zl_group_days",                        # tab "Nhóm to-do" cũ (đã bỏ 28/12/2026): giữ dữ liệu ghép tay cũ, CRM không dùng nữa
           "lead_data"]                                                # Data khách mới: data khách các bộ phận nhập, chia team / sale, chăm sóc
 
@@ -39,14 +40,15 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
                 "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "wf_access_old", "wf_gop_v1", "rq_roles", "rq_accounts",
                 "zl_base_url", "zl_read_key", "zl_send_key", "zl_cfg", "zalo_page_v1", "todo_auto2_v1", "todo_auto3_v1",
-                "newdata_page_v1"]
+                "newdata_page_v1", "vat_cfg", "vat_page_v1"]
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.
 SNAPSHOT_EVERY_HOURS = max(24, int(os.getenv("SNAPSHOT_EVERY_HOURS", "24") or 24))
 SAVE_DELAY = 8                 # giây chờ sau lần ghi cuối rồi mới gửi
 LIMITS = {"ai_log": " WHERE at >= date('now', '-90 day')", "zl_turns": " WHERE d >= date('now', '-120 day')",
-          "zl_daily": " WHERE d >= date('now', '-120 day')", "zl_group_days": " WHERE d >= date('now', '-120 day')"}      # bảng nhật ký lớn dần: chỉ giữ phần gần đây trong bản sao lưu
+          "zl_daily": " WHERE d >= date('now', '-120 day')", "zl_group_days": " WHERE d >= date('now', '-120 day')",
+          "kv_stock_daily": " WHERE d >= date('now', '-400 day')"}      # bảng nhật ký lớn dần: chỉ giữ phần gần đây trong bản sao lưu
 _sent = {}                     # bảng -> mã băm nội dung đã gửi lên Postgres trong phiên chạy này
 _timer = [None]
 _tlock = threading.Lock()
