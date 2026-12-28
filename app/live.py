@@ -46,13 +46,15 @@ AREA_PAGES = {
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"}, "gifts": {"gifts"},
+    "newdata": {"newdata"},
 }
 PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"),
              ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
              ("/api/debts", "debts"), ("/api/kpi", "kpi"), ("/api/report/birthdays", "birthdays"), ("/api/birthday", "birthdays"),
-             ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"), ("/api/wf", "wf"), ("/api/rq", "rq"), ("/api/pos", "pos"), ("/api/gifts", "gifts"))
+             ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"), ("/api/wf", "wf"), ("/api/rq", "rq"), ("/api/pos", "pos"), ("/api/gifts", "gifts"),
+             ("/api/leaddata", "newdata"))
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/notif", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export",
-        "/api/push")
+        "/api/push", "/api/leaddata/preview")         # Xem trước bảng dán Data khách mới: chỉ đọc
 
 
 def _now():

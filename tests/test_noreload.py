@@ -161,7 +161,7 @@ const LIVE={};const LIVE_PAGES={kiot:['overview','kpi','products']};const chip=(
 @NODE
 def test_giao_dien_khong_tu_tai_lai_khi_dang_lam(tmp_path):
     code = _block("// Máy chủ vừa triển khai bản mới", "setInterval(liveTick,30000);")
-    r = _node(FAKE + _block("const wfTkTxt=", "\n") + code + """
+    r = _node(FAKE + _block("const wfTkTxt=", "\n") + "".join(_block(x, "\n") + "\n" for x in ("const evLines=", "const wfFlLines=", "const wfFePics=", "const wfFeKey=", "const wfFlDirty=")) + code + """
 appVer('v1');appVer('v2');R.reload_ngay=reloads;R.nut=chip();            // bản mới khi đang làm việc: chỉ hiện nút
 T+=11*60e3;liveTick();R.reload_kpi_de_yen=reloads;                        // trang không phải trang xem số: để yên bao lâu cũng không tự tải lại
 liveChip(false);R.nut_con=chip();                                         // chuyển trang (loadPage) không xoá nút bản mới
@@ -169,7 +169,8 @@ kvFresh({fresh:true});R.nut_ver_giu=chip();R.pend=LIVE.pend;              // s�
 state.page='overview';location.hash='#overview';LIVE.act=T-60e3;liveTick();R.reload_vua_thao_tac=reloads;
 MODAL=true;T+=11*60e3;liveTick();R.reload_modal=reloads;MODAL=false;     // để yên 11 phút nhưng đang mở bảng nhập
 D.aiP={hidden:false};R.nav_ai=appCanReload(true);delete D.aiP;R.nav_ok=appCanReload(true);
-state.wf={upN:1,tkDr:{}};R.nav_upload=appCanReload(true);state.wf={upN:0,tkDr:{5:{cmt:'ghi chú'}}};R.nav_draft=appCanReload(true);delete state.wf;
+state.wf={upN:1,tkDr:{}};R.nav_upload=appCanReload(true);state.wf={upN:0,tkDr:{5:{cmt:'ghi chú'}}};R.nav_draft=appCanReload(true);
+state.wf={upN:0,tkDr:{},fe:{guide:'đang gõ',k0:wfFeKey({guide:''}),short:'a',s0:'a'}};R.nav_guide=appCanReload(true);delete state.wf;
 LIVE.typed=T-20*60e3;R.idle_typed=appCanReload();LIVE.typed=0;           // đã gõ trong trang (dù lâu rồi): chờ tới lúc chuyển trang
 liveTick();R.reload_ranh=reloads;R.keep=keep;                             // trang xem số, không ai đụng tới ≥ 10 phút: nạp bản mới, giữ bộ lọc + chỗ cuộn
 delete D.liveChip;LIVE.newVer=null;LIVE.pend=0;reloads=0;LIVE.act=T;state.page='kpi';
@@ -186,7 +187,7 @@ console.log(JSON.stringify(R));""", tmp_path)
     ver, kv = "CRM có bản mới · bấm để tải lại", "Có số liệu KiotViet mới · bấm để xem"
     assert (r["reload_ngay"], r["nut"], r["reload_kpi_de_yen"], r["nut_con"], r["nut_ver_giu"], r["pend"]) == (0, ver, 0, ver, ver, 1)
     assert (r["reload_vua_thao_tac"], r["reload_modal"], r["nav_ai"], r["nav_ok"]) == (0, 0, False, True)
-    assert (r["nav_upload"], r["nav_draft"], r["idle_typed"], r["reload_ranh"]) == (False, False, False, 1)
+    assert (r["nav_upload"], r["nav_draft"], r["nav_guide"], r["idle_typed"], r["reload_ranh"]) == (False, False, False, False, 1)
     assert {k: r["keep"][k] for k in ("custom", "from", "to", "sale", "y", "h")} == {
         "custom": True, "from": "2026-11-01", "to": "2026-11-30", "sale": "Sale B", "y": 420, "h": "#overview"}
     assert (r["khong_moi"], r["trang_khac"], r["hang_hoa"], r["co_moi"]) == (None, None, kv, kv)

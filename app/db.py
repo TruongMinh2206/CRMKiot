@@ -248,6 +248,23 @@ CREATE TABLE IF NOT EXISTS leads (
   value REAL DEFAULT 0, note TEXT, lost_reason TEXT, address TEXT, product_interest TEXT,
   created TEXT, updated TEXT, created_by TEXT, converted_customer_id INTEGER, next_action TEXT, next_date TEXT
 );
+-- Data khách mới (app/lead_data.py; tab trong Khách tiềm năng): data khách từ mọi nguồn → kế toán chia team (team_by / team_at) →
+-- trưởng nhóm giao sale (sale_by / sale_at) → sale chăm: status open chưa liên hệ | care đang chăm | won đã lấy hàng | lost chưa lấy hàng.
+-- customer_id: khách KiotViet đã khớp (mã KH / 9 số cuối SĐT; 0 = bỏ khớp tay) để tự đo đơn từ ngày nhận; value_manual: giá trị sale nhập
+-- khi không khớp được; log: nhật ký chia / giao / cập nhật (JSON); created_by: tên đăng nhập người nhập (kiểm quyền)
+CREATE TABLE IF NOT EXISTS lead_data (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT DEFAULT '', name TEXT DEFAULT '', phone TEXT DEFAULT '', fb TEXT DEFAULT '',
+  source TEXT DEFAULT '', src_from TEXT DEFAULT '', interest TEXT DEFAULT '', received TEXT DEFAULT '',
+  team TEXT DEFAULT '', team_by TEXT DEFAULT '', team_at TEXT DEFAULT '', sale TEXT DEFAULT '', sale_by TEXT DEFAULT '', sale_at TEXT DEFAULT '',
+  status TEXT DEFAULT 'open', reason TEXT DEFAULT '', solution TEXT DEFAULT '', zalo TEXT DEFAULT '', value_manual REAL,
+  customer_id INTEGER, note TEXT DEFAULT '', log TEXT DEFAULT '[]',
+  created TEXT, created_by TEXT DEFAULT '', created_name TEXT DEFAULT '', updated TEXT, updated_by TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_lead_data_recv ON lead_data(received);
+CREATE INDEX IF NOT EXISTS ix_lead_data_team ON lead_data(team, sale);
+CREATE INDEX IF NOT EXISTS ix_lead_data_sale ON lead_data(sale, status);
+CREATE INDEX IF NOT EXISTS ix_lead_data_cust ON lead_data(customer_id);
+CREATE INDEX IF NOT EXISTS ix_lead_data_by ON lead_data(created_by);
 
 CREATE TABLE IF NOT EXISTS campaign_entries (
   id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT, stt INTEGER, customer_code TEXT, member TEXT,
@@ -281,7 +298,15 @@ CREATE TABLE IF NOT EXISTS events (
   goal TEXT,               -- mục tiêu chung (1-2 câu)
   targets TEXT,            -- JSON chỉ tiêu: data_new, buyers, revenue, posts, budget
   lessons TEXT,            -- bài học rút kinh nghiệm
-  source_id INTEGER        -- nhân bản quy trình từ sự kiện nào
+  source_id INTEGER,       -- nhân bản quy trình từ sự kiện nào
+  steps TEXT,              -- JSON các bước [{sid, name, when, desc, guide}]; event_tasks.phase = thứ tự trong danh sách này
+  fields TEXT,             -- JSON trường thông tin riêng [{fid, name, type, required, options}]
+  info TEXT,               -- JSON giá trị các trường {fid: giá trị}
+  rev INTEGER DEFAULT 0    -- số lần sửa steps / fields, chống ghi đè
+);
+-- Khung mẫu của Sự Kiện Lớn (app/event_frames.py); data = JSON {fields, steps: [{..., tasks, notes}]}
+CREATE TABLE IF NOT EXISTS event_frames (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, data TEXT, rev INTEGER DEFAULT 0, updated TEXT, updated_by TEXT
 );
 CREATE TABLE IF NOT EXISTS event_tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, tid TEXT, phase INTEGER, dept TEXT, text TEXT,
@@ -290,14 +315,31 @@ CREATE TABLE IF NOT EXISTS event_tasks (
   deps TEXT,               -- JSON id các việc phải xong trước (bàn giao từ phòng khác)
   kpi TEXT,                -- việc phục vụ chỉ tiêu nào
   gate INTEGER DEFAULT 0,  -- cổng duyệt: chưa xong thì không chuyển bước
-  done_at TEXT
+  done_at TEXT,
+  start INTEGER,           -- ngày bắt đầu, số ngày so với ngày D như off; trống = chưa đặt
+  owner_user TEXT,         -- tài khoản phụ trách; trống thì owner là tên gõ tay
+  told TEXT                -- hạn đã nhắc gần nhất (event_people.mark)
 );
 CREATE INDEX IF NOT EXISTS ix_event_tasks ON event_tasks(event_id);
 -- Giải pháp đã chốt của sự kiện (from_id trống) và giải pháp mang sang từ sự kiện trước (from_id = dòng gốc, src = tên sự kiện gốc).
 -- task_id = việc áp dụng, trống = chung cả sự kiện; tid, task = mã và chữ của việc lúc gắn, để tìm lại đúng việc ở sự kiện khác
 CREATE TABLE IF NOT EXISTS event_lessons (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, task_id INTEGER, tid TEXT, task TEXT, body TEXT,
-  from_id INTEGER, src TEXT, idea_id INTEGER, at TEXT, by TEXT
+  from_id INTEGER, src TEXT, idea_id INTEGER, at TEXT, by TEXT,
+  step TEXT,               -- mã bước khi không gắn việc nào
+  level INTEGER DEFAULT 0, -- 1 = quan trọng, 0 = tham khảo
+  done_by TEXT, done_at TEXT, -- người làm việc đã tích Đã làm
+  keep INTEGER             -- lọc ở Tổng kết: 1 = mang sang sự kiện sau, 0 = thôi, trống = chưa lọc
+);
+-- Góp ý ở từng bước (app/event_ideas.py): open = chờ chốt, used = đã thành lưu ý lesson_id, skip = bỏ. idea_id = ý từ Bài Học đã chốt / bỏ ở đây
+CREATE TABLE IF NOT EXISTS event_ideas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, step TEXT, body TEXT, username TEXT, name TEXT, at TEXT,
+  idea_id INTEGER, state TEXT DEFAULT 'open', lesson_id INTEGER, done_by TEXT, done_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_event_ideas ON event_ideas(event_id);
+-- Đề xuất của LB AI cho danh sách Chờ chốt: refs = JSON mã các góp ý trong nhóm, data = JSON đề xuất
+CREATE TABLE IF NOT EXISTS event_sugs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, refs TEXT, data TEXT, at TEXT, by TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_event_lessons ON event_lessons(event_id);
 CREATE TABLE IF NOT EXISTS event_budget (
@@ -517,6 +559,17 @@ CREATE TABLE IF NOT EXISTS product_stock (
   product_id INTEGER, branch_id INTEGER, branch_name TEXT, on_hand REAL, reserved REAL, cost REAL,
   PRIMARY KEY (product_id, branch_id)
 );
+-- Tồn KiotViet cuối ngày (tổng mọi kho, chỉ mã tồn khác 0): ghi lại ở mỗi lượt đồng bộ hàng hoá trong ngày, lượt cuối ngày là tồn cuối ngày.
+-- Dùng cho Đối chiếu VAT (app/vat.py) khi so tồn MISA cuối kỳ với tồn KiotViet cùng ngày — KiotViet không cho đọc tồn của ngày đã qua.
+CREATE TABLE IF NOT EXISTS kv_stock_daily (d TEXT, product_id INTEGER, code TEXT, on_hand REAL, PRIMARY KEY (d, product_id));
+-- Đối chiếu VAT (app/vat.py): file "Tổng hợp tồn kho" MISA / "Xuất nhập tồn" KiotViet kế toán tải lên theo kỳ (src misa | kiot),
+-- các dòng của file, và ghép tay mã MISA → mã KiotViet (quy đổi 1 đơn vị KiotViet = factor đơn vị MISA; skip = không phải hàng bán)
+CREATE TABLE IF NOT EXISTS vat_files (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, d1 TEXT, d2 TEXT, name TEXT, n INTEGER,
+  at TEXT, by TEXT, by_name TEXT, warn TEXT);
+CREATE TABLE IF NOT EXISTS vat_rows (file_id INTEGER, code TEXT, name TEXT, unit TEXT,
+  q0 REAL, v0 REAL, qi REAL, vi REAL, qo REAL, vo REAL, q1 REAL, v1 REAL);
+CREATE INDEX IF NOT EXISTS ix_vat_rows_file ON vat_rows(file_id);
+CREATE TABLE IF NOT EXISTS vat_map (misa_code TEXT PRIMARY KEY, kiot_code TEXT, factor REAL, skip INTEGER DEFAULT 0, note TEXT, at TEXT, by TEXT);
 -- Quét mã hoá đơn ở kho: ai đóng / giao vận chuyển đơn nào, lúc nào (đo số đơn và nhịp làm của nhân viên kho)
 CREATE TABLE IF NOT EXISTS pack_scans (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, step TEXT,     -- step: packed (đóng xong) | shipped (giao vận chuyển)
@@ -800,8 +853,11 @@ def init():
                         ("fbp_posts", ("zl_account TEXT DEFAULT ''", "zl_groups TEXT DEFAULT ''", "zl_state TEXT DEFAULT ''", "zl_result TEXT DEFAULT ''",
                                        "zl_at TEXT DEFAULT ''", "zl_error TEXT DEFAULT ''", "zl_ref TEXT DEFAULT ''", "zl_try_at TEXT DEFAULT ''")),
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
-                        ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
-                        ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT")),
+                        ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER", "steps TEXT", "fields TEXT", "info TEXT", "rev INTEGER DEFAULT 0")),
+                        ("event_lessons", ("step TEXT", "level INTEGER DEFAULT 0", "done_by TEXT", "done_at TEXT", "keep INTEGER")),
+                        ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT", "start INTEGER", "owner_user TEXT", "told TEXT")),
+                        # ngày bắt đầu dự kiến của việc (không bắt buộc) — dạng xem Timeline / Lịch; trống = tính từ lúc giao
+                        ("work_items", ("start_at TEXT",)),
                         # OKR bản đầu (chưa từng lên production) → nâng cấp cột cho DB thử nghiệm cũ
                         ("okr_cycles", ("kind TEXT DEFAULT 'quarter'", "parent_id INTEGER", "status TEXT DEFAULT 'open'", "remind_on INTEGER DEFAULT 1",
                                         "remind_dow INTEGER DEFAULT 4", "remind_hour INTEGER DEFAULT 16", "due_dow INTEGER DEFAULT 5",

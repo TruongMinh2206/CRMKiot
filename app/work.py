@@ -233,7 +233,7 @@ def enrich(it, user=None, names=None, cfg=None, t=None):
     if it["status"] == "approved":
         f = late_factor(it, cfg) * max(0, 1 - cfg["revise_pct"] / 100 * (it["revisions"] or 0))
         it["points_real"] = round(it["diff_eff"] * (it["hours"] or 0) * f, 2)
-    a = _dt(it["assigned_at"])
+    a = _dt(it.get("start_at")) or _dt(it["assigned_at"])         # có ngày bắt đầu dự kiến thì chia giờ từ ngày đó
     it["workload_day"] = round((it["hours"] or 0) / _span_days(a.date(), due.date()), 2) if a and due and due.date() >= a.date() else it["hours"]
     if names is not None:
         it["assignee_name"] = names.get(it["assignee"], it["assignee"])
@@ -272,6 +272,24 @@ def _due(s, cfg):
         return _iso(_dt(s if "T" in s or " " in s else f"{s}T{cfg['due_time']}"))
     except ValueError:
         raise HTTPException(400, "Hạn hoàn thành chưa đúng (ngày/tháng/năm giờ:phút)")
+
+
+EDIT_LABEL = {"title": "Tên việc", "note": "Ghi chú", "difficulty": "Độ khó", "hours": "Giờ chuẩn", "due_at": "Hạn",
+              "start_at": "Bắt đầu", "assignee": "Người làm", "dept": "Phòng"}      # lịch sử "Sửa việc" ghi tên cột tiếng Việt
+
+
+def _start(s, due):
+    """Ngày bắt đầu dự kiến (không bắt buộc, dạng xem Timeline / Lịch): trống → None; không được sau ngày hạn."""
+    s = (s or "").strip()
+    if not s:
+        return None
+    try:
+        v = _iso(_dt(s))
+    except ValueError:
+        raise HTTPException(400, "Ngày bắt đầu chưa đúng (ngày/tháng/năm)")
+    if due and v[:10] > due[:10]:
+        raise HTTPException(400, "Ngày bắt đầu phải trước hoặc cùng ngày với hạn hoàn thành")
+    return v
 
 
 def _num(v, lo, hi, msg):
@@ -419,7 +437,7 @@ def my_summary(user, t=None):
     done_today = [r for r in rows if r["status"] in DONE and _dt(r["done_at"]) and _dt(r["done_at"]).date() == today]   # việc từ sheet có thể thiếu ngày hoàn thành
     wl_today = 0.0
     for r in doing:
-        a, d = _dt(r["assigned_at"]), _dt(r["due_at"])
+        a, d = _dt(r.get("start_at")) or _dt(r["assigned_at"]), _dt(r["due_at"])     # việc hẹn bắt đầu ngày sau chưa tính vào hôm nay
         if a and d and a.date() <= today <= d.date() and today.weekday() < 6:
             wl_today += r["workload_day"] or 0
         elif d and d.date() < today:
@@ -481,10 +499,12 @@ async def save(request: Request, user=Depends(current_user)):
                    "hours": _num(b.get("hours", it["hours"]), 0.05, 500, "Thời lượng phải lớn hơn 0"),
                    "due_at": _due(b["due_at"], cfg) if b.get("due_at") else it["due_at"], "assignee": to,
                    "dept": P[to]["dept"] if to in P else it["dept"]}
-            changes = [f"{k}: {it[k]} → {v}" for k, v in new.items() if str(it[k]) != str(v)]
-            con.execute("UPDATE work_items SET title=?,note=?,difficulty=?,hours=?,due_at=?,assignee=?,dept=?,updated=?,origin=? WHERE id=?",
-                        (new["title"], new["note"], new["difficulty"], new["hours"], new["due_at"], new["assignee"], new["dept"], _iso(t),
-                         _take(con, it, me), it["id"]))
+            new["start_at"] = _start(b.get("start_at") if "start_at" in b else it.get("start_at"), new["due_at"])
+            val = lambda x: str(x).replace("T", " ") if x not in (None, "") else "—"
+            changes = [f"{EDIT_LABEL.get(k, k)}: {val(it[k])} → {val(v)}" for k, v in new.items() if val(it[k]) != val(v)]
+            con.execute("UPDATE work_items SET title=?,note=?,difficulty=?,hours=?,due_at=?,start_at=?,assignee=?,dept=?,updated=?,origin=? WHERE id=?",
+                        (new["title"], new["note"], new["difficulty"], new["hours"], new["due_at"], new["start_at"], new["assignee"], new["dept"],
+                         _iso(t), _take(con, it, me), it["id"]))
             if changes:
                 _log(con, it["id"], me, "Sửa việc", None, None, "; ".join(changes))
                 if new["assignee"] != me:
@@ -522,12 +542,13 @@ async def save(request: Request, user=Depends(current_user)):
         diff = int(_num(b.get("difficulty", 1), 1, 5, "Độ khó từ 1 đến 5"))
         hours = _num(b.get("hours", 1), 0.05, 500, "Thời lượng phải lớn hơn 0")
         due = _due(b.get("due_at"), cfg)
+        start = _start(b.get("start_at"), due)
         auto = peer and _auto_peer(dept)              # phòng nhận không có người duyệt (vd. Kế toán): tự duyệt giao luôn
         wait = peer and not auto
         status = "proposed" if wait else "doing" if self_made else "new"
-        cur = con.execute("""INSERT INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,status,accepted_at,
-                             source,created_by,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                          (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, None if wait else _iso(t), due, status,
+        cur = con.execute("""INSERT INTO work_items(code,dept,title,note,assigner,assignee,difficulty,hours,assigned_at,due_at,start_at,status,accepted_at,
+                             source,created_by,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          (_code(con, dept, t), dept, title, b.get("note") or "", giver, to, diff, hours, None if wait else _iso(t), due, start, status,
                            _iso(t) if self_made else None, "peer" if peer else "self" if self_made else "assign", me, _iso(t)))
         _log(con, cur.lastrowid, me, "Giao việc đồng cấp (tự duyệt — phòng nhận không có người duyệt)" if auto
              else "Giao việc đồng cấp (chờ quản lý duyệt)" if peer else "Tự tạo việc" if self_made else "Giao việc", None, status,
@@ -958,6 +979,61 @@ def recurring_list(user=Depends(current_user)):
         r["assignee_name"], r["assigner_name"] = names.get(r["assignee"], r["assignee"]), names.get(r["assigner"], r["assigner"])
         r["can_edit"] = _mgr_of(user, r["dept"])
     return rows
+
+
+def _recur_dates(r, d1, d2):
+    """Các ngày hạn của một mẫu việc định kỳ trong [d1, d2] — cùng quy tắc với _gen_recurring."""
+    out, d = [], d1
+    while d <= d2:
+        if r["cycle"] == "daily":
+            ok = d.weekday() < 6
+        elif r["cycle"] == "weekly":
+            ok = d.weekday() == (r["weekday"] or 0)
+        else:
+            last = ((d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+            ok = d.day == min(r["monthday"] or 1, last)           # 31 = ngày cuối tháng
+        if ok:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+@router.get("/recur_plan")
+def recur_plan(view: str = "mine", who: str = None, dept: str = None, from_d: str = None, to_d: str = None, daily: int = 0,
+               user=Depends(current_user)):
+    """Các lần việc định kỳ sắp tới mà CRM chưa sinh (chỉ sinh trước hạn tối đa 6 ngày) — hiện mờ trên Timeline / Lịch, chỉ để xem.
+    Mặc định bỏ việc hằng ngày (mỗi người vài việc mỗi ngày, hiện trước thì rối) — daily=1 mới lấy."""
+    today = now().date()
+    try:
+        d1, d2 = max(date.fromisoformat(from_d or ""), today), date.fromisoformat(to_d or "")
+    except ValueError:
+        raise HTTPException(400, "Khoảng ngày chưa đúng")
+    d2 = min(d2, d1 + timedelta(days=62))
+    if d2 < d1 or view not in ("mine", "team"):
+        return {"items": []}
+    me = user["username"]
+    rows = [r for r in db.rows("SELECT * FROM work_recurring WHERE active=1") if daily or r["cycle"] != "daily"]
+    if view == "mine":
+        rows = [r for r in rows if r["assignee"] == me]
+    else:                                     # như tab Việc định kỳ: quản lý xem mẫu của phòng mình, người khác chỉ mẫu giao cho mình
+        rows = [r for r in rows if (_mgr_of(user, r["dept"]) or r["assignee"] == me) and (not who or r["assignee"] == who)
+                and (not dept or r["dept"] == dept)]
+    active = {d["code"] for d in depts()}
+    rows = [r for r in rows if r["dept"] in active]
+    if not rows:
+        return {"items": []}
+    ids = [r["id"] for r in rows]
+    have = {(x["recur_id"], x["d"]) for x in db.rows(
+        f"SELECT recur_id, substr(due_at,1,10) d FROM work_items WHERE recur_id IN ({','.join('?' * len(ids))}) AND substr(due_at,1,10) BETWEEN ? AND ?",
+        (*ids, d1.isoformat(), d2.isoformat()))}
+    names, out = _names(), []
+    for r in rows:
+        for d in _recur_dates(r, d1, d2):
+            if (r["id"], d.isoformat()) not in have:
+                out.append({"recur_id": r["id"], "title": r["title"], "assignee": r["assignee"], "assignee_name": names.get(r["assignee"], r["assignee"]),
+                            "assigner": r["assigner"], "dept": r["dept"], "due_at": f"{d.isoformat()}T{r['due_time'] or '23:59'}",
+                            "hours": r["hours"], "difficulty": r["difficulty"], "cycle": r["cycle"]})
+    return {"items": sorted(out, key=lambda x: x["due_at"])}
 
 
 @router.post("/recurring")

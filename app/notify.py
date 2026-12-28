@@ -18,10 +18,18 @@ FILE_RE = re.compile(r"/api/files/[A-Za-z0-9_-]{20,40}\.(jpg|png|webp)")
 FIELDS = ("phone", "email", "birth", "address", "bio")
 KEEP_DAYS = 30                       # thông báo giữ 30 ngày (không sao lưu từng lần ghi — chỉ nằm trong bản chụp hằng ngày)
 AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "ls": "#workflow/lessons/mine", "lsr": "#workflow/lessons/rev", "lsp": "#workflow/lessons/sum", "rq": "#request", "ts": "#timesheet",
-             "events": "#events?tab=mot-lan", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#banner",
-             "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos", "dangbai": "#dangbai", "zalo": "#zalo"}
+             "events": "#events?tab=su-kien-lon", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#banner",
+             "todo": "#tasks", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos", "dangbai": "#dangbai", "zalo": "#zalo",
+             "newdata": "#newdata?f="}
 # Hỗ trợ khách, Chiến dịch banner là tab con của trang Sự kiện → Lặp lại: giao diện tự chuyển #pos / #banner tới đúng tab (posGo / bnGo);
-# sự kiện liên phòng ban ở tab Một lần. Khớp UX_LINK trong index.html.
+# sự kiện liên phòng ban ở tab Sự Kiện Lớn. Data khách mới là tab trong trang Khách tiềm năng: #newdata?f=… (ndGo; f trống = bỏ bộ lọc cũ).
+# Khớp UX_LINK trong index.html. Sự kiện có data.link (chuỗi bắt đầu bằng #) thì dùng link đó (vd chia / giao data: mở đúng bộ lọc; một việc của sự kiện).
+
+
+def _link(ev):
+    d = ev.get("data")
+    x = d.get("link") if isinstance(d, dict) else None
+    return x[:300] if isinstance(x, str) and x.startswith("#") else AREA_LINK.get(ev.get("area"), "")
 
 
 # ---------------------------------------------------------------------------
@@ -77,17 +85,18 @@ def _record(ev):
     to.discard(None)
     if not ev.get("text") or not to:
         return
+    link = _link(ev)
     try:
         with db.cursor() as con:
             for u in sorted(to):
                 con.execute("INSERT INTO notifications(username,at,area,text,link,by,by_name) VALUES(?,?,?,?,?,?,?)",
                             (u, ev.get("at") or work._iso(work.now()), ev.get("area") or "", str(ev["text"])[:500],
-                             AREA_LINK.get(ev.get("area"), ""), ev.get("who") or "", ev.get("name") or ""))
+                             link, ev.get("who") or "", ev.get("name") or ""))
     except Exception:
         return
     try:                                 # đẩy ra máy tính / điện thoại của người nhận (luồng nền; bản thử không gửi)
         from . import push
-        push.send(sorted(to), str(ev["text"]), AREA_LINK.get(ev.get("area"), ""))
+        push.send(sorted(to), str(ev["text"]), link)
     except Exception:
         pass
 

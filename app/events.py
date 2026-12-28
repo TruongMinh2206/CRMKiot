@@ -1,5 +1,5 @@
-"""Quy trình sự kiện liên phòng ban (vd RCD): 6 bước từ lên kế hoạch tới tổng kết, mỗi bước có việc
-của từng phòng ban; sau sự kiện mỗi khách là một thẻ đi qua các bước chăm sóc (làm quen, mời đăng bài
+"""Sự Kiện Lớn: quy trình liên phòng ban (vd RCD) từ lên kế hoạch tới tổng kết, mỗi bước có cách làm, lưu ý và việc
+của từng phòng ban; bước, việc và trường thông tin chép từ khung mẫu (event_frames.py) lúc tạo, sau đó sửa riêng được; sau sự kiện mỗi khách là một thẻ đi qua các bước chăm sóc (làm quen, mời đăng bài
 kèm hashtag, chốt đơn). Khách được nối với khách KiotViet theo số điện thoại để biết khách cũ/mới và
 doanh số mua sau sự kiện.
 
@@ -16,72 +16,20 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db
+from . import backup, db, event_frames as frames, event_people as people, work
+from .event_frames import DEPTS, FLOW, GATES, KPI_KEYS
+from .event_people import due as _due, same as _same, short as _short
 from .main_auth import current_user, is_mgr, is_admin, can, team_names
 
 router = APIRouter(prefix="/api")
 
-DEPTS = {"BGD": "Sếp / BGĐ", "SALE": "Sale", "MKT": "Marketing", "KT": "Kế toán", "KHO": "Kho", "TM": "Thu mua", "HCNS": "HCNS"}
 STEPS = ["s0", "s1", "s2", "s3", "s4", "s5", "sx"]
 STATUS = ["todo", "doing", "done"]
 STATUS_VN = {"todo": "Cần làm", "doing": "Đang làm", "done": "Xong"}
-PHASES = ["Lên kế hoạch", "Chuẩn bị", "Tại sự kiện", "Sau sự kiện 72h", "Chăm sóc & lan toả", "Tổng kết"]
-# Chỉ tiêu chung: (mã, tên, đơn vị). "budget" là trần chi phí — thấp hơn là tốt.
-KPIS = [("data_new", "Data khách mới", "người"), ("buyers", "Khách mua sau sự kiện", "người"),
-        ("revenue", "Doanh số từ khách sự kiện", "đ"), ("posts", "Bài đăng hashtag", "bài"),
-        ("budget", "Chi phí (trần ngân sách)", "đ")]
-KPI_KEYS = {k for k, _, _ in KPIS}
-TEMPLATE = [
-    ("t01", 0, "BGD", "Chốt mục tiêu: số data khách mới, doanh số, số bài đăng hashtag, ngân sách", -30),
-    ("t02", 0, "MKT", "Kế hoạch truyền thông, concept booth, chốt hashtag chính thức", -25),
-    ("t03", 0, "SALE", "Lập danh sách khách cũ sẽ mời tới booth; chia chỉ tiêu data cho từng team", -25),
-    ("t04", 0, "KT", "Dự toán chi phí; chính sách thưởng team (data, vé, doanh số)", -25),
-    ("t05", 0, "KHO", "Danh sách hàng bán, quà tặng, mẫu thử kèm số lượng", -25),
-    ("t06", 0, "HCNS", "Phân công nhân sự, lịch trực booth, đồng phục", -21),
-    ("t07", 0, "BGD", "Duyệt kế hoạch tổng", -21),
-    ("t08", 1, "MKT", "Thiết kế backdrop / standee, mã QR đăng ký khách, form ghi data", -10),
-    ("t09", 1, "MKT", "Bài teaser trên fanpage; gửi khách cũ thông tin sự kiện + hashtag", -7),
-    ("t10", 1, "SALE", "Nhắn mời từng khách cũ, xác nhận ngày giờ ghé booth", -5),
-    ("t11", 1, "KT", "Bảng giá sự kiện, mã khuyến mãi trên KiotViet", -3),
-    ("t12", 1, "KHO", "Xuất hàng / quà, đóng thùng, checklist vận chuyển", -3),
-    ("t13", 1, "HCNS", "Đào tạo kịch bản tư vấn và cách ghi data cho người trực", -2),
-    ("t14", 1, "BGD", "Duyệt lần cuối trước sự kiện", -1),
-    ("t15", 2, "SALE", "Ghi data 100% khách ghé booth qua form / QR: tên, SĐT, nhu cầu, khách mới hay cũ", 0),
-    ("t16", 2, "MKT", "Chụp ảnh khách cùng sản phẩm (xin phép), đặt tên ảnh theo tên + SĐT khách", 0),
-    ("t17", 2, "SALE", "Mời khách chụp check-in và đăng bài kèm hashtag ngay tại booth", 0),
-    ("t18", 2, "KHO", "Kiểm hàng / quà còn lại cuối mỗi ngày", 0),
-    ("t19", 2, "KT", "Ghi nhận hoá đơn bán tại booth lên KiotViet trong ngày", 0),
-    ("t20", 3, "SALE", "Làm sạch data: bỏ trùng SĐT, tách khách mới / khách cũ, gán sale phụ trách, nhập vào tab Khách sau sự kiện", 1),
-    ("t21", 3, "MKT", "Gom ảnh lên Drive theo từng khách, gửi link ảnh cho sale phụ trách", 2),
-    ("t22", 3, "SALE", "Kết bạn Zalo và nhắn làm quen 100% khách mới trong 48 giờ", 2),
-    ("t23", 3, "SALE", "Gửi ảnh cho từng khách + mời đăng bài kèm hashtag", 3),
-    ("t24", 3, "MKT", "Đăng album sự kiện trên fanpage, gắn hashtag", 3),
-    ("t25", 3, "KT", "Đối soát doanh thu, hàng xuất – hàng về sau sự kiện", 3),
-    ("t26", 4, "SALE", "Chăm khách mới theo bảng: gửi ưu đãi, chốt đơn đầu tiên", 14),
-    ("t27", 4, "MKT", "Theo dõi bài đăng hashtag, gom link, chọn bài hay để repost", 14),
-    ("t28", 4, "SALE", "Nhắc lại khách chưa đăng bài (sau 3 ngày), cập nhật link bài vào thẻ khách", 10),
-    ("t29", 4, "KT", "Gửi quà cảm ơn khách đã đăng bài; chốt thưởng team", 20),
-    ("t30", 5, "BGD", "Họp tổng kết: data mới, doanh số, số bài hashtag, chi phí trên mỗi khách", 30),
-    ("t31", 5, "HCNS", "Ghi nhận khen thưởng, lưu bài học cho sự kiện sau", 30),
-]
-# Việc mẫu phải chờ việc nào xong trước (bàn giao giữa các phòng) và phục vụ chỉ tiêu nào
-FLOW = {
-    "t02": ("t01", "posts"), "t03": ("t01", "data_new"), "t04": ("t01", "budget"), "t05": ("t01", "revenue"),
-    "t06": ("t01", ""), "t07": ("t02 t03 t04 t05 t06", ""),
-    "t08": ("t07", "data_new"), "t09": ("t07", "posts"), "t10": ("t03 t09", "revenue"), "t11": ("t04 t07", "revenue"),
-    "t12": ("t05 t07", "revenue"), "t13": ("t06 t08", "data_new"), "t14": ("t08 t09 t10 t11 t12 t13", ""),
-    "t15": ("t14", "data_new"), "t16": ("t14", "posts"), "t17": ("t14", "posts"), "t18": ("t14", "budget"),
-    "t19": ("t14", "revenue"),
-    "t20": ("t15", "data_new"), "t21": ("t16 t20", "posts"), "t22": ("t20", "buyers"), "t23": ("t21 t22", "posts"),
-    "t24": ("t21", "posts"), "t25": ("t18 t19", "revenue"),
-    "t26": ("t22", "buyers"), "t27": ("t23", "posts"), "t28": ("t23", "posts"), "t29": ("t27 t28", "posts"),
-    "t30": ("t25 t26 t29", ""), "t31": ("t30", ""),
-}
-GATES = {"t07", "t14", "t30"}   # BGĐ duyệt: chưa xong thì không chuyển sang bước sau
 
 
 def _now():
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now(work.VN).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
 def _who(user):
@@ -104,18 +52,6 @@ def _num(v):
         return max(0.0, float(v or 0))
     except (TypeError, ValueError):
         return 0.0
-
-
-def _short(s, n=80):
-    s = " ".join(str(s or "").split())
-    return s if len(s) <= n else s[: n - 1] + "…"
-
-
-def _due(d, off):
-    try:
-        return (date.fromisoformat(d) + timedelta(days=int(off or 0))).isoformat()
-    except (TypeError, ValueError):
-        return None
 
 
 def norm_phone(p):
@@ -170,21 +106,23 @@ def _link(con, eid=None):
 
 def upgrade():
     """Chạy lúc khởi động: nối chuỗi bàn giao cho các sự kiện tạo từ bản cũ; ý đã đưa vào bài học của sự kiện trước khi có event_lessons
-    thì thêm thành giải pháp đã chốt (ô bài học cũ giữ nguyên)."""
+    thì thêm thành giải pháp đã chốt (ô bài học cũ giữ nguyên); sự kiện chưa có danh sách bước thì ghi 6 bước có sẵn;
+    tên người phụ trách gõ tay khớp đúng một tài khoản thì gắn tài khoản đó."""
+    who = {r["owner"]: people.match(r["owner"]) for r in db.rows("SELECT DISTINCT owner FROM event_tasks WHERE owner_user IS NULL AND COALESCE(owner,'')<>''")}
     with db.cursor() as con:
+        frames.seed(con)
+        con.execute("UPDATE events SET steps=? WHERE steps IS NULL", (json.dumps(frames.default_steps(), ensure_ascii=False),))
         _link(con)
+        con.executemany("UPDATE event_tasks SET owner_user=? WHERE owner=? AND owner_user IS NULL", [(u, name) for name, u in who.items() if u])
         con.execute("""INSERT INTO event_lessons(event_id,body,idea_id,at,by) SELECT t.event_id, t.body, t.idea_id, t.at, t.by FROM ls_to_event t
-                       WHERE t.event_id IN (SELECT id FROM events) AND NOT EXISTS(SELECT 1 FROM event_lessons e WHERE e.idea_id=t.idea_id)""")
+                       WHERE t.event_id IN (SELECT id FROM events) AND NOT EXISTS(SELECT 1 FROM event_lessons e WHERE e.idea_id=t.idea_id)
+                       AND NOT EXISTS(SELECT 1 FROM event_ideas x WHERE x.idea_id=t.idea_id)""")      # gộp vào lưu ý khác thì không thành lưu ý riêng
 
 
 # ---------------------------------------------------------------------------
 # Giải pháp đã chốt: gắn vào việc, và mang sang sự kiện tạo sau
 # ---------------------------------------------------------------------------
-LESSON_LEN = 2000
-
-
-def _same(s):
-    return " ".join(str(s or "").casefold().split())
+LESSON_LEN = frames.NOTE_LEN
 
 
 def _task(con, eid, task_id):
@@ -196,17 +134,52 @@ def _task(con, eid, task_id):
     return t
 
 
-def put_lesson(con, eid, body, who, task_id=None, idea_id=None):
+def _step(con, eid, sid):
+    if sid and sid not in {s["sid"] for s in frames.steps_of(con.execute("SELECT steps FROM events WHERE id=?", (eid,)).fetchone()["steps"])}:
+        raise HTTPException(400, "Bước này không còn trong sự kiện. Tải lại rồi chọn bước khác")
+    return sid or None
+
+
+def put_lesson(con, eid, body, who, task_id=None, idea_id=None, step=None, level=0):
+    """Lưu ý của một việc (task_id), của cả bước (step) hoặc chung cả sự kiện. level 1 = quan trọng."""
     t = _task(con, eid, task_id)
-    return con.execute("INSERT INTO event_lessons(event_id,task_id,tid,task,body,idea_id,at,by) VALUES(?,?,?,?,?,?,?,?)",
-                       (eid, t["id"], t["tid"], t["text"], body, idea_id, _now(), who)).lastrowid
+    return con.execute("INSERT INTO event_lessons(event_id,task_id,tid,task,step,level,body,idea_id,at,by) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (eid, t["id"], t["tid"], t["text"], None if t["id"] else _step(con, eid, step), int(bool(level)), body, idea_id, _now(), who)).lastrowid
+
+
+def _place(r, steps):
+    """Bước của một lưu ý: theo việc nếu việc còn, không thì bước đã ghi; None = chung cả sự kiện."""
+    if r["phase"] is not None and r["phase"] < len(steps):
+        return steps[r["phase"]]["sid"]
+    return r["step"] if any(s["sid"] == r["step"] for s in steps) else None
+
+
+LESSONS = """SELECT l.*, t.phase, e.name, e.date, e.steps FROM event_lessons l JOIN events e ON e.id=l.event_id
+             LEFT JOIN event_tasks t ON t.id=l.task_id AND t.custom>=0"""
+
+
+def free_ideas(con, note):
+    """Trước khi xoá một lưu ý: góp ý gốc quay lại Chờ chốt, ý từ Bài Học đưa lại vào sự kiện được."""
+    con.execute("DELETE FROM ls_to_event WHERE idea_id=? OR idea_id IN (SELECT idea_id FROM event_ideas WHERE lesson_id=?)", (note["idea_id"], note["id"]))
+    con.execute("DELETE FROM event_ideas WHERE lesson_id=? AND idea_id IS NOT NULL", (note["id"],))
+    con.execute("UPDATE event_ideas SET state='open', lesson_id=NULL, done_by=NULL, done_at=NULL WHERE lesson_id=?", (note["id"],))
 
 
 def _solutions():
-    """Giải pháp đã chốt ở mọi sự kiện, sự kiện gần nhất trước; câu giống hệt nhau chỉ lấy một."""
+    """Giải pháp đã chốt ở mọi sự kiện, sự kiện gần nhất trước; câu giống hệt nhau chỉ lấy một. id = giải pháp gốc.
+    Đã lọc ở Tổng kết (keep) thì theo lần lọc của sự kiện gần nhất: thôi mang sang, hoặc mang câu và chỗ đặt như ở sự kiện đó."""
+    rows = db.rows(LESSONS + " WHERE COALESCE(l.from_id,1)<>0 ORDER BY COALESCE(NULLIF(e.date,''),'9999') DESC, e.id DESC, l.id")
+    last, roots = {}, {r["id"]: r["name"] for r in rows if r["from_id"] is None}
+    for r in rows:
+        if r["keep"] is not None:
+            last.setdefault(r["from_id"] or r["id"], r)
     out, seen = [], set()
-    for r in db.rows("""SELECT l.*, e.name, e.date FROM event_lessons l JOIN events e ON e.id=l.event_id WHERE l.from_id IS NULL
-                        ORDER BY COALESCE(NULLIF(e.date,''),'9999') DESC, e.id DESC, l.id"""):
+    for r in rows:
+        root = r["from_id"] or r["id"]
+        v = last.get(root)
+        if r["from_id"] is not None and (root in roots or r is not v) or v and not v["keep"]:      # sự kiện gốc đã xoá: còn bản đã được giữ
+            continue
+        r = {**(v or r), "id": root, "name": roots.get(root) or r["src"]}
         if _same(r["body"]) not in seen:
             seen.add(_same(r["body"]))
             out.append(r)
@@ -214,14 +187,38 @@ def _solutions():
 
 
 def _carry(con, eid, ids, rows, who):
-    """Chép các giải pháp được chọn sang sự kiện mới, gắn vào đúng việc nếu sự kiện mới có việc đó: theo mã việc mẫu, không thì theo chữ của việc."""
+    """Chép các giải pháp được chọn sang sự kiện mới, gắn vào đúng việc nếu sự kiện mới có việc đó: theo mã việc mẫu, không thì theo chữ của việc.
+    Không có việc đó thì gắn vào bước cùng mã, không thì cùng tên. Câu mà khung mẫu đã có sẵn thì bỏ qua."""
+    steps = frames.steps_of(con.execute("SELECT steps FROM events WHERE id=?", (eid,)).fetchone()["steps"])
+    names, have = {_same(s["name"]): s["sid"] for s in steps}, {_same(r["body"]) for r in con.execute("SELECT body FROM event_lessons WHERE event_id=?", (eid,))}
     tasks = con.execute("SELECT id, tid, text FROM event_tasks WHERE event_id=? AND custom>=0", (eid,)).fetchall()
     tid, text = {t["tid"]: t for t in tasks if t["tid"] and t["tid"] != "c"}, {_same(t["text"]): t for t in tasks}
     for r in rows:
-        if r["id"] in ids:
-            t = tid.get(r["tid"]) or (text.get(_same(r["task"])) if r["task"] else None)
-            con.execute("INSERT INTO event_lessons(event_id,task_id,tid,task,body,from_id,src,at,by) VALUES(?,?,?,?,?,?,?,?,?)",
-                        (eid, t["id"] if t else None, r["tid"], r["task"], r["body"], r["id"], r["name"], _now(), who))
+        if r["id"] in ids and _same(r["body"]) not in have:
+            t, old = tid.get(r["tid"]) or (text.get(_same(r["task"])) if r["task"] else None), frames.steps_of(r["steps"])
+            sid = _place(r, old)
+            if sid and not any(s["sid"] == sid for s in steps):
+                sid = names.get(_same(next(s["name"] for s in old if s["sid"] == sid)))
+            con.execute("INSERT INTO event_lessons(event_id,task_id,tid,task,step,level,body,from_id,src,at,by) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (eid, t["id"] if t else None, r["tid"], r["task"], sid, r["level"] or 0, r["body"], r["id"], r["name"], _now(), who))
+
+
+def _apply(con, eid, f, who):
+    """Chép khung mẫu vào sự kiện vừa tạo."""
+    con.execute("UPDATE events SET steps=?, fields=? WHERE id=?",
+                (json.dumps([{k: s[k] for k in ("sid", "name", "when", "desc", "guide")} for s in f["steps"]], ensure_ascii=False), json.dumps(f["fields"], ensure_ascii=False), eid))
+    ids = {}
+    for p, s in enumerate(f["steps"]):
+        for t in s["tasks"]:
+            ids[t["tid"]] = con.execute("INSERT INTO event_tasks(event_id,tid,phase,dept,text,start,off,custom,status,kpi,gate) VALUES(?,?,?,?,?,?,?,0,'todo',?,?)",
+                                        (eid, t["tid"], p, t["dept"], t["text"], t.get("start"), t["off"], t["kpi"], t["gate"])).lastrowid
+    for s in f["steps"]:
+        for t in s["tasks"]:
+            con.execute("UPDATE event_tasks SET deps=? WHERE id=?", (json.dumps([ids[d] for d in t["deps"] if d in ids]), ids[t["tid"]]))
+        for n in s["notes"]:                     # from_id 0 = có sẵn trong khung, không tính là giải pháp chốt ở sự kiện này
+            t = next((t for t in s["tasks"] if t["tid"] == n["tid"]), None)
+            con.execute("INSERT INTO event_lessons(event_id,task_id,tid,task,step,level,body,from_id,at,by) VALUES(?,?,?,?,?,?,?,0,?,?)",
+                        (eid, t and ids[t["tid"]], t and t["tid"], t and t["text"], s["sid"], n["level"], n["body"], _now(), who))
 
 
 def _deps(con, eid, tid, v):
@@ -258,11 +255,24 @@ def _handoff(con, eid, tid, user):
                                       f"{DEPTS.get(r['dept'], r['dept'])} bắt đầu được “{_short(r['text'], 60)}”", user, r["id"])
 
 
+def _at(steps, b):
+    """Thứ tự bước mà trang gửi lên: theo mã bước (step) nếu có, vì thứ tự có thể vừa bị người khác đổi; trang mở từ bản cũ chỉ gửi phase."""
+    if "step" in b:
+        i = next((i for i, s in enumerate(steps) if s["sid"] == b["step"]), None)
+        if i is None:
+            raise HTTPException(409, "Bước này vừa bị xoá khỏi sự kiện. Tải lại rồi chọn bước khác")
+        return i
+    if not 0 <= int(b.get("phase") or 0) < len(steps):
+        raise HTTPException(400, "Bước này không còn trong sự kiện. Tải lại rồi chọn bước khác")
+    return int(b.get("phase") or 0)
+
+
 def _set_phase(con, eid, b, user):
-    old = con.execute("SELECT phase FROM events WHERE id=?", (eid,)).fetchone()
+    old = con.execute("SELECT phase, steps FROM events WHERE id=?", (eid,)).fetchone()
     if not old:
         raise HTTPException(404, "Không tìm thấy sự kiện")
-    old, new = old["phase"] or 0, max(0, min(5, int(b["phase"])))
+    steps = frames.steps_of(old["steps"])
+    old, new = old["phase"] or 0, _at(steps, b)
     if new > old:
         gates = con.execute("""SELECT text FROM event_tasks WHERE event_id=? AND gate=1 AND custom>=0 AND status<>'done'
                                AND phase>=? AND phase<? ORDER BY phase, off""", (eid, old, new)).fetchall()
@@ -270,22 +280,26 @@ def _set_phase(con, eid, b, user):
             raise HTTPException(400, "Chưa qua cổng duyệt: " + "; ".join(g["text"] for g in gates))
     con.execute("UPDATE events SET phase=? WHERE id=?", (new, eid))
     if new != old:
-        _log(con, eid, "phase", f"Chuyển sang bước {new + 1}: {PHASES[new]}", user)
+        _log(con, eid, "phase", f"Chuyển sang bước {new + 1}: {steps[new]['name']}", user)
     return {"ok": True}
 
 
 def _clone(con, src, eid):
     """Nhân bản quy trình từ sự kiện cũ: giữ việc (cả việc tự thêm), người phụ trách, chuỗi chờ, ngân sách dự kiến."""
     _link(con, src)
+    con.execute("UPDATE events SET (steps, fields)=(SELECT steps, fields FROM events WHERE id=?) WHERE id=?", (src, eid))
     old = con.execute("SELECT * FROM event_tasks WHERE event_id=? AND custom>=0 ORDER BY id", (src,)).fetchall()
-    ids = {}
+    ids, on = {}, {u: u if people.can_open(u) else None for u in {t["owner_user"] for t in old}}
     for t in old:
-        cur = con.execute("""INSERT INTO event_tasks(event_id,tid,phase,dept,text,off,custom,status,owner,note,deps,kpi,gate)
-                             VALUES(?,?,?,?,?,?,?,'todo',?,'','[]',?,?)""",
-                          (eid, t["tid"], t["phase"], t["dept"], t["text"], t["off"], t["custom"], t["owner"] or "", t["kpi"] or "", t["gate"] or 0))
+        cur = con.execute("""INSERT INTO event_tasks(event_id,tid,phase,dept,text,start,off,custom,status,owner,owner_user,note,deps,kpi,gate)
+                             VALUES(?,?,?,?,?,?,?,?,'todo',?,?,'','[]',?,?)""",
+                          (eid, t["tid"], t["phase"], t["dept"], t["text"], t["start"], t["off"], t["custom"], t["owner"] or "", on[t["owner_user"]], t["kpi"] or "", t["gate"] or 0))
         ids[t["id"]] = cur.lastrowid
     for t in old:
         con.execute("UPDATE event_tasks SET deps=? WHERE id=?", (json.dumps([ids[d] for d in _json(t["deps"], []) if d in ids]), ids[t["id"]]))
+    for r in con.execute("SELECT * FROM event_lessons WHERE event_id=? AND from_id=0 ORDER BY id", (src,)).fetchall():      # lưu ý có sẵn của khung mẫu
+        con.execute("INSERT INTO event_lessons(event_id,task_id,tid,task,step,level,body,from_id,at,by) VALUES(?,?,?,?,?,?,?,0,?,?)",
+                    (eid, ids.get(r["task_id"]), r["tid"], r["task"], r["step"], r["level"] or 0, r["body"], _now(), r["by"]))
     for r in con.execute("SELECT dept, item, planned, note FROM event_budget WHERE event_id=? ORDER BY id", (src,)).fetchall():
         con.execute("INSERT INTO event_budget(event_id,dept,item,planned,actual,note,updated) VALUES(?,?,?,?,0,?,?)",
                     (eid, r["dept"], r["item"], r["planned"], r["note"], _now()))
@@ -302,7 +316,9 @@ def events_list(user=Depends(current_user)):
         t = db.one("SELECT COUNT(*) n, SUM(status='done') d FROM event_tasks WHERE event_id=? AND custom>=0", (e["id"],))
         e["tasks"], e["done"] = t["n"], t["d"] or 0
         e["customers"] = db.one("SELECT COUNT(*) n FROM event_customers WHERE event_id=?", (e["id"],))["n"]
-        e["targets"] = _json(e["targets"], {})
+        e["targets"], e["fields"] = _json(e["targets"], {}), _json(e["fields"], [])
+        steps = frames.steps_of(e.pop("steps"))
+        e["step"] = steps[min(e["phase"] or 0, len(steps) - 1)]["name"]
     return rows
 
 
@@ -311,18 +327,19 @@ async def events_save(request: Request, user=Depends(current_user)):
     b = await request.json()
     eid = b.get("id")
     carry = {i for i in b["carry"] if type(i) is int} if not eid and isinstance(b.get("carry"), list) else set()
-    sols = _solutions() if carry else []
+    sols, src = _solutions() if carry else [], None
     with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
         if eid and b.get("delete"):
             if not is_admin(user):
                 raise HTTPException(403, "Chỉ quản trị mới xoá được sự kiện")
-            for t in ("event_tasks", "event_customers", "event_budget", "event_activity", "event_lessons"):
+            for t in ("event_tasks", "event_customers", "event_budget", "event_activity", "event_lessons", "event_ideas", "event_sugs"):
                 con.execute(f"DELETE FROM {t} WHERE event_id=?", (eid,))
             con.execute("DELETE FROM events WHERE id=?", (eid,))
             return {"ok": True}
         if not _can_edit(user):
             raise HTTPException(403, "Chỉ quản lý / trưởng nhóm được tạo, sửa hoặc chuyển bước sự kiện")
-        if eid and "phase" in b and set(b) <= {"id", "phase", "force"}:
+        if eid and ("phase" in b or "step" in b) and set(b) <= {"id", "phase", "step", "force"}:
             return _set_phase(con, eid, b, user)
         if eid and "lessons" in b and set(b) <= {"id", "lessons", "was"}:
             # was = chữ lúc mở trang: mục Bài Học có thể vừa thêm ý vào ô này, không để bản cũ ghi đè mất
@@ -337,21 +354,72 @@ async def events_save(request: Request, user=Depends(current_user)):
         vals = (name, (b.get("date") or "")[:10], (b.get("place") or "").strip(), (b.get("hashtag") or "").strip(),
                 (b.get("goal") or "").strip(), json.dumps(_targets(b.get("targets"))))
         if eid:
+            if "info" in b:
+                cur = con.execute("SELECT fields, rev FROM events WHERE id=?", (eid,)).fetchone()
+                if not cur:
+                    raise HTTPException(404, "Không tìm thấy sự kiện")
+                _same_rev(cur, b)
+                con.execute("UPDATE events SET info=?, rev=COALESCE(rev,0)+1 WHERE id=?", (json.dumps(frames.clean_info(_json(cur["fields"], []), b["info"]), ensure_ascii=False), eid))
             con.execute("UPDATE events SET name=?, date=?, place=?, hashtag=?, goal=?, targets=? WHERE id=?", vals + (eid,))
         else:
-            src = con.execute("SELECT id, name FROM events WHERE id=?", (b["clone_from"],)).fetchone() if b.get("clone_from") else None
-            cur = con.execute("""INSERT INTO events(name,date,place,hashtag,goal,targets,phase,created,created_by,source_id)
-                                 VALUES(?,?,?,?,?,?,0,?,?,?)""", vals + (_now(), _who(user), src["id"] if src else None))
+            src = con.execute("SELECT id, name, fields FROM events WHERE id=?", (b["clone_from"],)).fetchone() if b.get("clone_from") else None
+            f = None if src else frames.pick(con, b.get("frame"))
+            info = frames.clean_info(_json(src["fields"], []) if src else f["fields"], b.get("info"))
+            cur = con.execute("""INSERT INTO events(name,date,place,hashtag,goal,targets,phase,created,created_by,source_id,info)
+                                 VALUES(?,?,?,?,?,?,0,?,?,?,?)""", vals + (_now(), _who(user), src["id"] if src else None, json.dumps(info, ensure_ascii=False)))
             eid = cur.lastrowid
             if src:
                 _clone(con, src["id"], eid)
             else:
-                con.executemany("INSERT INTO event_tasks(event_id,tid,phase,dept,text,off,custom,status) VALUES(?,?,?,?,?,?,0,'todo')",
-                                [(eid, t, p, d, x, o) for t, p, d, x, o in TEMPLATE])
-                _link(con, eid)
+                _apply(con, eid, f, user["username"])
             _carry(con, eid, carry, sols, user["username"])
-            _log(con, eid, "phase", "Tạo sự kiện" + (f" theo quy trình của “{src['name']}”" if src else ""), user)
+            _log(con, eid, "phase", "Tạo sự kiện theo " + (f"quy trình của “{src['name']}”" if src else f"khung mẫu “{f['name']}”"), user)
+    if src:
+        _assigned(eid, [t["id"] for t in db.rows("SELECT id FROM event_tasks WHERE event_id=?", (eid,))], user)
     return {"ok": True, "id": eid}
+
+
+def _same_rev(e, b):
+    """rev = số lần sửa bước, trường và thông tin; khác nghĩa là có người vừa lưu trước."""
+    if b.get("rev") != (e["rev"] or 0):
+        raise HTTPException(409, "Sự kiện vừa có người khác sửa. Tải lại rồi sửa tiếp")
+
+
+@router.post("/events/{eid}/setup")
+def event_setup(eid: int, body: dict, user=Depends(current_user)):
+    """Sửa bước (steps) và trường thông tin (fields) của riêng một sự kiện, kèm rev. Việc và bước đang làm đi theo mã bước."""
+    if not _can_edit(user):
+        raise HTTPException(403, "Chỉ quản lý / trưởng nhóm được sửa bước của sự kiện")
+    steps, fields = (clean(body[k]) if k in body else None for k, clean in (("steps", frames.clean_steps), ("fields", frames.clean_fields)))
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        e = con.execute("SELECT * FROM events WHERE id=?", (eid,)).fetchone()
+        if not e:
+            raise HTTPException(404, "Không tìm thấy sự kiện")
+        _same_rev(e, body)
+        if fields is not None:
+            con.execute("UPDATE events SET fields=?, info=? WHERE id=?", (json.dumps(fields, ensure_ascii=False),
+                        json.dumps(frames.keep_info(fields, _json(e["info"], {})), ensure_ascii=False), eid))
+        if steps is not None:
+            old, pos = frames.steps_of(e["steps"]), {s["sid"]: i for i, s in enumerate(steps)}
+            tasks = con.execute("SELECT id, phase, custom FROM event_tasks WHERE event_id=?", (eid,)).fetchall()
+            for i, s in enumerate(old):
+                if s["sid"] not in pos and any(t["phase"] == i and t["custom"] >= 0 for t in tasks):
+                    raise HTTPException(400, f"Bước “{s['name']}” còn việc. Chuyển hoặc xoá các việc đó trước")
+            to = {i: pos.get(s["sid"]) for i, s in enumerate(old)}
+            con.executemany("UPDATE event_tasks SET phase=? WHERE id=?", [(to.get(t["phase"]) or 0, t["id"]) for t in tasks])
+            cur = to.get(e["phase"] or 0)
+            con.execute("UPDATE events SET steps=?, phase=? WHERE id=?",
+                        (json.dumps(steps, ensure_ascii=False), min(e["phase"] or 0, len(steps) - 1) if cur is None else cur, eid))
+        con.execute("UPDATE events SET rev=COALESCE(rev,0)+1 WHERE id=?", (eid,))
+        _log(con, eid, "task", "Sửa các bước của sự kiện" if steps is not None else "Sửa trường thông tin của sự kiện", user)
+    return {"ok": True, "rev": body["rev"] + 1}
+
+
+@router.get("/events/people")
+def event_people(user=Depends(current_user)):
+    """Tài khoản để chọn người phụ trách (on) và để hiện tên."""
+    return people.accounts()
 
 
 @router.get("/events/carry")
@@ -364,7 +432,7 @@ def carry_list(user=Depends(current_user)):
 
 @router.post("/events/{eid}/lesson")
 def event_lesson(eid: int, body: dict, user=Depends(current_user)):
-    """Giải pháp của sự kiện: thêm (text, task_id), sửa chữ / đổi việc (id kèm text hoặc task_id), bỏ (id, delete)."""
+    """Lưu ý / giải pháp của sự kiện: thêm (text, level, task_id hoặc step), sửa (id kèm phần muốn đổi), bỏ (id, delete)."""
     _event(eid)
     if not _can_edit(user):
         raise HTTPException(403, "Chỉ quản lý / trưởng nhóm được sửa giải pháp của sự kiện")
@@ -377,21 +445,25 @@ def event_lesson(eid: int, body: dict, user=Depends(current_user)):
             if not text:
                 raise HTTPException(400, "Nhập giải pháp")
             _log(con, eid, "lesson", f"Chốt giải pháp “{_short(text)}”", user)
-            return {"ok": True, "id": put_lesson(con, eid, text, user["username"], body.get("task_id"))}
+            return {"ok": True, "id": put_lesson(con, eid, text, user["username"], body.get("task_id"), None, body.get("step"), body.get("level"))}
         old = con.execute("SELECT * FROM event_lessons WHERE id=? AND event_id=?", (body["id"], eid)).fetchone()
         if not old:
             raise HTTPException(404, "Giải pháp này vừa được bỏ. Tải lại để xem")
         if body.get("delete") is True:
+            free_ideas(con, old)
             con.execute("DELETE FROM event_lessons WHERE id=?", (old["id"],))
-            if old["idea_id"]:                       # ý gốc ở Bài Học: đưa lại vào sự kiện được
-                con.execute("DELETE FROM ls_to_event WHERE idea_id=?", (old["idea_id"],))
             _log(con, eid, "lesson", f"Bỏ giải pháp “{_short(old['body'])}”", user)
             return {"ok": True}
         if "text" in body and not text:
             raise HTTPException(400, "Nhập giải pháp")
-        if "task_id" in body:
-            t = _task(con, eid, body["task_id"])
-            con.execute("UPDATE event_lessons SET task_id=?, tid=?, task=? WHERE id=?", (t["id"], t["tid"], t["text"], old["id"]))
+        if "task_id" in body or "step" in body:
+            t = _task(con, eid, body.get("task_id"))
+            con.execute("UPDATE event_lessons SET task_id=?, tid=?, task=?, step=? WHERE id=?",
+                        (t["id"], t["tid"], t["text"], None if t["id"] else _step(con, eid, body.get("step")), old["id"]))
+            if t["id"] != old["task_id"]:            # sang việc khác thì người làm việc đó phải tích lại
+                con.execute("UPDATE event_lessons SET done_by=NULL, done_at=NULL WHERE id=?", (old["id"],))
+        if "level" in body:
+            con.execute("UPDATE event_lessons SET level=? WHERE id=?", (int(bool(body["level"])), old["id"]))
         if text:
             con.execute("UPDATE event_lessons SET body=? WHERE id=?", (text, old["id"]))
     return {"ok": True}
@@ -400,10 +472,13 @@ def event_lesson(eid: int, body: dict, user=Depends(current_user)):
 @router.get("/events/{eid}")
 def event_detail(eid: int, user=Depends(current_user)):
     e = _event(eid)
-    e["targets"] = _json(e["targets"], {})
+    e["targets"], e["fields"], e["info"], e["rev"] = _json(e["targets"], {}), _json(e["fields"], []), _json(e["info"], {}), e["rev"] or 0
+    e["steps"] = frames.steps_of(e["steps"])
     tasks = db.rows("SELECT * FROM event_tasks WHERE event_id=? AND custom>=0 ORDER BY phase, off, id", (eid,))
-    live = {t["id"]: t for t in tasks}
+    live, names = {t["id"]: t for t in tasks}, people.names()
     for t in tasks:
+        t.pop("told")
+        t["owner"] = names.get(t["owner_user"]) or t["owner"]
         t["deps"] = [d for d in _json(t["deps"], []) if d in live and d != t["id"]]
         t["waiting"] = [d for d in t["deps"] if live[d]["status"] != "done"]
         t["blocks"] = []
@@ -434,70 +509,215 @@ def event_detail(eid: int, user=Depends(current_user)):
              "revenue": sum(c["rev_after"] for c in allc), "posts": sum(bool((c["post"] or "").strip()) for c in allc),
              "budget": sum(r["actual"] or 0 for r in budget)}
     src = db.one("SELECT id, name, date, lessons FROM events WHERE id=?", (e["source_id"],)) if e.get("source_id") else None
-    sols = [{"id": r["id"], "body": r["body"], "task_id": r["task_id"] if r["task_id"] in live else None, "own": r["from_id"] is None, "src": r["src"]}
-            for r in db.rows("SELECT * FROM event_lessons WHERE event_id=? ORDER BY id", (eid,))]
+    sols = [{"id": r["id"], "body": r["body"], "task_id": r["task_id"] if r["task_id"] in live else None, "step": _place(r, e["steps"]), "level": r["level"] or 0,
+             "done": {"by": names.get(r["done_by"], r["done_by"]), "at": r["done_at"]} if r["done_at"] else None,
+             "own": r["from_id"] is None, "src": r["src"], "base": r["from_id"] == 0, "keep": None if r["keep"] is None else bool(r["keep"])} for r in db.rows(LESSONS + " WHERE l.event_id=? ORDER BY l.level DESC, l.id", (eid,))]
     return {"event": e, "tasks": tasks, "solutions": sols, "customers": [c for c in allc if _visible(user, c["sale"])], "depts": DEPTS,
             "goals": goals, "budget": budget, "source": src, "mgr": is_mgr(user), "edit": _can_edit(user),
             "activity": db.rows("SELECT * FROM event_activity WHERE event_id=? ORDER BY id DESC LIMIT 300", (eid,))}
+
+
+@router.post("/events/{eid}/keep")
+def event_keep(eid: int, body: dict, user=Depends(current_user)):
+    """Lọc lưu ý ở Tổng kết: keep = {số lưu ý: có / không mang sang sự kiện sau}, chỉ các ô người dùng vừa đổi; lưu ý chưa lọc lần nào
+    thì thành giữ. Lưu ý vẫn ở lại sự kiện này."""
+    _event(eid)
+    if not _can_edit(user):
+        raise HTTPException(403, "Chỉ quản lý / trưởng nhóm được lọc lưu ý của sự kiện")
+    v = body.get("keep")
+    if not isinstance(v, dict) or not all(isinstance(x, bool) for x in v.values()):
+        raise HTTPException(400, "Danh sách lưu ý không hợp lệ")
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        ids = {str(r["id"]) for r in con.execute("SELECT id FROM event_lessons WHERE event_id=? AND COALESCE(from_id,1)<>0", (eid,))}
+        if set(v) - ids:
+            raise HTTPException(409, "Có lưu ý vừa bị bỏ khỏi sự kiện. Tải lại để xem danh sách mới")
+        con.executemany("UPDATE event_lessons SET keep=? WHERE id=?", [(int(x), int(i)) for i, x in v.items()])
+        con.execute("UPDATE event_lessons SET keep=1 WHERE event_id=? AND keep IS NULL AND COALESCE(from_id,1)<>0", (eid,))
+        n = con.execute("SELECT SUM(keep) g, COUNT(*) t FROM event_lessons WHERE event_id=? AND COALESCE(from_id,1)<>0", (eid,)).fetchone()
+        _log(con, eid, "lesson", f"Lọc lưu ý cho sự kiện sau: giữ {n['g'] or 0}, bỏ {n['t'] - (n['g'] or 0)}", user)
+    return {"ok": True}
+
+
+def _day(v):
+    try:
+        if abs(int(v)) <= 730:
+            return int(v)
+    except (TypeError, ValueError):
+        pass
+    raise HTTPException(400, "Ngày của việc chưa đúng, tối đa 730 ngày so với ngày sự kiện")
+
+
+def _span(b, old):
+    """Ngày bắt đầu và hạn (số ngày so với ngày D). Trang mở từ bản cũ chỉ gửi hạn: ngày bắt đầu đang có không được vượt hạn mới."""
+    off = _day(b.get("off") or 0) if "off" in b or not old else old["off"]
+    if "start" in b:
+        start = None if b["start"] in (None, "") else _day(b["start"])
+        if start is not None and start > off:
+            raise HTTPException(400, "Ngày bắt đầu phải trước hoặc trùng hạn")
+    else:
+        start = old["start"] if old else None
+        start = off if start is not None and start > off else start
+    return {"start": start, "off": off}
+
+
+def _owner(b, old):
+    """Người phụ trách theo dữ liệu gửi lên: owner_user = tài khoản, trống = bỏ giao; owner = chữ tên, từ trang mở trước khi chọn tài khoản."""
+    now = old["owner_user"] if old else None
+    if "owner_user" in b:
+        u = b["owner_user"]
+        if u and u == now:
+            return {}
+        r = people.can_open(u) if u else None
+        if u and not r:
+            raise HTTPException(400, "Tài khoản này không mở được trang Sự kiện. Chọn người khác")
+        return {"owner": r["display_name"] if r else "", "owner_user": u or None, "told": None}
+    if "owner" not in b:
+        return {}
+    name = str(b["owner"] or "").strip()
+    return {} if now and _same(name) == _same(people.names().get(now)) else {"owner": name, "owner_user": people.match(name), "told": None}
+
+
+def _tick(con, t, ticks, user):
+    """ticks = {số lưu ý: có / không}, chỉ gồm ô người dùng vừa đổi, để không xoá dấu của người khác. Trả các câu quan trọng còn chưa tích Đã làm."""
+    left, ticks = [], ticks if isinstance(ticks, dict) else {}
+    for n in con.execute("SELECT id, body, done_at FROM event_lessons WHERE task_id=? AND level=1 AND TRIM(body)<>TRIM(?) ORDER BY id", (t["id"], t["text"])).fetchall():
+        on = bool(ticks.get(str(n["id"]), n["done_at"]))
+        if on != bool(n["done_at"]):
+            con.execute("UPDATE event_lessons SET done_by=?, done_at=? WHERE id=?", (*((user["username"], _now()) if on else (None, None)), n["id"]))
+        if not on:
+            left.append(n["body"])
+    return left
 
 
 @router.post("/events/{eid}/task")
 async def event_task(eid: int, request: Request, user=Depends(current_user)):
     _event(eid)
     b = await request.json()
-    tid = b.get("id")
     with db.cursor() as con:
-        old = con.execute("SELECT * FROM event_tasks WHERE id=? AND event_id=?", (tid, eid)).fetchone() if tid else None
-        if tid and not old:
-            raise HTTPException(404, "Không tìm thấy việc")
-        if old and b.get("delete"):
-            con.execute("UPDATE event_tasks SET custom=-1 WHERE id=?", (tid,))
-            _log(con, eid, "task", f"Xoá việc “{_short(old['text'])}” của {DEPTS.get(old['dept'], old['dept'])}", user, tid)
-            return {"ok": True}
-        kpi = b.get("kpi") if b.get("kpi") in KPI_KEYS else ""
-        if not old:
-            text = (b.get("text") or "").strip()
-            if not text or b.get("dept") not in DEPTS:
-                raise HTTPException(400, "Nhập nội dung việc và chọn phòng ban")
-            status = b.get("status") if b.get("status") in STATUS else "todo"
-            cur = con.execute("""INSERT INTO event_tasks(event_id,tid,phase,dept,text,off,custom,status,owner,note,deps,kpi,gate,done_at,updated,updated_by)
-                                 VALUES(?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)""",
-                              (eid, "c", int(b.get("phase") or 0), b["dept"], text, int(b.get("off") or 0), status,
-                               (b.get("owner") or "").strip(), (b.get("note") or "").strip(), json.dumps(_deps(con, eid, None, b.get("deps"))),
-                               kpi, int(bool(b.get("gate")) and _can_edit(user)), _now() if status == "done" else None, _now(), _who(user)))
-            _log(con, eid, "task", f"Thêm việc “{_short(text)}” cho {DEPTS[b['dept']]}", user, cur.lastrowid)
-            return {"ok": True, "id": cur.lastrowid}
-        sets, vals = [], []
-        for k in ("status", "owner", "note", "text", "dept", "phase", "off"):
-            if k in b:
-                v = b[k]
-                if k == "status" and v not in STATUS:
-                    continue
-                if k == "dept" and v not in DEPTS:
-                    continue
-                sets.append(f"{k}=?")
-                vals.append(int(v or 0) if k in ("phase", "off") else (v or "").strip() if isinstance(v, str) else v)
-        if "deps" in b:
-            sets.append("deps=?")
-            vals.append(json.dumps(_deps(con, eid, tid, b["deps"])))
-        if "kpi" in b:
-            sets.append("kpi=?")
-            vals.append(kpi)
-        if "gate" in b and _can_edit(user):
-            sets.append("gate=?")
-            vals.append(int(bool(b["gate"])))
-        moved = b.get("status") in STATUS and b["status"] != old["status"]
-        if moved:
-            sets.append("done_at=?")
-            vals.append(_now() if b["status"] == "done" else None)
-        if sets:
-            con.execute(f"UPDATE event_tasks SET {', '.join(sets)}, updated=?, updated_by=? WHERE id=? AND event_id=?",
-                        (*vals, _now(), _who(user), tid, eid))
-        if moved:
-            _log(con, eid, "status", f"{DEPTS.get(old['dept'], old['dept'])}: “{_short(old['text'])}” → {STATUS_VN[b['status']]}", user, tid)
-            if b["status"] == "done":
-                _handoff(con, eid, tid, user)
-    return {"ok": True}
+        con.execute("BEGIN IMMEDIATE")
+        out, given = _save_task(con, eid, b, user)
+    if given:
+        _assigned(eid, [given], user)
+    return out
+
+
+def _assigned(eid, ids, user):
+    """Báo người được giao các việc này, mỗi người một tin; không báo người đang thao tác và việc đã xong."""
+    out, today = [], work.now().date()
+    with db.cursor() as con:
+        e = con.execute("SELECT id, name, date FROM events WHERE id=?", (eid,)).fetchone()
+        by = {}
+        for t in con.execute(f"""SELECT * FROM event_tasks WHERE id IN ({','.join('?' * len(ids))}) AND custom>=0 AND status<>'done'
+                                 AND owner_user IS NOT NULL AND owner_user<>? ORDER BY off, id""", (*ids, user["username"])).fetchall():
+            by.setdefault(t["owner_user"], []).append(t)
+            con.execute("UPDATE event_tasks SET told=? WHERE id=?", (people.mark(e["date"], t["off"], today), t["id"]))
+        for u, L in by.items():
+            d = _due(e["date"], L[0]["off"])
+            head = (f"Bạn được giao việc “{_short(L[0]['text'])}” ở {people.title(e)}" + (f", {'đã trễ hạn' if d < today.isoformat() else 'hạn'} {people.dm(d)}" if d else "") if len(L) == 1
+                    else f"Bạn được giao {len(L)} việc ở {people.title(e)}: {people.listing(e, L)}")
+            out.append((u, people.message(con, head, L), people.link(eid, L)))
+    for x in out:
+        people.tell(*x, user)
+
+
+def remind(now=None):
+    """Nhắc người phụ trách việc đến hạn hôm nay / ngày mai hoặc đã trễ, mỗi hạn một lần, gộp theo sự kiện. Gọi định kỳ từ app/push.py, chỉ nhắc
+    từ 8h tới 20h. Sự kiện đã sang bước cuối thì chỉ nhắc việc của bước cuối. Trả số tin đã gửi."""
+    now, out = now or work.now(), []
+    if not 8 <= now.hour < 20:
+        return 0
+    today = now.date()
+    old = (today - timedelta(days=60)).isoformat()    # quá hạn lâu hơn thì thôi
+    with db.cursor() as con:                          # đánh dấu trước, có sao lưu: khởi động lại không nhắc lần nữa
+        for e in con.execute("SELECT id, name, date, phase, steps FROM events WHERE COALESCE(date,'')<>''").fetchall():
+            last, by = len(frames.steps_of(e["steps"])) - 1, {}
+            for t in con.execute("SELECT * FROM event_tasks WHERE event_id=? AND custom>=0 AND status<>'done' AND owner_user IS NOT NULL ORDER BY off, id", (e["id"],)).fetchall():
+                k = people.mark(e["date"], t["off"], today)
+                if k and k[4:] >= old and k != t["told"] and (t["phase"] >= last or (e["phase"] or 0) < last):
+                    by.setdefault(t["owner_user"], []).append((k, t))
+            for u, L in by.items():
+                if people.can_open(u):
+                    con.executemany("UPDATE event_tasks SET told=? WHERE id=?", [(k, t["id"]) for k, t in L])
+                    parts = [f"{name}: {people.listing(e, G)}" for name, x in (("Trễ hạn", "tre"), ("Sắp đến hạn", "gan")) if (G := [t for k, t in L if k.startswith(x)])]
+                    T, name = [t for _, t in L], people.title(e)
+                    out.append((u, people.message(con, name[0].upper() + name[1:] + ". " + ". ".join(parts), T), people.link(e["id"], T)))
+    for x in out:
+        people.tell(*x)
+    if out:
+        backup.save()
+    return len(out)
+
+
+def _save_task(con, eid, b, user):
+    """Lưu một việc trong giao dịch đang giữ khoá ghi. Trả (kết quả, số việc nếu vừa giao cho người khác)."""
+    tid = b.get("id")
+    e = con.execute("SELECT steps FROM events WHERE id=?", (eid,)).fetchone()
+    steps = frames.steps_of(e and e["steps"])
+    if "phase" in b or "step" in b:
+        b["phase"] = _at(steps, b)
+    old = con.execute("SELECT * FROM event_tasks WHERE id=? AND event_id=?", (tid, eid)).fetchone() if tid else None
+    if tid and not old:
+        raise HTTPException(404, "Không tìm thấy việc")
+    if old and not old["custom"] and not _can_edit(user) and (b.get("delete") or {"text", "dept", "phase", "off", "start"} & set(b)):
+        raise HTTPException(403, "Chỉ quản lý / trưởng nhóm được sửa nội dung hoặc xoá việc của quy trình")
+    if old and b.get("delete"):
+        con.execute("UPDATE event_tasks SET custom=-1 WHERE id=?", (tid,))
+        con.execute("UPDATE event_lessons SET step=? WHERE event_id=? AND task_id=?", (steps[min(old["phase"], len(steps) - 1)]["sid"], eid, tid))
+        _log(con, eid, "task", f"Xoá việc “{_short(old['text'])}” của {DEPTS.get(old['dept'], old['dept'])}", user, tid)
+        return {"ok": True}, None
+    own, span = _owner(b, old), _span(b, old)
+    kpi = b.get("kpi") if b.get("kpi") in KPI_KEYS else ""
+    if not old:
+        text = (b.get("text") or "").strip()
+        if not text or b.get("dept") not in DEPTS:
+            raise HTTPException(400, "Nhập nội dung việc và chọn phòng ban")
+        status = b.get("status") if b.get("status") in STATUS else "todo"
+        cur = con.execute("""INSERT INTO event_tasks(event_id,tid,phase,dept,text,start,off,custom,status,owner,owner_user,note,deps,kpi,gate,done_at,updated,updated_by)
+                             VALUES(?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)""",
+                          (eid, "c", int(b.get("phase") or 0), b["dept"], text, span["start"], span["off"], status,
+                           own.get("owner") or "", own.get("owner_user"), (b.get("note") or "").strip(), json.dumps(_deps(con, eid, None, b.get("deps"))),
+                           kpi, int(bool(b.get("gate")) and _can_edit(user)), _now() if status == "done" else None, _now(), _who(user)))
+        _log(con, eid, "task", f"Thêm việc “{_short(text)}” cho {DEPTS[b['dept']]}", user, cur.lastrowid)
+        return {"ok": True, "id": cur.lastrowid}, cur.lastrowid if own.get("owner_user") else None
+    sets, vals = [], []
+    for k in ("status", "note", "text", "dept", "phase"):
+        if k in b:
+            v = b[k]
+            if k == "status" and v not in STATUS:
+                continue
+            if k == "dept" and v not in DEPTS:
+                continue
+            sets.append(f"{k}=?")
+            vals.append(int(v or 0) if k == "phase" else (v or "").strip() if isinstance(v, str) else v)
+    for k, v in {**own, **(span if {"off", "start"} & set(b) else {})}.items():
+        sets.append(f"{k}=?")
+        vals.append(v)
+    if "deps" in b:
+        sets.append("deps=?")
+        vals.append(json.dumps(_deps(con, eid, tid, b["deps"])))
+    if "kpi" in b:
+        sets.append("kpi=?")
+        vals.append(kpi)
+    if "gate" in b and _can_edit(user):
+        sets.append("gate=?")
+        vals.append(int(bool(b["gate"])))
+    moved = b.get("status") in STATUS and b["status"] != old["status"]
+    left = _tick(con, old, b.get("ticks"), user)
+    if moved and b["status"] == "done" and left:
+        raise HTTPException(400, "Tích “Đã làm” ở lưu ý quan trọng trước khi hoàn thành: " + "; ".join(_short(x) for x in left))
+    if moved:
+        sets.append("done_at=?")
+        vals.append(_now() if b["status"] == "done" else None)
+    if sets:
+        con.execute(f"UPDATE event_tasks SET {', '.join(sets)}, updated=?, updated_by=? WHERE id=? AND event_id=?",
+                    (*vals, _now(), _who(user), tid, eid))
+    if moved:
+        _log(con, eid, "status", f"{DEPTS.get(old['dept'], old['dept'])}: “{_short(old['text'])}” → {STATUS_VN[b['status']]}", user, tid)
+        if b["status"] == "done":
+            _handoff(con, eid, tid, user)
+    reopened = moved and old["status"] == "done"
+    return {"ok": True}, tid if own.get("owner_user") or reopened else None
 
 
 @router.post("/events/{eid}/comment")
@@ -553,12 +773,14 @@ def alerts():
     """Cảnh báo ở trang Tổng quan: việc sự kiện trễ hạn (sự kiện gần đây, chưa sang bước Tổng kết)."""
     today = date.today()
     out = []
-    for e in db.rows("SELECT id, name, date FROM events WHERE COALESCE(phase,0)<5 AND date>=?", ((today - timedelta(days=60)).isoformat(),)):
+    for e in db.rows("SELECT id, name, date, phase, steps FROM events WHERE date>=?", ((today - timedelta(days=60)).isoformat(),)):
+        if (e["phase"] or 0) >= len(frames.steps_of(e["steps"])) - 1:        # đã sang bước cuối
+            continue
         late = [t for t in db.rows("SELECT dept, off FROM event_tasks WHERE event_id=? AND custom>=0 AND status<>'done'", (e["id"],))
                 if (_due(e["date"], t["off"]) or "9999") < today.isoformat()]
         if late:
             depts = sorted({DEPTS.get(t["dept"], t["dept"]) for t in late})
-            out.append({"key": f"event{e['id']}", "level": "bad", "n": len(late), "href": "#events?tab=mot-lan",
+            out.append({"key": f"event{e['id']}", "level": "bad", "n": len(late), "href": "#events?tab=su-kien-lon",
                         "title": f"Việc sự kiện trễ hạn · {e['name']}", "note": "phòng đang chậm: " + ", ".join(depts)})
     return out
 
