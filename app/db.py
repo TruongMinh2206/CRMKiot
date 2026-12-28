@@ -788,6 +788,8 @@ def init():
                         ("kpi_goals", ("mode TEXT DEFAULT 'manual'", "step REAL DEFAULT 0", "auto_from TEXT")),
                         ("events", ("goal TEXT", "targets TEXT", "lessons TEXT", "source_id INTEGER")),
                         ("event_tasks", ("deps TEXT", "kpi TEXT", "gate INTEGER DEFAULT 0", "done_at TEXT")),
+                        # ngày bắt đầu dự kiến của việc (không bắt buộc) — dạng xem Timeline / Lịch; trống = tính từ lúc giao
+                        ("work_items", ("start_at TEXT",)),
                         # OKR bản đầu (chưa từng lên production) → nâng cấp cột cho DB thử nghiệm cũ
                         ("okr_cycles", ("kind TEXT DEFAULT 'quarter'", "parent_id INTEGER", "status TEXT DEFAULT 'open'", "remind_on INTEGER DEFAULT 1",
                                         "remind_dow INTEGER DEFAULT 4", "remind_hour INTEGER DEFAULT 16", "due_dow INTEGER DEFAULT 5",

@@ -1239,6 +1239,104 @@ td.ovk-why{white-space:normal;min-width:180px}
 .mxtbl td.mxcur{font-weight:700;background:color-mix(in srgb,var(--brand) 6%,transparent)}.mxtbl th.mxcur{color:var(--text);background:color-mix(in srgb,var(--brand) 10%,var(--surface-2))}
 .mxtbl tr.mxhl td{background:color-mix(in srgb,var(--brand) 14%,var(--surface))}.mxtbl tfoot td{background:var(--surface-2);font-weight:700}
 .mxtbl tr.ovclick:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+/* Giao việc: kiểu xem Bảng / Timeline / Lịch */
+.wkfoldrow{flex-wrap:wrap}
+.wkviews{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);flex:none}
+.wkviews button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:3px 12px;border:0;border-radius:var(--r-sm);background:none;font:inherit;font-size:14px;font-weight:500;color:var(--muted);cursor:pointer}
+.wkviews button:hover{color:var(--text)}.wkviews button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(16,17,19,.12)}
+.wkviews .ic{width:16px;height:16px}
+.wkvbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
+.wkvbar .wkvt{font-size:15px;font-weight:600;min-width:120px;margin:0 4px}
+.wkvbar select.f{width:auto}
+.wkseg{display:inline-flex;border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden;flex:none}
+.wkseg button{border:0;background:var(--surface);padding:4px 11px;font:inherit;font-size:13.5px;color:var(--text-2);cursor:pointer}
+.wkseg button+button{border-left:1px solid var(--border)}.wkseg button.on{background:var(--brand-2);color:var(--brand);font-weight:600}
+.wkvkey{display:inline-flex;flex-wrap:wrap;gap:3px 10px;margin-left:auto;font-size:12.5px;color:var(--muted)}
+.wkvkey i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:3px;background:var(--c);vertical-align:-1px}
+.wkvout{margin:6px 0 0}
+/* Timeline */
+.wktl{--lw:210px;--cw:62px;position:relative;overflow:auto;max-height:calc(100vh - 240px);min-height:160px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.wktl.sp-week{--cw:116px}.wktl.sp-month{--cw:38px}
+.wktlin{position:relative;min-width:calc(var(--lw) + var(--n) * var(--cw))}
+.wktlhead{display:flex;position:sticky;top:0;z-index:4;background:var(--surface-2);border-bottom:1px solid var(--border)}
+.wktlcorner{flex:0 0 var(--lw);position:sticky;left:0;z-index:5;display:flex;align-items:flex-end;padding:8px 10px;background:var(--surface-2);border-right:1px solid var(--border);font-size:13px;font-weight:600;color:var(--text-2)}
+.wktldays{flex:1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.wktldays>div{position:relative;padding:5px 0 4px;border-left:1px solid var(--border);text-align:center;font-size:12px;line-height:1.2;color:var(--muted)}
+.wktldays b{display:block;width:24px;height:24px;margin:2px auto 0;border-radius:999px;line-height:24px;font-size:13.5px;color:var(--text)}
+.wktldays .td b{background:var(--bad);color:#fff}.wktldays .sun{background:color-mix(in srgb,var(--muted) 9%,var(--surface-2))}
+.wktldays .mo{position:absolute;left:3px;top:1px;font-size:10.5px;font-weight:700;color:var(--brand)}
+.wktlbody{position:relative}
+.wktlgrid{position:absolute;top:0;bottom:0;left:var(--lw);right:0;z-index:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));pointer-events:none}
+.wktlgrid i{border-left:1px solid var(--border)}.wktlgrid i.sun{background:color-mix(in srgb,var(--muted) 7%,transparent)}
+.wktlnow{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bad);opacity:.75}
+.wktlrow{position:relative;display:flex;border-bottom:1px solid var(--border)}.wktlrow:last-child{border-bottom:0}
+.wktlname{flex:0 0 var(--lw);position:sticky;left:0;z-index:3;display:flex;align-items:flex-start;gap:8px;min-width:0;padding:7px 10px;background:var(--surface);border-right:1px solid var(--border)}
+.wktlname .av{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font-size:12.5px;font-weight:700}
+.wktlname .av.dot{width:12px;height:12px;margin:4px 4px 0}
+.wktlname .nm{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.wktlname .nm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.3}
+.wktlname .nm>span{font-size:12.5px;color:var(--muted)}
+.wktlname.task{cursor:pointer}.wktlname.task:hover b{color:var(--brand)}
+.wktlmore{margin-top:3px;min-height:24px;padding:1px 8px;font-size:12.5px}
+.wktllane{position:relative;flex:1;min-width:0}
+.wktlbar{position:absolute;z-index:1;display:flex;flex-direction:column;justify-content:center;gap:1px;height:34px;padding:2px 8px;overflow:hidden;white-space:nowrap;border-left:3px solid var(--c);border-radius:var(--r-sm);background:color-mix(in srgb,var(--c) 16%,var(--surface));color:var(--text);font-size:13px;line-height:1.25;cursor:pointer;user-select:none;touch-action:pan-x pan-y}
+.wktlbar b{overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.wktlbar span{overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--text-2)}
+.wktlbar:hover,.wktlbar:focus-visible{z-index:2;box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 45%,transparent);outline:0}
+.wktlbar.mv{cursor:grab}.wktlbar.dragging{z-index:2;cursor:grabbing;opacity:.9;box-shadow:0 4px 14px rgba(16,17,19,.22)}
+.wktlbar.cutl{border-left-style:dashed;border-top-left-radius:0;border-bottom-left-radius:0}.wktlbar.cutr{border-top-right-radius:0;border-bottom-right-radius:0}
+.wktlbar.wk-over{--c:var(--bad);background:var(--bad-2)}
+.wktlbar.wk-today,.wktlbar.wk-soon{box-shadow:inset 0 0 0 1px var(--s4)}
+.wktlbar.wk-paused{border-left-style:dashed;background:color-mix(in srgb,var(--muted) 12%,var(--surface))}
+.wktlbar.wk-off{opacity:.6}.wktlbar.wk-off b{text-decoration:line-through}
+.wktlbar.isdone b::before{content:'✓ ';color:var(--good)}
+.wktlh{position:absolute;top:0;bottom:0;z-index:2;width:9px;cursor:ew-resize}.wktlh.l{left:-3px}.wktlh.r{right:0}
+.wktlbar:hover .wktlh.r{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--c) 45%,transparent))}
+.wktlbar.late,.wktlbar.late.wk-over{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 16%,var(--surface)) 0 var(--split),color-mix(in srgb,var(--bad) 11%,var(--surface)) var(--split))}
+.wktlbar.late span{color:var(--bad-ink)}.wktlbar.late.plain{background:color-mix(in srgb,var(--c) 16%,var(--surface))}
+/* Lịch */
+.wkcal{overflow:hidden;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.wkcalh,.wkcalm,.wkcalwk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.wkcalh>div{padding:7px 8px;border-bottom:1px solid var(--border);background:var(--surface-2);text-align:center;font-size:13px;font-weight:600;color:var(--text-2)}
+.wkcald{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;min-height:118px;padding:4px 5px 6px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);cursor:pointer}
+.wkcald:nth-child(7n){border-right:0}.wkcald:nth-last-child(-n+7){border-bottom:0}
+.wkcald.sun{background:color-mix(in srgb,var(--muted) 5%,var(--surface))}.wkcald.out{background:var(--surface-2)}.wkcald.out .wkcaldh b{color:var(--muted);font-weight:400}
+.wkcald.over,.wkcalwd.over{background:var(--brand-2);outline:2px dashed var(--brand);outline-offset:-3px}
+.wkcaldh{display:flex;align-items:center;gap:6px;min-height:24px}
+.wkcaldh b{width:24px;height:24px;border-radius:999px;line-height:24px;text-align:center;font-size:13.5px;font-weight:600}
+.wkcald.td .wkcaldh b{background:var(--bad);color:#fff}.wkcaldh .n{font-size:12px;color:var(--muted)}
+.wkcaladd{width:24px;height:24px;margin-left:auto;border:0;border-radius:var(--r-sm);background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;opacity:0}
+.wkcald:hover .wkcaladd,.wkcaladd:focus-visible,.wkcalwh .wkcaladd{opacity:1}.wkcaladd:hover{background:var(--surface-2);color:var(--brand)}
+.wkcalis{display:flex;flex-direction:column;gap:3px;min-width:0}
+.wkchip{display:flex;align-items:baseline;gap:5px;min-width:0;padding:2px 6px;border-left:3px solid var(--c);border-radius:var(--r-sm);background:color-mix(in srgb,var(--c) 13%,var(--surface));font-size:12.5px;line-height:1.35;cursor:pointer}
+.wkchip[draggable]{cursor:grab}.wkchip.dragging{opacity:.45}.wkchip:hover,.wkchip:focus-visible{box-shadow:0 0 0 1px var(--c);outline:0}
+.wkchip .t{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.wkchip .x{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wkchip .w{flex:none;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;color:var(--brand)}
+.wkchip.wk-over{--c:var(--bad);background:var(--bad-2)}.wkchip.wk-paused{border-left-style:dashed}
+.wkchip.wk-off .x{text-decoration:line-through;opacity:.7}.wkchip.isdone .x::before{content:'✓ ';color:var(--good)}
+.wkchip.big{flex-direction:column;align-items:stretch;gap:3px;padding:5px 7px;font-size:13px}
+.wkchip.big .x{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;font-weight:500}
+.wkchip.big .m{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;font-size:12px;color:var(--text-2)}.wkchip.big .m .w{max-width:none}
+.wkcalmore{padding:1px 6px;border:0;background:none;text-align:left;font:inherit;font-size:12.5px;font-weight:600;color:var(--brand);cursor:pointer}
+.wkcaldots{display:none}
+.wkcalwd{display:flex;flex-direction:column;min-width:0;min-height:340px;border-right:1px solid var(--border)}.wkcalwd:last-child{border-right:0}
+.wkcalwd.sun{background:color-mix(in srgb,var(--muted) 5%,var(--surface))}
+.wkcalwh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;padding:7px 8px;border-bottom:1px solid var(--border);background:var(--surface-2);font-size:13px;color:var(--text-2)}
+.wkcalwh b{font-size:14px;color:var(--text)}.wkcalwh .h{font-size:12px;color:var(--muted)}
+.wkcalwd.td .wkcalwh{box-shadow:inset 0 -2px 0 var(--bad)}.wkcalwd.td .wkcalwh b{color:var(--bad)}
+.wkcalwb{display:flex;flex-direction:column;gap:5px;flex:1;padding:6px}
+.wkcalsel{display:flex;flex-direction:column;gap:5px;margin-top:10px}.wkcalsel .btn{align-self:flex-start}
+.wkdaylist{display:flex;flex-direction:column;gap:5px;margin:12px 0}
+@media (max-width:760px){
+  .wkviews button{padding:3px 9px}.wkvkey{display:none}.wkvbar .wkvt{min-width:0}
+  .wktl{--lw:118px;max-height:none}.wktl.sp-week{--cw:66px}.wktl.sp-2week{--cw:46px}.wktl.sp-month{--cw:34px}
+  .wktlname{padding:6px}.wktlname .av{display:none}.wktlname .nm b{font-size:13px}
+  .wkcald{min-height:56px;padding:3px}.wkcalis,.wkcaladd{display:none}
+  .wkcaldots{display:flex;flex-wrap:wrap;gap:3px;padding:0 2px}.wkcaldots i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+  .wkcaldh .n{display:none}.wkcald.sel{box-shadow:inset 0 0 0 2px var(--brand)}
+  .wkcalwk{display:block}.wkcalwd{min-height:0;border-right:0;border-bottom:1px solid var(--border)}.wkcalwd:last-child{border-bottom:0}
+}
 </style>
 </head>
 <body>
@@ -1277,6 +1375,8 @@ const ICONS={
  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
  gift:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+ kanban:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/>',
+ gantt:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 7h7"/><path d="M10 12h8"/><path d="M8 17h5"/>',
  lead:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
  trend:'<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
@@ -7657,7 +7757,7 @@ async function work(){
   if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const extra=(myDept?`<button class="btn" onclick="wkForm(0,1)">＋ Tự tạo việc</button>`:'')+(myDept&&!me.assign?`<button class="btn" onclick="wkForm(0,'peer')" title="Giao việc cho đồng nghiệp — quản lý duyệt thì mới thành việc của người nhận">⇄ Giao việc đồng cấp</button>`:'')+(me.assign?`<button class="btn" onclick="wkImport()" title="Dán một loạt việc (từ ChatGPT, Excel…) rồi chọn người làm, hạn">⇪ Tạo hàng loạt</button><button class="btn primary" onclick="wkForm(0,0)">＋ Giao việc</button>`:'');
   $('#main').innerHTML=topbar('Giao việc & KPI',{dates:false,sale:false,extra})+
-    `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.wk.tab='${k}';work()">${l}<span class="tkn" id="wkn_${k}" hidden></span></button>`).join('')}</div>${['mine','team'].includes(S.tab)?`<div class="wkfoldrow"><button class="btn small" id="wkFoldBtn" onclick="wkFold()" aria-controls="wkBody"></button><span class="small" id="wkFoldInfo"></span></div>`:''}<div id="wkBody"><div class="empty">Đang tải…</div></div>`;wkFoldSync();
+    `<div class="tktabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" onclick="state.wk.tab='${k}';work()">${l}<span class="tkn" id="wkn_${k}" hidden></span></button>`).join('')}</div>${['mine','team'].includes(S.tab)?`<div class="wkfoldrow">${wkViewBar()}<button class="btn small" id="wkFoldBtn" onclick="wkFold()" aria-controls="wkBody"></button><span class="small" id="wkFoldInfo"></span></div>`:''}<div id="wkBody"><div class="empty">Đang tải…</div></div>`;wkFoldSync();
   bindTopbar();
   if(boss)api('/work?state=review&view=team').then(r=>{const n=$('#wkn_team');if(n&&r.items.length){n.hidden=false;n.textContent=r.items.length;n.classList.add('warn')}}).catch(()=>{});
   ({mine:wkMine,team:wkTeam,all:wkAll,kpi:wkKpi,goal:wkGoal,assign:wkAssign,recur:wkRecur}[S.tab])()}
@@ -7715,12 +7815,15 @@ const WK_TONES=[['wk-peer','Chờ duyệt giao (đồng cấp)'],['wk-over','Qu�
 function wkFolded(){let v=null;try{v=localStorage.getItem('crm-wkfold')}catch(e){}return v!=='0'}     // mặc định thu gọn bộ lọc
 function wkFold(){try{localStorage.setItem('crm-wkfold',wkFolded()?'0':'1')}catch(e){}wkFoldSync()}
 function wkFoldSync(){const f=wkFolded(),b=$('#wkBody'),bt=$('#wkFoldBtn');if(b)b.classList.toggle('wkfold',f);if(!bt)return;bt.textContent=f?'▾ Hiện bộ lọc':'▴ Thu gọn bộ lọc';bt.setAttribute('aria-expanded',!f);
-  const F=state.wk&&state.wk.fl||{},n=Object.keys(WK_FL0).filter(k=>k!=='sort'&&(F[k]||'')!==WK_FL0[k]).length+(state.wk&&state.wk.who?1:0),hid=wkToneHidden().size+wkHidden().size,i=$('#wkFoldInfo');
+  const F=state.wk&&state.wk.fl||{},n=Object.keys(WK_FL0).filter(k=>k!=='sort'&&(F[k]||'')!==WK_FL0[k]).length+(state.wk&&state.wk.who?1:0),hid=wkToneHidden().size+(wkView()==='board'?wkHidden().size:0),i=$('#wkFoldInfo');
   if(i)i.innerHTML=f&&(n||hid)?`<span class="tag warn">Đang lọc${n?' · '+n+' điều kiện':''}${hid?' · ẩn '+hid+' màu / cột':''}</span>`:''}
 function wkToneHidden(){if(!state.wkToneH){let a=[];try{a=JSON.parse(localStorage.getItem('crm-wktone')||'[]')}catch(e){}state.wkToneH=new Set(a)}return state.wkToneH}
 function wkToneToggle(k,on){const H=wkToneHidden();on?H.delete(k):H.add(k);try{localStorage.setItem('crm-wktone',JSON.stringify([...H]))}catch(e){}wkDraw()}
-function wkLegend(){const H=wkToneHidden();return `<div class="wklegend small muted" role="group" aria-label="Lọc theo màu thẻ">${WK_TONES.map(([k,l])=>`<label title="Bỏ tick để ẩn các việc ${esc(l.toLowerCase())}"><input type="checkbox" ${H.has(k)?'':'checked'} onchange="wkToneToggle('${k}',this.checked)"><i class="${k}"></i>${l}</label>`).join('')}<span class="wkhint">Kéo thẻ sang cột khác để nhận việc, báo hoàn thành hoặc duyệt.</span></div>`}
-function wkDraw(){wkFoldSync();const el=$('#wkBd');if(!el)return;const L=wkFilter(state.wkItems),sc=state.wkSc||wkScroll();state.wkSc=null;el.innerHTML=wkBoard(L,state.wkOpt||{});wkDnD();wkScroll(sc);const c=$('#wkCnt');if(c)c.textContent=L.length===state.wkItems.length?`${L.length} việc`:`${L.length} / ${state.wkItems.length} việc`}
+function wkLegend(){const H=wkToneHidden();return `<div class="wklegend small muted" role="group" aria-label="Lọc theo màu thẻ">${WK_TONES.map(([k,l])=>`<label title="Bỏ tick để ẩn các việc ${esc(l.toLowerCase())}"><input type="checkbox" ${H.has(k)?'':'checked'} onchange="wkToneToggle('${k}',this.checked)"><i class="${k}"></i>${l}</label>`).join('')}<span class="wkhint">${{tl:'Kéo thanh để dời ngày, kéo mép phải để đổi hạn.',cal:'Kéo việc sang ngày khác để dời hạn.'}[wkView()]||'Kéo thẻ sang cột khác để nhận việc, báo hoàn thành hoặc duyệt.'}</span></div>`}
+function wkDraw(){wkFoldSync();const el=$('#wkBd');if(!el)return;const L=wkFilter(state.wkItems),v=wkView(),o=state.wkOpt||{};
+  if(v==='board'){const sc=state.wkSc||wkScroll();state.wkSc=null;el.innerHTML=wkBoard(L,o);wkDnD();wkScroll(sc)}
+  else{const t=el.querySelector('.wktl'),p=t&&[t.scrollLeft,t.scrollTop];el.innerHTML=v==='tl'?wkTimeline(L,o):wkCal(L,o);const n=p&&el.querySelector('.wktl');if(n){n.scrollLeft=p[0];n.scrollTop=p[1]}}
+  const c=$('#wkCnt');if(c)c.textContent=L.length===state.wkItems.length?`${L.length} việc`:`${L.length} / ${state.wkItems.length} việc`}
 // Kéo thả: Mới giao → Đang làm = nhận việc · → Chờ duyệt = báo hoàn thành · Chờ duyệt → Đã xong = duyệt, → Đang làm = cần sửa
 function wkMove(id,to){const it=state.wkItems.find(x=>x.id===id);if(!it)return;const s=it.status,c=it.can;
   if(to==='doing'&&s==='new'&&c.work)return wkAct(id,'accept');
@@ -7733,10 +7836,131 @@ function wkDnD(){let dragId=null;
   document.querySelectorAll('.wkboard .wkcard[draggable]').forEach(c=>{if(c._dnd)return;c._dnd=1;c.addEventListener('dragstart',x=>{window._wkDrag=+c.dataset.id;c.classList.add('dragging');x.dataTransfer.effectAllowed='move';try{x.dataTransfer.setData('text/plain',c.dataset.id)}catch(_){}});c.addEventListener('dragend',()=>c.classList.remove('dragging'))});
   document.querySelectorAll('.wkboard .evcol').forEach(col=>{if(col._dnd)return;col._dnd=1;col.addEventListener('dragover',x=>{x.preventDefault();col.classList.add('over')});col.addEventListener('dragleave',x=>{if(!col.contains(x.relatedTarget))col.classList.remove('over')});
     col.addEventListener('drop',x=>{x.preventDefault();col.classList.remove('over');const id=window._wkDrag||+x.dataTransfer.getData('text/plain');window._wkDrag=null;if(id)wkMove(id,col.dataset.key)})})}
+// Kiểu xem việc: Bảng (kanban) · Timeline · Lịch — dùng chung bộ lọc phía trên; kiểu xem và cách chia lưu trên máy người xem
+const WK_VIEWS=[['board','kanban','Bảng'],['tl','gantt','Timeline'],['cal','calendar','Lịch']],WK_WD=['T2','T3','T4','T5','T6','T7','CN'];
+function wkPref(k,v){if(!state.wkPf){let o=null;try{o=JSON.parse(localStorage.getItem('crm-wkview')||'{}')}catch(e){}state.wkPf=o&&typeof o==='object'?o:{}}
+  if(v===undefined)return state.wkPf[k];state.wkPf[k]=v;try{localStorage.setItem('crm-wkview',JSON.stringify(state.wkPf))}catch(e){}}
+function wkView(){const v=wkPref('view');return WK_VIEWS.some(x=>x[0]===v)?v:'board'}
+function wkViewBar(){const v=wkView();return `<div class="wkviews" role="group" aria-label="Kiểu xem việc">${WK_VIEWS.map(([k,i,l])=>`<button type="button" class="${v===k?'on':''}" aria-pressed="${v===k}" onclick="wkSetView('${k}')">${ic(i)}${l}</button>`).join('')}</div>`}
+function wkSetView(k){wkPref('view',k);state.wk.sel=null;work()}
+function wkRe(){(state.wk.tab==='mine'?wkMine:wkTeam)()}
+const wkvD=s=>new Date(s+'T00:00'),wkvAdd=(s,n)=>{const d=wkvD(s);d.setDate(d.getDate()+n);return iso(d)},wkvDiff=(a,b)=>Math.round((wkvD(b)-wkvD(a))/864e5);
+const wkvMon=s=>{const d=wkvD(s);d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d)};
+const wkvMonthEnd=s=>{const d=wkvD(s.slice(0,8)+'01');d.setMonth(d.getMonth()+1);d.setDate(0);return iso(d)};
+const wkvDay=s=>WK_DAYS[(wkvD(s).getDay()+6)%7]+', '+dmy(s);
+function wkMobile(){return matchMedia('(max-width:760px)').matches}
+// Timeline / Lịch xem lùi về trước: tải thêm việc đã xong từ đầu khoảng đang xem (mặc định chỉ 30 ngày cá nhân / 7 ngày cả phòng)
+function wkKeepQ(){const S=state.wk,v=wkView(),f=v==='tl'?wkTlRange()[0]:v==='cal'?wkCalRange()[0]:'';let k=S.keep||0;
+  if(f){const n=wkvDiff(f,iso(new Date()))+1;if(n>(S.tab==='mine'?30:7))k=Math.max(k,Math.min(n,400))}return k?'&keep='+k:''}
+const wkColor=it=>it.status==='proposed'?'#8e4ec6':['paused','rejected','stopped'].includes(it.status)?'var(--muted)':(WK_COLS.find(c=>c[3](it.status))||WK_COLS[0])[2];
+const wkAvC=u=>`var(--s${1+[...String(u)].reduce((t,c)=>t+c.charCodeAt(0),0)%8})`;
+const wkMovable=it=>!!(it.can&&it.can.edit&&(WK_OPEN.includes(it.status)||it.status==='proposed'));
+const wkShort=n=>String(n||'').trim().split(/\s+/).slice(-2).join(' ');
+const wkTip=it=>`${it.title}\n${it.code} · ${it.assignee_name||''} · ${WK_ST[it.status]?WK_ST[it.status][0]:it.status}\nHạn ${dhm(it.due_at)}${it.start_at?' · bắt đầu '+dmy(it.start_at).slice(0,5):''} · ${hv(it.hours)} giờ`;
+function wkCanAdd(){const M=state.wkMeta;return !!(M.me.assign||M.depts.some(d=>d.code===M.me.dept&&d.active))}
+function wkNewOn(d){state.wkNewDue=d+'T17:00';wkForm(0,state.wkMeta.me.assign?0:1)}
+function wkVKey(){return `<span class="wkvkey" aria-hidden="true">${WK_COLS.map(c=>`<span><i style="--c:${c[2]}"></i>${c[1]}</span>`).join('')}<span><i style="--c:var(--bad)"></i>Quá hạn</span></span>`}
+// Kéo trên Timeline / Lịch: đổi ngày bắt đầu và / hoặc hạn (giữ giờ hạn) — lưu như bấm Sửa, máy chủ kiểm quyền sửa
+async function wkShift(it,start,due){const o=[it.start_at,it.due_at],b={id:it.id,due_at:due+((it.due_at||'').slice(10)||'T17:00')};
+  if(start)b.start_at=start+'T00:00';it.due_at=b.due_at;if(start)it.start_at=b.start_at;wkDraw();
+  try{await api('/work',{method:'POST',body:b,quiet:true})}catch(e){[it.start_at,it.due_at]=o;wkDraw();return}
+  wkKeep();toast(`Đã dời ${it.code}: ${start?'bắt đầu '+dmy(start).slice(0,5)+', ':''}hạn ${dmy(due).slice(0,5)}`,'ok');wkRevalidate()}
+
+// Timeline: mỗi việc một thanh từ ngày bắt đầu (trống = ngày giao) đến hạn; quá hạn / xong trễ thì thanh dài thêm tới hôm nay / ngày báo xong (đoạn trễ màu đỏ nhạt)
+const WK_TLSPAN=[['week','Tuần',7],['2week','2 tuần',14],['month','Tháng',0]],WK_TLH=40,WK_TLMAX=6;
+function wkTlSpan(){const v=wkPref('span');return WK_TLSPAN.some(x=>x[0]===v)?v:'2week'}
+// Tuần / 2 tuần: mặc định bắt đầu từ 2 ngày trước hôm nay (thấy cả việc vừa trễ); Tháng: đúng tháng dương lịch
+function wkTlRange(){const day=state.wk.tlDay,sp=wkTlSpan();if(sp==='month'){const d=day||iso(new Date());return [d.slice(0,8)+'01',wkvMonthEnd(d)]}
+  const a=day||wkvAdd(iso(new Date()),-2);return [a,wkvAdd(a,(sp==='week'?7:14)-1)]}
+function wkTlNav(n){const S=state.wk,sp=wkTlSpan(),a=wkTlRange()[0];if(!n)S.tlDay='';else if(sp==='month'){const d=wkvD(a);d.setMonth(d.getMonth()+n);S.tlDay=iso(d)}else S.tlDay=wkvAdd(a,n*(sp==='week'?7:14));wkRe()}
+function wkTlSet(k,v){wkPref(k,v);k==='span'?wkRe():wkDraw()}
+// [bắt đầu, hạn, cuối đoạn trễ] của một việc (ngày ISO); không có hạn → null
+function wkSpan(it,today){const due=(it.due_at||'').slice(0,10);if(!due)return null;let s=(it.start_at||it.assigned_at||it.due_at).slice(0,10);if(s>due)s=due;
+  const end=it.done_at&&(WK_END.includes(it.status)||it.status==='review')?it.done_at.slice(0,10):WK_OPEN.includes(it.status)?today:'';return [s,due,end>due?end:due]}
+// xếp thanh vào các làn: các thanh không chồng ngày nhau thì chung một làn; trả về số làn
+function wkLanes(B){const ends=[];B.sort((x,y)=>x.a-y.a||x.z-y.z);B.forEach(b=>{let k=ends.findIndex(e=>e<b.a);if(k<0){k=ends.length;ends.push(0)}ends[k]=b.z;b.lane=k});return ends.length}
+function wkTimeline(L,opt){const S=state.wk,now=new Date(),today=iso(now),[A,Z]=wkTlRange(),N=wkvDiff(A,Z)+1,sp=wkTlSpan(),team=!!opt.who;
+  const gs=team?[['who','Theo người làm'],['status','Theo trạng thái'],['none','Mỗi việc một dòng']]:[['none','Mỗi việc một dòng'],['status','Theo trạng thái']];
+  const g0=wkPref(team?'gt':'gm'),g=gs.some(x=>x[0]===g0)?g0:gs[0][0],days=[...Array(N)].map((_,i)=>wkvAdd(A,i)),B=[];let out=0;
+  L.forEach(it=>{const x=wkSpan(it,today);if(!x)return;const [s,d,e]=x;if(e<A||s>Z){out++;return}B.push({it,s,d,e,a:Math.max(0,wkvDiff(A,s)),m:Math.min(N-1,wkvDiff(A,d)),z:Math.min(N-1,wkvDiff(A,e))})});
+  let G;
+  if(g==='who'){const m=new Map();B.forEach(b=>{const u=b.it.assignee;if(!m.has(u))m.set(u,{key:'u:'+u,label:b.it.assignee_name||u,u,bars:[]});m.get(u).bars.push(b)});G=[...m.values()].sort((x,y)=>x.label.localeCompare(y.label,'vi'))}
+  else if(g==='status')G=WK_COLS.map(([k,l,c,fl])=>({key:'s:'+k,label:l,color:c,bars:B.filter(b=>fl(b.it.status))})).filter(x=>x.bars.length);
+  else G=B.sort((x,y)=>x.s.localeCompare(y.s)||x.d.localeCompare(y.d)).map(b=>({key:'i:'+b.it.id,one:b.it,bars:[b]}));
+  const pos=(a,z)=>`left:calc(${a*100/N}% + 2px);width:calc(${(z-a+1)*100/N}% - 4px)`;
+  const bar=b=>{const it=b.it,mv=wkMovable(it),late=wkvDiff(b.d,b.e),z=late?b.z:b.m,split=late?Math.max(0,Math.min(100,(Math.min(wkvDiff(A,b.d),N-1)-b.a+1)/(z-b.a+1)*100)):100;
+    const dt=(b.s===b.d?'':dmy(b.s).slice(0,5)+' – ')+dmy(b.d).slice(0,5)+(team&&g!=='who'?' · '+wkShort(it.assignee_name):'')+' · '+hv(it.hours)+'g'+(late?(WK_OPEN.includes(it.status)?' · quá hạn ':' · xong trễ ')+late+' ngày':'');
+    return `<div class="wktlbar ${wkToneOf(it)}${late?' late':''}${mv?' mv':''}${b.s<A?' cutl':''}${(late?b.e:b.d)>Z?' cutr':''}${it.status==='approved'?' isdone':''}" data-id="${it.id}" style="--c:${wkColor(it)};--split:${split}%;top:${3+b.lane*WK_TLH}px;${pos(b.a,z)}" tabindex="0" role="button" aria-label="${esc(it.title+', '+dt)}" title="${esc(wkTip(it)+(mv?'\nKéo để dời ngày · kéo mép phải để đổi hạn':''))}" onclick="wkTlClick(${it.id})" onkeydown="if(event.key==='Enter')wkOpen(${it.id})"${mv?` onpointerdown="wkTlDown(event,${it.id})"`:''}>${mv?'<i class="wktlh l" data-h="start"></i>':''}${g==='none'?'':`<b>${esc(it.title)}</b>`}<span>${esc(dt)}</span>${mv&&(!late||split>0)?`<i class="wktlh r" data-h="end"${late?` style="left:calc(${split}% - 7px)"`:''}></i>`:''}</div>`};
+  const O=S.tlOpen||(S.tlOpen=new Set());
+  const rows=G.map(gr=>{const n=wkLanes(gr.bars),full=O.has(gr.key)||n<=WK_TLMAX,vis=full?gr.bars:gr.bars.filter(b=>b.lane<WK_TLMAX),it=gr.one,hrs=gr.bars.reduce((t,b)=>t+(+b.it.hours||0),0);
+    const name=it?`<div class="wktlname task" onclick="wkOpen(${it.id})" title="${esc(wkTip(it))}"><span class="nm"><b>${esc(it.title)}</b><span>${team?esc(wkShort(it.assignee_name))+' · ':''}${WK_ST[it.status]?WK_ST[it.status][0]:''}</span></span></div>`
+      :`<div class="wktlname">${gr.u?`<span class="av" style="--c:${wkAvC(gr.u)}">${esc((gr.label.trim().split(/\s+/).pop()||'?')[0].toUpperCase())}</span>`:`<span class="av dot" style="--c:${gr.color}"></span>`}<span class="nm"><b>${esc(gr.label)}</b><span>${gr.bars.length} việc · ${hv(hrs)} giờ</span>${n>WK_TLMAX?`<button type="button" class="btn small wktlmore" onclick="wkTlMore(this.closest('.wktlrow').dataset.key)">${full?'Thu gọn':'+ '+(gr.bars.length-vis.length)+' việc nữa'}</button>`:''}</span></div>`;
+    return `<div class="wktlrow" data-key="${esc(gr.key)}">${name}<div class="wktllane" style="height:${(full?n:WK_TLMAX)*WK_TLH+6}px">${vis.map(bar).join('')}</div></div>`}).join('');
+  const title=sp==='month'?`Tháng ${+A.slice(5,7)}/${A.slice(0,4)}`:`${dmy(A).slice(0,5)} – ${dmy(Z)}`;
+  const head=days.map((d,i)=>{const w=(wkvD(d).getDay()+6)%7;return `<div class="${w===6?'sun':''}${d===today?' td':''}">${i===0||d.slice(8)==='01'?`<span class="mo">Th${+d.slice(5,7)}</span>`:''}${WK_WD[w]}<b>${+d.slice(8)}</b></div>`}).join('');
+  const nowX=today>=A&&today<=Z?(wkvDiff(A,today)+(now.getHours()+now.getMinutes()/60)/24)*100/N:-1;
+  return `<div class="wkvbar"><button class="btn small icon" onclick="wkTlNav(-1)" aria-label="Khoảng trước">‹</button><button class="btn small" onclick="wkTlNav(0)">Hôm nay</button><button class="btn small icon" onclick="wkTlNav(1)" aria-label="Khoảng sau">›</button><b class="wkvt">${title}</b>
+    <span class="wkseg" role="group" aria-label="Khoảng ngày">${WK_TLSPAN.map(([k,l])=>`<button type="button" class="${sp===k?'on':''}" aria-pressed="${sp===k}" onclick="wkTlSet('span','${k}')">${l}</button>`).join('')}</span>
+    <select class="f" aria-label="Chia dòng" onchange="wkTlSet('${team?'gt':'gm'}',this.value)">${gs.map(([k,l])=>`<option value="${k}" ${g===k?'selected':''}>${l}</option>`).join('')}</select>${wkVKey()}</div>`+
+    (B.length?`<div class="wktl sp-${sp}" style="--n:${N}"><div class="wktlin"><div class="wktlhead"><div class="wktlcorner">${{who:'Người làm',status:'Trạng thái',none:'Công việc'}[g]}</div><div class="wktldays">${head}</div></div>
+      <div class="wktlbody"><div class="wktlgrid">${days.map(d=>`<i class="${wkvD(d).getDay()===0?'sun':''}"></i>`).join('')}${nowX>=0?`<span class="wktlnow" style="left:${nowX}%"></span>`:''}</div>${rows}</div></div></div>`
+    :`<div class="card empty"><p>Không có việc nào từ ${dmy(A)} đến ${dmy(Z)}.</p></div>`)+(out?`<p class="small muted wkvout">${out} việc nằm ngoài khoảng ngày này — bấm ‹ › để xem.</p>`:'')}
+function wkTlClick(id){if(Date.now()-(state._wkTlDrag||0)<400)return;wkOpen(id)}
+function wkTlMore(k){const O=state.wk.tlOpen||(state.wk.tlOpen=new Set());O.has(k)?O.delete(k):O.add(k);wkDraw()}
+// Kéo thanh bằng chuột: giữa thanh = dời cả việc, mép trái = đổi ngày bắt đầu, mép phải = đổi hạn; trên điện thoại chỉ bấm để xem / sửa
+function wkTlDown(e,id){if(e.button||e.pointerType==='touch')return;const it=(state.wkItems||[]).find(x=>x.id===id),x=it&&wkSpan(it,iso(new Date()));if(!x||!wkMovable(it))return;
+  const bar=e.currentTarget,tl=bar.closest('.wktl'),A=wkTlRange()[0],N=+tl.style.getPropertyValue('--n'),cw=bar.parentElement.getBoundingClientRect().width/N,mode=e.target.dataset.h||'move',x0=e.clientX,lb=bar.querySelector('span'),hr=bar.querySelector('.wktlh.r');
+  let dd=0,on=false,s=x[0],d=x[1];
+  const draw=()=>{const a=Math.max(0,wkvDiff(A,s)),m=Math.min(N-1,wkvDiff(A,d));bar.style.left=`calc(${a*100/N}% + 2px)`;bar.style.width=`calc(${(m-a+1)*100/N}% - 4px)`;lb.textContent=(s===d?'':dmy(s).slice(0,5)+' – ')+dmy(d).slice(0,5)};
+  const mv=ev=>{if(!on&&Math.abs(ev.clientX-x0)<5)return;if(!on){on=true;bar.classList.add('dragging','plain');if(hr)hr.style.left=''}const n=Math.round((ev.clientX-x0)/cw);if(n===dd)return;dd=n;
+    const s1=wkvAdd(x[0],n),d1=wkvAdd(x[1],n);if(mode==='start')s=s1>x[1]?x[1]:s1;else if(mode==='end')d=d1<x[0]?x[0]:d1;else{s=s1;d=d1}draw()};
+  const up=()=>{bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up);if(!on)return;
+    state._wkTlDrag=Date.now();bar.classList.remove('dragging');const row=bar.closest('.wktlrow');if(row)(state.wk.tlOpen||(state.wk.tlOpen=new Set())).add(row.dataset.key);   // xếp lại làn: thanh vừa kéo không bị thu gọn mất
+    if(s===x[0]&&d===x[1])return wkDraw();wkShift(it,mode==='end'&&!it.start_at?null:s,d)};
+  try{bar.setPointerCapture(e.pointerId)}catch(_){}bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);e.preventDefault()}
+
+// Lịch: việc nằm ở ngày hạn; xem theo tháng (mặc định) hoặc tuần; kéo việc sang ngày khác = dời hạn (ngày bắt đầu dời theo)
+function wkCalMode(){return wkPref('cm')==='week'?'week':'month'}
+function wkCalRange(){const day=state.wk.calDay||iso(new Date());if(wkCalMode()==='week'){const a=wkvMon(day);return [a,wkvAdd(a,6)]}
+  return [wkvMon(day.slice(0,8)+'01'),wkvAdd(wkvMon(wkvMonthEnd(day)),6)]}
+function wkCalNav(n){const S=state.wk,day=S.calDay||iso(new Date());S.calSel='';if(!n)S.calDay='';else if(wkCalMode()==='week')S.calDay=wkvAdd(wkvMon(day),7*n);else{const d=wkvD(day.slice(0,8)+'01');d.setMonth(d.getMonth()+n);S.calDay=iso(d)}wkRe()}
+function wkCalSet(m){wkPref('cm',m);wkRe()}
+function wkChip(it,opt,big){const t=(it.due_at||'').slice(11,16),tm=t&&t!=='23:59'?t:'',mv=wkMovable(it);
+  return `<div class="wkchip ${wkToneOf(it)}${big?' big':''}${it.status==='approved'?' isdone':''}" style="--c:${wkColor(it)}" data-id="${it.id}" tabindex="0" role="button" title="${esc(wkTip(it))}" onclick="event.stopPropagation();wkOpen(${it.id})" onkeydown="if(event.key==='Enter'){event.stopPropagation();wkOpen(${it.id})}"${mv?` draggable="true" ondragstart="wkCalDrag(event,${it.id})" ondragend="this.classList.remove('dragging');window._wkDrag=null"`:''}>`+
+    (big?`<span class="x">${esc(it.title)}</span><span class="m">${tm?`<b>${tm}</b>`:''}${opt.who?`<span class="w">${esc(wkShort(it.assignee_name))}</span>`:''}<span>${hv(it.hours)}g</span>${['revise','paused','review','proposed'].includes(it.status)?wkTag(it.status):''}</span>`
+      :`<span class="x">${esc(it.title)}</span>${opt.who?`<span class="w">${esc(String(it.assignee_name||'').trim().split(/\s+/).pop())}</span>`:''}`)+'</div>'}
+function wkCal(L,opt){const S=state.wk,today=iso(new Date()),m=wkCalMode(),[A,Z]=wkCalRange(),N=wkvDiff(A,Z)+1,days=[...Array(N)].map((_,i)=>wkvAdd(A,i)),cur=(S.calDay||today).slice(0,7),add=wkCanAdd();
+  const by={};L.forEach(it=>{const d=(it.due_at||'').slice(0,10);if(d)(by[d]=by[d]||[]).push(it)});Object.values(by).forEach(a=>a.sort((x,y)=>(x.due_at||'').localeCompare(y.due_at||'')));
+  const out=L.filter(it=>{const d=(it.due_at||'').slice(0,10);return !d||d<A||d>Z}).length,verb=state.wkMeta.me.assign?'Giao việc':'Tạo việc';
+  const dnd=d=>`data-day="${d}" ondragover="wkCalOver(event)" ondragleave="wkCalLeave(event)" ondrop="wkCalDrop(event,'${d}')"`;
+  const plus=d=>add?`<button type="button" class="wkcaladd" title="${verb} hạn ngày ${dmy(d).slice(0,5)}" aria-label="${verb} hạn ngày ${dmy(d)}" onclick="event.stopPropagation();wkNewOn('${d}')">＋</button>`:'';
+  const title=m==='week'?`${dmy(A).slice(0,5)} – ${dmy(Z)}`:`Tháng ${+cur.slice(5)}/${cur.slice(0,4)}`;
+  let body;
+  if(m==='week')body=`<div class="wkcal"><div class="wkcalwk">${days.map((d,i)=>{const a=by[d]||[],h=a.reduce((t,x)=>t+(+x.hours||0),0);
+    return `<div class="wkcalwd${d===today?' td':''}${i===6?' sun':''}" ${dnd(d)}><div class="wkcalwh">${WK_WD[i]} <b>${d.slice(8)}/${d.slice(5,7)}</b>${a.length?`<span class="h">${a.length} việc · ${hv(h)}g</span>`:''}${plus(d)}</div><div class="wkcalwb">${a.map(x=>wkChip(x,opt,1)).join('')||'<span class="small muted">Trống</span>'}</div></div>`}).join('')}</div></div>`;
+  else{const sel=S.calSel||(wkMobile()&&today>=A&&today<=Z?today:'');
+    body=`<div class="wkcal"><div class="wkcalh">${WK_WD.map(w=>`<div>${w}</div>`).join('')}</div><div class="wkcalm">${days.map((d,i)=>{const a=by[d]||[];
+      return `<div class="wkcald${d.slice(0,7)!==cur?' out':''}${d===today?' td':''}${i%7===6?' sun':''}${d===sel?' sel':''}" ${dnd(d)} onclick="wkCalDay('${d}')"><div class="wkcaldh"><b>${+d.slice(8)}</b>${a.length?`<span class="n">${a.length} việc</span>`:''}${plus(d)}</div>
+        <div class="wkcalis">${a.slice(0,4).map(x=>wkChip(x,opt)).join('')}${a.length>4?`<button type="button" class="wkcalmore" onclick="event.stopPropagation();wkCalDay('${d}',1)">+ ${a.length-4} việc nữa</button>`:''}</div>${a.length?`<div class="wkcaldots" aria-hidden="true">${a.slice(0,6).map(x=>`<i style="--c:${wkColor(x)}"></i>`).join('')}</div>`:''}</div>`}).join('')}</div></div>`;
+    if(sel){const a=by[sel]||[];body+=`<div class="wkcalsel" id="wkCalSel"><div class="tkh2">${wkvDay(sel)} · ${a.length} việc</div>${a.map(x=>wkCard(x,opt)).join('')||'<p class="small muted">Không có việc hạn ngày này.</p>'}${add?`<button class="btn small" onclick="wkNewOn('${sel}')">＋ ${verb} hạn ngày này</button>`:''}</div>`}}
+  return `<div class="wkvbar"><button class="btn small icon" onclick="wkCalNav(-1)" aria-label="${m==='week'?'Tuần trước':'Tháng trước'}">‹</button><button class="btn small" onclick="wkCalNav(0)">Hôm nay</button><button class="btn small icon" onclick="wkCalNav(1)" aria-label="${m==='week'?'Tuần sau':'Tháng sau'}">›</button><b class="wkvt">${title}</b>
+    <span class="wkseg" role="group" aria-label="Xem theo">${[['month','Tháng'],['week','Tuần']].map(([k,l])=>`<button type="button" class="${m===k?'on':''}" aria-pressed="${m===k}" onclick="wkCalSet('${k}')">${l}</button>`).join('')}</span><span class="small muted">Việc nằm ở ngày hạn</span>${wkVKey()}</div>`+
+    body+(out?`<p class="small muted wkvout">${out} việc có hạn ngoài ${m==='week'?'tuần':'tháng'} này.</p>`:'')}
+// Bấm một ngày: máy tính mở danh sách việc của ngày (nhận / xong / duyệt ngay trong đó); điện thoại hiện danh sách dưới lịch
+function wkCalDay(d,all){const S=state.wk;if(wkMobile()&&!all){S.calSel=d;wkDraw();const x=$('#wkCalSel');if(x)x.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  const L=wkFilter(state.wkItems).filter(i=>(i.due_at||'').slice(0,10)===d),add=wkCanAdd();if(!L.length&&!add)return;
+  evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${wkvDay(d)} · ${L.length} việc</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
+    <div class="wkdaylist">${L.map(i=>wkCard(i,state.wkOpt||{})).join('')||'<p class="muted">Chưa có việc nào hạn ngày này.</p>'}</div>
+    ${add?`<button class="btn" onclick="closeModal();wkNewOn('${d}')">＋ ${state.wkMeta.me.assign?'Giao việc':'Tạo việc'} hạn ngày này</button>`:''}`);$('#modalBody').style.width='min(560px,100%)'}
+function wkCalDrag(e,id){window._wkDrag=id;e.currentTarget.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',String(id))}catch(_){}}
+function wkCalOver(e){if(!window._wkDrag)return;e.preventDefault();e.currentTarget.classList.add('over')}
+function wkCalLeave(e){if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.classList.remove('over')}
+function wkCalDrop(e,d){e.preventDefault();e.currentTarget.classList.remove('over');const id=window._wkDrag;window._wkDrag=null;const it=id&&(state.wkItems||[]).find(x=>x.id===id);if(!it||!wkMovable(it))return;
+  const o=(it.due_at||'').slice(0,10);if(!o||o===d)return;wkShift(it,it.start_at?wkvAdd(it.start_at.slice(0,10),wkvDiff(o,d)):null,d)}
 function wkStrip(s){const box=(l,v,c='',sub='')=>`<div class="wkbox ${c}"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
   return `<div class="wkstrip">${box('Cần xong hôm nay',s.due_today,s.due_today?'warn':'',s.due_tomorrow?'mai thêm '+s.due_tomorrow+' việc':'')}${box('Chưa nhận',s.new,s.new?'info':'',s.workload_new?hv(s.workload_new)+' giờ':'')}${box('Đang làm',s.doing)}${box('Chờ duyệt',s.review)}${box('Quá hạn',s.overdue,s.overdue?'bad':'')}
     ${box('Workload hôm nay',hv(s.workload_today)+' giờ',s.workload_today>s.khoan_today&&s.khoan_today?'bad':'')}${box('Đã làm hôm nay',hv(s.hours_today)+' / '+hv(s.khoan_today)+' giờ',s.khoan_today&&s.hours_today>=s.khoan_today?'good':'')}${box('Năng lực hôm nay',s.level_today==null?'–':hv(s.level_today))}</div>`}
-async function wkMine(){const path='/work?view=mine'+(state.wk.keep?'&keep='+state.wk.keep:''),r=await wkGet(path,wkMine),s=r.summary;state.wkItems=r.items;state.wkOpt={};state.wkPath=path;state.wkResp=r;
+async function wkMine(){const path='/work?view=mine'+wkKeepQ(),r=await wkGet(path,wkMine),s=r.summary;state.wkItems=r.items;state.wkOpt={};state.wkPath=path;state.wkResp=r;
   if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
   $('#wkBody').innerHTML=wkStrip(s)+`
     <p class="tkhelp">Việc mới giao → bấm <b>Nhận việc</b>. Làm xong → <b>Hoàn thành</b> (dán link kết quả) để được tính giờ KPI ngay hôm đó. Sếp giao miệng → <b>＋ Tự tạo việc</b>.</p>`+`<div class="row wkbar">${wkTools(r.items)}</div>${wkLegend()}<div id="wkBd"></div>`;wkDraw()}
@@ -7747,7 +7971,7 @@ function wkSyncInfo(code){const M=state.wkMeta,d=M.depts.find(x=>x.code===code);
 async function wkSync(code){const r=await api('/work/sync',{method:'POST',body:{dept:code}});const un=Object.keys(r.unmatched||{}).filter(k=>r.unmatched[k]);
   toast(`Đã đồng bộ: ${r.created} việc mới, ${r.updated} việc cập nhật${un.length?` · ${un.length} tên chưa khớp tài khoản`:''}`);work()}
 async function wkTeam(){const M=state.wkMeta,S=state.wk;const dsel=M.me.all?(S.tdept||''):M.me.dept;
-  const staff=!(M.me.assign||M.me.manage||M.me.all);const path='/work?view='+(staff?'given':'team')+'&who='+encodeURIComponent(S.who||'')+'&dept='+encodeURIComponent(M.me.all?dsel:'')+(S.keep?'&keep='+S.keep:''),r=await wkGet(path,wkTeam);state.wkItems=r.items;state.wkOpt={who:1,dept:M.me.all&&!dsel};state.wkPath=path;state.wkResp=r;
+  const staff=!(M.me.assign||M.me.manage||M.me.all);const path='/work?view='+(staff?'given':'team')+'&who='+encodeURIComponent(S.who||'')+'&dept='+encodeURIComponent(M.me.all?dsel:'')+wkKeepQ(),r=await wkGet(path,wkTeam);state.wkItems=r.items;state.wkOpt={who:1,dept:M.me.all&&!dsel};state.wkPath=path;state.wkResp=r;
   if($('#wkBd')&&document.activeElement&&document.activeElement.id==='wkQ'&&state.wkHead===path)return wkDraw();state.wkHead=path;state.wkSc=wkScroll();
   const ppl=M.people.filter(p=>M.me.all?(dsel?p.dept===dsel:M.depts.some(d=>d.active&&d.code===p.dept)):p.dept===M.me.dept);
   if(staff){$('#wkBody').innerHTML=`<p class="tkhelp">Các việc bạn đã <b>giao đồng cấp</b> cho đồng nghiệp. <b>Chờ duyệt giao</b> = quản lý chưa duyệt (bấm vào thẻ để sửa hoặc rút lại). Quản lý duyệt thì việc chuyển sang <b>Mới giao</b> cho người nhận.</p><div class="row wkbar">${wkTools(r.items)}</div>${wkLegend()}<div id="wkBd"></div>`;return wkDraw()}
@@ -7785,7 +8009,7 @@ async function wkOpen(id){const it=state.wkItems.find(x=>x.id===id);if(!it)retur
   <div class="row small" style="margin:8px 0 14px">${wkTag(it.status)} <span class="muted">${esc(it.code)} · ${esc(wkDept(it.dept))}</span></div>
   ${it.origin==='sheet'?'<p class="small wksheetnote">Việc này lấy từ Google Sheet. Khi bạn nhận / hoàn thành / duyệt / sửa ở đây thì từ đó CRM giữ việc này, không lấy lại từ sheet nữa.</p>':''}
   <div class="kv">${kv('Người làm',esc(it.assignee_name))}${kv('Người giao',esc(it.assigner_name)+(it.source==='self'?' 🙋 (tự tạo)':it.source==='recurring'?' 🔁 (định kỳ)':it.source==='peer'?' (giao đồng cấp)':''))}${kv('Độ khó',esc(WK_LV[it.difficulty]||it.difficulty))}${kv('Thời lượng chuẩn',hv(it.hours)+' giờ')}
-    ${kv('Điểm tiêu chuẩn',hv(it.points_std))}${it.points_real!=null?kv('Điểm thực tế',hv(it.points_real)):''}${kv('Giao lúc',dhm(it.assigned_at))}${kv('Hạn',dhm(it.due_at)+' · '+esc(it.due_state))}${kv('Hoàn thành lúc',dhm(it.done_at))}
+    ${kv('Điểm tiêu chuẩn',hv(it.points_std))}${it.points_real!=null?kv('Điểm thực tế',hv(it.points_real)):''}${kv('Bắt đầu (dự kiến)',it.start_at?dmy(it.start_at):'')}${kv('Giao lúc',dhm(it.assigned_at))}${kv('Hạn',dhm(it.due_at)+' · '+esc(it.due_state))}${kv('Hoàn thành lúc',dhm(it.done_at))}
     ${kv('Đánh giá',it.status==='approved'&&it.good?'<span class="wkstar on">★</span> Hoàn thành tốt':'')}${kv('Số lần sửa',it.revisions||'')}${kv('Lý do',esc(it.reason||''))}${kv('Link kết quả',/^https?:\/\//i.test(it.link||'')?`<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.link)}</a>`:it.link?esc(it.link)+' <span class="muted">(chưa có link — chỉ có tên file)</span>':'')}${kv('Ghi chú',esc(it.note||''))}</div>
   ${it.status==='proposed'?`<p class="small wksheetnote">Việc giao đồng cấp đang <b>chờ quản lý duyệt</b>. ${esc(it.assignee_name)} chưa thấy việc này; quản lý duyệt thì việc mới vào danh sách của người nhận và bắt đầu tính hạn.</p>`:''}
   <div class="row" style="margin-top:14px">${c.peer&&it.status==='proposed'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'peer_ok'))">Duyệt giao việc</button><button class="btn" onclick="wkReason(${id},'peer_no')">Từ chối</button>`:''}${it.status==='proposed'&&c.edit&&!c.manage?`<button class="btn" onclick="wkForm(${id})">${ic('pencil')} Sửa</button><button class="btn danger" onclick="evRun(this,()=>wkDelete(${id}))">Rút lại</button>`:''}${c.work&&it.status==='new'?`<button class="btn primary" onclick="evRun(this,()=>wkAct(${id},'accept'))">Nhận việc</button>`:''}
@@ -7803,7 +8027,7 @@ function wkForm(id,self,copyId,fromPre){const M=state.wkMeta,me=M.me,it=id?state
   const act=M.depts.filter(d=>d.active).map(d=>d.code);
   const peer=self==='peer';let can=peer?M.people.filter(p=>act.includes(p.dept)&&!p.manager&&p.username!==me.username).sort((a,b)=>(a.dept===me.dept?0:1)-(b.dept===me.dept?0:1)):M.people.filter(p=>act.includes(p.dept)&&(me.all||p.dept===me.dept));if(peer)self=0;
   if(it){const x=M.people.find(p=>p.username===it.assignee);if(it.source==='peer'&&!me.assign&&!me.manage&&!me.all)can.length=0;if(x&&!can.some(p=>p.username===x.username))can.unshift(x)}
-  const d=new Date(Date.now()+864e5);const due=src?src.due_at:`${iso(d)}T17:00`;
+  const d=new Date(Date.now()+864e5);const due=src?src.due_at:state.wkNewDue||`${iso(d)}T17:00`;state.wkNewDue=null;
   const giver=M.people.filter(p=>p.username!==me.username);
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">${it?'Sửa việc':peer?'Giao việc đồng cấp':copyId||pre?'Nhân bản việc':self?'Tự tạo việc':'Giao việc'}</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
   ${copyId||pre?`<p class="small muted wkdupnote">Đã điền sẵn từ việc “${esc(src.title)}”${pre&&pre._who?' (vừa giao cho '+esc(pre._who)+')':''}. Sửa tên / người nhận / hạn rồi bấm giao.</p>`:''}
@@ -7815,7 +8039,8 @@ function wkForm(id,self,copyId,fromPre){const M=state.wkMeta,me=M.me,it=id?state
   <div class="evgrid"><label class="lb">Độ khó<select class="f" id="wkD">${[1,2,3,4,5].map(n=>`<option value="${n}" ${(src?src.difficulty:2)===n?'selected':''}>${WK_LV[n]}</option>`).join('')}</select></label>
    <label class="lb">Thời lượng chuẩn (giờ)<input class="f" id="wkH" type="number" inputmode="decimal" min="0.05" step="0.25" value="${src?src.hours:1}"></label></div>
   <div class="chips" style="margin:-4px 0 10px">${[0.25,0.5,1,2,4,8].map(h=>`<button type="button" class="chip" onclick="$('#wkH').value=${h}">${hv(h)} giờ</button>`).join('')}</div>
-  <label class="lb">Hạn hoàn thành <span class="req" aria-hidden="true">*</span><input class="f" id="wkDue" type="datetime-local" value="${due}"></label>
+  <div class="evgrid"><label class="lb">Hạn hoàn thành <span class="req" aria-hidden="true">*</span><input class="f" id="wkDue" type="datetime-local" value="${due}"></label>
+   <label class="lb" title="Để trống = bắt đầu từ lúc giao. Dùng để xếp việc trên Timeline">Ngày bắt đầu <span class="muted">(không bắt buộc)</span><input class="f" id="wkStart" type="date" value="${src&&src.start_at?src.start_at.slice(0,10):''}"></label></div>
   <label class="lb">Ghi chú<input class="f" id="wkN" value="${esc(src?src.note||'':'')}" placeholder="Yêu cầu, link tài liệu…"></label>
   ${it||peer?'':`<details class="wkser" id="wkSerBox"><summary><label onclick="event.stopPropagation()"><input type="checkbox" id="wkSer" onchange="$('#wkSerBox').open=this.checked;wkSerPrev()"> Giao theo mốc ngày (tạo nhiều việc một lúc)</label></summary>
     <p class="small muted">Vd khảo sát thử việc: ngày mốc = ngày vào làm (tính là ngày 1), các mốc 1, 3, 7, 14, 30, 60 → tạo 6 việc, hạn lần lượt đúng các ngày đó. Trong tên việc gõ <b>{n}</b> để chèn số ngày (vd “Khảo sát thử việc chị A – ngày {n}”); không có {n} thì CRM tự thêm “ – ngày n”.</p>
@@ -7909,6 +8134,7 @@ async function wkSave(id,self,dup){const peer=self==='peer';if(peer)self=0;const
       try{await api('/work',{method:'POST',body:{...b,title:x.title,due_at:x.due_at},quiet:true});ok++}catch(e){fail.push(`ngày ${x.n}: ${e.message}`)}}
     wkKeep();if(!fail.length){closeModal();toast(`Đã giao ${ok} việc theo mốc`)}else toast(`Đã giao ${ok}/${L.length}. Lỗi — ${fail.join('; ')}`,'err');work();return}
   if(!b.due_at)return evErr('wkDue','Chọn hạn');
+  const st=$('#wkStart');if(st){b.start_at=st.value;if(st.value&&st.value>b.due_at.slice(0,10))return evErr('wkStart','Ngày bắt đầu phải trước hoặc cùng ngày với hạn')}
   if(id)b.id=id;if(peer)b.peer=true;
   if(self){b.assignee=state.wkMeta.me.username;b.assigner=$('#wkFrom').value||undefined}else{b.assignee=$('#wkTo').value;if(!b.assignee)return evErr('wkTo','Chọn người nhận')}
   const res=await api('/work',{method:'POST',body:b});wkKeep();
