@@ -7224,7 +7224,7 @@ function zsFltDraw(){const S=zsS(),el=$('#zsFlt'),r=S.cv;if(!el||!r)return;const
   const A=r.active||{show:[],hide:[]},on=[...A.show.map(n=>'chỉ thẻ «'+n+'»'),...(A.untagged?['chưa gắn thẻ']:[]),...A.hide.map(n=>'ẩn «'+n+'»')];
   const miss=f.show.length&&!A.show.length&&!A.untagged&&L.length?' · Nick này không có thẻ đã chọn để chỉ xem – đang hiện mọi thẻ':'';
   h+=`<div class="small muted">${r.total>r.convs.length?`Hiện ${r.convs.length} / ${r.total} hội thoại mới nhất – gõ tên để tìm hội thoại cũ hơn`:`${r.total} hội thoại`}${on.length?' · Đang lọc: '+esc(on.join(', ')):''}${esc(miss)}${r.labels_ok&&L.length?' · Bấm thẻ: lần 1 chỉ xem thẻ đó, lần 2 ẩn, lần 3 bỏ chọn':''}</div>`;
-  if(f.kind!=='user'&&r.pick){const gn=(K.group||{}).n||0;
+  if(f.kind!=='user'&&r.pick){const gn=r.pick_seen??((K.group||{}).n||0);
     h+=`<div class="small zspick">Đang hiện <b>${r.pick} nhóm đã chọn</b> cho nick này${gn<r.pick?` (${gn} nhóm có tin trong 90 ngày)`:''} — chỉ các nhóm này tính trả lời cho sale của nick, nhóm khác không hiện — đổi ở ${S.d.me.mgr?'<a href="#" onclick="zsGpGo();return false">Nick Zalo › Chọn nhóm</a>':'Nick Zalo › Chọn nhóm (quản lý)'}</div>`}
   else if(f.kind!=='user')h+=`<div class="small muted">Nhóm khách (gắn ${esc(S.d.cust_rule||'thẻ nhóm khách')}) lên trước — CRM theo dõi trả lời; nhóm cộng đồng / nhóm khác không ghi nhận (ẩn bằng thẻ nếu muốn).${r.other?` ${r.other} nhóm “tính cho …” đã chọn cho sale khác: nick này không trả lời trong nhóm đó là bình thường.`:''}${S.d.me.mgr?' Chọn nhóm tính cho sale của nick: <a href="#" onclick="zsGpGo();return false">Nick Zalo › Chọn nhóm</a>.':''}</div>`;
   el.innerHTML=h}
@@ -7287,8 +7287,12 @@ function zsGp(i){const a=zsS().su.accounts[i];if(!a)return;state.zsGp={acc:a.acc
 async function zsGpLoad(refresh){const G=state.zsGp;if(!G)return;const tok=G.tok=(G.tok||0)+1,box=$('#zsGpBox');
   if(refresh&&box&&$('#zsGpL'))$('#zsGpL').innerHTML='<div class="empty">Đang hỏi lại Zalo danh sách nhóm…</div>';
   let r;try{r=await api('/zalo/group-pick?account='+encodeURIComponent(G.acc)+(refresh?'&refresh=1':''),{mute:true})}
-  catch(e){if(state.zsGp===G&&G.tok===tok&&$('#zsGpBox'))$('#zsGpBox').innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
+  catch(e){if(state.zsGp!==G||G.tok!==tok||!$('#zsGpBox'))return;
+    if(refresh&&G.groups.length){zsGpDraw();return toast('Chưa lấy lại được danh sách nhóm: '+e.message+' — vẫn giữ danh sách và các ô đang tick','err')}
+    $('#zsGpBox').innerHTML=`<p class="small" style="color:var(--bad-ink)">${esc(e.message)}</p>`;return}
   if(state.zsGp!==G||G.tok!==tok||!$('#zsGpBox'))return;
+  // ↻ lấy lại lỗi (máy Zalo không trả lời): giữ danh sách đang có + các ô đang tick (máy chủ chỉ trả lại các nhóm đã lưu)
+  if(refresh&&r.error&&G.groups.length){zsGpDraw();return toast('Chưa lấy lại được danh sách nhóm từ máy Zalo: '+r.error+' — vẫn giữ danh sách và các ô đang tick','err')}
   const keep=G.groups.length?G.sel:new Set(r.groups.filter(g=>g.picked).map(g=>g.id));   // lấy lại danh sách: giữ các ô đang tick
   G.groups=r.groups;G.rule=r.cust_rule;G.max=r.max;G.sel=new Set([...keep].filter(id=>r.groups.some(g=>g.id===id)));
   $('#zsGpBox').innerHTML=`${r.error?`<p class="small" style="color:var(--bad-ink);margin:0 0 6px">Không lấy được danh sách nhóm từ máy Zalo: ${esc(r.error)}${r.groups.length?' — đang hiện các nhóm đã chọn trước đó.':''}</p>`:''}

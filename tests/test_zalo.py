@@ -1965,6 +1965,40 @@ def test_chon_nhom_nhom_chung_hai_sale_chi_tinh_cho_sale_duoc_chon(eng, client, 
     assert {c["id"]: c["role"] for c in d["convs"]} == {"ga": "cust", "gh": "cust"} and d["other"] == 0
 
 
+def test_chon_nhom_luu_o_luong_rieng_va_dem_nhom_co_tin(eng, client, clock, monkeypatch):
+    """Lưu chọn nhóm: ghi + tính lại chạy ở luồng riêng (không chặn vòng sự kiện của máy chủ trong lúc chờ lượt lấy số / tính lại); danh sách
+    quá dài dừng ở nhóm thứ MAX_PICK + 1. Tin nhắn: pick_seen = số nhóm đã chọn có trong danh sách máy Zalo (không đổi khi ẩn theo thẻ)."""
+    import asyncio
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    _pick_setup(eng)
+    G = {"thread": "group"}
+    eng.msg("k1", "acc-a", "gk", "contact", "2027-01-05T09:00", uid="kh-1", **G)
+    eng.msg("o1", "acc-a", "go", "contact", "2027-01-05T09:00", uid="kh-8", **G)
+    zalo.pull()
+    seen, real = [], zalo.refresh_local
+
+    def fake(now=None, wait=60):
+        try:
+            asyncio.get_running_loop()
+            seen.append("vòng sự kiện")
+        except RuntimeError:
+            seen.append("luồng riêng")
+        return real(now, wait)
+    monkeypatch.setattr(zalo, "refresh_local", fake)
+    ad = login(client, "admin", "admin-test")
+    r = ad.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "uid-gk"}, {"id": "uid-go"}, {"id": "uid-vang"}]})
+    assert r.status_code == 200 and r.json()["applied"] and seen == ["luồng riêng"]
+    monkeypatch.setattr(zalo, "MAX_PICK", 2)
+    r = ad.post("/api/zalo/group-pick", json={"account_id": "acc-a", "groups": [{"id": "x1"}, {"id": "x2"}, {"id": "x3"}, {"id": "mã lạ"}]})
+    assert r.status_code == 400 and "tối đa 2" in r.json()["detail"]
+    assert {x["group_id"] for x in db.rows("SELECT group_id FROM zl_group_pick")} == {"uid-gk", "uid-go", "uid-vang"}
+    for q in ("", f"&hide={LB_KH}"):                                                       # uid-vang: nick không có tin trong 90 ngày
+        d = ad.get(f"/api/zalo/convs?account=acc-a&kind=group{q}").json()
+        assert (d["pick"], d["pick_seen"]) == (3, 2), q
+    assert d["kinds"]["group"]["n"] == 1                                                    # ẩn thẻ nhóm khách: gk ẩn, vẫn 2 nhóm có tin
+    assert ad.get("/api/zalo/convs?account=acc-b&kind=group").json()["pick_seen"] == 0
+
+
 NODE = pytest.mark.skipif(not shutil.which("node"), reason="Máy chưa cài Node.js")
 
 
@@ -2024,6 +2058,8 @@ def test_giao_dien_chon_nhom():
               "nhóm đã chọn</b> cho nick này", "Nick Zalo › Chọn nhóm", "onclick=\"zsGp(${i})\"",
               # nhóm tính cho sale: nhóm đang tính cho sale khác hiện tên sale, chọn trùng thì cảnh báo, Chọn theo thẻ KHÁCH bỏ qua nhóm đó
               "đang tính cho ${esc(zsGpWho(o))}", "mỗi sale tính lượt riêng", "L=C.filter(g=>!g.others.length)", "c.role==='other'",
-              "tính cho ${esc(c.for||'sale khác')}", "kể cả nick này", "Chỉ nhóm đã tick"):
+              "tính cho ${esc(c.for||'sale khác')}", "kể cả nick này", "Chỉ nhóm đã tick",
+              # ↻ lấy lại danh sách lỗi: giữ danh sách + ô đang tick; dòng "N nhóm có tin" đếm trước khi ẩn theo thẻ
+              "if(refresh&&r.error&&G.groups.length){zsGpDraw();", "vẫn giữ danh sách và các ô đang tick", "r.pick_seen??"):
         assert s in code, s
     assert "S.d.me.mgr?'<a href=\"#\" onclick=\"zsGpGo();return false\">Nick Zalo › Chọn nhóm</a>'" in code   # chỉ quản lý thấy liên kết

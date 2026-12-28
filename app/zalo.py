@@ -42,6 +42,7 @@ nội dung tin; người được xem mở hội thoại thì CRM lấy nội du
 * Đăng bài → nhóm Zalo: bài đã duyệt có thêm nơi đăng "Nhóm Zalo" (nick + các nhóm), tới giờ CRM gọi POST /groups/post bằng khoá gửi;
   bản thử chặn; giới hạn số lượt / nick / ngày, số nhóm / lượt, khoảng cách giữa hai lượt. Không bao giờ đăng lên trang cá nhân.
 Khoá đọc / khoá gửi do quản trị dán (meta), không bao giờ trả ra giao diện."""
+import asyncio
 import json
 import logging
 import os
@@ -1962,7 +1963,8 @@ def convs(request: Request, user=Depends(current_user)):
     all; lab = tên thẻ chỉ xem (lặp lại được; thẻ nick không có thì bỏ qua), untagged=1 = cả hội thoại chưa gắn thẻ; hide = tên thẻ ẩn;
     q = tìm tên / SĐT (không dấu). Trả kèm số hội thoại + số có tin chưa đọc theo từng loại (sau khi ẩn thẻ) và theo từng thẻ (trong loại đang
     xem). fresh=1: hỏi lại máy Zalo (không thì dùng danh sách vừa lấy trong CONV_TTL giây). Nick có chọn nhóm (Nick Zalo › Chọn nhóm): chỉ
-    các nhóm đã chọn hiện ở Nhóm / Tất cả, với mọi người xem (pick = số nhóm đã chọn); nick chưa chọn: nhóm đã chọn cho nick khác hiện với
+    các nhóm đã chọn hiện ở Nhóm / Tất cả, với mọi người xem (pick = số nhóm đã chọn, pick_seen = số nhóm đã chọn có trong danh sách máy
+    Zalo trả về — có tin trong CONV_DAYS ngày, trước khi ẩn theo thẻ); nick chưa chọn: nhóm đã chọn cho nick khác hiện với
     role other + for = sale được tính (other = số nhóm như vậy trong loại đang xem)."""
     q = request.query_params
     aid = str(q.get("account") or "")
@@ -2046,6 +2048,7 @@ def convs(request: Request, user=Depends(current_user)):
                            name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE zl_convs.name END""",
                         (c["id"], aid, c["thread"], c["ext"], c["name"], c["phone"], c["last_at"]))
     return {"convs": [{k: v for k, v in c.items() if k != "ext"} for c in out], "total": len(L), "kind": kind, "kinds": kinds, "pick": len(P),
+            "pick_seen": sum(1 for c in items if c["thread"] == "group") if P else 0,     # nhóm đã chọn có tin trong CONV_DAYS ngày (trước khi ẩn thẻ)
             "other": sum(1 for c in pool if c["role"] == "other"),
             "labels": labels, "labels_ok": lb["ok"], "labels_at": lb["at"], "untagged": cnt([c for c in pool if not c["labels"]]),
             "active": {"show": [by_id[i]["name"] for i in sorted(sel, key=lambda i: by_id[i]["pos"])],
@@ -2348,10 +2351,14 @@ async def group_pick_save(request: Request, user=Depends(current_user)):
     cũ). Nhóm mới chọn: lượt lấy số kế tiếp đọc bù tin của nhóm từ đầu khoảng chưa chốt; nhóm bỏ chọn: thôi ghi nhận, lượt khách các ngày chưa
     chốt tính lại ngay (tháng đã chốt KPI giữ nguyên) — cho mọi nick (nick khác đang tính nhóm đó theo thẻ thì thôi tính). Trả kèm shared =
     số nhóm cũng đang chọn cho nick khác (mỗi nick tính lượt riêng), moved / moved_from = số nhóm nick khác đang tính theo thẻ nay chỉ tính
-    cho nick này + tên sale đó. Quyền như ghép nick (quản trị / quản lý dữ liệu)."""
+    cho nick này + tên sale đó. Quyền như ghép nick (quản trị / quản lý dữ liệu). Ghi + tính lại chạy ở luồng riêng (chờ lượt lấy số đang
+    chạy tới 20 giây, tính lại lượt khách): không chặn máy chủ của mọi người khác trong lúc đó."""
     _need_mgr(user)
     b = await request.json()
-    b = b if isinstance(b, dict) else {}
+    return await asyncio.to_thread(_group_pick_save, b if isinstance(b, dict) else {}, user)
+
+
+def _group_pick_save(b, user):
     aid = str(b.get("account_id") or "")
     if not ID_RE.match(aid) or not db.one("SELECT 1 FROM zl_accounts WHERE account_id=?", (aid,)):
         raise HTTPException(404, "Không thấy nick này")
@@ -2367,8 +2374,8 @@ async def group_pick_save(request: Request, user=Depends(current_user)):
         if raw is not None and not isinstance(raw, str):
             raise HTTPException(400, "Tên nhóm Zalo không hợp lệ")
         want.setdefault(str(gid), _gname(raw))
-    if len(want) > MAX_PICK:
-        raise HTTPException(400, f"Mỗi nick chọn tối đa {MAX_PICK} nhóm")
+        if len(want) > MAX_PICK:                                  # dừng ngay, không duyệt hết danh sách quá dài
+            raise HTTPException(400, f"Mỗi nick chọn tối đa {MAX_PICK} nhóm")
     acc, mine = _accounts(), picks_of(aid)
     tr = _trackers(_track(), acc, aid)
     shared = [g for g in want if "pick" in tr.get(g, {}).values()]      # cũng đang chọn cho nick khác: mỗi nick tính lượt riêng
