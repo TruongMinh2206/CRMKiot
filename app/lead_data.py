@@ -16,20 +16,25 @@ Xem (kiểm ở máy chủ): quyền data_assign, hoặc phạm vi "Tất cả" 
 Sửa: người nhập sửa / xoá data của mình khi chưa chia team / sale; data_assign sửa / xoá mọi data. Chia team: data_assign. Giao sale:
 data_assign (mọi team) hoặc trưởng nhóm (data của team mình, cho sale trong team). Cập nhật chăm sóc: sale được giao, trưởng nhóm của
 team đó, data_assign.
+Chống dò doanh số khách bất kỳ (nhập mã KH / SĐT + lùi ngày nhận): người không có data_assign chỉ ghi ngày nhận trong 31 ngày trước ngày
+nhập (BACK_DAYS); tên, sale phụ trách, từng hoá đơn của khách đã khớp chỉ hiện cho người xem được hồ sơ khách đó (_kv_see) — người khác chỉ
+thấy tình trạng + tổng giá trị. Thông báo chia / giao không ghi tên / SĐT khách (sự kiện tức thì tới mọi người có trang newdata).
 """
 import csv
 import hashlib
 import io
 import json
+import math
 import re
 import time
 import unicodedata
 from datetime import date, timedelta
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from . import config, db, live, reports, work
-from .main_auth import can, current_user
+from .main_auth import CUSTOMER_PAGES, can, current_user, is_admin, team_names
 
 router = APIRouter(prefix="/api/leaddata")
 
@@ -37,6 +42,12 @@ ST = {"open": "Chưa liên hệ", "care": "Đang chăm", "won": "Đã lấy hàn
 STAGE = {"chua-chia": "Chưa chia", "cho-giao": "Chờ giao sale", **ST}
 LATE_ASSIGN_H, LATE_OPEN_H = 4, 24      # chưa chia / chờ giao sale quá 4 giờ, sale chưa liên hệ quá 24 giờ → đỏ ở Việc cần làm
 DUP_DAYS, MAX_ROWS, LIST_LIM = 90, 2000, 200
+# Người không có quyền chia data chỉ nhập data có ngày nhận không sớm hơn ngày nhập vào CRM quá 31 ngày (data cũ hơn — vd chuyển sheet cũ —
+# do kế toán nhập): CRM tính đơn KiotViet từ ngày nhận, lùi ngày tuỳ ý thì dò được hoá đơn cũ của khách bất kỳ
+BACK_DAYS = 31
+SRC_COLS = 8                            # bảng theo team / sale: tối đa 8 cột nguồn (nhiều data nhất trước), còn lại gộp "Khác / thiếu nguồn"
+STD_STATUS = {"da lay hang": "won", "chua lay hang": "lost"}      # hai chữ chuẩn của cột TRẠNG THÁI trong sheet cũ (đã bỏ dấu)
+URL_RE = re.compile(r"https?://|www\.|\b[a-z0-9-]+\.(com|vn|me|net|org|ly|link)\b", re.I)
 SKIP_TEAMS = {"Kế toán", "Khác"}        # như todo.SKIP_TEAMS: không phải team sale
 SOURCES = ["Sếp", "Hotline", "Marketing", "HCNS", "Trợ lý"]        # gợi ý ô Nguồn nhận (cộng các nguồn đã dùng)
 DEPT_SOURCE = {"MKT": "Marketing", "HCNS": "HCNS", "BGD": "Sếp"}
@@ -112,8 +123,24 @@ def _txt(v, k):
     return s[:LIM.get(k, 200)]
 
 
+def _num(num):
+    """Chuỗi chỉ có chữ số / dấu chấm / dấu phẩy → số, None = không đọc chắc được. Dấu chia nhóm nghìn: 39.480.000 · 39,480,000; nhóm nghìn
+    kèm phần lẻ (định dạng Số của Google Sheets / Excel): 39.480.000,00 · 39,480,000.00; số thập phân kiểu Excel: 1234.5 · 3,5. Dấu lẻ trùng
+    dấu nhóm (39.480.000.00) hoặc nhóm lẫn dấu (39.480,000) → None để Xem trước báo, không tự bỏ dấu rồi nhân sai 100 lần."""
+    if re.fullmatch(r"\d+", num):
+        return float(num)
+    m = re.fullmatch(r"(\d{1,3}([.,])\d{3}(?:\2\d{3})*)(?:([.,])(\d{1,2}))?", num)
+    if m:
+        whole = re.sub(r"\D", "", m[1])
+        if not m[3]:
+            return float(whole)
+        return float(whole + "." + m[4]) if m[3] != m[2] else None
+    m = re.fullmatch(r"(\d+)[.,](\d{1,2})", num)
+    return float(m[1] + "." + m[2]) if m else None
+
+
 def _money(v):
-    """'39.480.000' / '39480000' / '3,5tr' / 3.5e6 → (số đồng hoặc None nếu trống / 0, đọc được?)."""
+    """'39.480.000' / '39.480.000,00' / '39480000' / '3,5tr' / 3.5e6 → (số đồng hoặc None nếu trống / 0, đọc được?)."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return (float(round(v)) if v > 0 else None), v >= 0
     s = _fold(v).replace(" ", "")
@@ -125,60 +152,77 @@ def _money(v):
     mul = {"ty": 1e9, "tr": 1e6, "trieu": 1e6, "k": 1e3, "nghin": 1e3}.get(m[2] or "", 1)
     num = m[1]
     try:
-        if mul > 1:
-            x = float(num.replace(",", "."))
-        elif re.fullmatch(r"\d+[.,]\d{1,2}", num):          # 1234.5 (số thập phân kiểu Excel)
-            x = float(num.replace(",", "."))
-        else:
-            x = float(re.sub(r"\D", "", num) or 0)           # 39.480.000 → 39480000
+        x = float(num.replace(",", ".")) if mul > 1 else _num(num)      # 3,5tr · 1.5tr
     except ValueError:
+        return None, False
+    if x is None:
         return None, False
     x = round(x * mul)
     return (float(x) if x > 0 else None), True
 
 
 def _day(s, today):
-    """Ngày nhập tự do → 'YYYY-MM-DD'; trống → ''; không đọc được → None. 'dd/mm' không có năm: năm nay (quá hôm nay hơn 1 tháng
-    thì năm trước — sheet cũ ghi '23/09' cho tháng 9 vừa qua)."""
+    """Ngày nhập tự do → 'YYYY-MM-DD'; trống → ''; không đọc được (hoặc năm ngoài 2000–2100) → None. 'dd/mm' không có năm: năm nay
+    (quá hôm nay hơn 1 tháng thì năm trước — sheet cũ ghi '23/09' cho tháng 9 vừa qua)."""
     s = str(s or "").strip()
     if not s:
         return ""
+    d = None
     try:
         m = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})", s)
+        n = re.match(r"^(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?(?:\s.*)?$", s)
         if m:
-            return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
-        m = re.match(r"^(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?(?:\s.*)?$", s)
-        if m:
-            if m[3]:
-                y = int(m[3])
-                return date(y + 2000 if y < 100 else y, int(m[2]), int(m[1])).isoformat()
-            d = date(today.year, int(m[2]), int(m[1]))
+            d = date(int(m[1]), int(m[2]), int(m[3]))
+        elif n and n[3]:
+            y = int(n[3])
+            d = date(y + 2000 if y < 100 else y, int(n[2]), int(n[1]))
+        elif n:
+            d = date(today.year, int(n[2]), int(n[1]))
             if d > today + timedelta(days=31):
                 d = date(today.year - 1, d.month, d.day)
-            return d.isoformat()
-        if re.fullmatch(r"\d{5}", s) and 30000 <= int(s) <= 70000:      # số ngày kiểu Excel
-            return (date(1899, 12, 30) + timedelta(days=int(s))).isoformat()
+        elif re.fullmatch(r"\d{5}", s) and 30000 <= int(s) <= 70000:      # số ngày kiểu Excel
+            d = date(1899, 12, 30) + timedelta(days=int(s))
     except ValueError:
-        pass
-    return None
+        return None
+    return d.isoformat() if d and 2000 <= d.year <= 2100 else None
+
+
+def _shift(d, n):
+    """'YYYY-MM-DD' ± n ngày (không tràn lịch)."""
+    try:
+        return (date.fromisoformat(d[:10]) + timedelta(days=n)).isoformat()
+    except (OverflowError, TypeError, ValueError):
+        return "0001-01-01" if n < 0 else "9999-12-31"
 
 
 def _dmy(d):
     return f"{d[8:10]}/{d[5:7]}/{d[:4]}" if d and len(d) >= 10 else ""
 
 
+def _status_key(s):
+    """Chữ trạng thái đã bỏ dấu, chữ thường, chỉ còn chữ / số cách nhau một dấu cách."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", _fold(s)).split())
+
+
 def _status(s, reason="", solution=""):
-    """Chữ trạng thái trong sheet → mã; trống mà đã ghi lý do / giải pháp = đang chăm; None = không hiểu."""
-    f = _fold(s)
-    if not f:
+    """Chữ trạng thái trong sheet → mã; trống mà đã ghi lý do / giải pháp = đang chăm; None = không hiểu. Câu phủ định xét trước ("chưa chốt",
+    "không chốt được", "chưa lấy", "mua bên khác" = chưa lấy hàng; "lấy mẫu" = đang chăm); chỉ nhận Đã lấy hàng khi ghi rõ đã lấy / mua hàng,
+    đã chốt (đơn), đã ra / lên đơn, hoặc bắt đầu bằng "chốt đơn" — chữ "chốt" đứng riêng không đủ (không đội số ra đơn khi chuyển sheet cũ)."""
+    if not _fold(s):
         return "care" if (reason or solution) else "open"
+    f = _status_key(s)
     if f in ST:
         return f
-    if re.search(r"\bda (lay|mua|chot)|da ra don|\bchot\b", f):
-        return "won"
-    if re.search(r"chua (lay|mua)|khong (lay|mua)|that bai|tu choi", f):
+    if f in STD_STATUS:
+        return STD_STATUS[f]
+    if (re.search(r"\b(chua|khong|ko|kg|k|chang|cha)( duoc)? (chot|lay|mua|ra don|len don|dat|order)\b", f)
+            or re.search(r"\b(o|ben|cho|noi) khac\b|\bben kia\b|that bai|tu choi|\bhuy\b|\bboom\b|\bbom hang\b", f)):
         return "lost"
-    if re.search(r"\bdang\b|cham|tu van|bao gia", f):
+    if re.search(r"\blay mau\b|\bmau thu\b|\bdung thu\b|\bxin mau\b", f):
+        return "care"
+    if re.search(r"\bda (lay|mua) hang\b|^(khach )?da (lay|mua)( roi)?$|\bda chot\b|\bda (ra|len) don\b|^chot don\b", f):
+        return "won"
+    if re.search(r"\bdang\b|cham|tu van|bao gia|\bhen\b|suy nghi|can nhac", f):
         return "care"
     if re.search(r"chua lien he|\bmoi\b", f):
         return "open"
@@ -411,6 +455,31 @@ def _kv_sales(cids):
     return out
 
 
+def _kv_see(c, cids):
+    """Khách KiotViet (id) người xem được thấy chi tiết — tên, sale phụ trách, từng hoá đơn — như hồ sơ khách /api/customers/{id}: người có
+    quyền chia data / phạm vi "Tất cả" có trang Khách tiềm năng thấy hết; người khác cần một trang về khách (CUSTOMER_PAGES) và khách thuộc
+    phạm vi sale của mình. Người không thấy chỉ biết tình trạng (đã lấy hàng) và tổng giá trị của data mình xem được — nhập mã KH / SĐT của
+    khách bất kỳ không đọc được hoá đơn, tên, sale phụ trách của khách đó."""
+    cids = {x for x in cids if x and x > 0}
+    if not cids or c["full"]:
+        return cids
+    u = c["user"]
+    if not (is_admin(u) or set(u.get("pages") or []) & set(CUSTOMER_PAGES)):
+        return set()
+    names = team_names(u)
+    if names is None:
+        return cids
+    sales = _kv_sales(cids)
+    return {x for x in cids if sales.get(x) in names}
+
+
+def _kv_line(k, sale=None):
+    """Câu "Đã là khách KiotViet…" (Xem trước / thêm data). sale None = người xem không được xem khách này (_kv_see): không ghi tên, sale."""
+    if sale is None:
+        return "Đã là khách KiotViet (khách ngoài phạm vi xem của bạn — kế toán chia cho sale phù hợp)"
+    return f"Đã là khách KiotViet: {k['code']} · {k['name']} · sale {sale}"
+
+
 def _rematch(rows):
     """Dòng chưa khớp khách KiotViet (customer_id trống) mà có mã KH / SĐT: khớp lại (khách mới tạo trên KiotViet sau khi nhận data)."""
     todo = [r for r in rows if r.get("customer_id") is None and ((r.get("code") or "").strip() or _phones(r.get("phone")))]
@@ -540,8 +609,15 @@ def _filt(rows, source="", team="", sale=""):
 
 
 def _hit(r, qf, qd):
-    if qd and len(qd) >= 3 and qd in re.sub(r"\D", "", r.get("phone") or ""):
-        return True
+    """Ô tìm: tên / mã / nguồn… (bỏ dấu) hoặc chữ số của SĐT. SĐT so như báo trùng / khớp KiotViet: gõ đủ số (0912…, +84 912…) thì so 9 số
+    cuối; gõ một đoạn thì bỏ số 0 / 84 đầu rồi tìm trong số đã lưu — data dán từ Excel mất số 0 đầu hoặc ghi +84 vẫn tìm ra."""
+    if qd and len(qd) >= 3:
+        ph = re.sub(r"\D", "", r.get("phone") or "")
+        if qd in ph or (len(qd) >= 9 and qd[-9:] in _phones(r.get("phone"))):
+            return True
+        q2 = re.sub(r"^(84|0)", "", qd)
+        if len(q2) >= 3 and q2 != qd and q2 in ph:
+            return True
     hay = _fold(" ".join(str(r.get(k) or "") for k in ("name", "code", "phone", "source", "src_from", "interest", "team", "sale", "fb", "zalo")))
     return bool(qf) and qf in hay
 
@@ -576,7 +652,7 @@ def _report(rows):
     cnt = {}
     for r in rows:
         cnt[src(r)] = cnt.get(src(r), 0) + 1
-    top = [k for k, _ in sorted(cnt.items(), key=lambda x: (-x[1], _fold(x[0]))) if k != NO_SRC][:4]
+    top = [k for k, _ in sorted(cnt.items(), key=lambda x: (-x[1], _fold(x[0]))) if k != NO_SRC][:SRC_COLS]   # mọi nguồn có data (≤ 8 cột)
 
     def grp(key, cols=False):
         g = {}
@@ -626,22 +702,28 @@ def _meta(c, rows):
             "sources": sources, "src_from": frm,
             "my_source": (last or {}).get("source") or DEPT_SOURCE.get((c["user"].get("dept") or "").upper(), ""),
             "f_teams": sorted({r["team"] for r in rows if r["team"]}, key=_fold), "f_sales": sorted({r["sale"] for r in rows if r["sale"]}, key=_fold),
-            "cols": [n for _, n in COLS], "stages": STAGE, "late": {"assign": LATE_ASSIGN_H, "open": LATE_OPEN_H}}
+            "cols": [n for _, n in COLS], "stages": STAGE, "late": {"assign": LATE_ASSIGN_H, "open": LATE_OPEN_H},
+            "back_days": 0 if c["assign"] else BACK_DAYS}           # ngày nhận sớm nhất = ngày nhập − back_days (0 = không giới hạn)
 
 
 LIST_KEYS = ("id", "code", "name", "phone", "fb", "source", "src_from", "interest", "received", "team", "sale", "status", "zalo",
              "created_name", "created", "stage", "res", "value", "auto", "late", "age_h", "first_d", "inv_n")
 
 
-def _slim(c, r, kv=None):
+def _slim(c, r, kv=None, see=()):
+    """Một dòng của danh sách. kv: khách KiotViet theo id; see: id khách người xem được thấy chi tiết (_kv_see) — khách khác chỉ còn tình
+    trạng + tổng giá trị (không mã / tên khách, ngày đơn đầu, số hoá đơn)."""
     out = {k: r.get(k) for k in LIST_KEYS}
     out["value"] = round(out["value"] or 0)
     out["reason"] = (r.get("reason") or "")[:200]
     out["solution"] = (r.get("solution") or "")[:200]
     out["can"] = _can(c, r)
-    if kv and (r.get("customer_id") or 0) > 0 and r["customer_id"] in kv:
-        e = kv[r["customer_id"]]
-        out["kv"] = [e["code"], e["name"]]
+    cid = r.get("customer_id") or 0
+    if cid > 0 and cid in see:
+        if kv and cid in kv:
+            out["kv"] = [kv[cid]["code"], kv[cid]["name"]]
+    else:
+        out["first_d"], out["inv_n"] = "", 0
     return out
 
 
@@ -663,8 +745,9 @@ def data_list(from_d: str = Query("", alias="from"), to_d: str = Query("", alias
     show = [r for r in hits if not state or r["stage"] == state or (state == "late" and r["late"])]
     lim = max(20, min(int(lim or LIST_LIM), 5000))
     kv = _kv_index()["id"]
+    see = _kv_see(c, [r.get("customer_id") for r in show[:lim]])
     meta = _meta(c, base)                       # danh sách team / sale của ô lọc: theo cả kỳ, không theo ô đang lọc
-    return {"rows": [_slim(c, r, kv) for r in show[:lim]], "n": len(show),
+    return {"rows": [_slim(c, r, kv, see) for r in show[:lim]], "n": len(show),
             "ids": [r["id"] for r in show if set(_can(c, r)) & {"t", "s"}] if meta["can"]["bulk"] else [],
             "counts": counts, "report": _report(rows), "meta": meta, "from": f, "to": t}
 
@@ -685,17 +768,21 @@ def data_one(lid: int, user=Depends(current_user)):
     out = {k: v for k, v in r.items() if not k.startswith("_") and k != "log"}
     out["value"], out["auto_value"] = round(r["value"]), round(r["auto_value"])
     out["can"] = _can(c, r)
-    out["inv"] = r["_inv"][-50:]
-    out["returned"] = round(r["_ret"])
     try:
         out["log"] = json.loads(r.get("log") or "[]")
     except ValueError:
         out["log"] = []
     cid = r.get("customer_id") or 0
-    if cid > 0:
+    see = cid in _kv_see(c, [cid])
+    # Khách người xem không được xem (khách của sale khác, người không có trang về khách…): chỉ tình trạng + tổng giá trị, không hoá đơn / tên
+    out["inv"], out["returned"] = (r["_inv"][-50:], round(r["_ret"])) if see else ([], 0)
+    if cid > 0 and see:
         e = _kv_index()["id"].get(cid)
         if e:
             out["kv"] = {"id": cid, "code": e["code"], "name": e["name"], "sale": _kv_sales([cid]).get(cid, ""), "active": bool(e["a"])}
+    elif cid > 0:
+        out["kv"] = {"hidden": True}
+        out["customer_id"], out["first_d"], out["inv_n"] = None, "", 0
     out["kv_off"] = r.get("customer_id") == 0
     out["meta"] = {"can": {"assign": c["assign"], "lead": c["lead_team"]}}
     return out
@@ -704,33 +791,53 @@ def data_one(lid: int, user=Depends(current_user)):
 # ---------------------------------------------------------------------------
 # Thêm / sửa / xoá
 # ---------------------------------------------------------------------------
-def _recent(today, skip_id=None):
-    """Data đã có trong 90 ngày (theo ngày nhận / ngày nhập): tra trùng SĐT, mã KH; dòng không có SĐT / mã thì theo tên + ngày nhận."""
-    since = (today - timedelta(days=DUP_DAYS)).isoformat()
-    p, cd, nm = {}, {}, {}
+def _near(a, b):
+    """Hai ngày nhận cách nhau không quá 90 ngày (cùng một lượt khách → trùng data)."""
+    try:
+        return abs((date.fromisoformat(a[:10]) - date.fromisoformat(b[:10])).days) <= DUP_DAYS
+    except (TypeError, ValueError):
+        return True
+
+
+def _dup_add(rec, r, code, phone, name, day):
+    """Thêm một dòng vào bảng tra trùng (SĐT · mã KH · tên + ngày nhận khi không có SĐT / mã)."""
+    r["_d"] = day
+    ps, k = _phones(phone), (code or "").strip().upper()
+    for x in ps:
+        rec["p"].setdefault(x, []).append(r)
+    if k:
+        rec["c"].setdefault(k, []).append(r)
+    if not ps and not k and (name or "").strip():
+        rec["n"].setdefault((_fold(name), day), []).append(r)
+
+
+def _recent(days, skip_id=None):
+    """Data đã có để tra trùng SĐT, mã KH (dòng không có SĐT / mã thì theo tên + ngày nhận): các dòng có ngày nhận cách ngày nhận của dòng mới
+    (days: các ngày nhận cần so) không quá 90 ngày. So theo ngày nhận của chính dòng mới, không theo hôm nay — dán lại dữ liệu cũ của sheet
+    (ngày nhận đã quá 90 ngày) vẫn bị báo trùng, không nhập đôi."""
+    rec = {"p": {}, "c": {}, "n": {}}
+    days = sorted(d for d in days if d)
+    if not days:
+        return rec
     for r in db.rows("""SELECT id, code, name, phone, received, created, team, sale FROM lead_data
-                        WHERE COALESCE(NULLIF(received,''), substr(created,1,10)) >= ? ORDER BY id""", (since,)):
-        if r["id"] == skip_id:
-            continue
-        for x in _phones(r["phone"]):
-            p.setdefault(x, r)
-        k = (r["code"] or "").strip().upper()
-        if k:
-            cd.setdefault(k, r)
-        if not _phones(r["phone"]) and not k and (r["name"] or "").strip():
-            nm.setdefault((_fold(r["name"]), _start(r)), r)
-    return {"p": p, "c": cd, "n": nm}
+                        WHERE COALESCE(NULLIF(received,''), substr(created,1,10)) BETWEEN ? AND ? ORDER BY id""",
+                     (_shift(days[0], -DUP_DAYS), _shift(days[-1], DUP_DAYS))):
+        if r["id"] != skip_id:
+            _dup_add(rec, r, r["code"], r["phone"], r["name"], _start(r))
+    return rec
 
 
 def _dup_of(rec, code, phone, name, day):
     for x in _phones(phone):
-        if x in rec["p"]:
-            return rec["p"][x]
+        for r in rec["p"].get(x, ()):
+            if _near(r["_d"], day):
+                return r
     k = (code or "").strip().upper()
-    if k and k in rec["c"]:
-        return rec["c"][k]
+    for r in rec["c"].get(k, ()) if k else ():
+        if _near(r["_d"], day):
+            return r
     if not _phones(phone) and not k and name:
-        return rec["n"].get((_fold(name), day))
+        return next(iter(rec["n"].get((_fold(name), day), ())), None)
     return None
 
 
@@ -739,12 +846,32 @@ def _dup_text(d):
     return f"Trùng data đã có: {d.get('name') or d.get('phone') or ''} · nhận {_dmy(_start(d))} · {who}"
 
 
-def _clean(b, today):
+def _back_lo(c, today, old=None):
+    """Ngày nhận sớm nhất người này được ghi ('' = không giới hạn — người có quyền chia data, vd kế toán chuyển dữ liệu cũ của sheet). Người
+    khác: ngày nhập vào CRM (hôm nay; data đang sửa thì ngày đã nhập) lùi 31 ngày — xem BACK_DAYS."""
+    if c["assign"]:
+        return ""
+    try:
+        base = date.fromisoformat((old.get("created") or "")[:10]) if old else today
+    except ValueError:
+        base = today
+    return _shift(base.isoformat(), -BACK_DAYS)
+
+
+def _back_text(lo):
+    return (f"Ngày nhận sớm nhất ghi được là {_dmy(lo)} ({BACK_DAYS} ngày trước ngày nhập) — data nhận trước đó nhờ kế toán "
+            "(người có quyền chia data) nhập")
+
+
+def _clean(b, today, c, old=None):
     f = {k: _txt(b.get(k), k) for k in ("code", "name", "phone", "fb", "source", "src_from", "interest", "note")}
     day = _day(b.get("received"), today)
     if day is None:
         raise HTTPException(400, "Ngày nhận khách chưa đúng (ngày / tháng / năm)")
     f["received"] = day or today.isoformat()
+    lo = _back_lo(c, today, old)
+    if lo and f["received"] < lo and not (old and f["received"] == (old.get("received") or "")):
+        raise HTTPException(400, _back_text(lo))
     return f
 
 
@@ -752,12 +879,19 @@ def _leader_users(P, team):
     return [x["username"] for x in P["leads"].get(team, [])]
 
 
+def _link(f, **kw):
+    """Link mở tab Data khách mới đúng bộ lọc (ndGo ở giao diện): f = tình trạng, s = sale, t = team."""
+    return f"#newdata?f={f}" + "".join(f"&{k}={quote(v, safe='')}" for k, v in kw.items() if v)
+
+
 def _tell(c, msgs):
-    """Gửi thông báo trong CRM (chuông + thông báo đẩy) — gọi SAU khi giao dịch ghi đã xong (notify ghi bảng thông báo bằng kết nối khác)."""
-    for text, to in msgs:
+    """Gửi thông báo trong CRM (chuông + thông báo đẩy) — gọi SAU khi giao dịch ghi đã xong (notify ghi bảng thông báo bằng kết nối khác).
+    msgs: (chữ, người nhận, link). Chữ không có tên / SĐT khách: sự kiện cập nhật tức thì tới mọi người có trang Data khách mới (live._visible),
+    người nhận bấm link để xem chi tiết."""
+    for text, to, link in msgs:
         to = sorted(set(to) - {c["username"], ""})
         if to and text:
-            live.emit("newdata", c["username"], c["name"], text, notify=to)
+            live.emit("newdata", c["username"], c["name"], text, notify=to, data={"link": link})
 
 
 def _assign(con, c, rows, team=None, sale=None):
@@ -794,29 +928,37 @@ def _assign(con, c, rows, team=None, sale=None):
         r.update(upd)
         done.append(r)
     msgs = []
-    one = (done[0].get("name") or done[0].get("phone") or "") if len(done) == 1 else ""
     if done and team:
-        msgs.append((f"{c['name']} chia {len(done)} data khách mới cho team {team}" + (f": {one}" if one else "") + " — giao cho sale trong team",
-                     _leader_users(P, team)))
+        msgs.append(_msg_team(c, team, len(done)))
     elif done and sale:
-        msgs.append((f"{c['name']} giao {len(done)} data khách mới cho bạn" + (f": {one}" if one else "") + " — liên hệ khách trong 24 giờ",
-                     P["users"].get(sale, [])))
+        msgs.append(_msg_sale(c, sale, len(done)))
     return len(done), msgs
+
+
+def _msg_team(c, team, n):
+    """Thông báo cho trưởng nhóm của team: số data + team, không tên / SĐT khách (xem _tell); link mở data chờ giao sale của team."""
+    return (f"{c['name']} chia {n} data khách mới cho team {team} — giao cho sale trong team", _leader_users(c["P"], team),
+            _link("cho-giao", t=team))
+
+
+def _msg_sale(c, sale, n):
+    return (f"{c['name']} giao {n} data khách mới cho bạn — liên hệ khách trong 24 giờ", c["P"]["users"].get(sale, []), _link("open", s=sale))
 
 
 @router.post("")
 async def data_save(request: Request, user=Depends(current_user)):
-    """Thêm một data (form) hoặc sửa thông tin gốc ({id, …}). Trùng SĐT / mã KH với data 90 ngày gần đây thì hỏi lại (force=true để vẫn lưu)."""
+    """Thêm một data (form) hoặc sửa thông tin gốc ({id, …}). Trùng SĐT / mã KH với data nhận cách ≤ 90 ngày thì hỏi lại (force=true để vẫn
+    lưu). Người không có quyền chia data: ngày nhận không sớm hơn ngày nhập quá 31 ngày (_back_lo)."""
     b = await _body(request)
     c = _ctx(user)
     today = work.now().date()
-    f = _clean(b, today)
-    if not f["name"] and not f["phone"]:
-        raise HTTPException(400, "Nhập tên hoặc SĐT khách")
     lid = _ids(b.get("id"))
     old = _get(lid[0], c) if lid else None
     if old and "e" not in _can(c, old):
         raise HTTPException(403, "Data đã chia cho team / sale — chỉ kế toán (quyền chia data) sửa được thông tin")
+    f = _clean(b, today, c, old)
+    if not f["name"] and not f["phone"]:
+        raise HTTPException(400, "Nhập tên hoặc SĐT khách")
     team, sale = _txt(b.get("team"), "team"), _txt(b.get("sale"), "sale")
     if not old and (team or sale) and not c["assign"]:
         raise HTTPException(403, "Chỉ kế toán (quyền chia data) chia data cho team / sale")
@@ -826,7 +968,7 @@ async def data_save(request: Request, user=Depends(current_user)):
     if sale and sale not in P["sales"]:
         raise HTTPException(400, "Không có sale này trong CRM")
     if not b.get("force"):
-        d = _dup_of(_recent(today, old["id"] if old else None), f["code"], f["phone"], f["name"], f["received"])
+        d = _dup_of(_recent([f["received"]], old["id"] if old else None), f["code"], f["phone"], f["name"], f["received"])
         if d and not (old and d["id"] == old["id"]):
             return {"ok": False, "dup": True, "message": _dup_text(d)}
     kv = _kv_find(_kv_index(), f["code"], f["phone"])
@@ -849,13 +991,15 @@ async def data_save(request: Request, user=Depends(current_user)):
                                c["username"])).lastrowid
             if team or sale:
                 r = _norm(dict(con.execute("SELECT * FROM lead_data WHERE id=?", (rid,)).fetchone()))
-                for kw in ({"team": team}, {"sale": sale}):
-                    if next(iter(kw.values())):
-                        msgs += _assign(con, c, [r], **kw)[1]
+                if team:
+                    m = _assign(con, c, [r], team=team)[1]
+                    msgs += [] if sale else m          # đã chọn cả sale: chỉ báo sale nhận (như dán Excel), không nhắc trưởng nhóm giao sale
+                if sale:
+                    msgs += _assign(con, c, [r], sale=sale)[1]
     _tell(c, msgs)
     info = ""
     if kv:
-        info = f"Đã là khách KiotViet: {kv['code']} · {kv['name']} (sale {_kv_sales([kv['id']]).get(kv['id'], '')})"
+        info = _kv_line(kv, _kv_sales([kv["id"]]).get(kv["id"], "") if kv["id"] in _kv_see(c, [kv["id"]]) else None)
     return {"ok": True, "id": rid, "info": info}
 
 
@@ -999,24 +1143,75 @@ def _keys(cells):
     return out
 
 
-def _layout(grid):
-    """(có dòng tiêu đề?, khoá từng cột, các dòng dữ liệu). Tìm dòng tiêu đề trong 3 dòng đầu (bỏ dòng tên báo cáo phía trên);
-    không có thì đọc theo thứ tự cột của sheet — cột đầu không phải số thứ tự thì hiểu là dán từ cột Mã KH."""
+def _col_fit(ks, below, key, test):
+    """Cột dòng tiêu đề gọi là `key` có đúng kiểu dữ liệu ở các dòng dưới (xét 20 dòng)? True: có; False: không có, mà kiểu dữ liệu đó nằm ở
+    cột khác (dòng "tiêu đề" là dòng dữ liệu đọc nhầm); None: không xét được (không có cột này / các dòng dưới không có dữ liệu kiểu đó)."""
+    if key not in ks:
+        return None
+    j, hit, other = ks.index(key), False, False
+    for r in below[:20]:
+        for i, x in enumerate(r):
+            if x.strip() and test(x):
+                hit, other = hit or i == j, other or i != j
+    return True if hit else (False if other else None)
+
+
+def _head_keys(cells, below, today):
+    """Khoá từng cột nếu dòng này là dòng tiêu đề, không thì None. Ô dữ liệu thường cũng chứa chữ của tên cột ("SĐT CÔNG TY" ở cột Từ page,
+    lý do "hẹn ngày khác", link facebook…) nên chỉ nhận là tiêu đề khi: dòng không có dữ liệu (không ô nào có SĐT, đọc được thành ngày hay là
+    link), có cột tên / SĐT / mã KH, ít nhất 2 ô khớp tên cột, cột "SĐT" (không có thì cột "ngày nhận") của các dòng dưới đúng là SĐT (ngày)
+    nếu xét được, và 60% số ô có chữ khớp tên cột — hoặc các dòng dưới khớp đúng cột SĐT / ngày nhận (tiêu đề có nhiều cột lạ)."""
+    vals = [x for x in cells if x.strip()]
+    if len(vals) < 2 or any(_phones(x) or URL_RE.search(x) or _day(x, today) for x in vals):
+        return None
+    ks = _keys(cells)
+    hit = sum(1 for x, k in zip(cells, ks) if k and x.strip())
+    if not {k for k in ks if k} & {"name", "phone", "code"} or hit < 2:
+        return None
+    fit = _col_fit(ks, below, "phone", lambda x: bool(_phones(x)))
+    if fit is None:
+        fit = _col_fit(ks, below, "received", lambda x: bool(_day(x, today)))
+    if fit is False:
+        return None
+    return ks if fit or hit >= math.ceil(len(vals) * 0.6) else None
+
+
+def _layout(grid, today):
+    """(có dòng tiêu đề?, khoá từng cột, các dòng dữ liệu, các dòng bỏ phía trên tiêu đề). Tìm dòng tiêu đề trong 3 dòng đầu (bỏ dòng tên báo
+    cáo phía trên); không có thì đọc theo thứ tự cột của sheet — cột đầu không phải số thứ tự thì hiểu là dán từ cột Mã KH."""
     for i, cells in enumerate(grid[:3]):
-        ks = _keys(cells)
-        got = {k for k in ks if k}
-        if got & {"name", "phone", "code"} and (len(got) >= 3 or (len(got) == 2 and not any(_phones(x) for x in cells))):
-            return True, ks, grid[i + 1:]                    # 2 cột (vd "Tên khách · SĐT") cũng là tiêu đề nếu dòng không có SĐT nào
+        ks = _head_keys(cells, grid[i + 1:], today)
+        if ks:
+            return True, ks, grid[i + 1:], grid[:i]
     keys = [k for k, _ in COLS]
     if grid and not all(re.fullmatch(r"\d{0,5}", (r[0] if r else "").strip()) for r in grid):
         keys = keys[1:]
-    return False, keys, grid
+    return False, keys, grid, []
+
+
+def _days(rows, today):
+    """Ngày nhận từng dòng của bảng dán + câu báo: trống / không đọc được thì lấy ngày của dòng trên (không có thì hôm nay)."""
+    out, last = [], ""
+    for d in rows:
+        day, note = _day(d["received"], today), ""
+        if day is None:
+            fb = last or today.isoformat()
+            day, note = fb, f"Ngày nhận “{d['received']}” không đọc được — lấy {_dmy(fb)}"
+        elif not day:
+            day = last or today.isoformat()
+            note = f"Không ghi ngày nhận — lấy {'ngày của dòng trên' if last else 'hôm nay'} {_dmy(day)}"
+        else:
+            last = day
+            if day > today.isoformat():
+                note = "Ngày nhận sau hôm nay"
+        out.append((day, note))
+    return out
 
 
 def _read(text, c):
     """Đọc + kiểm từng dòng của bảng dán. Dùng chung cho Xem trước và Lưu."""
     today = work.now().date()
-    head, keys, data = _layout(_grid(text))
+    head, keys, data, top = _layout(_grid(text), today)
     idx = {k: i for i, k in enumerate(keys) if k}
     rows = []
     for cells in data:
@@ -1031,9 +1226,11 @@ def _read(text, c):
     P = c["P"]
     tm, sm = _matcher(P) if assign else (None, None)
     ignored = [] if assign else [COL_NAME[k] for k in ASSIGN_COLS + CARE_COLS if k in idx and any(r[k] for r in rows)]
-    ix, rec = _kv_index(), _recent(today)
+    days = _days(rows, today)
+    lo = _back_lo(c, today)
+    ix, rec = _kv_index(), _recent([x for x, _ in days])
     seen = {"p": {}, "c": {}, "n": {}}
-    out, last = [], ""
+    out = []
     for i, d in enumerate(rows):
         warn, err = [], ""
 
@@ -1045,18 +1242,12 @@ def _read(text, c):
             w("cols", "Ô SĐT có chữ — kiểm tra thứ tự cột (nên chép cả dòng tiêu đề)")
         if d["name"] and re.fullmatch(r"[\d\s.+()\-]{9,}", d["name"]):
             w("cols", "Ô tên giống SĐT — kiểm tra thứ tự cột (nên chép cả dòng tiêu đề)")
-        day = _day(d["received"], today)
-        if day is None:
-            fb = last or today.isoformat()
-            w("date", f"Ngày nhận “{d['received']}” không đọc được — lấy {_dmy(fb)}")
-            day = fb
-        elif not day:
-            day = last or today.isoformat()
-            w("date", f"Không ghi ngày nhận — lấy {'ngày của dòng trên' if last else 'hôm nay'} {_dmy(day)}")
-        else:
-            last = day
-            if day > today.isoformat():
-                w("date", "Ngày nhận sau hôm nay")
+        day, note = days[i]
+        if note:
+            w("date", note)
+        if lo and day < lo:
+            err = err or (f"Ngày nhận {_dmy(day)} sớm hơn {_dmy(lo)} ({BACK_DAYS} ngày trước hôm nay) — data nhận trước đó nhờ kế toán "
+                          "(người có quyền chia data) dán")
         team = sale = ""
         extra = []
         status, value = "open", None
@@ -1079,9 +1270,12 @@ def _read(text, c):
                     w("team", f"{sale} đang ở team {st} (Xếp team) — CRM ghi team {st}")
                 team = st
             status = _status(d["status"], d["reason"], d["solution"])
+            sk = _status_key(d["status"])
             if status is None:
                 w("status", f"Trạng thái “{d['status']}” không rõ — để Chưa liên hệ")
                 status = "open"
+            elif sk and sk not in STD_STATUS and sk not in ST:        # khác hai chữ chuẩn của sheet: ghi rõ CRM hiểu thành gì
+                w("status", f"Trạng thái “{d['status']}” → CRM hiểu là {ST[status]}")
             value, ok = _money(d["value"])
             if not ok:
                 w("value", f"Giá trị “{d['value']}” không đọc được — bỏ trống")
@@ -1091,13 +1285,8 @@ def _read(text, c):
         twin = _dup_of(seen, d["code"], d["phone"], d["name"], day)
         if twin is not None:
             w("dup_paste", f"Trùng dòng {twin['i'] + 1} trong bảng dán")
-        me = {"i": i, "name": d["name"], "phone": d["phone"], "received": day, "sale": sale, "team": team}
-        for x in _phones(d["phone"]):
-            seen["p"].setdefault(x, me)
-        if d["code"]:
-            seen["c"].setdefault(d["code"].strip().upper(), me)
-        if not _phones(d["phone"]) and not d["code"] and d["name"]:
-            seen["n"].setdefault((_fold(d["name"]), day), me)
+        _dup_add(seen, {"i": i, "name": d["name"], "phone": d["phone"], "received": day, "sale": sale, "team": team},
+                 d["code"], d["phone"], d["name"], day)
         k = _kv_find(ix, d["code"], d["phone"])
         if d["code"] and not (k and k["code"].strip().upper() == d["code"].strip().upper()):
             w("code", f"Mã KH {d['code']} chưa có trên KiotViet")
@@ -1107,12 +1296,14 @@ def _read(text, c):
                     "received": day, "team": team, "sale": sale, "by": d["by"] if assign else "", "status": status,
                     "status_label": ST[status], "value": value, "reason": d["reason"] if assign else "", "solution": d["solution"] if assign else "",
                     "zalo": d["zalo"], "note": note[:LIM["note"]], "_cid": k["id"] if k else None, "_kv": k})
-    sales = _kv_sales([x["_cid"] for x in out if x["_cid"]])
+    cids = [x["_cid"] for x in out if x["_cid"]]
+    sales, see = _kv_sales(cids), _kv_see(c, cids)
     for x in out:
         k = x["_kv"]
         if k:
-            x["warn"].append({"k": "kiot", "t": f"Đã là khách KiotViet: {k['code']} · {k['name']} · sale {sales.get(k['id'], '')}"})
-    return {"head": head, "cols": [COL_NAME.get(k, "") if k else "" for k in keys], "ignored": ignored, "rows": out, "assign": assign}
+            x["warn"].append({"k": "kiot", "t": _kv_line(k, sales.get(k["id"], "") if k["id"] in see else None)})
+    return {"head": head, "cols": [COL_NAME.get(k, "") if k else "" for k in keys], "ignored": ignored, "rows": out, "assign": assign,
+            "top": [" · ".join(x for x in r if x)[:160] for r in top]}       # dòng phía trên dòng tiêu đề (tên báo cáo…) — không đọc
 
 
 def _pub(res):
@@ -1161,11 +1352,10 @@ async def data_import(request: Request, user=Depends(current_user)):
                          now, c["username"], c["name"], now, c["username"]))
             made += 1
             if x["received"] >= fresh and (x["team"] or x["sale"]):
-                to = tuple(c["P"]["users"].get(x["sale"], [])) if x["sale"] else tuple(_leader_users(c["P"], x["team"]))
-                tell.setdefault((x["sale"] and "s:" + x["sale"]) or "t:" + x["team"], [to, 0])[1] += 1
+                k = ("s", x["sale"]) if x["sale"] else ("t", x["team"])
+                tell[k] = tell.get(k, 0) + 1
     _DONE[key] = t0
-    _tell(c, [((f"{c['name']} giao {n} data khách mới cho bạn — liên hệ khách trong 24 giờ" if k[:2] == "s:"
-                else f"{c['name']} chia {n} data khách mới cho team {k[2:]} — giao cho sale trong team"), to) for k, (to, n) in tell.items()])
+    _tell(c, [_msg_sale(c, v, n) if k == "s" else _msg_team(c, v, n) for (k, v), n in tell.items()])
     return {"ok": True, "created": made, "skipped": len(res["rows"]) - made}
 
 
@@ -1200,7 +1390,7 @@ def inbox_box(user):
         L = [r for r in rows if r["stage"] == "open" and r["sale"] == c["me"]]
         if L:
             L.sort(key=lambda r: (not r["late"], r.get("sale_at") or r.get("created") or ""))
-            box.update(mine_open=len(L), mine_late=sum(1 for r in L if r["late"]),
+            box.update(mine_open=len(L), mine_late=sum(1 for r in L if r["late"]), mine_sale=c["me"],     # link lọc đúng sale (trưởng nhóm cũng là sale)
                        mine_rows=[{"id": r["id"], "name": r["name"], "phone": r["phone"], "source": r.get("source") or "",
                                    "interest": r.get("interest") or "", "received": r.get("received") or "", "late": r["late"]} for r in L[:5]])
     return box

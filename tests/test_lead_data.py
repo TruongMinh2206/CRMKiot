@@ -105,7 +105,7 @@ def test_quyen_nhap_xem_chia_giao(client):
     r = client.post(f"{D}/assign", json={"ids": [mine, other], "team": "An"})
     assert r.status_code == 200 and r.json()["n"] == 2
     n = _notif("lead.an")
-    assert len(n) == 1 and "Kế toán A chia 2 data khách mới cho team An" in n[0]["text"] and n[0]["link"] == "#newdata"
+    assert len(n) == 1 and "Kế toán A chia 2 data khách mới cho team An" in n[0]["text"] and n[0]["link"] == "#newdata?f=cho-giao&t=An"
     assert _notif("lead.dung") == [] and _notif("sale.binh") == []
     assert client.post(f"{D}/assign", json={"ids": [mine], "team": "Không có"}).status_code == 400
     # trưởng nhóm team khác không thấy; trưởng nhóm của team giao cho sale trong team mình
@@ -117,7 +117,8 @@ def test_quyen_nhap_xem_chia_giao(client):
     assert client.post(f"{D}/assign", json={"ids": [mine], "sale": "Sale Em"}).status_code == 403   # sale team khác
     r = client.post(f"{D}/assign", json={"ids": [mine], "sale": "Sale Bình"})
     assert r.status_code == 200 and r.json()["n"] == 1
-    assert "giao 1 data khách mới cho bạn: Khách Một" in _notif("sale.binh")[0]["text"]
+    n = _notif("sale.binh")[0]                                               # không tên / SĐT khách (sự kiện tới mọi người có trang)
+    assert n["text"] == "lead.an giao 1 data khách mới cho bạn — liên hệ khách trong 24 giờ" and n["link"] == "#newdata?f=open&s=Sale%20B%C3%ACnh"
     d = _one(client, mine)
     assert (d["team"], d["sale"], d["sale_by"], d["stage"]) == ("An", "Sale Bình", "lead.an", "open")     # tên hiển thị người giao
     assert [x["t"] for x in d["log"]][-2:] == ["Chia cho team An", "Giao cho sale Sale Bình"]
@@ -157,16 +158,96 @@ def test_them_data_bao_trung_va_khop_kiotviet(client):
     _cust(1, "KH0001", "Spa Hoa", "0901.234.567", sale="Sale Em")
     c = login(client, "mkt.a")
     first = _add(c, name="Spa Hoa", phone="+84 901 234 567", received="2026-12-01")
-    assert _one(c, first)["customer_id"] == 1                                # khớp 9 số cuối SĐT
+    assert db.one("SELECT customer_id FROM lead_data WHERE id=?", (first,))["customer_id"] == 1     # khớp 9 số cuối SĐT
+    assert _one(c, first)["kv"] == {"hidden": True}                          # MKT không có trang về khách: không thấy tên / sale của khách
     r = c.post(D, json={"name": "Spa Hoa lần 2", "phone": "0901234567"}).json()
     assert r["ok"] is False and r["dup"] and "Trùng data đã có: Spa Hoa · nhận 01/12/2026" in r["message"]
     r = c.post(D, json={"name": "Spa Hoa lần 2", "phone": "0901234567", "force": True}).json()
-    assert r["ok"] and "Đã là khách KiotViet: KH0001 · Spa Hoa (sale Sale Em)" in r["info"]
+    assert r["ok"] and r["info"].startswith("Đã là khách KiotViet (khách ngoài phạm vi") and "Sale Em" not in r["info"]
+    r = login(client, "kt.a").post(D, json={"name": "Spa Hoa lần 3", "phone": "0901234567", "force": True}).json()
+    assert r["info"] == "Đã là khách KiotViet: KH0001 · Spa Hoa · sale Sale Em"
+    c = login(client, "mkt.a")
     assert c.post(D, json={"name": "", "phone": ""}).status_code == 400
     assert c.post(D, json={"name": "Ngày sai", "received": "35/13/2026"}).status_code == 400
     assert _one(c, _add(c, name="Mặc định hôm nay"))["received"] == "2026-12-11"
     m = _list(c)["meta"]
     assert m["my_source"] == "Marketing" and "Hotline" in m["sources"] and m["cols"][2] == "TÊN KHÁCH HÀNG"      # nguồn mặc định theo phòng
+    assert m["back_days"] == 31 and _list(login(client, "kt.a"))["meta"]["back_days"] == 0
+
+
+def test_lui_ngay_nhan_khong_doc_duoc_hoa_don_khach_khac(client):
+    """Nhập mã KH / SĐT của khách bất kỳ + lùi ngày nhận không đọc được hoá đơn, doanh số của khách đó: người không có quyền chia data chỉ
+    ghi ngày nhận trong 31 ngày (thêm / sửa / dán); khách ngoài phạm vi xem chỉ còn tình trạng + tổng giá trị (không hoá đơn, tên, sale)."""
+    _seed()
+    _cust(50, "KH0050", "Khách Lớn Của Sale Em", "0987 000 111", sale="Sale Em")
+    for iid, day, v in ((501, "2024-03-01", 12_000_000), (502, "2025-07-01", 30_000_000), (503, "2026-11-01", 8_000_000),
+                        (504, "2026-11-20", 5_000_000)):
+        _inv(iid, 50, day, v)
+    m = login(client, "mkt.a")                                               # không có trang về khách
+    assert m.get("/api/customers/50").status_code == 403
+    r = m.post(D, json={"name": "x", "code": "KH0050", "received": "2000-01-01", "force": True})
+    assert r.status_code == 400 and "10/11/2026" in r.json()["detail"]       # 11/12/2026 − 31 ngày
+    lid = _add(m, name="x", code="KH0050", received="2026-11-10")           # sớm nhất ghi được: chỉ thấy đơn từ ngày đó
+    d = _one(m, lid)
+    assert (d["stage"], d["value"], d["inv"], d["returned"], d["kv"], d["customer_id"], d["first_d"], d["inv_n"]) == \
+        ("won", 5_000_000, [], 0, {"hidden": True}, None, "", 0)
+    L = _list(m)
+    assert "Khách Lớn" not in json.dumps(L, ensure_ascii=False) and "Sale Em" not in json.dumps(d, ensure_ascii=False)
+    assert {k: L["rows"][0].get(k) for k in ("value", "auto", "first_d", "inv_n", "kv")} == \
+        {"value": 5_000_000, "auto": True, "first_d": "", "inv_n": 0, "kv": None}
+    # sửa data của mình: lùi ngày không được; giữ ngày cũ thì sửa được
+    assert m.post(D, json={"id": lid, "name": "x", "code": "KH0050", "received": "2026-01-01", "force": True}).status_code == 400
+    assert m.post(D, json={"id": lid, "name": "x (sửa)", "code": "KH0050", "received": "2026-11-10", "force": True}).status_code == 200
+    # dán: dòng nhận quá 31 ngày là lỗi (không lưu); khách KiotViet chỉ báo "đã là khách", không tên / sale
+    text = "TÊN KHÁCH HÀNG\tSĐT\tNGÀY NHẬN KHÁCH\nCũ\t0987 000 111\t01/01/2025\nMới\t0987 000 111\t05/12/2026"
+    p = m.post(f"{D}/preview", json={"text": text}).json()
+    assert p["head"] and "sớm hơn 10/11/2026" in p["rows"][0]["err"] and not p["rows"][0]["pick"] and p["rows"][1]["pick"]
+    kiot = [w["t"] for w in p["rows"][1]["warn"] if w["k"] == "kiot"]
+    assert kiot[0].startswith("Đã là khách KiotViet (khách ngoài phạm vi") and "Khách Lớn" not in json.dumps(p, ensure_ascii=False)
+    assert m.post(f"{D}/import", json={"text": text, "skip": []}).json()["created"] == 1
+    # sale (phạm vi "của mình"): không tìm được khách của sale khác; nhập SĐT của khách đó cũng không thấy hoá đơn / tên
+    s = login(client, "sale.binh")
+    assert s.get("/api/customers/search", params={"q": "KH0050"}).json() == [] and s.get("/api/customers/50").status_code == 403
+    assert s.post(D, json={"name": "y", "phone": "0987000111", "received": "2000-01-01", "force": True}).status_code == 400
+    d = _one(s, _add(s, name="y", phone="0987000111", received="2026-11-12"))
+    assert (d["inv"], d["kv"]) == ([], {"hidden": True})
+    # sale phụ trách khách thấy tên + hoá đơn; kế toán (quyền chia data) ghi được ngày nhận cũ (chuyển sheet cũ), thấy đủ
+    e = login(client, "sale.em")
+    d = _one(e, _add(e, name="z", phone="0987000111", received="2026-11-15"))
+    assert d["kv"]["name"] == "Khách Lớn Của Sale Em" and [x["code"] for x in d["inv"]] == ["HD0504"]
+    k = login(client, "kt.a")
+    d = _one(k, _add(k, name="Chuyển sheet cũ", code="KH0050", received="2024-01-01"))
+    assert [x["code"] for x in d["inv"]] == ["HD0501", "HD0502", "HD0503"] and d["kv"]["sale"] == "Sale Em" and d["value"] == 50_000_000
+
+
+def test_thong_bao_chia_giao_khong_ten_khach_mo_dung_bo_loc(client):
+    """Chữ thông báo chia / giao không có tên / SĐT khách (sự kiện tức thì tới mọi người có trang Data khách mới); link mở đúng bộ lọc;
+    thêm data chọn cả team lẫn sale chỉ báo sale nhận (không nhắc trưởng nhóm giao sale, trưởng nhóm là sale đó không bị báo 2 lần)."""
+    _seed()
+    k = login(client, "kt.a")
+    lid = _add(k, name="Khách Bí Mật", phone="0912 888 777")
+    seq0 = client.get("/api/live/poll").json()["seq"]
+    assert k.post(f"{D}/assign", json={"ids": [lid], "team": "An"}).status_code == 200
+    m = login(client, "mkt.a")
+    assert lid not in _ids(m)
+    ev = [e for e in m.get("/api/live/poll", params={"since": seq0}).json()["events"] if e["text"]]
+    assert [(e["text"], e["notify"], e["data"]) for e in ev] == \
+        [("Kế toán A chia 1 data khách mới cho team An — giao cho sale trong team", ["lead.an"], {"link": "#newdata?f=cho-giao&t=An"})]
+    assert "Bí Mật" not in json.dumps(ev, ensure_ascii=False) and "888 777" not in json.dumps(ev, ensure_ascii=False)
+    n0 = len(_notif("lead.an"))
+    login(client, "kt.a")
+    _add(client, name="Khách X", phone="0912 333 444", team="An", sale="Sale Bình")
+    assert len(_notif("lead.an")) == n0 and _notif("sale.binh")[-1]["link"] == "#newdata?f=open&s=Sale%20B%C3%ACnh"
+    _add(client, name="Khách Y", phone="0912 333 555", team="An", sale="Sale An")
+    n = _notif("lead.an")[n0:]
+    assert [(x["text"], x["link"]) for x in n] == [("Kế toán A giao 1 data khách mới cho bạn — liên hệ khách trong 24 giờ", "#newdata?f=open&s=Sale%20An")]
+    _add(client, name="Khách Z", phone="0912 333 666", team="An")             # chỉ chia team: nhắc trưởng nhóm giao sale
+    assert _notif("lead.an")[-1]["text"] == "Kế toán A chia 1 data khách mới cho team An — giao cho sale trong team"
+    # dán data mới đã có sale: báo sale, link lọc đúng sale đó
+    text = "TÊN KHÁCH HÀNG\tSĐT\tNGƯỜI NHẬN KHÁCH\tNGÀY NHẬN KHÁCH\nKhách Dán\t0912 444 555\tSALE BÌNH\t11/12/2026"
+    assert client.post(f"{D}/import", json={"text": text, "skip": []}).json()["created"] == 1
+    assert (_notif("sale.binh")[-1]["text"], _notif("sale.binh")[-1]["link"]) == \
+        ("Kế toán A giao 1 data khách mới cho bạn — liên hệ khách trong 24 giờ", "#newdata?f=open&s=Sale%20B%C3%ACnh")
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +278,7 @@ def test_dan_excel_co_tieu_de_chuyen_du_lieu_cu(client):
     assert r.status_code == 200, r.text
     p = r.json()
     assert p["head"] and p["ignored"] == [] and len(p["rows"]) == 5           # dòng tên báo cáo phía trên + dòng chỉ có STT: bỏ
+    assert p["top"] == ["LB GLOBAL | BÁO CÁO THEO DÕI KHÁCH MỚI"]              # Xem trước báo rõ dòng bỏ phía trên tiêu đề
     R = {x["i"]: x for x in p["rows"]}
     k = lambda x: {w["k"] for w in x["warn"]}                                  # noqa: E731
     assert (R[0]["team"], R[0]["sale"], R[0]["status"], R[0]["value"], R[0]["received"]) == ("An", "Sale Bình", "won", 39480000, "2026-09-18")
@@ -250,6 +332,81 @@ def test_dan_khong_tieu_de_nguoi_khong_co_quyen_chia(client):
     # chỉ 2 cột có tiêu đề, khác thứ tự sheet: vẫn ghép theo tên cột
     p = client.post(f"{D}/preview", json={"text": "SĐT\tTên khách\n0955 666 777\tKhách Bảy"}).json()
     assert p["head"] and [(x["name"], x["phone"]) for x in p["rows"]] == [("Khách Bảy", "0955 666 777")]
+    # tiêu đề có nhiều cột lạ (vd xuất từ form quảng cáo): cột SĐT của các dòng dưới đúng là SĐT → vẫn là dòng tiêu đề
+    p = client.post(f"{D}/preview", json={"text": "Họ tên\tSố điện thoại\tEmail\tTỉnh\tNghề\tGhi chú 2\tX\tY\nKhách Tám\t0955 666 888\ta@b.c\tHN\tSpa"}).json()
+    assert p["head"] and [(x["name"], x["phone"]) for x in p["rows"]] == [("Khách Tám", "0955 666 888")]
+
+
+def test_dan_khong_tieu_de_o_du_lieu_giong_ten_cot(client):
+    """Không có dòng tiêu đề: dòng dữ liệu có link Facebook, "SĐT CÔNG TY" (cột Từ page), lý do có chữ "ngày", "KẾ TOÁN …" không bị nhận
+    nhầm là dòng tiêu đề (mất các dòng phía trên, ghép sai cột); có dòng phía trên tiêu đề thì Xem trước ghi rõ đã bỏ."""
+    _seed()
+    r1 = ["1", "", "Chị Hoa", "0912 000 111", "https://www.facebook.com/hoa.spa", "HOTLINE", "SĐT CÔNG TY", "SALE AN", "SALE BÌNH", "KT",
+          "DERMAXILIC", "01/12/2026", "CHƯA LẤY HÀNG", "", "Khách hẹn ngày khác", "", ""]
+    r2 = ["2", "", "Anh Nam", "0912 000 222", "", "MARKETING", "PAGE LB", "SALE AN", "", "KẾ TOÁN LINH", "NGHỆ", "02/12/2026", "", "", "", "", ""]
+    r3 = ["3", "", "Khách hàng Lan", "", "", "", "SĐT CÔNG TY", "", "", "KẾ TOÁN LINH", "", "", "", "", "Hẹn ngày khác", "", ""]   # không SĐT / ngày
+    login(client, "kt.a")
+    for rows in ((r1, r2), (r3, r1, r2), (r2, r3, r1)):
+        p = client.post(f"{D}/preview", json={"text": _paste(*rows, head=False)}).json()
+        assert not p["head"] and p["top"] == [] and [x["name"] for x in p["rows"]] == [r[2] for r in rows]
+    R = {x["name"]: x for x in p["rows"]}
+    assert (R["Chị Hoa"]["phone"], R["Chị Hoa"]["fb"], R["Chị Hoa"]["src_from"], R["Chị Hoa"]["received"], R["Chị Hoa"]["status"]) == \
+        ("0912 000 111", "https://www.facebook.com/hoa.spa", "SĐT CÔNG TY", "2026-12-01", "lost")
+    assert (R["Khách hàng Lan"]["phone"], R["Khách hàng Lan"]["src_from"], R["Anh Nam"]["src_from"]) == ("", "SĐT CÔNG TY", "PAGE LB")
+    p = client.post(f"{D}/preview", json={"text": "BÁO CÁO KHÁCH MỚI THÁNG 12\n" + _paste(r1)}).json()
+    assert p["head"] and p["top"] == ["BÁO CÁO KHÁCH MỚI THÁNG 12"] and [x["name"] for x in p["rows"]] == ["Chị Hoa"]
+
+
+def test_dan_trang_thai_va_gia_tri_chuyen_sheet_cu(client):
+    """Chuyển sheet cũ: trạng thái phủ định / lấy mẫu / mua chỗ khác không thành Đã lấy hàng, chữ khác hai chữ chuẩn có cảnh báo ghi rõ CRM hiểu
+    thành gì; giá trị có phần lẻ (39.480.000,00) không bị nhân 100; báo cáo đúng số ra đơn, giá trị."""
+    _seed()
+    cases = [("Chưa chốt", "", "lost"), ("KHÔNG CHỐT ĐƯỢC", "", "lost"), ("Khách chưa chốt đơn", "", "lost"), ("Đã lấy mẫu thử", "", "care"),
+             ("Khách đã mua bên khác", "", "lost"), ("ĐÃ LẤY HÀNG", "39.480.000,00", "won"), ("Đã chốt đơn", "39,480,000.00", "won"),
+             ("ĐÃ LẤY HÀNG", "39.480.000.00", "won")]
+    rows = [[str(i), "", f"Khách {i}", f"0912 00{i} 000", "", "HOTLINE", "", "", "", "", "", "10/12/2026", st, v, "", "", ""]
+            for i, (st, v, _) in enumerate(cases, 1)]
+    login(client, "kt.a")
+    text = _paste(*rows)
+    p = client.post(f"{D}/preview", json={"text": text}).json()
+    assert [x["status"] for x in p["rows"]] == [c[2] for c in cases]
+    assert [x["value"] for x in p["rows"]][5:] == [39_480_000, 39_480_000, None]
+    st = [[w["t"] for w in x["warn"] if w["k"] == "status"] for x in p["rows"]]
+    assert st[0] == ["Trạng thái “Chưa chốt” → CRM hiểu là Chưa lấy hàng"] and st[3] == ["Trạng thái “Đã lấy mẫu thử” → CRM hiểu là Đang chăm"]
+    assert st[5] == [] and st[6] == ["Trạng thái “Đã chốt đơn” → CRM hiểu là Đã lấy hàng"]      # chữ chuẩn của sheet: không cảnh báo
+    assert any(w["k"] == "value" for w in p["rows"][7]["warn"]) and not any(w["k"] == "value" for w in p["rows"][5]["warn"])
+    assert client.post(f"{D}/import", json={"text": text, "skip": []}).json()["created"] == 8
+    T = client.get(f"{D}/report").json()["total"]
+    assert (T["won"], T["lost"], T["value"]) == (3, 4, 78_960_000)
+
+
+def test_dan_lai_du_lieu_cu_van_bao_trung(client):
+    """Trùng data so theo khoảng cách giữa hai ngày nhận (≤ 90 ngày), không theo hôm nay: dán lại dòng cũ của sheet (nhận đã quá 90 ngày) vẫn
+    bị báo trùng, không nhập đôi; cùng SĐT nhưng nhận cách hơn 90 ngày là lượt khách mới."""
+    _seed()
+    login(client, "kt.a")
+    old = ["1", "", "Khách Cũ", "0912 000 111", "", "HOTLINE", "", "SALE AN", "SALE BÌNH", "KT A", "", "01/09/2026", "ĐÃ LẤY HÀNG", "5.000.000",
+           "", "", ""]
+    assert client.post(f"{D}/import", json={"text": _paste(old), "skip": []}).json()["created"] == 1
+    new = ["2", "", "Khách Mới", "0912 000 222", "", "HOTLINE", "", "", "", "", "", "10/12/2026", "", "", "", "", ""]
+    text = _paste(old, new)
+    p = client.post(f"{D}/preview", json={"text": text}).json()
+    R = {x["name"]: x for x in p["rows"]}
+    assert not R["Khách Cũ"]["pick"] and R["Khách Mới"]["pick"]
+    assert any(w["k"] == "dup" and "Khách Cũ · nhận 01/09/2026 · Sale Bình" in w["t"] for w in R["Khách Cũ"]["warn"])
+    r = client.post(f"{D}/import", json={"text": text, "skip": [x["i"] for x in p["rows"] if not x["pick"]]}).json()
+    assert r["created"] == 1 and db.one("SELECT COUNT(*) n FROM lead_data WHERE phone='0912 000 111'")["n"] == 1
+    T = client.get(f"{D}/report").json()["total"]
+    assert (T["total"], T["won"], T["value"]) == (2, 1, 5_000_000)
+    again = ["3", "", "Khách Cũ quay lại", "0912 000 111", "", "HOTLINE", "", "", "", "", "", "10/12/2026", "", "", "", "", ""]
+    p = client.post(f"{D}/preview", json={"text": _paste(again)}).json()
+    assert p["rows"][0]["pick"] and not any(w["k"] in ("dup", "dup_paste") for w in p["rows"][0]["warn"])
+    assert client.post(D, json={"name": "Khách Cũ 2", "phone": "0912000111", "received": "2026-09-20"}).json()["dup"] is True
+    assert client.post(D, json={"name": "Khách Cũ 3", "phone": "0912000111", "received": "2026-12-10"}).json()["ok"] is True
+    # trong chính bảng dán: cùng SĐT, nhận cách hơn 90 ngày không phải dòng lặp
+    p = client.post(f"{D}/preview", json={"text": _paste(new, ["4", "", "Khách Mới hồi tháng 8", "0912 000 222", "", "", "", "", "", "", "",
+                                                                "01/08/2026", "", "", "", "", ""])}).json()
+    assert not any(w["k"] == "dup_paste" for w in p["rows"][1]["warn"])
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +490,25 @@ def test_bao_cao_theo_nguon_team_sale(client):
     assert R["total"]["total"] == 2 and [x["k"] for x in R["by_team"]] == ["Dũng"]
 
 
+def test_bao_cao_du_cot_nguon_va_tim_sdt(client):
+    """Bảng theo team / sale có cột cho mọi nguồn có data (đủ 5 nguồn chuẩn, không gộp nguồn thứ 5 vào "Khác"); ô tìm SĐT so như báo trùng:
+    data lưu +84… hoặc mất số 0 đầu vẫn tìm ra bằng số có 0, và ngược lại."""
+    _seed()
+    with db.cursor() as con:
+        for i, src in enumerate(["Sếp"] * 5 + ["Hotline"] * 4 + ["Marketing"] * 3 + ["HCNS"] * 2 + ["Trợ lý", ""]):
+            con.execute("""INSERT INTO lead_data(name,source,team,sale,status,received,created,created_by,created_name)
+                           VALUES(?,?,'An','Sale Bình','open','2026-12-01','2026-12-01T08:00','kt.a','Kế toán A')""", (f"Khách {i}", src))
+    k = login(client, "kt.a")
+    R = k.get(f"{D}/report").json()
+    assert R["src_cols"] == ["Sếp", "Hotline", "Marketing", "HCNS", "Trợ lý", "Khác / thiếu nguồn"]
+    assert {x["k"]: x["by_src"] for x in R["by_team"]}["An"] == [5, 4, 3, 2, 1, 1]
+    a = _add(k, name="A", phone="+84 912 345 678")
+    b = _add(k, name="B", phone="912345679")                                  # Excel bỏ số 0 đầu
+    c = _add(k, name="C", phone="0912345670")
+    assert _ids(k, q="0912345678") == {a} and _ids(k, q="0912 345 679") == {b} and _ids(k, q="+84912345670") == {c}
+    assert _ids(k, q="0912345") == {a, b, c}                                  # gõ một đoạn có số 0 đầu
+
+
 # ---------------------------------------------------------------------------
 # Việc cần làm
 # ---------------------------------------------------------------------------
@@ -354,6 +530,7 @@ def test_viec_can_lam_tung_vai_tro(client):
     box = login(client, "sale.binh").get("/api/tasks/today").json()
     nd = box["newdata"]
     assert (nd["mine_open"], nd["mine_late"]) == (2, 1) and [x["name"] for x in nd["mine_rows"]] == ["Sale chưa gọi lâu", "Sale chưa gọi"]
+    assert nd["mine_sale"] == "Sale Bình"                                     # link "Xem cả" lọc đúng sale (trưởng nhóm cũng là sale)
     assert box["count"] >= 2
     assert "2 data khách mới chưa liên hệ" in push.brief_text(box)
     assert lead_data.inbox_count({"unassigned": 5, "team_wait": 2, "mine_open": 3}) == 5
@@ -393,7 +570,7 @@ def test_nang_cap_mot_lan_va_noi_day_may_chu(client):
     assert "newdata" in main_auth.PAGES and "data_assign" in main_auth.PERMS
     assert pages_for("/api/leaddata") == {"newdata"} and pages_for("/api/leaddata/assign") == {"newdata"} and pages_for("/api/leads") == {"leads"}
     assert live.area_of("/api/leaddata/assign") == "newdata" and live.area_of("/api/leaddata/preview") is None
-    assert live.AREA_PAGES["newdata"] == {"newdata"} and notify.AREA_LINK["newdata"] == "#newdata"
+    assert live.AREA_PAGES["newdata"] == {"newdata"} and notify.AREA_LINK["newdata"] == "#newdata?f="     # f trống: ndGo bỏ bộ lọc cũ
 
 
 def test_khop_ten_team_sale_va_doc_o(client):
@@ -410,7 +587,15 @@ def test_khop_ten_team_sale_va_doc_o(client):
     assert lead_data._day("05/02", today) == "2026-02-05" and lead_data._day("20/12", today) == "2026-12-20"
     assert [lead_data._money(x) for x in ("39.480.000", "0", "", "3,5tr", "500k", "abc", "1.695.000 đ")] == \
         [(39480000, True), (None, True), (None, True), (3500000, True), (500000, True), (None, False), (1695000, True)]
+    # nhóm nghìn kèm phần lẻ (định dạng Số của Google Sheets): bỏ phần lẻ, không nhân 100; dấu lẻ trùng dấu nhóm / nhóm lẫn dấu: báo không đọc được
+    assert [lead_data._money(x) for x in ("39.480.000,00", "39,480,000.00", "1.234,56", "39.480.000.00", "39.480,000", "1.500.000,5 đ")] == \
+        [(39480000, True), (39480000, True), (1235, True), (None, False), (None, False), (1500000, True)]
     assert [lead_data._status(x) for x in ("ĐÃ LẤY HÀNG", "CHƯA LẤY HÀNG", "", "Đang chăm", "???")] == ["won", "lost", "open", "care", None]
+    # câu phủ định / lấy mẫu / mua chỗ khác không thành Đã lấy hàng; "chốt" đứng riêng không đủ
+    assert [lead_data._status(x) for x in ("Chưa chốt", "KHÔNG CHỐT ĐƯỢC", "Khách chưa chốt đơn", "Đã lấy mẫu thử", "Khách đã mua bên khác",
+                                           "Đã mua hàng bên khác", "k lấy", "Đã chốt đơn", "Chốt đơn 5tr", "Đã ra đơn", "Đã mua hàng", "Chốt")] == \
+        ["lost", "lost", "lost", "care", "lost", "lost", "lost", "won", "won", "won", "won", None]
+    assert lead_data._day("0001-01-01", today) is None and lead_data._day("01/01/1999", today) is None     # năm ngoài 2000–2100
     assert lead_data._phones("0901.234.567 / +84 988 000 111") == ["901234567", "988000111"]
     assert lead_data._phones("0901234567 0988000111") == ["901234567", "988000111"] and lead_data._phones("912345678") == ["912345678"]
     assert lead_data._phones("024 3856 1234") == ["438561234"] and lead_data._phones("12345") == []
@@ -477,4 +662,30 @@ location.hash='#newdata';ndGo();R.s2=S.st;console.log(JSON.stringify(R));""", tm
     ld = khoi("async function leads(){", "function leadForm(")
     assert ld.index("return ndMain()") < ld.index("return careMain()")       # rẽ trước khi gọi /care/meta (người chỉ có newdata bị 403)
     ib = khoi("function tkInbox(", "async function ktOwnerFix(")
-    assert "#newdata?f=chua-chia" in ib and "#newdata?f=cho-giao" in ib and "I.newdata" in ib
+    assert "#newdata?f=chua-chia" in ib and "ndLnk('cho-giao',{t:N.team})" in ib and "ndLnk('open',{s:N.mine_sale})" in ib and "I.newdata" in ib
+    assert "ndTkRow(x,N.mine_sale)" in ib and "typeof dl==='string'&&dl[0]==='#'?dl:UX_LINK[ev.area]" in khoi("function liveToast(", "document.")
+
+
+@NODE
+def test_giao_dien_link_loc_sale_team(tmp_path):
+    """Link thông báo / Việc cần làm #newdata?f=…&s=…&t=…: bỏ bộ lọc cũ, lọc đúng tình trạng + sale / team (trưởng nhóm bấm "Xem cả N data chưa
+    liên hệ" chỉ thấy data giao cho chính mình); link không có f giữ bộ lọc; dấu ' trong tên được mã hoá (link nằm trong onclick)."""
+    r = _node("""const R={go:[]};globalThis.location={hash:'#newdata?f=open&s=Sale%20B%C3%ACnh&id=7',replace:u=>R.go.push(u)};const state={ldTab:''};
+const iso=d=>'2026-12-11';""" + "\n".join([dong("const ND_ST="), dong("const ND_LIM="), dong("const ndLnk="), dong("function ndState("), dong("function ndGo(")]) + """
+const S=ndState();S.team='Dũng';S.st='won';S.q='abc';ndGo();R.a={st:S.st,sale:S.sale,team:S.team,open:S.open,q:S.q};
+location.hash=ndLnk('cho-giao',{t:"An's"});ndGo();R.b={st:S.st,sale:S.sale,team:S.team};
+R.l=[ndLnk('open',{s:"Sale O'Neil",id:5}),ndLnk('chua-chia'),ndLnk('open',{s:''})];
+location.hash='#newdata';S.st='care';ndGo();R.c=S.st;console.log(JSON.stringify(R));""", tmp_path)
+    assert r["a"] == {"st": "open", "sale": "Sale Bình", "team": "", "open": 7, "q": ""}
+    assert r["b"] == {"st": "cho-giao", "sale": "", "team": "An's"}
+    assert r["l"] == ["#newdata?f=open&s=Sale%20O%27Neil&id=5", "#newdata?f=chua-chia", "#newdata?f=open"] and r["c"] == "care"
+
+
+def test_giao_dien_thanh_chon_va_doi_nguoi_dung():
+    """Điện thoại: thanh "Đã chọn N" nổi ở đáy màn hình — #ndList không giữ transform của hiệu ứng hiện trang (khung chứa của position:fixed),
+    chừa chỗ dưới danh sách khi đang chọn; đổi tài khoản trong cùng tab: bỏ bộ lọc, dòng đã chọn, bản nháp dán Excel của người trước."""
+    css = khoi("/* Data khách mới (tab trong trang Khách tiềm năng)", "</style>")
+    assert "#main>#ndList{animation-fill-mode:backwards}" in css and "#ndList:has(.ndbulk){padding-bottom:" in css
+    assert "#main>*{animation:rise .2s ease-out both}" in SRC                 # luật chung mà #ndList ghi đè
+    assert '<i class="ndbr" aria-hidden="true"></i>' in khoi("function ndBulkBar(", "function ndBulk(")     # ngắt 2 hàng trên điện thoại
+    assert "state.nd=state.ndD=state.ndR=state.ndImp=null" in dong("async function boot(")
