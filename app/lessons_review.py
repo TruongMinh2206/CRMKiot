@@ -687,7 +687,7 @@ def _log(con, iid, who, now, action, before, after, reason=""):
 def decide(iid: int, body: dict, user=Depends(current_user), request: Request = None):
     """Xử lý ban đầu: ack (ghi nhận) | ask (hỏi thêm người gửi) | improve (đề nghị cải tiến) | dup (trùng ý into) | reject (không áp dụng) | reopen.
     Đi tiếp từ ý đã xét: propose (kind edit / new, chờ BA). Duyệt thành lưu ý: draft | approve | reject | build | reopen | verify (xác minh lại lưu ý) | stop (ngừng áp dụng) | merge (gộp vào lưu ý của ý into).
-    ack kèm event = true, task (số việc, trống = chung): đưa luôn vào giải pháp của sự kiện mà bài gắn với, cùng câu chữ text.
+    ack kèm event = true và task / step / level (xem lessons_share.put_event): đưa luôn vào giải pháp của sự kiện mà bài gắn với, cùng câu chữ text.
     ack kèm share = true, text: chia sẻ luôn câu chữ đó ở Thư viện; chữ có vẻ còn thông tin riêng thì chưa lưu mà trả found, gửi lại kèm pii_ok.
     dry = true với approve / verify / merge / dup / propose: chỉ kiểm tra và trả nội dung xem trước, không lưu."""
     with db.cursor() as con:
@@ -836,7 +836,7 @@ def _decide(con, iid, body, user, request):
         after.update(kind=pr["kind"], ptpl=pr["tpl"], title=pr["title"])
     _log(con, iid, who, now, act, before, after, reason)
     if to_ev:
-        lessons_share.put_event(con, iid, post, share, user, body.get("task"))
+        lessons_share.put_event(con, iid, post, share, user, body)
         _log(con, iid, who, now, "event", after, after, share)
     if st in ("pending", "ask") and new not in ("pending", "ask"):
         lessons_share.tell(con, request, post, who)

@@ -5,13 +5,14 @@
   - Thư viện không trả bài gốc, trạng thái xét, lý do nội bộ hay người xét. Tên người góp chỉ hiện khi chính họ chọn lúc gửi (ls_posts.named).
     Tên sự kiện chỉ hiện với người được xem sự kiện đó hoặc được mời vào đợt của nó, giống mọi chỗ khác của Bài Học.
   - Giải pháp của sự kiện (event_lessons, đánh dấu ở ls_to_event): không kèm tên người góp, gắn được vào một việc của sự kiện, và được gợi ý khi
-    tạo sự kiện sau. Mỗi ý một lần; hoàn tác ghi nhận thì rút khỏi sự kiện. Cần quyền sửa sự kiện VÀ quyền xét bài.
+    tạo sự kiện sau. Mỗi ý một lần; hoàn tác ghi nhận thì rút khỏi sự kiện. Đưa từ Bài Học cần quyền sửa sự kiện VÀ quyền xét bài;
+    người điều phối cũng chốt được câu đang chia sẻ ở Thư viện ngay trong sự kiện (event_ideas.settle), chỉ cần quyền sửa sự kiện.
   - Hữu ích (ls_useful): mỗi người một lượt cho một ý, không tính cho ý của mình.
   - Báo người góp (ls_told): một tin khi cả bài đã xét xong, không báo từng ý; ghi lại số ý đã báo để hoàn tác rồi ghi nhận lại không báo lần nữa.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db, events, lessons, lessons_form, lessons_link, workflow
+from . import db, event_frames, events, lessons, lessons_form, lessons_link, workflow
 from .main_auth import current_user
 
 router = APIRouter(prefix="/api/wf/lessons")
@@ -201,8 +202,9 @@ def share(iid: int, body: dict, user=Depends(current_user)):
         return _done(con, idea, rv, user["username"], "share" if on else "hide", text if on else "")
 
 
-def put_event(con, iid, post, text, user, task=None):
-    """Thêm một ý đã ghi nhận vào giải pháp của sự kiện mà bài gắn với, trong giao dịch đang giữ khoá ghi."""
+def put_event(con, iid, post, text, user, at):
+    """Thêm một ý đã ghi nhận vào giải pháp của sự kiện mà bài gắn với, trong giao dịch đang giữ khoá ghi.
+    at: nơi áp dụng, lấy từ dữ liệu gửi lên: task (số việc) hoặc step (mã bước), trống cả hai = chung; level 1 = quan trọng."""
     if not edits_events(user):
         raise HTTPException(403, "Cần quyền sửa sự kiện để đưa bài học vào sự kiện")
     post = con.execute(lessons.POST_SQL + " WHERE p.id=?", (post["id"],)).fetchone()
@@ -211,25 +213,32 @@ def put_event(con, iid, post, text, user, task=None):
         raise HTTPException(400, "Bài này không gắn sự kiện, hoặc sự kiện đã bị xoá")
     if con.execute("SELECT 1 FROM ls_to_event WHERE idea_id=?", (iid,)).fetchone():
         raise HTTPException(409, "Ý này đã có trong bài học của sự kiện")
-    events.put_lesson(con, e["id"], text, user["username"], task, iid)
+    con.execute("DELETE FROM event_ideas WHERE idea_id=?", (iid,))       # từng bị bỏ ở danh sách Chờ chốt của sự kiện
+    events.put_lesson(con, e["id"], text, user["username"], at.get("task"), iid, at.get("step"), at.get("level"))
     con.execute("INSERT INTO ls_to_event(idea_id,event_id,body,at,by) VALUES(?,?,?,?,?)", (iid, e["id"], text, lessons._now(), user["username"]))
     events._log(con, e["id"], "lesson", "Thêm bài học từ mục Bài Học", user)
 
 
 def drop_event(con, iid):
-    """Rút ý khỏi giải pháp của sự kiện. Bản đã mang sang sự kiện khác giữ nguyên."""
-    con.execute("DELETE FROM event_lessons WHERE idea_id=?", (iid,))
+    """Rút ý khỏi giải pháp của sự kiện. Bản đã mang sang sự kiện khác giữ nguyên; lưu ý còn góp ý khác thì ở lại."""
+    con.execute("DELETE FROM event_ideas WHERE idea_id=?", (iid,))
+    for n in con.execute("SELECT id FROM event_lessons WHERE idea_id=?", (iid,)).fetchall():
+        left = con.execute("SELECT idea_id FROM event_ideas WHERE lesson_id=? ORDER BY idea_id DESC", (n["id"],)).fetchone()
+        if left:
+            con.execute("UPDATE event_lessons SET idea_id=? WHERE id=?", (left["idea_id"], n["id"]))
+        else:
+            con.execute("DELETE FROM event_lessons WHERE id=?", (n["id"],))
     con.execute("DELETE FROM ls_to_event WHERE idea_id=?", (iid,))
 
 
 @router.post("/ideas/{iid}/event")
 def to_event(iid: int, body: dict, request: Request, user=Depends(current_user)):
-    """Thêm một ý đã ghi nhận vào giải pháp của sự kiện (task = số việc, trống = chung). Không đụng tới phần khác của sự kiện."""
+    """Thêm một ý đã ghi nhận vào giải pháp của sự kiện (task, step, level như put_event). Không đụng tới phần khác của sự kiện."""
     text, found = _change(iid, body, user, "Nhập nội dung đưa vào sự kiện")
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
         idea, rv, post = _locked_idea(con, iid, body, user)
-        put_event(con, iid, post, text, user, body.get("task"))
+        put_event(con, iid, post, text, user, body)
         if found:
             con.rollback()
             return {"ok": False, "found": found}
@@ -239,10 +248,12 @@ def to_event(iid: int, body: dict, request: Request, user=Depends(current_user))
 
 @router.get("/events/{eid}/tasks")
 def event_tasks(eid: int, user=Depends(current_user)):
-    """Các việc của sự kiện để chọn nơi áp dụng giải pháp."""
+    """Các bước và việc của sự kiện để chọn nơi áp dụng giải pháp."""
     if not edits_events(user):
         raise HTTPException(403, "Cần quyền sửa sự kiện để đưa bài học vào sự kiện")
-    return db.rows("SELECT id, text, phase, dept FROM event_tasks WHERE event_id=? AND custom>=0 ORDER BY phase, off, id", (eid,))
+    e = db.one("SELECT steps FROM events WHERE id=?", (eid,))
+    return {"steps": [{k: s[k] for k in ("sid", "name")} for s in event_frames.steps_of(e and e["steps"])],
+            "tasks": db.rows("SELECT id, text, phase, dept FROM event_tasks WHERE event_id=? AND custom>=0 ORDER BY phase, off, id", (eid,))}
 
 
 @router.put("/library/{iid}/useful")
