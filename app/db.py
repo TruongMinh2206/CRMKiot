@@ -517,6 +517,17 @@ CREATE TABLE IF NOT EXISTS product_stock (
   product_id INTEGER, branch_id INTEGER, branch_name TEXT, on_hand REAL, reserved REAL, cost REAL,
   PRIMARY KEY (product_id, branch_id)
 );
+-- Tồn KiotViet cuối ngày (tổng mọi kho, chỉ mã tồn khác 0): ghi lại ở mỗi lượt đồng bộ hàng hoá trong ngày, lượt cuối ngày là tồn cuối ngày.
+-- Dùng cho Đối chiếu VAT (app/vat.py) khi so tồn MISA cuối kỳ với tồn KiotViet cùng ngày — KiotViet không cho đọc tồn của ngày đã qua.
+CREATE TABLE IF NOT EXISTS kv_stock_daily (d TEXT, product_id INTEGER, code TEXT, on_hand REAL, PRIMARY KEY (d, product_id));
+-- Đối chiếu VAT (app/vat.py): file "Tổng hợp tồn kho" MISA / "Xuất nhập tồn" KiotViet kế toán tải lên theo kỳ (src misa | kiot),
+-- các dòng của file, và ghép tay mã MISA → mã KiotViet (quy đổi 1 đơn vị KiotViet = factor đơn vị MISA; skip = không phải hàng bán)
+CREATE TABLE IF NOT EXISTS vat_files (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, d1 TEXT, d2 TEXT, name TEXT, n INTEGER,
+  at TEXT, by TEXT, by_name TEXT, warn TEXT);
+CREATE TABLE IF NOT EXISTS vat_rows (file_id INTEGER, code TEXT, name TEXT, unit TEXT,
+  q0 REAL, v0 REAL, qi REAL, vi REAL, qo REAL, vo REAL, q1 REAL, v1 REAL);
+CREATE INDEX IF NOT EXISTS ix_vat_rows_file ON vat_rows(file_id);
+CREATE TABLE IF NOT EXISTS vat_map (misa_code TEXT PRIMARY KEY, kiot_code TEXT, factor REAL, skip INTEGER DEFAULT 0, note TEXT, at TEXT, by TEXT);
 -- Quét mã hoá đơn ở kho: ai đóng / giao vận chuyển đơn nào, lúc nào (đo số đơn và nhịp làm của nhân viên kho)
 CREATE TABLE IF NOT EXISTS pack_scans (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, step TEXT,     -- step: packed (đóng xong) | shipped (giao vận chuyển)

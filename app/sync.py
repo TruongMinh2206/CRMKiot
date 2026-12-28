@@ -274,7 +274,7 @@ def sync_all(full=False, light=False):
         # luôn tải toàn bộ hàng hoá: bán hàng làm tồn kho đổi nhưng KiotViet không đổi
         # ngày sửa của mã hàng, tải theo ngày sửa thì tồn kho trong CRM bị cũ
         prod_from = None
-        batches, stock = [], []
+        batches, stock, snap = [], [], []
         items = list(k.products(prod_from)) if heavy else []    # tải xong rồi mới ghi, để không giữ khoá ghi của DB suốt lúc tải
         for part in _chunks(items):
           with db.cursor() as con:
@@ -294,12 +294,18 @@ def sync_all(full=False, light=False):
                           for i in inv if i.get("branchId") is not None]
                 batches += [(b["id"], p["id"], b.get("batchName"), (_d(b.get("expireDate")) or "")[:10], b.get("onHand") or 0,
                              b.get("branchId")) for b in (p.get("productBatchExpires") or []) if b.get("id")]
+                if on_hand:
+                    snap.append((p["id"], p.get("code"), on_hand))
         with db.cursor() as con:
             if counts["products"]:                       # chỉ thay lô khi đã tải xong toàn bộ hàng hoá
                 con.execute("DELETE FROM product_batches")
                 con.executemany("INSERT INTO product_batches(batch_id,product_id,batch_name,expire_date,on_hand,branch_id) VALUES(?,?,?,?,?,?)", batches)
                 con.execute("DELETE FROM product_stock")
                 con.executemany("INSERT OR REPLACE INTO product_stock(product_id,branch_id,branch_name,on_hand,reserved,cost) VALUES(?,?,?,?,?,?)", stock)
+                # tồn cuối ngày cho Đối chiếu VAT (vat.py): lượt sau trong ngày ghi đè, lượt cuối ngày = tồn cuối ngày (ngày theo giờ VN)
+                day_vn = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+                con.execute("DELETE FROM kv_stock_daily WHERE d=?", (day_vn,))
+                con.executemany("INSERT OR REPLACE INTO kv_stock_daily(d,product_id,code,on_hand) VALUES(?,?,?,?)", [(day_vn, *x) for x in snap])
         if counts["products"]:                           # tồn kho / lô tính tới lúc này (lượt nhanh không tải hàng hoá) — ghi sau khi nhả khoá ghi
             db.set_meta("stock_at", started.isoformat(timespec="seconds"))
 
