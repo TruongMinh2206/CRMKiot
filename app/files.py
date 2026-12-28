@@ -40,6 +40,11 @@ def _path(fid):
     return DIR / fid
 
 
+def has(fid):
+    """Tệp đã tải lên và còn đó (có Postgres thì bản trên ổ đĩa có thể chưa lấy về, nên coi là còn)."""
+    return _path(fid).exists() or backup.enabled()
+
+
 @router.post("/files")
 async def upload(request: Request, user=Depends(current_user)):
     b = await request.json()

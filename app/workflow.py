@@ -1,7 +1,8 @@
 """Quy trình (Workflow) — pipeline kéo thả cho các quy trình đang chạy trên Base Workflow, bắt đầu từ QT Xử lý đơn hàng.
 
 Mỗi mẫu quy trình (wf_templates) là một chuỗi bước; mỗi bước có người xử lý, kiểu bước (thực hiện / phê duyệt) và số giờ
-xử lý tính theo giờ làm việc. Sửa các bước thì mẫu lên phiên bản mới — phiếu đang chạy giữ phiên bản cũ (wf_templates.vers).
+xử lý tính theo giờ làm việc. Sửa các bước thì mẫu lên phiên bản mới — phiếu đang chạy giữ phiên bản cũ (wf_templates.vers),
+riêng cách làm từng bước (guide) thì phiếu cũ cũng hiện bản mới nhất (with_guide).
 Mỗi phiếu (wf_tickets) đứng ở một bước; kéo thẻ sang cột kế tiếp = chuyển bước, kéo về cột trước = trả lại (bắt buộc lý do).
 Mọi lần chuyển ghi vào wf_log. Máy chủ kiểm quyền và điều kiện từng bước; phiếu có số phiên bản (rev) để hai người
 không ghi đè nhau.
@@ -17,7 +18,8 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import config, db, work
+from . import config, db, files, work
+from .wf_short import ROLE, TURN, short
 from .main_auth import LEVEL_KEEP, LEVEL_PERMS, LEVELS, WF_ACCESS, can, current_user, is_admin as is_root, level_of, resolve, roles_list, set_levels
 
 router = APIRouter(prefix="/api/wf")
@@ -33,68 +35,77 @@ SOURCES = {"all": "Mọi hoá đơn (như Base)", "order": "Đơn đặt hàng",
            "both": "Đơn đặt hàng + hoá đơn bán trực tiếp"}
 DEFAULT_CFG = {"auto": False, "source": "all", "from": "", "auto_step1": True,
                "sale_view": True}     # sale_view: Sale của đơn xem được (không thao tác) phiếu đơn mình bán
-FIELD_TYPES = {"text": "Một dòng", "textarea": "Nhiều dòng"}
+FIELD_TYPES = {"text": "Một dòng", "textarea": "Nhiều dòng", "choice": "Chọn từ danh sách", "money": "Số tiền", "date": "Ngày"}
+# Ô "choice" có opts [{id, name}]; một ô được đánh dấu split thì chia bước: bước có only = [id lựa chọn] chỉ chạy cho loại phiếu đó.
 
-# QT Xử lý đơn hàng (Base workflow 14143, đối chiếu cài đặt trên Base 15/12/2026): tên bước, hạn, hướng dẫn như Base.
+# QT Xử lý đơn hàng (Base workflow 14143, đối chiếu cài đặt trên Base 28/12/2026): tên bước, hạn, hướng dẫn như Base.
 # files: nhóm ảnh / chứng từ của bước (min > 0 = bắt buộc có đủ số file trước khi chuyển bước, tính riêng từng bước).
 # alt: nút kết quả khác của bước (VD "Giao chưa thành công") — bắt buộc lý do, trả phiếu về bước `to`.
-# guide: hướng dẫn người làm bước (mục "Hướng dẫn" của giai đoạn trên Base; tên người đổi thành vai trò).
+# guide: hướng dẫn người làm bước (mục "Hướng dẫn" của giai đoạn trên Base; tên người đổi thành vai trò). Trên Base chưa viết hoặc chỉ
+# lặp lại tên bước thì để trống, quản trị tự viết trong tab Hướng dẫn.
 XLD_STEPS = [
     {"name": "Sale nhập thông tin và xuất hoá đơn", "base": "Bước 1", "mode": "do", "who": {"type": "sale"}, "hours": 4,
      "need_invoice": True, "check": "Đã xuất hoá đơn bán hàng và VAT",
      "files": {"label": "Hoá đơn VAT", "min": 0},
-     "guide": "Lên đơn, xuất hoá đơn bán hàng và VAT trên KiotViet; đính kèm hoá đơn VAT."},
+     "guide": "Sale nhập thông tin đơn hàng và xuất hoá đơn bán hàng và hoá đơn VAT.\nYêu cầu: đính kèm hoá đơn VAT vào đây."},
     {"name": "Quản lý kho tiếp nhận, in đơn, phân công đóng gói", "base": "Bước 2", "mode": "do", "who": {"type": "lead", "value": "KHO"},
      "hours": 4, "pick": True,
-     "guide": "Nhận đơn, in đơn, chọn người đóng gói."},
+     "guide": "Quản lý kho tiếp nhận đơn hàng, in đơn.\nSau đó phân công cho nhân viên kho chịu trách nhiệm đóng gói đơn hàng."},
     {"name": "Nhân viên kho đóng hàng, up ảnh đóng hàng", "base": "Bước 3", "mode": "do", "who": {"type": "pick", "depts": ["KHO"]},
      "hours": 4, "check": "Đã đóng gói đủ hàng, đúng mã", "files": {"label": "Ảnh đóng gói", "min": 1},
-     "guide": "Đóng hàng, tải ảnh đóng hàng lên phiếu."},
+     "guide": "Nhân viên kho đóng đơn hàng, PHẢI up ảnh đóng hàng."},
     {"name": "Quản lý kho tiếp nhận và điều phối đơn hàng", "base": "Bước 4", "mode": "do", "who": {"type": "lead", "value": "KHO"},
-     "hours": 4, "pick": True, "guide": "Kiểm tra đơn, chọn người giao hàng."},
+     "hours": 4, "pick": True, "guide": "Quản lý kho kiểm tra đơn hàng và điều phối vận chuyển."},
     {"name": "Ship up ảnh thùng hàng, đẩy qua Sale", "base": "Bước 5", "mode": "do", "who": {"type": "pick", "depts": ["KHO"]}, "hours": 4,
-     "files": {"label": "Ảnh thùng hàng / gửi hàng", "min": 1},
-     "guide": "Tải ảnh thùng hàng lên phiếu rồi chuyển Sale."},
+     "files": {"label": "Ảnh thùng hàng / gửi hàng", "min": 1}},
     {"name": "Sale xác nhận khách đã nhận hàng", "base": "Bước 6", "mode": "do", "who": {"type": "sale"}, "hours": 8,
-     "check": "Khách đã nhận đủ hàng", "alt": {"label": "Giao chưa thành công", "to": 3},
-     "guide": "Khách chưa nhận được hàng: bấm \"Giao chưa thành công\"."},
-    {"name": "Kế toán kiểm tra hoá đơn", "base": "Bước 7", "mode": "do", "who": {"type": "dept", "value": "KT"}, "hours": 1,
-     "guide": "Kiểm tra hoá đơn, tiền khách đã trả, ảnh giao hàng."},
+     "check": "Khách đã nhận đủ hàng", "alt": {"label": "Giao chưa thành công", "to": 3}},
+    {"name": "Kế toán kiểm tra hoá đơn", "base": "Bước 7", "mode": "do", "who": {"type": "dept", "value": "KT"}, "hours": 1},
 ]
 
 # Ô nhập khi tạo phiếu (mục "Trường dữ liệu khi nhập mới" trên Base). key "items": bỏ trống thì CRM tự điền
 # danh sách hàng theo hoá đơn KiotViet của phiếu.
 _F = lambda key, label, typ="textarea", req=True: {"key": key, "label": label, "type": typ, "req": req}  # noqa: E731
 _HOAN_FIELDS = [_F("items", "Tên sản phẩm + số lượng"), _F("reason", "Lý do hoàn hàng")]
+_opts = lambda **o: [{"id": k, "name": v} for k, v in o.items()]  # noqa: E731
+HOAN_KIND = {**_F("goods", "Loại hàng hoàn", "choice", False), "opts": _opts(hang="Hàng bán", vp="Vật phẩm tặng thưởng")}
 # Cấu hình mặc định riêng từng quy trình (gộp dưới cấu hình quản lý đã lưu). public: mọi người xem được mọi phiếu.
 _SALE_KT = {"depts": ["SALE", "KT"], "users": []}       # Sale + Kế toán (bán hàng) tạo phiếu Huỷ đơn / Hoàn hàng
-_DOITRU_FIELDS = [_F("content", "Nội dung"), _F("debt_ncc", "Tổng công nợ NCC", "text"),
-                  _F("debt_kh", "Tổng công nợ khách hàng", "text"), _F("amount", "Tổng số tiền đối trừ", "text")]
-_DOITRU_CREATORS = {"depts": ["KHO", "KT", "SALE"], "users": []}   # thu mua, kế toán, sale (như Base)
+_DOITRU_FIELDS = [_F("content", "Nội dung"), _F("debt_ncc", "Tổng công nợ NCC", "money"),
+                  _F("debt_kh", "Tổng công nợ khách hàng", "money"), _F("amount", "Tổng số tiền đối trừ", "money")]
+_DOITRU_CREATORS = {"depts": ["KT", "SALE", "TM"], "users": []}   # thu mua, kế toán, sale (như Base)
 TPL_CFG = {
     "xld": {"creators": {"depts": [BOSS], "users": []}},  # phiếu tự tạo từ KiotViet; tạo tay chỉ BGĐ / quản trị
     "huydon": {"fields": [_F("items", "Số lượng + tên sản phẩm"), _F("reason", "Lý do huỷ đơn"),
                           _F("new_code", "Mã đơn làm lại (.01 / .02)", "text", False)], "creators": _SALE_KT},
-    "hoankho": {"fields": _HOAN_FIELDS, "creators": _SALE_KT},
+    "hoankho": {"fields": [*_HOAN_FIELDS, HOAN_KIND], "creators": _SALE_KT},
     "hoanncc": {"fields": _HOAN_FIELDS},
-    "xoasuakt": {"fields": [_F("content", "Nội dung (mã phiếu, lý do xoá / sửa)"), _F("code", "Mã khách hàng / nhà cung cấp / phiếu", "text", False)]},
+    "xoasuakt": {"fields": [_F("content", "Nội dung (mã phiếu, lý do xoá / sửa)"), _F("code", "Mã khách hàng", "text")]},
     "muontra": {"fields": [_F("items", "Đồ dùng mượn"), _F("content", "Nội dung / mục đích", req=False),
                            _F("from", "Thời gian mượn", "text"), _F("to", "Thời gian trả", "text")]},
-    # 7 quy trình bổ sung (đối chiếu cài đặt trên Base 21/12/2026): ô nhập và nhóm được tạo phiếu như Base
-    "doitru": {"fields": _DOITRU_FIELDS, "creators": _DOITRU_CREATORS},
+    # Ô nhập và nhóm được tạo phiếu như Base (đối chiếu 21/12, 28/12/2026)
+    # Hình thức trả trên Base chọn được nhiều (VD vừa đối trừ vừa bank) nên để ô chữ
+    "tt_tien": {"fields": [_F("customer", "Tên khách", "text"), _F("form", "Hình thức trả thưởng", "text"), _F("amount", "Giá trị thưởng", "money"),
+                           _F("debt", "Công nợ thực tế của khách để đối trừ", "money"), _F("net", "Số tiền phải trả sau khi đối trừ công nợ", "money")]},
+    "tt_congno": {"fields": [_F("customer", "Tên khách", "text"), _F("form", "Hình thức trả thưởng", "text"), _F("amount", "Giá trị thưởng", "money"),
+                             _F("debt", "Tổng công nợ thực tại của khách", "money"), _F("cut", "Số tiền cần đối trừ vào công nợ", "money"),
+                             _F("left", "Công nợ còn lại sau khi đã đối trừ thưởng", "money")]},
+    "tt_chiendich": {"fields": [_F("content", "Nội dung"), _F("pay", "Số tiền thanh toán", "money")]},
     "doitru_kh": {"fields": _DOITRU_FIELDS, "creators": _DOITRU_CREATORS},
+    "doitru": {"fields": _DOITRU_FIELDS, "creators": _DOITRU_CREATORS},          # đối trừ nhà cung cấp, đã ngừng dùng (app/wf_merge.py): phiếu cũ còn dùng ô nhập
     "giavon": {"fields": [_F("content", "Nội dung (giá trước – giá cần sửa, lý do)", req=False),
                           _F("price", "Giá điều chỉnh", "text", False), _F("code", "Mã phiếu sửa", "text", False)],
-               "creators": {"depts": ["KHO", "KT"], "users": []}},
+               "creators": {"depts": ["KT", "TM"], "users": []}},
     "gianhap": {"fields": [_F("content", "Nội dung", "text"), _F("price", "Giá điều chỉnh"), _F("code", "Mã phiếu nhập điều chỉnh")],
-                "creators": {"depts": ["KHO"], "users": []}},
+                "creators": {"depts": ["TM"], "users": []}},
     "chuyenkho": {"fields": [_F("content", "Nội dung (kho xuất, kho nhận, hàng hoá, số lượng, lý do)")],
                   "creators": {"depts": ["KHO"], "users": []}},
     "noprut": {"fields": [_F("content", "Nội dung (nộp hay rút, tài khoản, người nộp / rút)"), _F("amount", "Tổng số tiền", "text")],
-               "creators": {"depts": ["KHO", "KT"], "users": []}},
+               "creators": {"depts": ["KHO", "KT", "TM"], "users": []}},
     "minigame": {"creators": {"depts": ["KT"], "users": []}},
 }
-OFF_BY_DEFAULT = {"xuatncc"}   # đang tắt (OFF) trên Base: tạo sẵn ở trạng thái tạm đóng, quản lý quy trình mở lại được
+# Không còn dùng trên Base: tạo sẵn ở trạng thái ẩn, quản lý quy trình hiện lại được. Bản đang chạy thì wf_merge đánh dấu cfg.off
+OFF_BY_DEFAULT = {"xuatncc", "minigame", "chuyenkho", "giavon", "gianhap", "noprut", "muontra"}
 
 def _s(name, base, who, hours, mode="do", **extra):
     """Bước mẫu. who: 'creator' | 'sale' | mã phòng (BGD, KT, KHO, TM, HCNS, MKT) | 'pick:<phòng>' | 'lead:<phòng>' (trưởng phòng).
@@ -107,171 +118,118 @@ def _s(name, base, who, hours, mode="do", **extra):
         w = {"type": "lead", "value": who[5:]}
     else:
         w = {"type": "dept", "value": who}
-    return {"name": name, "base": base, "mode": mode, "who": w, "hours": hours, **extra}
+    return {"name": name, **({"base": base} if base else {}), "mode": mode, "who": w, "hours": hours, **extra}
 
 
-# 15 quy trình còn lại trên Base (rà soát 14/12/2026). Tên người trên Base đổi thành vai trò; người cụ thể do quản lý
+def _thuong(form):
+    """Hướng dẫn bước 1 của các quy trình trả thưởng: giống nhau, chỉ khác các hình thức thưởng."""
+    return ("Sale đẩy thông tin lên, bao gồm tên khách và giá trị trả thưởng.\n"
+            "Phần mô tả nhập: tên sản phẩm, số lượng, giá tiền, doanh số, thời gian tính thưởng.\n"
+            f"Loại trả thưởng: thưởng năm / chiến dịch.\nHình thức thưởng: {form}.")
+
+
+# Các quy trình còn lại trên Base (rà soát 14/12, 21/12; đối chiếu lại từng bước 28/12/2026). Tên người trên Base đổi thành vai trò; người cụ thể do quản lý
 # quy trình chọn lại trong Cài đặt ("Một tài khoản cụ thể"). Tên bước gốc ("Bước n") giữ ở trường base để đối chiếu.
-_TT_KH = lambda: [  # noqa: E731  — trả thưởng chiến dịch (Thượng Hải, Enzym): cùng một chuỗi bước
-    _s("Sale nhập thông tin khách trả thưởng", "Giai đoạn 1", "creator", 0),
-    _s("Kế toán bán hàng kiểm tra", "Giai đoạn 2", "KT", 0),
-    _s("BGĐ duyệt", "Giai đoạn 3", "BGD", 0, "approve"),
-    _s("Kế toán quỹ chi trả", "Giai đoạn 4", "KT", 0),
-    _s("Kế toán bán hàng đối soát", "Giai đoạn 5", "KT", 0)]
-_TT_VP = lambda: [  # noqa: E731  — trả thưởng bằng vật phẩm (điện thoại, vàng)
-    _s("Sale đẩy thông tin", "Bước 1", "creator", 8),
-    _s("BGĐ duyệt", "Bước 3", "BGD", 8, "approve"),
-    _s("Kế toán chi kiểm tra lần 2", "Bước 4", "KT", 8),
-    _s("BGĐ chốt kiểm tra quy trình", "Bước 5", "BGD", 8, "approve"),
-    _s("Nghiệm thu trả thưởng", "Bước 6", "creator", 0, check="Khách đã nhận vật phẩm")]
-_HOAN = lambda what: [  # noqa: E731  — hoàn vật phẩm về kho (cùng khung với hoàn hàng về kho)
-    _s("Người đề xuất nhập thông tin hàng hoàn", "Bước 1", "creator", 0),
-    _s("BGĐ xét duyệt hàng hoàn", "Bước 2", "BGD", 12, "approve"),
-    _s(f"Quản lý kho tiếp nhận {what}", "Bước 3", "KHO", 12, check=f"Đã nhận đủ {what}"),
-    _s("Người đề xuất xác nhận và kiểm tra lại trên KiotViet", "Bước 4", "creator", 12, check="Đã kiểm tra trên KiotViet"),
-    _s("BGĐ xác nhận kiểm tra thông tin", "Bước 5", "BGD", 0, "approve")]
+# Trả thưởng: công ty cần từng quy trình riêng nên giữ đúng 4 quy trình như Base, không gộp.
 DEFAULT_TEMPLATES = [   # (mã, tên, nhóm, tiền tố mã phiếu, các bước)
-    ("xld", "Xử lý đơn hàng", "Vận hành đơn", "XLD", XLD_STEPS),
-    ("huydon", "Huỷ đơn", "Vận hành đơn", "HUY", [   # Base: QT Hủy đơn (đối chiếu 15/12/2026)
+    ("xld", "Xử lý đơn hàng", "Đơn hàng", "XLD", XLD_STEPS),
+    ("huydon", "Huỷ đơn", "Đơn hàng", "HUY", [   # Base: QT Hủy đơn (đối chiếu 15/12/2026)
         _s("Sale nhập thông tin đơn huỷ", "Bước 1", "creator", 0,
-           guide="Ghi lý do huỷ cụ thể. Đơn tháng trước: ghi rõ ngày giờ. Báo thêm nhóm Zalo huỷ đơn."),
+           guide="Sale tạo yêu cầu huỷ đơn, gửi cả lên phiếu và nhóm huỷ đơn trên Zalo.\n"
+                 "Nhập đầy đủ thông tin đơn hàng huỷ, số lượng và lý do huỷ đơn.\n"
+                 "Huỷ đơn cũ của tháng trước: note rõ ngày, giờ để sếp sửa ngày.\n"
+                 "Mã đơn huỷ – Mã đơn làm lại (.01 hoặc .02).\n"
+                 "Lý do huỷ đơn: nêu cụ thể (sai thông tin, cập nhật giá, khách đổi sản phẩm, lỗi hệ thống…).\n"
+                 "Sau đó chuyển sang BGĐ xét duyệt và xử lý đơn huỷ."),
         _s("BGĐ xét duyệt và xử lý huỷ đơn", "Bước 2", "BGD", 5, "approve",
-           guide="Duyệt rồi huỷ đơn trên KiotViet."),
+           guide="BGĐ tiếp nhận yêu cầu huỷ đơn, xét duyệt và xử lý các đơn hàng huỷ.\n"
+                 "Sau đó chuyển tiếp sang bước 3 để sale xác nhận và làm lại đơn hàng."),
         _s("Sale xác nhận và làm lại đơn", "Bước 3", "creator", 5, check="Đã kiểm tra đơn đã huỷ và làm lại đơn", hold_end=True,
-           guide="Làm lại đơn (.01 / .02), ghi chú vào phiếu những gì đã làm."),
+           guide="Xác nhận sếp đã huỷ đơn và tiến hành sửa lại đơn.\n"
+                 "Sau đó hoàn thành đơn huỷ.\n"
+                 "Ghi chú vào phiếu mã đơn hoàn thành: mã đơn mới được tạo để đối chiếu.\n"
+                 "Ghi chú ngày, giờ hoàn thành: ngày đơn mới được xác nhận / hoàn tất."),
         _s("Kế toán kiểm tra", "Bước 4", "KT", 5,
-           guide="Đối chiếu đơn đã huỷ và đơn làm lại."),
+           guide="Kế toán kiểm tra đối chiếu việc đã hoàn thành huỷ đơn và đã lập đơn thay thế chính xác."),
         _s("BGĐ xét duyệt", "Bước 5", "BGD", 8, "approve",
-           guide="Kiểm tra lại rồi hoàn thành.")]),
-    ("hoankho", "Hoàn hàng về kho", "Vận hành đơn", "HHK", [   # Base: QT Hoàn hàng về KHO
+           guide="BGĐ xét duyệt và kiểm tra lại toàn bộ quy trình huỷ đơn rồi hoàn thành.")]),
+    ("hoankho", "Hoàn hàng, vật phẩm về kho", "Đơn hàng", "HHK", [   # Base: QT Hoàn hàng về KHO
         _s("Người đề xuất nhập thông tin hàng hoàn", "Bước 1", "creator", 0, files={"label": "Ảnh hàng hoàn", "min": 0},
-           guide="Ghi rõ sản phẩm, số lượng, lý do hoàn."),
+           guide="Người đề xuất cập nhật thông tin đơn hàng khách hoàn trả lại.\nGhi rõ tên sản phẩm, số lượng và lý do hoàn hàng.\n"
+                 "Sau đó chuyển sang BGĐ xét duyệt lý do hoàn hàng."),
         _s("BGĐ xét duyệt hàng hoàn", "Bước 2", "BGD", 12, "approve",
-           guide="Xem lý do, duyệt hoàn hàng."),
+           guide="BGĐ xem xét lý do và xét duyệt hoàn hàng.\n"
+                 "Sau đó chuyển cho bộ phận quản lý kho tiếp nhận và xử lý đơn hàng hoàn của khách hàng."),
         _s("Quản lý kho tiếp nhận hàng hoàn", "Bước 3", "lead:KHO", 12, check="Đã nhận đủ hàng hoàn",
            files={"label": "Ảnh hàng hoàn về kho", "min": 1},
-           guide="Nhận hàng, kiểm số lượng và tình trạng, chụp ảnh tải lên."),
+           guide="Quản lý kho tiếp nhận thông tin xét duyệt từ sếp, sau đó tiếp nhận hàng hoàn của khách.\n"
+                 "Kiểm đếm số lượng hàng về kho, tình hình bị lỗi và chụp ảnh gửi check lại với sale.\n"
+                 "Sau đó chuyển cho kế toán xác nhận và nhập hàng trên KiotViet."),
         _s("Người đề xuất xác nhận và kiểm tra lại trên KiotViet", "Bước 4", "creator", 12, check="Đã kiểm tra trên KiotViet",
            files={"label": "Ảnh chụp KiotViet", "min": 0}, auto_kv="returns",
-           guide="Tự qua khi KiotViet có phiếu trả hàng. Không có tài khoản KiotViet: nhờ kế toán bán hàng tải ảnh chụp."),
+           guide="Người đề xuất xác nhận hàng hoàn, kiểm tra lại trên KiotViet và check khớp đối chiếu lại với khách hàng.\n"
+                 "Không có tài khoản KiotViet: liên hệ kế toán bán hàng để xác nhận trên KiotViet, up ảnh chụp.\n"
+                 "Sau đó chuyển sang hoàn thành."),
         _s("BGĐ xác nhận kiểm tra thông tin", "Bước 5", "BGD", 0, "approve",
-           guide="Kiểm tra rồi hoàn thành.")]),
-    ("hoanncc", "Hoàn hàng về nhà cung cấp", "Vận hành đơn", "HNCC", [   # Base: QT Hoàn hàng về NCC
+           guide="BGĐ kiểm tra và kéo hoàn thành / thất bại.")]),
+    ("hoanncc", "Hoàn hàng về nhà cung cấp", "Đơn hàng", "HNCC", [   # Base: QT Hoàn hàng về NCC
         _s("Sale nhập thông tin hàng hoàn", "Bước 1", "creator", 8, files={"label": "Ảnh hàng hoàn kèm mã vận đơn", "min": 0},
-           guide="Ghi rõ sản phẩm, số lượng, lý do hoàn."),
-        _s("Phòng thu mua tiếp nhận", "Bước 2", "TM", 8, guide="Nhận hàng hoàn, gửi trả nhà cung cấp."),
+           guide="Sale cập nhật thông tin đơn hàng khách hoàn trả lại.\nGhi rõ tên sản phẩm, số lượng và lý do hoàn hàng.\n"
+                 "Sau đó chuyển sang BGĐ xét duyệt lý do hoàn hàng."),
+        _s("Phòng thu mua tiếp nhận", "Bước 2", "TM", 8),
         _s("NCC xác nhận đã nhận hàng, trừ khớp công nợ", "Bước 3", "BGD", 8, check="NCC đã xác nhận và trừ công nợ",
-           guide="Nhà cung cấp xác nhận đã nhận hàng và trừ khớp công nợ."),
+           guide="NCC nhận hàng, kế toán bán hàng trả hàng trên phần mềm KiotViet cho khách."),
         _s("Thu mua nhập phiếu trả hàng NCC", "Bước 4", "TM", 8,
-           guide="Nhập phiếu trả hàng NCC trên KiotViet, chốt công nợ."),
+           guide="Kế toán tiếp nhận thông tin đơn hàng hoàn từ quản lý kho.\n"
+                 "Nhập lại hàng về kho trên KiotViet theo giá trị hàng hoá khi bán cho khách.\nKế toán nhập hàng trả hàng NCC, chốt công nợ."),
         _s("BGĐ kiểm tra, xác nhận thông tin", "Bước 6", "BGD", 8, "approve",
-           guide="BGĐ kiểm tra và xác nhận hoàn thành hoặc thất bại.")]),
-    ("hoanvp", "Hoàn vật phẩm tặng thưởng chiến dịch", "Vận hành đơn", "HVP", _HOAN("vật phẩm hoàn")),
-    ("chiendich", "Chiến dịch bán hàng", "Sales – Kế toán", "CDBH", [
-        _s("Thu mua nhập thông tin chương trình khuyến mãi", "Bước 1", "creator", 4),
-        _s("HCNS ra văn bản thông báo nội bộ", "Bước 2", "HCNS", 4),
-        _s("Media tiếp nhận thông báo, làm banner chương trình", "Giai đoạn 3", "MKT", 0),
-        _s("Kế toán bán hàng lập link theo dõi", "Bước 3", "KT", 4),
-        _s("Trợ lý BGĐ lập link theo dõi, chuyển về người tạo", "Bước 4", "BGD", 4),
-        _s("BGĐ phê duyệt", "Bước 6", "BGD", 4, "approve")]),
-    ("quatang", "Quà tặng khách hàng", "Sales – Kế toán", "QTKH", [
-        _s("Sale nhập thông tin khách (tên phiếu: GỬI TẶNG + tên khách)", "Bước 1", "creator", 4),
-        _s("BGĐ duyệt", "Bước 2", "BGD", 4, "approve"),
-        _s("BGĐ duyệt hoàn thành", "Bước 3", "BGD", 4, "approve")]),
-    ("tt_thuonghai", "Trả thưởng chiến dịch Thượng Hải", "Sales – Kế toán", "TTTH", _TT_KH()),
-    ("tt_enzym", "Trả thưởng Enzym", "Sales – Kế toán", "TTEZ", _TT_KH()),
-    ("kiemkho", "Kiểm kho", "Thu mua", "KK", [
-        _s("Quản lý kho xuất file, phân chia người kiểm kho", "Bước 1", "lead:KHO", 30, pick=True),
-        _s("Người phụ trách kiểm kho", "Bước 2", "pick:KHO", 8),
-        _s("Quản lý kho kiểm tra lại, tìm hàng mất, báo số liệu cho kế toán", "Bước 3", "lead:KHO", 8),
-        _s("BGĐ duyệt phương án xử lý của kế toán", "Bước 4", "BGD", 8, "approve"),
-        _s("Kế toán xuất huỷ, HCNS trừ lương", "Bước 5", "KT", 8)]),
-    ("xuatncc", "Xuất hàng đi từ nhà cung cấp", "Thu mua", "XNCC", [
-        _s("Yêu cầu đặt hàng", "Bước 1", "creator", 0),
-        _s("Kế toán / thu mua đặt hàng", "Bước 2", "TM", 24),
-        _s("Kế toán nhập hàng vào kho công ty", "Bước 3", "KT", 24),
-        _s("Sale kiểm khớp với khách và lên đơn", "Bước 4", "creator", 24)]),
-    ("tt_quatang", "Trả thưởng bằng quà tặng", "Trả thưởng", "TTQT", [
-        _s("Sale đẩy thông tin", "Bước 1", "creator", 8),
+           guide="BGĐ kiểm tra và xác nhận hoàn thành / thất bại.")]),
+    ("tt_quatang", "Trả thưởng bằng quà tặng, vật phẩm", "Khách hàng và thưởng", "TTQT", [   # gồm cả điện thoại, vàng
+        _s("Sale đẩy thông tin", "Bước 1", "creator", 8, guide=_thuong("bank tiền sau khi đã đối trừ công nợ / vàng")),
         _s("Kế toán chi duyệt", "Bước 2", "KT", 8, "approve"),
         _s("BGĐ duyệt", "Bước 3", "BGD", 8, "approve"),
         _s("Trợ lý BGĐ chi tiền (chụp ảnh bill)", "Bước 4", "BGD", 8, files={"label": "Ảnh bill", "min": 1}),
         _s("Kế toán quỹ vào sổ quỹ", "Bước 5", "KT", 0),
-        _s("Nghiệm thu trả thưởng bằng quà tặng", "Bước 6", "creator", 0, check="Khách đã nhận quà"),
+        _s("Nghiệm thu trả thưởng bằng quà tặng", "Bước 6", "creator", 0, check="Khách đã nhận quà",
+           guide="Gửi hình ảnh đã trả thưởng cho khách xong, khách báo đã nhận được quà tặng."),
         _s("Kế toán chi kiểm tra lần 2", "Bước 6 (lần 2)", "KT", 8),
         _s("BGĐ chốt kiểm tra quy trình", "Bước 7", "BGD", 8, "approve")]),
-    ("tt_dienthoai", "Trả thưởng bằng vật phẩm điện thoại", "Trả thưởng", "TTDT", _TT_VP()),
-    ("tt_vang", "Trả thưởng bằng vật phẩm vàng", "Trả thưởng", "TTV", _TT_VP()),
-    ("tt_tien", "Trả thưởng chuyển khoản / tiền mặt", "Trả thưởng", "TTTM", [
-        _s("Sale đẩy thông tin", "Bước 1", "creator", 8),
+    ("tt_tien", "Trả thưởng Bank STK / Tiền mặt", "Khách hàng và thưởng", "TTTM", [
+        _s("Sale đẩy thông tin", "Bước 1", "creator", 8, guide=_thuong("đối trừ công nợ / bank tiền / vàng")),
         _s("Kế toán chi duyệt", "Bước 2", "KT", 8, "approve"),
         _s("BGĐ duyệt", "Bước 3", "BGD", 8, "approve"),
-        _s("Trợ lý BGĐ chuyển khoản / trao tiền mặt", "Bước 4", "BGD", 8,
-           files={"label": "Bill chuyển khoản / ảnh trao tiền mặt", "min": 1}),
+        _s("Trợ lý BGĐ chuyển khoản / trao tiền mặt", "Bước 4", "BGD", 8, files={"label": "Bill chuyển khoản / ảnh trao tiền mặt", "min": 1}),
         _s("Kế toán quỹ vào tiền", "Bước 5", "KT", 8),
         _s("Kế toán chi kiểm tra lần 2", "Bước 6", "KT", 8),
         _s("BGĐ chốt kiểm tra quy trình", "Bước 7", "BGD", 8, "approve")]),
-    ("tt_congno", "Trả thưởng đối trừ vào công nợ", "Trả thưởng", "TTCN", [
-        _s("Sale đẩy thông tin", "Bước 1", "creator", 8),
+    ("tt_congno", "Trả thưởng đối trừ vào công nợ", "Khách hàng và thưởng", "TTCN", [
+        _s("Sale đẩy thông tin", "Bước 1", "creator", 8, guide=_thuong("đối trừ công nợ / vàng")),
         _s("Kế toán chi duyệt", "Bước 2", "KT", 24, "approve"),
         _s("BGĐ duyệt", "Bước 3", "BGD", 8, "approve"),
         _s("Kế toán quỹ thực hiện đối trừ (gửi kèm ảnh)", "Bước 4", "KT", 8, check="Đã đối trừ công nợ trên KiotViet",
-           files={"label": "Ảnh đối trừ công nợ", "min": 1}),
+           files={"label": "Ảnh đối trừ công nợ", "min": 1}, guide="Sale thao tác lên đơn (kèm ảnh lên đơn cho vàng)."),
         _s("Kế toán chi kiểm tra lần 2", "Bước 5", "KT", 8),
         _s("BGĐ chốt kiểm tra quy trình", "Bước 6", "BGD", 8, "approve")]),
-    ("xoasuakt", "Xoá / sửa phiếu kế toán", "Kế toán", "XSKT", [   # Base: Xoá/ Sửa Phiếu Kế Toán - ON (đối chiếu 15/12/2026)
-        _s("Kế toán nhập thông tin cần sửa", "Bước 1", "creator", 2,
-           guide="Ghi mã phiếu cần xoá / sửa, mã khách / NCC, lý do; có phiếu mới thì ghi kèm mã."),
-        _s("BGĐ duyệt sửa / xoá phiếu", "Bước 2", "BGD", 2, "approve",
-           guide="Xoá / sửa phiếu trên KiotViet rồi hoàn thành.")]),
-    ("muontra", "Mượn trả đồ công ty", "Các nhóm khác", "MTD", [   # Base: Mượn Trả Đồ Công Ty (thứ tự bước giữ như Base)
-        _s("Nhân sự mượn đồ", "Bước 1", "creator", 0,
-           guide="Ghi đồ dùng cần mượn, thời gian mượn và ngày trả dự kiến."),
-        _s("Sếp duyệt", "Bước 2", "BGD", 0, "approve"),
-        _s("Bộ phận Hành chính nhân sự bàn giao đồ mượn", "Bước 3", "HCNS", 0, check="Đã bàn giao đồ cho người mượn"),
-        _s("Nhân viên Hành chính nhân sự nhận lại đồ trả", "Bước 4", "HCNS", 0, check="Đã nhận lại đủ đồ, đúng tình trạng"),
-        _s("Nhân sự trả lại đồ mượn", "Bước 5", "creator", 0, guide="Người mượn xác nhận đã trả đồ.")]),
-    # --- 7 quy trình bổ sung (đối chiếu cài đặt trên Base 21/12/2026) ---
-    ("doitru", "Đối trừ công nợ", "Kế toán & Thu mua", "DTCN", [   # Base: QUY TRÌNH ĐỐI TRỪ CÔNG NỢ - ON
-        _s("Nhập thông tin nhà cung cấp cần đối trừ", "Bước 1", "creator", 4),
-        _s("Kế toán đối trừ công nợ", "Bước 2", "KT", 4, check="Đã tạo / đối trừ công nợ trên KiotViet",
-           guide="Tạo công nợ tương ứng, đối trừ nếu phát sinh."),
-        _s("Thu mua kiểm tra lại", "Bước 3", "KHO", 4, guide="Kiểm tra sau khi kế toán đối trừ rồi hoàn thành.")]),
-    ("doitru_kh", "Đối trừ công nợ khách hàng", "Sales – Kế toán", "DTKH", [   # Base: QUY TRÌNH ĐỐI TRỪ CÔNG NỢ KHÁCH HÀNG
-        _s("Sale nhập thông tin đối trừ", "Bước 1", "creator", 4),
+    ("tt_chiendich", "Trả thưởng theo chiến dịch đặc thù", "Khách hàng và thưởng", "TTCD", [
+        _s("Sale nhập thông tin khách trả thưởng", "Bước 1", "creator", 0, guide="Sale nhập thông tin của khách hàng được trả thưởng theo chiến dịch."),
+        _s("Kế toán bán hàng kiểm tra lại thông tin", "Bước 2", "KT", 0, short="Kiểm tra lần 1",
+           guide="Kế toán bán hàng kiểm tra lại thông tin rồi chuyển sang bước tiếp theo để duyệt."),
+        _s("BGĐ nhận thông tin và duyệt", "Bước 3", "BGD", 0, "approve", guide="BGĐ nhận thông tin từ kế toán bán hàng và duyệt."),
+        _s("Kế toán quỹ kiểm tra và đối trừ công nợ", "Bước 4", "KT", 0, guide="Kế toán quỹ nhận thông tin từ BGĐ và tiến hành đối trừ công nợ."),
+        _s("Kế toán bán hàng kiểm tra lại thông tin", "Bước 5", "KT", 0, short="Kiểm tra lần 2",
+           guide="Nhận thông tin từ kế toán quỹ, kế toán bán hàng kiểm tra lại thông tin.")]),
+    ("quatang", "Quà tặng khách hàng", "Khách hàng và thưởng", "QTKH", [
+        _s("Sale nhập thông tin khách (tên phiếu: GỬI TẶNG + tên khách)", "Bước 1", "creator", 4),
         _s("BGĐ duyệt", "Bước 2", "BGD", 4, "approve"),
-        _s("Kế toán đối trừ công nợ", "Bước 3", "KT", 4, check="Đã tạo / đối trừ công nợ trên KiotViet",
-           guide="Tạo công nợ tương ứng, đối trừ nếu phát sinh."),
-        _s("Sale kiểm tra lại", "Bước 4", "creator", 0, guide="Kiểm tra sau khi kế toán đối trừ rồi hoàn thành.")]),
-    ("giavon", "Điều chỉnh giá vốn trên KiotViet", "Thu mua", "DCGV", [   # Base: Quy Trình Điều Chỉnh Giá Vốn Trên Kiot- ON
-        _s("Thu mua tạo yêu cầu điều chỉnh", "Bước 1", "creator", 8, files={"label": "Bảng tính giá vốn / chứng từ", "min": 0},
-           guide="Đính kèm bảng tính giá vốn; ghi giá trước và giá cần sửa, lý do (NCC đổi giá, nhập sai giá, phân bổ "
-                 "chi phí vận chuyển…); kèm báo giá, hoá đơn, tin nhắn nếu có."),
-        _s("Kế toán công nợ NCC kiểm tra, sửa trên KiotViet", "Bước 2", "KT", 8, files={"label": "Ảnh thay đổi trên KiotViet", "min": 0},
-           guide="Kiểm tra bảng tính và chứng từ; tạo phiếu nhập (nếu có), sửa giá vốn trên KiotViet, chụp ảnh tải lên."),
-        _s("Kế toán quỹ kiểm tra lại", "Bước 3", "KT", 8,
-           guide="Đối chiếu giá vốn đã sửa (chú ý dấu chấm, phẩy) và chi phí với đề xuất thanh toán.")]),
-    ("gianhap", "Điều chỉnh giá nhập hàng", "Thu mua", "DCGN", [   # Base: Quy Trình Điều Chỉnh Giá Nhập Hàng - ON
-        _s("Thu mua nhập thông tin cần sửa", "Bước 1", "creator", 8, files={"label": "Hoá đơn / báo giá / tin nhắn NCC", "min": 0},
-           guide="Ghi giá nhập cần sửa (đơn giá mới theo NCC), lý do; đính kèm chứng từ."),
-        _s("BGĐ sửa phiếu / duyệt phiếu", "Bước 2", "BGD", 8, "approve",
-           guide="Kiểm tra chứng từ, sửa giá nhập trên phiếu, xem ảnh hưởng tồn kho – công nợ."),
-        _s("Thu mua xác nhận lại", "Bước 3", "creator", 8,
-           guide="Kiểm tra giá, tỷ giá đã đúng và khớp hoá đơn, báo giá rồi hoàn thành.")]),
-    ("chuyenkho", "Chuyển hàng hoá giữa các kho", "Thu mua", "CHK", [   # Base: QT Chuyển Hàng Hoá Giữa Các Kho - ON
-        _s("Kho tạo phiếu chuyển kho", "Bước 1", "creator", 8, files={"label": "Ảnh chứng từ", "min": 0},
-           guide="Ghi kho xuất, kho nhận, hàng hoá, số lượng, lý do chuyển."),
-        _s("Thu mua kiểm tra lần 1", "Bước 2", "KHO", 8, guide="Kiểm tra mã hàng, số lượng, lý do; so với tồn kho nếu cần."),
-        _s("Thu mua kiểm tra lần 2", "Bước 3", "KHO", 8, guide="Kiểm tra lại số lượng, tồn kho, đơn hàng liên quan."),
-        _s("Trưởng kho nhận phiếu và xác nhận", "Bước 4", "lead:KHO", 8, check="Đã giao – nhận hàng thực tế",
-           guide="Sắp xếp kho, giao – nhận hàng rồi xác nhận.")]),
-    ("noprut", "Nộp tiền và rút tiền từ các tài khoản", "Kế toán", "NRT", [   # Base: QT Nộp Tiền và Rút Tiền Từ Các Tài Khoản
-        _s("Nhập thông tin nộp / rút tiền", "Bước 1", "creator", 8),
-        _s("BGĐ duyệt lần 1", "Bước 2", "BGD", 8, "approve"),
-        _s("BGĐ duyệt lần 2", "Bước 3", "BGD", 8, "approve"),
-        _s("Người tạo nộp / rút tiền, gửi biên lai", "Bước 4", "creator", 8, files={"label": "Biên lai / hoá đơn nộp tiền", "min": 1}),
-        _s("BGĐ xác nhận hoàn thành", "Bước 5", "BGD", 8, "approve")]),
-    ("minigame", "Minigame", "Kế toán", "MG", [   # Base: QT MINIGAME - ON (không đặt hạn như Base)
+        _s("BGĐ duyệt hoàn thành", "Bước 3", "BGD", 4, "approve")]),
+    ("chiendich", "Chiến dịch bán hàng", "Khách hàng và thưởng", "CDBH", [
+        _s("Thu mua nhập thông tin chương trình khuyến mãi", "Bước 1", "creator", 4),
+        _s("HCNS ra văn bản thông báo nội bộ", "Bước 2", "HCNS", 4, guide="HCNS ra văn bản thông báo nội bộ, sau đó đẩy qua cho kế toán."),
+        _s("Media tiếp nhận thông báo, làm banner chương trình", "Giai đoạn 3", "MKT", 0),
+        _s("Kế toán bán hàng lập link theo dõi", "Bước 3", "KT", 4),
+        _s("Trợ lý BGĐ lập link theo dõi, chuyển về người tạo", "Bước 4", "BGD", 4),
+        _s("BGĐ phê duyệt", "Bước 6", "BGD", 4, "approve")]),
+    ("minigame", "Minigame", "Khách hàng và thưởng", "MG", [   # Base: QT MINIGAME - ON (không đặt hạn như Base)
         _s("Kế toán lên ý tưởng minigame", "Bước 1", "creator", 0),
         _s("BGĐ duyệt minigame", "Bước 2", "BGD", 0, "approve"),
         _s("Kế toán tiếp nhận, gửi HCNS", "Bước 3", "creator", 0),
@@ -279,7 +237,66 @@ DEFAULT_TEMPLATES = [   # (mã, tên, nhóm, tiền tố mã phiếu, các bư�
         _s("Trưởng nhóm Sale phổ biến cho Sale", "Bước 5", "lead:SALE", 0),
         _s("Kế toán theo dõi, thống kê kết quả", "Bước 6", "KT", 0),
         _s("HCNS thông báo và trao thưởng", "Bước 7", "HCNS", 0)]),
-]
+    ("kiemkho", "Kiểm kho", "Kho và mua hàng", "KK", [
+        _s("Quản lý kho xuất file, phân chia người kiểm kho", "Bước 1", "lead:KHO", 30, pick=True),
+        _s("Người phụ trách kiểm kho", "Bước 2", "pick:KHO", 8,
+           guide="Người phụ trách kho hàng tiếp nhận và thực hiện kiểm kê, sau đó báo lại số liệu với quản lý kho."),
+        _s("Quản lý kho kiểm tra lại, tìm hàng mất, báo số liệu cho kế toán", "Bước 3", "lead:KHO", 8,
+           guide="Quản lý kho check kho, đối chiếu số lượng thực tế và KiotViet, sau đó tìm hàng thất thoát, hàng hoá chênh lệch, nguyên nhân lệch.\n"
+                 "Sau đó báo cáo lại số liệu cho kế toán."),
+        _s("BGĐ duyệt phương án xử lý của kế toán", "Bước 4", "BGD", 8, "approve",
+           guide="Sếp tiếp nhận báo cáo và xét duyệt phương án xử lý của kế toán.\nSau đó giao nhiệm vụ cho kế toán thực hiện."),
+        _s("Kế toán xuất huỷ, HCNS trừ lương", "Bước 5", "KT", 8,
+           guide="Kế toán thực hiện xuất huỷ hàng lệch, HCNS thông báo và trừ tiền bộ phận chịu trách nhiệm.")]),
+    ("chuyenkho", "Chuyển hàng hoá giữa các kho", "Kho và mua hàng", "CHK", [   # Base: QT Chuyển Hàng Hoá Giữa Các Kho - ON
+        _s("Kho tạo phiếu chuyển kho", "Bước 1", "creator", 8, files={"label": "Ảnh chứng từ", "min": 0},
+           guide="Ghi kho xuất, kho nhận, hàng hoá, số lượng, lý do chuyển."),
+        _s("Thu mua kiểm tra lần 1", "Bước 2", "TM", 8, guide="Kiểm tra mã hàng, số lượng, lý do; so với tồn kho nếu cần."),
+        _s("Thu mua kiểm tra lần 2", "Bước 3", "TM", 8, guide="Kiểm tra lại số lượng, tồn kho, đơn hàng liên quan."),
+        _s("Trưởng kho nhận phiếu và xác nhận", "Bước 4", "lead:KHO", 8, check="Đã giao – nhận hàng thực tế",
+           guide="Sắp xếp kho, giao – nhận hàng rồi xác nhận.")]),
+    ("giavon", "Điều chỉnh giá vốn trên KiotViet", "Kho và mua hàng", "DCGV", [   # Base: Quy Trình Điều Chỉnh Giá Vốn Trên Kiot- ON
+        _s("Thu mua tạo yêu cầu điều chỉnh", "Bước 1", "creator", 8, files={"label": "Bảng tính giá vốn / chứng từ", "min": 0},
+           guide="Đính kèm bảng tính giá vốn; ghi giá trước và giá cần sửa, lý do (NCC đổi giá, nhập sai giá, phân bổ "
+                 "chi phí vận chuyển…); kèm báo giá, hoá đơn, tin nhắn nếu có."),
+        _s("Kế toán công nợ NCC kiểm tra, sửa trên KiotViet", "Bước 2", "KT", 8, files={"label": "Ảnh thay đổi trên KiotViet", "min": 0},
+           guide="Kiểm tra bảng tính và chứng từ; tạo phiếu nhập (nếu có), sửa giá vốn trên KiotViet, chụp ảnh tải lên."),
+        _s("Kế toán quỹ kiểm tra lại", "Bước 3", "KT", 8,
+           guide="Đối chiếu giá vốn đã sửa (chú ý dấu chấm, phẩy) và chi phí với đề xuất thanh toán.")]),
+    ("gianhap", "Điều chỉnh giá nhập hàng", "Kho và mua hàng", "DCGN", [   # Base: Quy Trình Điều Chỉnh Giá Nhập Hàng - ON
+        _s("Thu mua nhập thông tin cần sửa", "Bước 1", "creator", 8, files={"label": "Hoá đơn / báo giá / tin nhắn NCC", "min": 0},
+           guide="Ghi giá nhập cần sửa (đơn giá mới theo NCC), lý do; đính kèm chứng từ."),
+        _s("BGĐ sửa phiếu / duyệt phiếu", "Bước 2", "BGD", 8, "approve",
+           guide="Kiểm tra chứng từ, sửa giá nhập trên phiếu, xem ảnh hưởng tồn kho – công nợ."),
+        _s("Thu mua xác nhận lại", "Bước 3", "creator", 8,
+           guide="Kiểm tra giá, tỷ giá đã đúng và khớp hoá đơn, báo giá rồi hoàn thành.")]),
+    ("xuatncc", "Xuất hàng đi từ nhà cung cấp", "Kho và mua hàng", "XNCC", [
+        _s("Yêu cầu đặt hàng", "Bước 1", "creator", 0),
+        _s("Kế toán / thu mua đặt hàng", "Bước 2", "TM", 24),
+        _s("Kế toán nhập hàng vào kho công ty", "Bước 3", "KT", 24),
+        _s("Sale kiểm khớp với khách và lên đơn", "Bước 4", "creator", 24)]),
+    ("doitru_kh", "Đối trừ công nợ khách hàng", "Kế toán và nội bộ", "DTKH", [   # Base: QT Đối trừ công nợ khách hàng
+        _s("Sale nhập thông tin đối trừ", "Bước 1", "creator", 4, guide="Nhập đầy đủ thông tin nhà cung cấp cần đối trừ lên phiếu."),
+        _s("BGĐ duyệt", "Bước 2", "BGD", 4, "approve", guide="Kiểm tra thông tin và duyệt."),
+        _s("Kế toán đối trừ công nợ", "Bước 3", "KT", 4, check="Đã tạo / đối trừ công nợ trên KiotViet",
+           guide="Tạo công nợ tương ứng.\nThực hiện đối trừ nếu phát sinh."),
+        _s("Sale kiểm tra lại", "Bước 4", "creator", 0, guide="Kiểm tra lại thông tin sau khi kế toán đã đối trừ.")]),
+    ("xoasuakt", "Xoá / sửa phiếu thanh toán", "Kế toán và nội bộ", "XSKT", [   # Base: Xoá/Sửa Phiếu Thanh Toán - ON
+        _s("Kế toán nhập thông tin cần sửa", "Bước 1", "creator", 2),
+        _s("BGĐ duyệt sửa / xoá phiếu", "Bước 2", "BGD", 2, "approve")]),
+    ("noprut", "Nộp tiền và rút tiền từ các tài khoản", "Kế toán và nội bộ", "NRT", [   # Base: QT Nộp Tiền và Rút Tiền Từ Các Tài Khoản
+        _s("Nhập thông tin nộp / rút tiền", "Bước 1", "creator", 8),
+        _s("BGĐ duyệt lần 1", "Bước 2", "BGD", 8, "approve"),
+        _s("BGĐ duyệt lần 2", "Bước 3", "BGD", 8, "approve"),
+        _s("Người tạo nộp / rút tiền, gửi biên lai", "Bước 4", "creator", 8, files={"label": "Biên lai / hoá đơn nộp tiền", "min": 1}),
+        _s("BGĐ xác nhận hoàn thành", "Bước 5", "BGD", 8, "approve")]),
+    ("muontra", "Mượn trả đồ công ty", "Kế toán và nội bộ", "MTD", [   # Base: Mượn Trả Đồ Công Ty (thứ tự bước giữ như Base)
+        _s("Nhân sự mượn đồ", "Bước 1", "creator", 0,
+           guide="Ghi đồ dùng cần mượn, thời gian mượn và ngày trả dự kiến."),
+        _s("Sếp duyệt", "Bước 2", "BGD", 0, "approve"),
+        _s("Bộ phận Hành chính nhân sự bàn giao đồ mượn", "Bước 3", "HCNS", 0, check="Đã bàn giao đồ cho người mượn"),
+        _s("Nhân viên Hành chính nhân sự nhận lại đồ trả", "Bước 4", "HCNS", 0, check="Đã nhận lại đủ đồ, đúng tình trạng"),
+        _s("Nhân sự trả lại đồ mượn", "Bước 5", "creator", 0, guide="Người mượn xác nhận đã trả đồ.")]),]
 # ID bước của mẫu dựng sẵn: s1, s2… theo thứ tự ban đầu. Sau này đổi thứ tự / chèn bước trong code thì ghi rõ "id" cho từng bước
 # để góp ý đã gửi vẫn gắn đúng bước.
 for _t in DEFAULT_TEMPLATES:
@@ -404,20 +421,37 @@ def _migrate_step_ids(con):
                     (json.dumps(steps, ensure_ascii=False), json.dumps(tp["vers"], ensure_ascii=False), r["code"]))
 
 
+def _free_name(con, code, name, prefix):
+    """Tên và mã phiếu cho quy trình mặc định sắp tạo: quy trình khác đang dùng thì thêm số phía sau."""
+    rows = [r for r in con.execute("SELECT code, name, prefix FROM wf_templates WHERE active>=0").fetchall()]
+    if any(r["code"] == code for r in rows):
+        return name, prefix
+    names, pres = {(r["name"] or "").lower() for r in rows}, {r["prefix"] for r in rows}
+    free = lambda v, used, sep: next(x for x in (v, *(f"{v}{sep}{n}" for n in range(2, 99))) if (x.lower() if sep else x) not in used)  # noqa: E731
+    return free(name, names, " "), free(prefix, pres, "")
+
+
 def seed():
     with db.cursor() as con:
         _migrate_step_ids(con)
         for i, (code, name, grp, prefix, steps) in enumerate(DEFAULT_TEMPLATES):
+            name, prefix = _free_name(con, code, name, prefix)
             js = json.dumps(steps, ensure_ascii=False)
             con.execute("""INSERT OR IGNORE INTO wf_templates(code,name,grp,prefix,ver,steps,vers,cfg,active,position,updated)
                            VALUES(?,?,?,?,1,?,?,?,?,?,?)""",
                         (code, name, grp, prefix, js, json.dumps({"1": steps}, ensure_ascii=False), json.dumps(DEFAULT_CFG),
                          0 if code in OFF_BY_DEFAULT else 1, i, _iso(_now())))
             # Mẫu mặc định chưa ai sửa các bước (vẫn phiên bản 1) đi theo bản mặc định mới nhất trong code (VD thêm ảnh bắt buộc).
-            # Chỉ khi số bước không đổi, để phiếu đang chạy không lệch bước.
+            # Chỉ khi số bước không đổi, để phiếu đang chạy không lệch bước. Người quản lý / theo dõi bước và tên ngắn đã đặt thì giữ lại.
             r = con.execute("SELECT ver, steps FROM wf_templates WHERE code=?", (code,)).fetchone()
-            if r and r["ver"] == 1 and r["steps"] != js and len(json.loads(r["steps"] or "[]")) == len(steps):
-                con.execute("UPDATE wf_templates SET steps=?, vers=? WHERE code=?", (js, json.dumps({"1": steps}, ensure_ascii=False), code))
+            cur = json.loads(r["steps"] or "[]") if r and r["ver"] == 1 else []
+            if len(cur) == len(steps) and _core(cur) != _core(steps):
+                was = {s.get("id"): s for s in cur}
+                new = [_keep_pics({**s, **{k: v for k, v in was.get(s["id"], {}).items() if k in SIDE_KEYS}}, was.get(s["id"])) for s in steps]
+                con.execute("UPDATE wf_templates SET steps=?, vers=? WHERE code=?",
+                            (json.dumps(new, ensure_ascii=False), json.dumps({"1": new}, ensure_ascii=False), code))
+        from . import wf_merge          # nạp ở đây vì wf_merge dùng lại workflow
+        wf_merge.run(con)
     with db.cursor() as con:          # sau khi đã lưu bản sửa các bước: template() đọc bằng kết nối riêng
         _sync_holds(con)
 
@@ -446,11 +480,96 @@ def template(code):
 
 
 ROLE_KEYS = ("admins", "watchers")               # quản trị / người theo dõi bước: áp ngay cho mọi phiếu, không tạo phiên bản mới
+SIDE_KEYS = ROLE_KEYS + ("short", "pics")        # phần đi kèm bước, đổi thì không tạo phiên bản mới (short: tên ngắn trên Sơ đồ; pics: ảnh của cách làm)
+PIC_ID, MAX_PICS = re.compile(r"[A-Za-z0-9_-]{20,40}\.(jpg|png|webp)"), 8
+
+
+def _core(steps):
+    """Các bước, không tính phần đi kèm: có khác thì mới là phiên bản mới."""
+    return [{k: v for k, v in s.items() if k not in SIDE_KEYS} for s in steps]
+
+
+def _lines(guide):
+    """Các dòng của cách làm, bỏ dòng trống (cùng cách đếm với evLines trên giao diện)."""
+    return [x.strip() for x in (guide or "").split("\n") if x.strip()]
+
+
+def _clean_pics(v, n, old):
+    """Ảnh của cách làm: [{l: dòng thứ mấy, f: mã tệp}], n là số dòng. Ngày cập nhật do máy chủ ghi, ảnh đã có thì giữ ngày cũ."""
+    if not isinstance(v, list) or len(v) > MAX_PICS:
+        raise HTTPException(400, f"Mỗi bước tối đa {MAX_PICS} ảnh")
+    at, today, out = {p["f"]: p["at"] for p in old or []}, _now().date().isoformat(), []
+    for p in v:
+        i, f = (p.get("l"), str(p.get("f") or "")) if isinstance(p, dict) else (None, "")
+        if type(i) is not int or not 0 <= i < n:
+            raise HTTPException(400, "Có ảnh chưa gắn với dòng nào của cách làm")
+        if not PIC_ID.fullmatch(f) or not files.has(f):
+            raise HTTPException(400, "Có ảnh chưa tải lên được, hãy thêm lại ảnh đó")
+        out.append({"l": i, "f": f, "at": at.get(f, today)})
+    return sorted(out, key=lambda p: p["l"])
+
+
+def _keep_pics(s, old):
+    """Chữ của bước s được sửa ở nơi không kèm ảnh: ảnh cũ đi theo dòng còn nguyên chữ, dòng không còn thì giữ vị trí."""
+    was, now = ([re.sub(r"^(\d+[.)]|[-•+*])\s+", "", x) for x in _lines((v or {}).get("guide"))] for v in (old, s))     # số thứ tự gõ tay không tính
+    pics = []
+    for p in (old or {}).get("pics") or []:
+        same = [i for i, x in enumerate(now) if p["l"] < len(was) and x == was[p["l"]]]
+        if now:
+            pics.append({**p, "l": min(same, key=lambda i: abs(i - p["l"])) if same else min(p["l"], len(now) - 1)})
+    s.pop("pics", None)
+    if pics:
+        s["pics"] = sorted(pics, key=lambda p: p["l"])
+    return s
+
+
+def with_guide(steps, tp):
+    """Các bước của phiếu với cách làm mới nhất (ghép theo ID bước; bước nay đã bỏ thì giữ cách làm cũ). Chỉ để hiển thị:
+    lưu ý từ Bài Học vẫn xét theo nội dung bước của phiên bản phiếu."""
+    cur = {s.get("id"): s for s in tp["steps"]}
+    return [{**s, "guide": cur.get(s.get("id"), s).get("guide") or ""} for s in steps]
+
+
+def split_field(tp):
+    """Ô chọn dùng để chia bước (VD Hình thức trả); None = phiếu nào cũng đi đủ các bước."""
+    return next((f for f in tp.get("fields") or [] if f.get("split")), None)
+
+
+def path_of(steps, kind):
+    """Các bước dành cho một loại phiếu (kind = id lựa chọn của ô chia bước). Nút "kết quả khác" trỏ về bước đã bỏ thì về bước
+    gần nhất trước nó."""
+    keep = [i for i, s in enumerate(steps) if not kind or not s.get("only") or kind in s["only"]]
+    if len(keep) == len(steps):
+        return steps
+    out = []
+    for i in keep:
+        s = steps[i]
+        if s.get("alt"):
+            s = {k: v for k, v in s.items() if k != "alt"}
+            if out:
+                s["alt"] = {**steps[i]["alt"], "to": max(0, sum(k <= steps[i]["alt"]["to"] for k in keep) - 1)}
+        out.append(s)
+    return out
+
+
+def _kind(t):
+    return (t["_data"] if "_data" in t else json.loads(t.get("data") or "{}")).get("kind")
 
 
 def steps_of(t, tp=None):
-    """Các bước theo phiên bản của phiếu; quản trị / người theo dõi từng bước lấy theo cài đặt hiện tại (như Base)."""
+    """Các bước phiếu này đi qua: theo phiên bản và loại của phiếu. Vị trí bước của phiếu (step) tính trên danh sách này."""
     tp = tp or template(t["tpl"])
+    return path_of(_ver_steps(t, tp), _kind(t))
+
+
+def _cols(own, steps):
+    """Bước thứ i của phiếu nằm ở cột nào của quy trình hiện tại, ghép theo ID bước (-1: bước nay đã bỏ)."""
+    at = {s.get("id"): i for i, s in enumerate(steps)}
+    return [at.get(s.get("id"), -1) for s in own]
+
+
+def _ver_steps(t, tp):
+    """Các bước theo phiên bản của phiếu; quản trị / người theo dõi từng bước lấy theo cài đặt hiện tại (như Base)."""
     v = tp["vers"].get(str(t["tver"]))
     if not v or t["tver"] == tp["ver"]:
         return tp["steps"]
@@ -601,8 +720,34 @@ def can_view(user, tp):
 
 def can_create(user, tp):
     """Tạo phiếu mới: chưa giới hạn nhóm được tạo, hoặc thuộc nhóm đó; BGĐ và quản trị quy trình luôn tạo được."""
+    if (tp.get("cfg") or {}).get("merged") or (tp.get("cfg") or {}).get("off"):          # đã gộp / ngừng dùng: chỉ làm nốt phiếu cũ
+        return False
     c = (tp.get("cfg") or {}).get("creators")
     return not _any(c) or _in(user, c) or is_admin(user, tp) or (user.get("dept") or "").upper() == BOSS
+
+
+MERGED_IN = "SELECT code FROM wf_templates WHERE json_extract(cfg,'$.merged')=?"      # các quy trình cũ đã gộp vào một quy trình
+
+
+def merged_into(tp):
+    """Quy trình mới mà quy trình này đã gộp vào: {code, name}; None = chưa gộp."""
+    to = (tp.get("cfg") or {}).get("merged")
+    r = db.one("SELECT code, name FROM wf_templates WHERE code=?", (to,)) if to else None
+    return dict(r) if r else None
+
+
+ENDING = "(json_extract(cfg,'$.merged') IS NOT NULL OR json_extract(cfg,'$.off'))"       # đã gộp hoặc ngừng dùng: chỉ làm nốt phiếu đang có
+
+
+def _merged_hidden():
+    """Quy trình đã gộp / ngừng dùng đang ẩn: phiếu cũ của chúng vẫn phải tìm lại được."""
+    return {r["code"]: _tpl_row(r) for r in db.rows(f"SELECT * FROM wf_templates WHERE active=0 AND {ENDING}")}
+
+
+def _sync_merged(con):
+    """Quy trình đã gộp / ngừng dùng chỉ hiện khi còn phiếu đang chạy: xong hết thì tự ẩn, phiếu cũ được mở lại thì hiện lại."""
+    con.execute(f"""UPDATE wf_templates SET active=n.a FROM (SELECT w.code c, EXISTS(SELECT 1 FROM wf_tickets t WHERE t.tpl=w.code AND t.status='open') a
+                   FROM wf_templates w WHERE w.active>=0 AND {ENDING}) n WHERE code=n.c AND active!=n.a""")
 
 
 def _boss_list(ppl):
@@ -631,6 +776,34 @@ def _step_dept(st):
         g = _who_grp(w)
         return g["depts"][0] if len(g["depts"]) == 1 and not g["users"] else ""
     return (w.get("value") or "").upper() if w.get("type") in DEPT_WHO else ""
+
+
+CREATOR_WORD = (("Sale ", "SALE"), ("Kế toán ", "KT"), ("Thu mua ", "TM"), ("Kho ", "KHO"), ("Quản lý kho ", "KHO"), ("HCNS ", "HCNS"), ("Media ", "MKT"))
+DEPT_ORDER = ("SALE", "MKT", "KHO", "TM", "KT", "HCNS")
+
+
+def step_depts(tp, s, ppl):
+    """Các phòng làm bước s. Bước của người tạo phiếu: phòng ghi ở đầu tên bước, không ghi thì các phòng được tạo phiếu."""
+    dept, w = {p["username"]: p["dept"] for p in ppl}, s.get("who") or {}
+    members = lambda g: [*g["depts"], *(dept.get(u) for u in g["users"])]  # noqa: E731
+    if w.get("type") == "creator":
+        word = next((d for k, d in CREATOR_WORD if s["name"].startswith(k)), None)
+        c = members(_who_grp((tp.get("cfg") or {}).get("creators") or {}))
+        out = [word] if word else sorted(filter(None, c), key=lambda d: DEPT_ORDER.index(d) if d in DEPT_ORDER else 99)
+    elif w.get("type") == "sale":
+        out = ["SALE"]
+    elif w.get("type") == "mgr":
+        out = [BOSS]
+    else:
+        out = [w.get("value")] if w.get("type") in ("dept", "lead") else members(_who_grp(w))
+    return list(dict.fromkeys(d.upper() for d in out if d))
+
+
+def depts_of(tp, ppl):
+    """Các phòng cùng làm quy trình, theo thứ tự xuất hiện trong các bước. Ban giám đốc duyệt gần như mọi quy trình nên chỉ nêu khi
+    không có phòng nào khác."""
+    out = list(dict.fromkeys(d for s in tp["steps"] for d in step_depts(tp, s, ppl)))
+    return [d for d in out if d != BOSS] or out
 
 
 def _grp_people(g, ppl):
@@ -858,8 +1031,8 @@ def _save(con, t):
 def _insert(con, tp, fields, who, hol=None, data=None):
     """Tạo phiếu ở bước đầu. fields: title, customer_*, sale, amount, doc_type, doc_id, doc_code, invoice_code.
     data: dữ liệu thêm của phiếu (VD ô nhập khi tạo phiếu: {"fields": {...}})."""
-    steps = tp["steps"]
     t = {"tpl": tp["code"], "tver": tp["ver"], "status": "open", "created_by": who, "_data": dict(data or {}), **fields}
+    steps = steps_of(t, tp)
     _enter(t, 0, steps, hol=hol)
     cur = con.execute("""INSERT INTO wf_tickets(tpl,tver,title,step,status,assignee,created_by,created,step_at,due,rev,doc_type,doc_id,
                          doc_code,invoice_code,customer_id,customer_name,sale,amount,data)
@@ -952,7 +1125,8 @@ def overview(user=Depends(current_user)):
     by_code = {x["code"]: x for x in tps}
     for t in db.rows("SELECT * FROM wf_tickets WHERE status='open'"):        # số phiếu đang chạy / quá hạn / việc của tôi, từng quy trình
         tp = by_code.get(t["tpl"])
-        st = _cur(_load(t), steps_of(t, tp)) if tp else None
+        own = steps_of(_load(t), tp) if tp else []
+        st = _cur(t, own) if tp else None
         created += t.get("created_by") == me
         if t.get("assignee"):
             load[t["assignee"]] = load.get(t["assignee"], 0) + 1             # số phiếu mỗi người đang giữ (khi chọn / giao người làm)
@@ -963,7 +1137,7 @@ def overview(user=Depends(current_user)):
             c[1] += todo
             c[2] += over
             approve += todo and (st.get("mode") == "approve" or waiting(t, st))
-            j = jam.setdefault(t["tpl"], {}).setdefault(t["step"], [0, 0])   # bước đang ùn nhất (trang Tổng quan)
+            j = jam.setdefault(t["tpl"], {}).setdefault(st.get("id"), [0, 0])   # bước đang ùn nhất (trang Tổng quan)
             j[0] += over
             j[1] += 1
     for tp in tps:
@@ -972,16 +1146,20 @@ def overview(user=Depends(current_user)):
         tp["auto"], tp["all"] = bool((tp.get("cfg") or {}).get("auto")), can_report(user, tp)  # Tổng quan: người được xem báo cáo của quy trình
         js = jam.get(tp["code"])
         if js:
-            i, (o, n) = max(js.items(), key=lambda kv: (kv[1][0], kv[1][1]))
-            tp["jam"] = {"step": i, "name": tp["steps"][i]["name"] if 0 <= i < len(tp["steps"]) else "", "open": n, "over": o}
+            sid, (o, n) = max(js.items(), key=lambda kv: (kv[1][0], kv[1][1]))
+            i = next((i for i, s in enumerate(tp["steps"]) if s.get("id") == sid), -1)
+            tp["jam"] = {"step": i, "name": tp["steps"][i]["name"] if i >= 0 else "", "open": n, "over": o}
+        tp["depts"], tp["merged"], tp["short"] = depts_of(tp, ppl), merged_into(tp), {s.get("id"): short(s) for s in tp["steps"]}
+        tp["off"] = bool((tp.get("cfg") or {}).get("off"))
         tp["_show"] = can_view(user, tp) or tp["open"] > 0          # ngoài nhóm được xem: vẫn thấy khi có phiếu đến lượt / mình tạo
         tp.pop("vers", None)
         if not tp["design"]:
             tp.pop("cfg", None)
     tps = [tp for tp in tps if tp.pop("_show")]
     hidden = [{"code": t["code"], "name": t["name"], "grp": t["grp"], "prefix": t["prefix"],
-               "tickets": db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (t["code"],))["n"]}
-              for t in db.rows("SELECT code,name,grp,prefix FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
+               "tickets": db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (t["code"],))["n"],
+               "merged": merged_into({"cfg": json.loads(t["cfg"] or "{}")})}
+              for t in db.rows("SELECT code,name,grp,prefix,cfg FROM wf_templates WHERE active=0 ORDER BY position, name")] if mgr else []
     return {"templates": tps, "hidden": hidden, "manage": mgr, "add": can_add(user), "me": user["username"], "created": created, "approve": approve,
             "lessons": lessons.pending(me) + lessons.asks(me),                             # đợt góp kinh nghiệm mình chưa gửi bài (số trên thẻ Kinh nghiệm)
             "ideas": menu["ideas"], "nav": menu,                          # số ý kinh nghiệm chờ mình xét; None = không có quyền duyệt
@@ -1112,25 +1290,48 @@ def board(tpl: str = "xld", mine: int = 0, q: str = "", days: int = 7, user=Depe
     since = _iso(now - timedelta(days=max(1, min(days, 90))))
     rows = db.rows("""SELECT * FROM wf_tickets WHERE tpl=? AND (status='open' OR closed>=?) ORDER BY
                       status!='open', due IS NULL, due, closed DESC, id DESC""", (tpl, since))
-    out, ql, fc = [], (q or "").strip().lower(), _file_counts()
+    out, ql, fc, seen = [], (q or "").strip().lower(), _file_counts(), can_view(user, tp)
     for t in rows:
-        st = _cur(_load(t), steps_of(t, tp))
+        own = steps_of(_load(t), tp)
+        st = _cur(t, own)
         if not visible(user, t, st, ppl, tp):
             continue
+        seen = True
         if ql and ql not in " ".join(str(t.get(k) or "") for k in ("code", "title", "customer_name", "doc_code", "invoice_code", "sale")).lower():
             continue
         c = _card(t, st, user, names, ppl, now, hol, fc, tp)
-        c["brief"] = _brief(t, tp)
+        c["brief"], c["kind"] = _brief(t, tp), _kind(t)
+        cols = _cols(own, tp["steps"])
+        if cols != list(range(len(tp["steps"]))):     # path: các cột phiếu đi qua, step là vị trí trong path; không có path thì đi đủ mọi cột
+            c["path"] = cols
         if mine and not c["todo"]:
             continue
         out.append(c)
+    if not seen:       # như Danh sách quy trình: ngoài nhóm được xem thì chỉ vào được khi có phiếu của mình
+        raise HTTPException(403, "Bạn không được xem quy trình này")
     op = [c for c in out if c["status"] == "open"]
-    return {"tpl": {k: tp[k] for k in ("code", "name", "grp", "prefix", "ver")}, "steps": tp["steps"], "tickets": out,
+    return {"tpl": {k: tp[k] for k in ("code", "name", "grp", "prefix", "ver")}, "tickets": out,
+            "steps": [{**s, "short": short(s), "lane": step_depts(tp, s, ppl), "role": ROLE.get(s["name"], "") if (s.get("who") or {}).get("type") == "pick" else "",
+                       "turn": TURN.get((s.get("alt") or {}).get("label"))} for s in tp["steps"]],
             "now": _iso(now), "manage": is_admin(user, tp), "design": can_design(user, tp), "can_create": can_create(user, tp),
-            "all": can_report(user, tp),
+            "split": split_field(tp), "was": bool(db.one(f"SELECT 1 FROM wf_tickets WHERE tpl IN ({MERGED_IN}) LIMIT 1", (tp["code"],))),      # có phiếu cũ của quy trình đã gộp
+            "all": can_report(user, tp), "sees": sees_all(user, tp),       # sees: số phiếu ở đây là của cả quy trình, không chỉ phiếu của mình
             "counts": {"open": len(op), "over": sum(c["over"] for c in op), "unassigned": sum(1 for c in op if not c["assignee"] and not c["hold"]),
                        "mine": sum(1 for c in op if c["todo"]), "alert": sum(1 for c in op if c["alert"]),
                        "done": sum(1 for c in out if c["status"] == "done"), "failed": sum(1 for c in out if c["status"] == "failed")}}
+
+
+@router.get("/was")
+def was(tpl: str, user=Depends(current_user)):
+    """Phiếu của các quy trình cũ đã gộp vào quy trình này, chỉ những phiếu người xem được xem; mới nhất trước."""
+    ppl, old, out = people(), {}, []
+    for t in db.rows(f"SELECT * FROM wf_tickets WHERE tpl IN ({MERGED_IN}) ORDER BY id DESC", (tpl,)):
+        if t["tpl"] not in old:
+            old[t["tpl"]] = template(t["tpl"])
+        tp = old[t["tpl"]]
+        if visible(user, t, _cur(t, steps_of(_load(t), tp)), ppl, tp):
+            out.append({**{k: t[k] for k in ("id", "code", "title", "customer_name", "status", "created", "closed")}, "tpl_name": tp["name"]})
+    return {"tickets": out[:500], "n": len(out)}
 
 
 def _brief(t, tp):
@@ -1154,7 +1355,6 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
     now, hol, ppl, names = _now(), _holidays(), people(), _names()
     since = _iso(now - timedelta(days=days))
     steps = tp["steps"]
-    n = len(steps)
     rows = []
     for t in db.rows("SELECT * FROM wf_tickets WHERE tpl=? AND (status='open' OR closed>=? OR created>=?)", (tpl, since, since)):
         if visible(user, t, _cur(_load(t), steps_of(t, tp)), ppl, tp):
@@ -1168,18 +1368,19 @@ def report(tpl: str = "xld", days: int = 30, user=Depends(current_user)):
     P, fails, done_min, lack = {}, {}, [], 0
     tot = {"open": 0, "over": 0, "created": 0, "done": 0, "failed": 0}
     for t in rows:
-        sp = _spent(logs.get(t["id"], []), n, t, now, hol) if len(steps_of(t, tp)) == n else [None] * n
+        cols = _cols(steps_of(t, tp), steps)                                         # ghép theo ID bước: phiếu bản cũ, phiếu chỉ đi một phần các bước
+        sp = _spent(logs.get(t["id"], []), len(cols), t, now, hol)
         for i, m in enumerate(sp):
-            if m is not None and not (t["status"] == "open" and i == t["step"]):    # bước đã làm xong: thời gian xử lý
-                S[i]["sum"] += m
-                S[i]["done_n"] += 1
+            if m is not None and cols[i] >= 0 and not (t["status"] == "open" and i == t["step"]):    # bước đã làm xong: thời gian xử lý
+                S[cols[i]]["sum"] += m
+                S[cols[i]]["done_n"] += 1
         tot["created"] += (t.get("created") or "") >= since
         if t["status"] == "open":
             over = bool(t.get("due") and _dt(t["due"]) < now)
             tot["open"] += 1
             tot["over"] += over
-            if 0 <= t["step"] < n:
-                s, w = S[t["step"]], sp[t["step"]]
+            if 0 <= t["step"] < len(cols) and cols[t["step"]] >= 0:
+                s, w = S[cols[t["step"]]], sp[t["step"]]
                 s["open"] += 1
                 s["over"] += over
                 if w is not None and (not s["max_wait"] or w > s["max_wait"]["min"]):
@@ -1246,6 +1447,8 @@ def bulk(body: dict, request: Request, user=Depends(current_user)):
 def my(kind: str = "todo", days: int = 30, user=Depends(current_user)):
     """Danh sách gộp mọi quy trình: todo = việc của tôi (đang chờ tôi xử lý), created = phiếu tôi tạo (đang chạy + đóng gần đây)."""
     tps = {t["code"]: t for t in templates()}
+    if kind == "created":                        # phiếu đã xong của quy trình đã gộp (đang ẩn) vẫn là phiếu mình tạo
+        tps.update(_merged_hidden())
     now, hol, ppl, names, me = _now(), _holidays(), people(), _names(), user["username"]
     if kind == "created":
         since = _iso(now - timedelta(days=max(1, min(days, 180))))
@@ -1321,8 +1524,8 @@ def ticket(tid: int, user=Depends(current_user)):
     c["tip_src"] = lessons_review.tip_src(user, t["tpl"], st) if c["tips"] else []     # số bài nguồn, chỉ cho người quản lý được bài đó
     mgr = is_admin(user, tp)
     sb = (t["_data"].get("sent") or {}).get(str(t["step"])) if c["waiting"] else None
-    c.update(fields_def=tp.get("fields") or [], fields=t["_data"].get("fields") or {})
-    c.update(steps=steps, tver=t["tver"], log=log, lines=lines, tpl_name=tp["name"], who_done={k: names.get(v, v) for k, v in (t["_data"].get("who") or {}).items()},
+    c.update(fields_def=tp.get("fields") or [], fields=t["_data"].get("fields") or {}, kind=_kind(t))
+    c.update(steps=with_guide(steps, tp), tver=t["tver"], log=log, lines=lines, tpl_name=tp["name"], who_done={k: names.get(v, v) for k, v in (t["_data"].get("who") or {}).items()},
              pool=[{"username": u, "name": names.get(u, u)} for u in (pool(t, st, ppl) if st else [])],
              approvers=[names.get(u, u) for u in approvers(st, ppl, t)] if st and st.get("mode") == "review" else [],
              sent_by=names.get(sb, sb) if sb else None,
@@ -1421,6 +1624,7 @@ def _done_minutes(log, t, tp, hol):
     steps = tp["vers"].get(str(t["tver"])) or (tp["steps"] if t["tver"] == tp["ver"] else None)
     if not steps:
         return None                              # không còn bản quy trình lúc phiếu chạy
+    steps = path_of(steps, _kind(t))
     n, cur, made, done, held, last = len(steps), None, False, False, False, None
     for x in log:
         a, frm, to = x["action"], x["from_step"], x["to_step"]
@@ -1497,6 +1701,7 @@ def _sync_holds(con, tpl=None):
     """Phiếu Xử lý đơn của đơn đang có phiếu Huỷ đơn chạy (chưa qua bước Sale làm lại đơn): tạm dừng — không là việc của ai,
     không có hạn. Hết phiếu Huỷ đơn (bị từ chối, hoặc Sale đã làm lại đơn): chạy tiếp, hạn bước tính lại từ lúc này.
     tpl: quy trình của phiếu vừa đổi — chỉ Huỷ đơn / Xử lý đơn mới cần tính lại."""
+    _sync_merged(con)
     if tpl and tpl not in (HOLD_SRC, HOLD_DST):
         return
     src, req = template(HOLD_SRC), {}
@@ -1545,7 +1750,7 @@ def _same_doc(t, where, args, tail=""):
 
 def _related(t, user, ppl):
     """Phiếu ở quy trình khác cùng chứng từ KiotViet (VD Xử lý đơn ↔ Huỷ đơn ↔ Hoàn hàng), chỉ những phiếu người xem được xem."""
-    out, tps = [], {x["code"]: x for x in templates()}
+    out, tps = [], {**{x["code"]: x for x in templates()}, **_merged_hidden()}
     for r in _same_doc(t, "id!=?", (t["id"],), " ORDER BY id DESC LIMIT 20"):
         tp = tps.get(r["tpl"])
         if not tp:
@@ -1672,10 +1877,41 @@ def _field_vals(tp, given, old=None, invoice_code=None):
             v = str(given.get(k) or "").strip()[:2000 if f.get("type") == "textarea" else 200]
             if not v and k == "items":
                 v = _items_text(invoice_code)
-            out[k] = v
+            out[k] = v if v == (old or {}).get(k) else _typed(f, v)       # giá trị cũ giữ nguyên, kể cả khi kiểu ô đã đổi
         if f.get("req") and not out.get(k):
-            raise HTTPException(400, f"Nhập {f['label']}")
+            raise HTTPException(400, f"{'Chọn' if f.get('type') == 'choice' else 'Nhập'} {f['label']}")
     return {k: v for k, v in out.items() if v}
+
+
+def _typed(f, v):
+    """Kiểm và viết lại giá trị theo kiểu ô: lựa chọn có trong danh sách, số tiền 1.500.000, ngày 28/12/2026."""
+    typ, lb = f.get("type"), f["label"]
+    if not v:
+        return v
+    if typ == "choice":
+        hit = next((o["name"] for o in f.get("opts") or [] if v in (o["name"], o["id"])), None)
+        if not hit:
+            raise HTTPException(400, f"{lb}: chọn một mục có trong danh sách")
+        return hit
+    if typ == "money":
+        x = re.sub(r"\s|đ|vnđ|vnd", "", v.lower())
+        if not re.fullmatch(r"\d{1,15}|\d{1,3}([.,]\d{3}){1,4}", x):
+            raise HTTPException(400, f"{lb}: chỉ nhập chữ số, ví dụ 1.500.000")
+        return f"{int(re.sub(r'[.,]', '', x)):,}".replace(",", ".")
+    if typ == "date":
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(v, fmt).strftime("%d/%m/%Y")
+            except ValueError:
+                pass
+        raise HTTPException(400, f"{lb}: nhập ngày dạng ngày/tháng/năm, ví dụ 28/12/2026")
+    return v
+
+
+def _kind_of(tp, vals):
+    """Loại phiếu (id lựa chọn của ô chia bước) theo các ô đã nhập; None = quy trình không chia bước."""
+    f = split_field(tp)
+    return next((o["id"] for o in f["opts"] if o["name"] == (vals or {}).get(f["key"])), None) if f else None
 
 
 def _check_rev(t, body):
@@ -1735,6 +1971,10 @@ def create(body: dict, request: Request, user=Depends(current_user)):
     tp = template(body.get("tpl") or "xld")
     if not tp or tp["active"] != 1:
         raise HTTPException(404, "Không có quy trình này (hoặc quy trình đã ẩn)")
+    if tp["cfg"].get("merged"):
+        raise HTTPException(400, f"Quy trình này đã gộp vào {merged_into(tp)['name']}. Tạo phiếu mới ở đó")
+    if tp["cfg"].get("off"):
+        raise HTTPException(400, "Quy trình này đã ngừng dùng, chỉ làm nốt phiếu đang có")
     if not can_create(user, tp):
         raise HTTPException(403, f"Bạn không thuộc nhóm được tạo phiếu ở quy trình {tp['name']}")
     title = (body.get("title") or "").strip()
@@ -1783,15 +2023,16 @@ def create(body: dict, request: Request, user=Depends(current_user)):
     if not fields["title"]:
         raise HTTPException(400, "Nhập tên khách / nội dung phiếu hoặc mã đơn KiotViet")
     vals = _field_vals(tp, body.get("fields"), invoice_code=fields.get("invoice_code"))
-    me, steps = user["username"], tp["steps"]
+    me, kind = user["username"], _kind_of(tp, vals)
+    steps = path_of(tp["steps"], kind)
     with _tx() as con:
         no_dup()                                     # kiểm lại khi đã giữ khoá ghi: hai người cùng tạo cho một chứng từ
-        tid, tcode = _insert(con, tp, fields, me, data={"fields": vals} if vals else None)
+        tid, tcode = _insert(con, tp, fields, me, data={**({"fields": vals} if vals else {}), **({"kind": kind} if kind else {})})
         if src:
             _log(con, src["id"], me, "forward", src["step"], src["step"], f"{tcode} · {tp['name']}")
         t = _load(dict(con.execute("SELECT * FROM wf_tickets WHERE id=?", (tid,)).fetchone()))
         # bước 1 là người tạo nhập thông tin: tạo đủ ô bắt buộc = xong bước 1 (như Base). Huỷ đơn: Sale xem lại hoá đơn rồi tự gửi duyệt
-        if tp["code"] != HOLD_SRC and _create_is_step1(tp):
+        if tp["code"] != HOLD_SRC and _create_is_step1(tp, steps):
             t["_data"].setdefault("who", {})["0"] = me
             _enter(t, 1, steps)
             _save(con, t)
@@ -1807,14 +2048,13 @@ def create(body: dict, request: Request, user=Depends(current_user)):
 def _missing(t, tp=None):
     """Ô nhập bắt buộc của phiếu còn trống (phiếu tạo trước khi quy trình có ô đó, hoặc bị xoá khi sửa thông tin chung)."""
     tp = tp or template(t["tpl"])
-    f = (t.get("_data") or {}).get("fields") or {}
-    return [x["label"] for x in tp.get("fields") or [] if x.get("req") and not str(f.get(x["key"]) or "").strip()
+    f, free = ((t.get("_data") or {}).get(k) or {} for k in ("fields", "free"))      # free: ô thêm sau khi phiếu đã chạy (wf_merge), không đòi
+    return [x["label"] for x in tp.get("fields") or [] if x.get("req") and x["key"] not in free and not str(f.get(x["key"]) or "").strip()
             and not (x["key"] == "items" and t.get("invoice_code"))]     # hàng: đã có hoá đơn thì xem trong hoá đơn
 
 
-def _create_is_step1(tp):
+def _create_is_step1(tp, steps):
     """Bước 1 chỉ là người tạo nhập thông tin (đã có ô nhập khi tạo phiếu, không cần hoá đơn / ảnh bắt buộc / chọn người)."""
-    steps = tp["steps"]
     s0 = steps[0] if steps else {}
     return len(steps) > 1 and bool(tp.get("fields")) and (s0.get("who") or {}).get("type") == "creator" and \
         s0.get("mode", "do") == "do" and not s0.get("need_invoice") and not s0.get("pick") and \
@@ -1986,6 +2226,19 @@ def assign(tid: int, body: dict, request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
+def _change_kind(t, tp, kind):
+    """Đổi loại phiếu: chỉ khi mọi bước phiếu từng tới giống nhau ở hai loại, để ảnh, người làm và lịch sử không lệch bước."""
+    a = [s.get("id") for s in steps_of(t, tp)]
+    t["_data"]["kind"] = kind
+    b = [s.get("id") for s in steps_of(t, tp)]
+    top = db.one("SELECT MAX(MAX(COALESCE(from_step,0), COALESCE(to_step,0))) m FROM wf_log WHERE ticket_id=?", (t["id"],))["m"] or 0
+    n = max(top, t["step"]) + 1
+    if a != b and t["tver"] != tp["ver"] and not any(kind in (s.get("only") or []) for s in _ver_steps(t, tp)):
+        raise HTTPException(400, f"Phiếu tạo trước khi có lựa chọn này ở {split_field(tp)['label']} nên không đổi sang được. Huỷ phiếu này rồi tạo phiếu mới")
+    if a != b and (t["status"] != "open" or a[:n] != b[:n]):
+        raise HTTPException(400, f"Phiếu đã đi qua bước riêng của loại cũ nên không đổi {split_field(tp)['label']} được. Huỷ phiếu này rồi tạo phiếu mới")
+
+
 @router.post("/tickets/{tid}/edit")
 def edit(tid: int, body: dict, user=Depends(current_user)):
     """Sửa thông tin chung: nội dung phiếu (và tên khách / tổng tiền với phiếu tạo tay). Người tạo phiếu hoặc quản lý quy trình.
@@ -2009,6 +2262,9 @@ def edit(tid: int, body: dict, user=Depends(current_user)):
         fdiff = [f"{lab.get(k, k)}: {(was.get(k) or '—')[:80]} → {(now_.get(k) or '—')[:80]}"
                  for k in sorted(set(was) | set(now_)) if was.get(k) != now_.get(k)]
         if fdiff:
+            sp, kind = split_field(tp), _kind_of(tp, now_)
+            if sp and was.get(sp["key"]) != now_.get(sp["key"]) and kind != _kind(t):
+                _change_kind(t, tp, kind)
             t["_data"]["fields"] = now_
             cols["data"] = json.dumps(t["_data"], ensure_ascii=False)
     if not t.get("doc_type"):
@@ -2190,12 +2446,51 @@ def _clean_fields(fields):
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,19}", k) or k in keys:
             k = next(f"f{n}" for n in range(1, 99) if f"f{n}" not in keys)
         keys.add(k)
-        out.append({"key": k, "label": label, "type": f.get("type") if f.get("type") in FIELD_TYPES else "text",
-                    "req": bool(f.get("req"))})
+        x = {"key": k, "label": label, "type": f.get("type") if f.get("type") in FIELD_TYPES else "text", "req": bool(f.get("req"))}
+        if x["type"] == "choice":
+            x["opts"] = _clean_opts(f)
+            if f.get("split"):
+                if any(o.get("split") for o in out):
+                    raise HTTPException(400, "Chỉ chia bước theo một ô")
+                x.update(split=True, req=True)           # không chọn thì không biết phiếu đi đường nào
+        out.append(x)
     return out
 
 
-def _clean_steps(steps):
+def _clean_opts(f):
+    """Các lựa chọn của ô "Chọn từ danh sách". Giữ id cũ để bước chia theo loại và phiếu đang chạy không lệch khi đổi tên."""
+    out, ids, names = [], set(), set()
+    for o in (f.get("opts") if isinstance(f.get("opts"), list) else [])[:12]:
+        o = o if isinstance(o, dict) else {}
+        name, i = " ".join(str(o.get("name") or "").split())[:60], str(o.get("id") or "")
+        if not name:
+            continue
+        if name.lower() in names:
+            raise HTTPException(400, f"Ô {f.get('label')}: lựa chọn \"{name}\" bị lặp")
+        if not re.fullmatch(r"[a-z][a-z0-9]{0,19}", i) or i in ids:
+            i = next(f"o{n}" for n in range(1, 99) if f"o{n}" not in ids and all(str((y or {}).get("id")) != f"o{n}" for y in f["opts"] if isinstance(y, dict)))
+        ids.add(i)
+        names.add(name.lower())
+        out.append({"id": i, "name": name})
+    if len(out) < 2:
+        raise HTTPException(400, f"Ô {f.get('label')}: nhập ít nhất 2 lựa chọn")
+    return out
+
+
+def _check_paths(steps, opts):
+    """Mỗi loại phiếu phải đi được trọn vẹn: có ít nhất một bước, bước "người được chọn" có bước chọn người ngay trước nó."""
+    for o in opts:
+        p = path_of(steps, o["id"])
+        if not p:
+            raise HTTPException(400, f"Loại \"{o['name']}\" chưa có bước nào")
+        for a, s in zip([{}, *p], p):
+            if s["who"]["type"] == "pick" and not a.get("pick"):
+                raise HTTPException(400, f"Loại \"{o['name']}\": trước bước \"{s['name']}\" cần một bước có \"Chọn người làm bước sau\"")
+
+
+def _clean_steps(steps, fields=None):
+    """fields: các ô nhập đã kiểm, để biết quy trình chia bước theo loại nào (không có thì bước nào cũng chạy cho mọi phiếu)."""
+    opts = (split_field({"fields": fields}) or {}).get("opts") or []
     if not isinstance(steps, list) or not 1 <= len(steps) <= 20:
         raise HTTPException(400, "Quy trình cần từ 1 đến 20 bước")
     out = []
@@ -2215,7 +2510,7 @@ def _clean_steps(steps):
                 raise HTTPException(400, f"Bước {i + 1}: chưa có ai làm (người đã chọn đã khoá tài khoản hoặc chưa chọn) — chọn người khác")
         elif typ in DEPT_WHO and not val:
             raise HTTPException(400, f"Bước {i + 1}: chọn phòng ban")
-        if typ == "pick" and (i == 0 or not out[i - 1].get("pick")):
+        if typ == "pick" and not opts and (i == 0 or not out[i - 1].get("pick")):      # có chia loại thì _check_paths xét theo từng loại
             raise HTTPException(400, f"Bước {i + 1}: bước trước phải bật \"Chọn người làm bước sau\"")
         try:
             hours = float(s.get("hours") or 0)
@@ -2235,13 +2530,19 @@ def _clean_steps(steps):
             if at != "mgr" and not av:
                 raise HTTPException(400, f"Bước {i + 1}: chọn {'tài khoản' if at == 'user' else 'phòng'} duyệt")
             x["approver"] = {"type": at, **({"value": av.upper() if at == "lead" else av} if at != "mgr" else {})}
-        for k, n in (("base", 160), ("check", 160), ("guide", 1000)):
+        for k, n in (("base", 160), ("check", 160), ("guide", 1000), ("short", 28)):
             v = str(s.get(k) or "").strip()[:n]
             if v:
                 x[k] = v
         for k in ("need_invoice", "pick", "hold_end"):
             if s.get(k):
                 x[k] = True
+        if opts and s.get("only"):                   # bước riêng của vài loại phiếu; đủ mọi loại thì không cần ghi
+            x["only"] = [o["id"] for o in opts if o["id"] in s["only"]]
+            if not x["only"]:
+                raise HTTPException(400, f"Bước {i + 1}: chưa chọn loại phiếu nào chạy qua bước này")
+            if len(x["only"]) == len(opts):
+                x.pop("only")
         if s.get("auto_kv") == "returns":            # tự qua bước khi KiotViet có phiếu trả hàng
             x["auto_kv"] = "returns"
         for k in ROLE_KEYS:                          # quản trị giai đoạn / người theo dõi trong giai đoạn (như Base)
@@ -2264,6 +2565,7 @@ def _clean_steps(steps):
         out.append(x)
     if out[-1].get("pick"):
         out[-1].pop("pick")
+    _check_paths(out, opts)
     return out
 
 
@@ -2284,10 +2586,6 @@ def _keep_roles(new, old):
             s.pop(k, None)
             if (was.get(s["id"]) or {}).get(k):
                 s[k] = was[s["id"]][k]
-
-
-def _no_roles(steps):
-    return [{k: v for k, v in s.items() if k not in ROLE_KEYS} for s in steps]
 
 
 @router.post("/templates/{code}")
@@ -2311,8 +2609,12 @@ def save_template(code: str, body: dict, user=Depends(current_user)):
     for k in ("watch", "viewers", "creators") + (("admins", "designers") if is_manager(user) else ()):   # quản trị riêng và BA chỉ quản lý chung cài
         if k in c:
             cfg[k] = _clean_grp(c.get(k))
+    was = split_field(tp)
     if "fields" in c:
         cfg["fields"] = _clean_fields(c["fields"])
+        if code == HOLD_DST and split_field(cfg):
+            raise HTTPException(400, "Phiếu Xử lý đơn hàng tự tạo từ KiotViet nên không chia bước theo ô chọn")
+    cfg.pop("check", None)                       # lời nhắc kiểm tra sau khi gộp quy trình: đã mở Cài đặt và lưu
     if "from" in c:
         f = str(c.get("from") or "").strip()
         if f and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", f):
@@ -2322,20 +2624,66 @@ def save_template(code: str, body: dict, user=Depends(current_user)):
         cfg["from"] = _now().date().isoformat()          # bật tự tạo phiếu: chỉ lấy đơn từ hôm nay, không kéo cả đơn cũ
     ver, vers = tp["ver"], tp["vers"]
     steps = tp["steps"]
+    if body.get("steps") is None and was != split_field(cfg):      # chỉ đổi ô chia bước: các bước phải khớp với lựa chọn mới
+        body = {**body, "steps": steps}
     if body.get("steps") is not None:
-        new = fill_step_ids(_clean_steps(body["steps"]), steps, _all_ids(tp))
+        if body.get("ver") not in (None, ver):       # ver: phiên bản lúc mở Cài đặt
+            raise HTTPException(409, "Quy trình vừa được người khác sửa. Đóng Cài đặt rồi mở lại để xem bản mới")
+        new = fill_step_ids(_clean_steps(body["steps"], cfg.get("fields")), steps, _all_ids(tp))
         if not full:
             _keep_roles(new, steps)
-        if _no_roles(new) != _no_roles(steps):
+        old = {s.get("id"): s for s in steps}
+        new = [_keep_pics(s, old.get(s["id"])) for s in new]
+        if _core(new) != _core(steps):
             ver += 1
             vers[str(ver)] = steps = new
-        elif new != steps:                       # chỉ đổi quản trị / người theo dõi bước: không tạo phiên bản mới
+        elif new != steps:                       # chỉ đổi quản trị / người theo dõi bước, tên ngắn: không tạo phiên bản mới
             vers[str(ver)] = steps = new
     with db.cursor() as con:
         con.execute("UPDATE wf_templates SET name=?, grp=?, prefix=?, ver=?, steps=?, vers=?, cfg=?, updated=?, updated_by=? WHERE code=?",
                     (name, grp, prefix, ver, json.dumps(steps, ensure_ascii=False), json.dumps(vers, ensure_ascii=False), json.dumps(cfg),
                      _iso(_now()), user["username"], code))
     return {"ok": True, "ver": ver, "cfg": cfg}
+
+
+@router.post("/templates/{code}/guide")
+def save_guide(code: str, body: dict, user=Depends(current_user)):
+    """Sửa cách làm, ảnh và tên ngắn của một bước ngay trên Sơ đồ. old, short0, pics0: cách làm, tên ngắn, các ảnh người sửa đang nhìn;
+    khác bản đang lưu thì không ghi đè. Không gửi pics thì ảnh giữ nguyên.
+    notes: số lưu ý từ Bài Học đang hiện ở bước này phải xác minh lại vì cách làm đã đổi."""
+    from . import lessons_review          # nạp ở đây vì lessons_review dùng lại workflow
+    raw, tp = db.one("SELECT steps FROM wf_templates WHERE code=?", (code,)), template(code)
+    if not tp or tp["active"] < 0:
+        raise HTTPException(404, "Không có quy trình này")
+    if not can_design(user, tp):
+        raise HTTPException(403, "Chỉ quản trị hoặc người thiết kế quy trình này được sửa cách làm")
+    i = next((i for i, s in enumerate(tp["steps"]) if s.get("id") == body.get("step")), None)
+    if i is None:
+        raise HTTPException(404, "Bước này không còn trong quy trình")
+    s = tp["steps"][i]
+    if str(body.get("old") or "").strip() != (s.get("guide") or "") or body.get("short0") not in (None, short(s)) \
+            or body.get("pics0") not in (None, [p["f"] for p in s.get("pics") or []]):
+        raise HTTPException(409, "Người khác vừa sửa bước này. Chép lại chữ của bạn rồi mở lại để xem bản mới")
+    x = {k: v for k, v in s.items() if k not in ("guide", "short", "pics")}
+    for k, n in (("guide", 1000), ("short", 28)):
+        v = str(body.get(k) or "").strip()
+        if v and not (k == "short" and v in (short(x), s["name"])):        # trùng tên có sẵn: không cần lưu
+            x[k] = v[:n]
+    if body.get("pics") is None:
+        _keep_pics(x, s)
+    elif pics := _clean_pics(body["pics"], len(_lines(x.get("guide"))), s.get("pics")):
+        x["pics"] = pics
+    steps = [*tp["steps"][:i], x, *tp["steps"][i + 1:]]
+    new = _core([x]) != _core([s])
+    ver = tp["ver"] + new
+    notes = len(lessons_review.for_step(code, s)) if new else 0
+    with db.cursor() as con:
+        n = con.execute("UPDATE wf_templates SET ver=?, steps=?, vers=?, updated=?, updated_by=? WHERE code=? AND ver=? AND steps=?",
+                        (ver, json.dumps(steps, ensure_ascii=False), json.dumps({**tp["vers"], str(ver): steps}, ensure_ascii=False),
+                         _iso(_now()), user["username"], code, tp["ver"], raw["steps"])).rowcount
+    if not n:
+        raise HTTPException(409, "Quy trình vừa được người khác sửa. Bấm Lưu lại lần nữa")
+    return {"ok": True, "ver": ver, "notes": notes}
 
 
 def _clean_meta(body, tp=None):
@@ -2374,6 +2722,8 @@ def add_template(body: dict, user=Depends(current_user)):
     if not is_manager(user):
         _keep_roles(steps := fill_step_ids(steps, [], set()), [])
     steps = fill_step_ids(steps, [], set())           # quy trình mới (kể cả sao chép): đánh ID lại từ đầu
+    cfg = {**DEFAULT_CFG, **({"fields": src["fields"]} if src and not body.get("steps") and split_field(src) else {}),     # chia bước theo ô nào thì chép cả các ô
+           **({} if is_manager(user) else {"designers": {"depts": [], "users": [user["username"]]}})}
     code = base = re.sub(r"[^a-z0-9]", "", prefix.lower()) or "qt"
     n = 1
     while db.one("""SELECT 1 FROM wf_templates WHERE code=:c UNION SELECT 1 FROM ls_notes WHERE tpl=:c UNION SELECT 1 FROM ls_ideas WHERE tpl=:c
@@ -2385,7 +2735,7 @@ def add_template(body: dict, user=Depends(current_user)):
         con.execute("""INSERT INTO wf_templates(code,name,grp,prefix,ver,steps,vers,cfg,active,position,updated,updated_by)
                        VALUES(?,?,?,?,1,?,?,?,1,?,?,?)""",
                     (code, name, grp, prefix, json.dumps(steps, ensure_ascii=False), json.dumps({"1": steps}, ensure_ascii=False),
-                     json.dumps(DEFAULT_CFG if is_manager(user) else {**DEFAULT_CFG, "designers": {"depts": [], "users": [user["username"]]}}), pos + 1, _iso(_now()), user["username"]))
+                     json.dumps(cfg, ensure_ascii=False), pos + 1, _iso(_now()), user["username"]))
     return {"ok": True, "code": code}
 
 
@@ -2404,6 +2754,8 @@ def template_state(code: str, body: dict, user=Depends(current_user)):
     n_all = db.one("SELECT COUNT(*) n FROM wf_tickets WHERE tpl=?", (code,))["n"]
     if act not in ("hide", "show", "delete"):
         raise HTTPException(400, "Thao tác không hợp lệ")
+    if act == "show" and tp["cfg"].get("merged"):
+        raise HTTPException(400, f"Quy trình này đã gộp vào {merged_into(tp)['name']}")
     if act == "hide" and n_open:
         raise HTTPException(400, f"Còn {n_open} phiếu đang chạy — đóng hết (hoàn thành hoặc huỷ) rồi mới ẩn quy trình")
     if act == "delete" and n_all:
@@ -2414,6 +2766,8 @@ def template_state(code: str, body: dict, user=Depends(current_user)):
         else:
             con.execute("UPDATE wf_templates SET active=?, updated=?, updated_by=? WHERE code=?",
                         ({"hide": 0, "show": 1, "delete": -1}[act], _iso(_now()), user["username"], code))
+            if act == "show":
+                con.execute("UPDATE wf_templates SET cfg=json_remove(cfg,'$.off') WHERE code=?", (code,))
     return {"ok": True}
 
 

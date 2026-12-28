@@ -1,8 +1,8 @@
-"""Trang Sự kiện 2 tab — Lặp lại (Hỗ trợ khách, Chiến dịch banner) · Một lần (sự kiện tổ chức một lần) — chạy đúng các hàm trong index.html
+"""Trang Sự kiện 2 tab — Lặp lại (Hỗ trợ khách, Chiến dịch banner) · Sự Kiện Lớn (sự kiện liên phòng ban) — chạy đúng các hàm trong index.html
 bằng Node, không cần trình duyệt:
 - quyền: mục Sự kiện hiện khi có events / pos / banner, Công việc chỉ khi có tasks; menu không có mục Hỗ trợ khách / Chiến dịch banner riêng;
 - tab mặc định: tab đã chọn lần trước (localStorage), lần đầu Lặp lại nếu có pos / banner; tab con theo quyền; chỉ một loại thì không có thanh tab;
-- địa chỉ #events?tab=pos|banner|mot-lan|lap-lai đọc khi mở; đổi tab bằng history.replaceState (không gán location.hash), mỗi lần một loadPage;
+- địa chỉ #events?tab=pos|banner|su-kien-lon|lap-lai đọc khi mở (mot-lan là địa chỉ cũ, vẫn mở được); đổi tab bằng history.replaceState (không gán location.hash), mỗi lần một loadPage;
 - Lặp lại vẽ #posWrap / #bnWrap rồi gọi pos() / bnLoad(); bộ lọc sale chỉ ở Hỗ trợ khách; tải mềm giữ nội dung cũ; lỗi tải hiện trong tab;
 - lối vào cũ (#pos, #banner, #tasks của người không có Công việc), nút "Có cập nhật mới" theo tab đang xem, Ctrl+V ảnh banner ở chỗ mới;
 - trang Công việc không còn tab Hỗ trợ khách / Chiến dịch banner."""
@@ -81,7 +81,7 @@ const xem=()=>({tab:state.evk.tab,sub:state.evk.sub,h:L.h,tabs:tabs(MAIN.innerHT
 
 @NODE
 def test_tab_mac_dinh_dia_chi_va_doi_tab(tmp_path):
-    code = "\n".join([dong("const isAdmin="), dong("const hasPg="), khoi("// ----- Trang Sự kiện 2 tab", "// Một lần: sự kiện liên phòng ban")])
+    code = "\n".join([dong("const isAdmin="), dong("const hasPg="), khoi("// ----- Trang Sự kiện 2 tab", "// Sự Kiện Lớn: sự kiện liên phòng ban")])
     r = _node(SHELL_FAKE + code + """
 L.h='#events';await events();R.dau=xem();R.dau.reps=reps.slice();R.dau.help=MAIN.innerHTML.includes('Mỗi lần đi điểm bán');R.dau.binds=binds;
 evkSub('banner');await 0;R.banner=xem();R.banner.loads=loads;R.banner.help=MAIN.innerHTML.includes('Ctrl+V để dán ảnh');
@@ -106,12 +106,12 @@ R.sets=sets;console.log(JSON.stringify(R));""", tmp_path)
     assert (b["sub"], b["h"], b["wrap"], b["sale"], b["bn"], b["loads"], b["help"]) == ("banner", "#events?tab=banner", "bnWrap", "false", 1, 1, True)
     assert r["cung_tab"] == 1
     m = r["mot"]
-    assert (m["tab"], m["h"], m["once"], m["loads"], m["ls"], m["on"]) == ("mot", "#events?tab=mot-lan", 1, 2, {"tab": "mot", "sub": "banner"}, ["mot"])
-    assert m["tabs"] == ["evkTab:lap", "evkTab:mot"]                                             # Một lần: không có tab con của Lặp lại
-    assert (r["nho"]["tab"], r["nho"]["h"], r["nho"]["reps"]) == ("mot", "#events?tab=mot-lan", ["#events?tab=mot-lan"])
+    assert (m["tab"], m["h"], m["once"], m["loads"], m["ls"], m["on"]) == ("mot", "#events?tab=su-kien-lon", 1, 2, {"tab": "mot", "sub": "banner"}, ["mot"])
+    assert m["tabs"] == ["evkTab:lap", "evkTab:mot"]                                             # Sự Kiện Lớn: không có tab con của Lặp lại
+    assert (r["nho"]["tab"], r["nho"]["h"], r["nho"]["reps"]) == ("mot", "#events?tab=su-kien-lon", ["#events?tab=su-kien-lon"])
     assert (r["link_banner"]["tab"], r["link_banner"]["sub"], r["link_banner"]["h"]) == ("lap", "banner", "#events?tab=banner")
     assert (r["lap_lai"]["tab"], r["lap_lai"]["sub"], r["lap_lai"]["h"]) == ("lap", "banner", "#events?tab=banner")
-    assert (r["link_mot"]["tab"], r["link_mot"]["h"]) == ("mot", "#events?tab=mot-lan")
+    assert (r["link_mot"]["tab"], r["link_mot"]["h"]) == ("mot", "#events?tab=su-kien-lon")
     assert (r["ls_hong"]["tab"], r["ls_hong"]["sub"]) == ("lap", "pos")
     assert r["mem"] == [True, False, 0]
     assert "Không tải được: Lỗi máy chủ" in r["loi"] and r["stale"] == "stale"
@@ -120,7 +120,7 @@ R.sets=sets;console.log(JSON.stringify(R));""", tmp_path)
 
 @NODE
 def test_tab_theo_quyen(tmp_path):
-    code = "\n".join([dong("const isAdmin="), dong("const hasPg="), khoi("// ----- Trang Sự kiện 2 tab", "// Một lần: sự kiện liên phòng ban")])
+    code = "\n".join([dong("const isAdmin="), dong("const hasPg="), khoi("// ----- Trang Sự kiện 2 tab", "// Sự Kiện Lớn: sự kiện liên phòng ban")])
     r = _node(SHELL_FAKE + code + """
 const mo=async(pg,h,ls)=>{state.user.pages=pg;state.evk=null;LS=ls?{'crm-evk':JSON.stringify(ls)}:{};L.h=h;posN=bnN=once=0;await events();return xem()};
 R.mkt=await mo(['events','banner','workflow'],'#events');                     // Marketing: Lặp lại chỉ có Chiến dịch banner
@@ -159,7 +159,7 @@ console.log(JSON.stringify(R));""", tmp_path)
     assert "'events'" not in dong("const LIVE_AUTO=")                          # Sự kiện không tự áp dụng cập nhật, chỉ hiện nút
     # thông báo / chuông / thông báo đẩy: cùng link với giao diện; #pos, #banner đi qua posGo / bnGo
     ux = dong("const UX_LINK=")
-    for a, h in (("pos", "#pos"), ("banner", "#banner"), ("events", "#events?tab=mot-lan"), ("tasks", "#tasks")):
+    for a, h in (("pos", "#pos"), ("banner", "#banner"), ("events", "#events?tab=su-kien-lon"), ("tasks", "#tasks")):
         assert notify.AREA_LINK[a] == h and f"{a}:'{h}'" in ux, a
     assert "pos:posGo,gifts:gfGo," in SRC and "banner:bnGo}" in SRC
     assert ("if(state.page==='tasks'&&!canPage('tasks')&&(hasPg('pos')||hasPg('banner'))){state.page='events';"
@@ -178,7 +178,7 @@ function toast(){R.err++}function bnProofFiles(id,F){R.up.push([id,F.length])}
 const state={page:'events',bnD:{rows:[{id:7,can_edit:true}]},bn:{pick:7}};
 const ev=()=>({clipboardData:{files:[{type:'image/png'}]},preventDefault(){}});""" + code + """
 D['#bnWrap']={};H(ev());                                 // Sự kiện → Lặp lại → Chiến dịch banner: dán vào dòng đang chọn
-delete D['#bnWrap'];H(ev());                             // tab Hỗ trợ khách / Một lần (còn state.bnD cũ): không làm gì
+delete D['#bnWrap'];H(ev());                             // tab Hỗ trợ khách / Sự Kiện Lớn (còn state.bnD cũ): không làm gì
 state.page='tasks';D['#bnWrap']={};H(ev());             // trang khác
 console.log(JSON.stringify(R));""", tmp_path)
     assert r == {"up": [[7, 1]], "err": 0}

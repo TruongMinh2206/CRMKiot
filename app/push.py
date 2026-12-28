@@ -221,5 +221,10 @@ def start():
                 lessons.remind()                      # đợt góp bài học còn 1 ngày: nhắc người chưa gửi
             except Exception:
                 log.exception("nhắc hạn góp bài học")
+            try:
+                from . import events
+                events.remind()                       # việc sự kiện sắp đến hạn / trễ hạn: nhắc người phụ trách
+            except Exception:
+                log.exception("nhắc việc sự kiện")
             time.sleep(300)
     threading.Thread(target=loop, daemon=True, name="inbox-brief").start()

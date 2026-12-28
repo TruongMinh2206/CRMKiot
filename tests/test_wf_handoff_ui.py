@@ -40,7 +40,7 @@ def test_toast_tranh_ngan_phieu_va_dau_cot_giu_du_thong_tin():
     quy_tac = re.findall(r"([^\n{}]*\.toast)\{([^}]*)\}", SRC)
     rieng = [d for c, d in quy_tac if c.strip().startswith("body:has(#wfT)")]
     assert len(rieng) == 2 and rong in rieng[0]                                      # cùng bề rộng với ngăn; chỉ khi ngăn đang mở
-    cot = khoi("function wfKBody(", "// Vẽ lại phần thẻ")
+    cot = khoi("const wfKQ=", "// Vẽ lại phần thẻ")
     for can in ("${esc(n)}</b>", "Hạn '+wfHours", "trễ</b>", "wfWho(s)", "esc(s.guide)", "Phê duyệt · "):
         assert can in cot, can
     assert "-webkit-line-clamp:none" in SRC                                          # tên bước không bị cắt
