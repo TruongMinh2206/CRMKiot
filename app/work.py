@@ -981,6 +981,61 @@ def recurring_list(user=Depends(current_user)):
     return rows
 
 
+def _recur_dates(r, d1, d2):
+    """Các ngày hạn của một mẫu việc định kỳ trong [d1, d2] — cùng quy tắc với _gen_recurring."""
+    out, d = [], d1
+    while d <= d2:
+        if r["cycle"] == "daily":
+            ok = d.weekday() < 6
+        elif r["cycle"] == "weekly":
+            ok = d.weekday() == (r["weekday"] or 0)
+        else:
+            last = ((d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+            ok = d.day == min(r["monthday"] or 1, last)           # 31 = ngày cuối tháng
+        if ok:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+@router.get("/recur_plan")
+def recur_plan(view: str = "mine", who: str = None, dept: str = None, from_d: str = None, to_d: str = None, daily: int = 0,
+               user=Depends(current_user)):
+    """Các lần việc định kỳ sắp tới mà CRM chưa sinh (chỉ sinh trước hạn tối đa 6 ngày) — hiện mờ trên Timeline / Lịch, chỉ để xem.
+    Mặc định bỏ việc hằng ngày (mỗi người vài việc mỗi ngày, hiện trước thì rối) — daily=1 mới lấy."""
+    today = now().date()
+    try:
+        d1, d2 = max(date.fromisoformat(from_d or ""), today), date.fromisoformat(to_d or "")
+    except ValueError:
+        raise HTTPException(400, "Khoảng ngày chưa đúng")
+    d2 = min(d2, d1 + timedelta(days=62))
+    if d2 < d1 or view not in ("mine", "team"):
+        return {"items": []}
+    me = user["username"]
+    rows = [r for r in db.rows("SELECT * FROM work_recurring WHERE active=1") if daily or r["cycle"] != "daily"]
+    if view == "mine":
+        rows = [r for r in rows if r["assignee"] == me]
+    else:                                     # như tab Việc định kỳ: quản lý xem mẫu của phòng mình, người khác chỉ mẫu giao cho mình
+        rows = [r for r in rows if (_mgr_of(user, r["dept"]) or r["assignee"] == me) and (not who or r["assignee"] == who)
+                and (not dept or r["dept"] == dept)]
+    active = {d["code"] for d in depts()}
+    rows = [r for r in rows if r["dept"] in active]
+    if not rows:
+        return {"items": []}
+    ids = [r["id"] for r in rows]
+    have = {(x["recur_id"], x["d"]) for x in db.rows(
+        f"SELECT recur_id, substr(due_at,1,10) d FROM work_items WHERE recur_id IN ({','.join('?' * len(ids))}) AND substr(due_at,1,10) BETWEEN ? AND ?",
+        (*ids, d1.isoformat(), d2.isoformat()))}
+    names, out = _names(), []
+    for r in rows:
+        for d in _recur_dates(r, d1, d2):
+            if (r["id"], d.isoformat()) not in have:
+                out.append({"recur_id": r["id"], "title": r["title"], "assignee": r["assignee"], "assignee_name": names.get(r["assignee"], r["assignee"]),
+                            "assigner": r["assigner"], "dept": r["dept"], "due_at": f"{d.isoformat()}T{r['due_time'] or '23:59'}",
+                            "hours": r["hours"], "difficulty": r["difficulty"], "cycle": r["cycle"]})
+    return {"items": sorted(out, key=lambda x: x["due_at"])}
+
+
 @router.post("/recurring")
 async def recurring_save(request: Request, user=Depends(current_user)):
     b = await request.json()
