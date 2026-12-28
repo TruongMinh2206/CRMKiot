@@ -2449,7 +2449,7 @@ async function evSave(edit){if(!$('#feName').value.trim())return evErr('feName',
   const targets={};for(const [k,,u] of EV_KPIS){const n=u==='đ'?evMoney($('#feT_'+k).value):+$('#feT_'+k).value||0;if(isNaN(n))return evErr('feT_'+k,'Số chưa đúng — ví dụ: 150tr, 1,5 tỷ, 500k');if(n)targets[k]=n}
   const b={name:$('#feName').value,date:$('#feDate').value,place:$('#fePlace').value,hashtag:$('#feTag').value,goal:$('#feGoal').value,targets};if(edit)b.id=state.evId;else{if($('#feSrc')&&$('#feSrc').value)b.clone_from=+$('#feSrc').value;b.carry=[...document.querySelectorAll('.feCr:checked')].map(x=>+x.value)}
   const r=await api('/events',{method:'POST',body:b});closeModal();toast('Đã lưu');state.evId=r.id;state.evPhase=null;if(!edit)state.evTab='tong-quan';events()}
-function evModal(html){const mb=$('#modalBody');state._opener=document.activeElement;state.modalGuard=null;mb.style.width='min(720px,100%)';mb.innerHTML=html;mb.setAttribute('aria-labelledby',mb.querySelector('h2')?(mb.querySelector('h2').id||(mb.querySelector('h2').id='mTitle')):'');$('#modal').classList.add('open');
+function evModal(html){const mb=$('#modalBody');state._opener=document.activeElement;mb.style.width='min(720px,100%)';mb.innerHTML=html;mb.setAttribute('aria-labelledby',mb.querySelector('h2')?(mb.querySelector('h2').id||(mb.querySelector('h2').id='mTitle')):'');$('#modal').classList.add('open');
   const f=mb.querySelector('input:not([type=checkbox]):not([readonly]),textarea,select')||mb.querySelector('button.primary,button');if(f)f.focus()}
 function evDnD(kind){let dragId=null;
   document.querySelectorAll('.evboard .evcard').forEach(c=>{c.addEventListener('dragstart',x=>{dragId=+c.dataset.id;c.classList.add('dragging');x.dataTransfer.effectAllowed='move';try{x.dataTransfer.setData('text/plain',c.dataset.id)}catch(_){}});c.addEventListener('dragend',()=>c.classList.remove('dragging'))});
@@ -9391,7 +9391,7 @@ async function openCustomer(id){
   const a=$('#asg');if(a)a.onchange=async()=>{await api(`/customers/${id}/sale`,{method:'POST',body:{sale:a.value}});toast('Đã gán sale');state.sales=await api('/sales')};
   chart('cm',{type:'bar',data:{labels:d.monthly.map(x=>x.ym.slice(5)+'/'+x.ym.slice(2,4)),datasets:[{data:d.monthly.map(x=>x.rev),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+fmt(c.raw)+' đ · '+d.monthly[c.dataIndex].n+' HĐ'}}}})});
 }
-// state.modalGuard: hộp đang mở có thay đổi chưa lưu (VD Zalo sale › Sửa ngoại lệ) — trả false thì không đóng; mở hộp khác thì bỏ
+// state.modalGuard: hộp đang mở có thay đổi chưa lưu (VD Zalo sale › Sửa ngoại lệ) — trả false thì không đóng (hàm tự kiểm hộp đó còn mở: hộp khác thay chỗ thì cho đóng)
 function closeModal(){const g=state.modalGuard;if(g&&!g())return;state.modalGuard=null;$('#modal').classList.remove('open');$('#modalBody').style.width='';$('#modalBody').classList.remove('cmdbox');const o=state._opener;state._opener=null;if(o&&o.isConnected)o.focus()}
 // Tìm nhanh kiểu Attio: Ctrl/⌘ + K mở ô tìm trang và khách hàng
 function cmdOpen(){if(!state.user)return;state.cmdQ='';state.cmdCust=[];state.cmdSel=0;
