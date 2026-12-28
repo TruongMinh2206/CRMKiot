@@ -434,7 +434,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   có trang này; nội dung chỉ hiện khi mở hội thoại). Thẻ phân loại Zalo của nick (sale tự gắn trên Zalo) chia hội thoại: thẻ NỘI BỘ (⚙ chọn,
   VD Nội Bộ Cty, KHÁCH TEAM — không tính trả lời, không tính chào hàng), thẻ NHÓM KHÁCH (mặc định thẻ có chữ "KHÁCH", VD NHÓM KHÁCH HÀNG ĐANG
   ĐẢM NHẬN — nhóm cần theo dõi trả lời), thẻ NHÓM CỘNG ĐỒNG (mặc định thẻ có chữ "CỘNG ĐỒNG", VD NHÓM CỘNG ĐỒNG CHÀO HÀNG). Lượt khách = tin
-  đầu tiên của khách sau tin của sale, chỉ ở chat 1-1 (trừ hội thoại nội bộ) và nhóm khách (khách = thành viên không phải nick công ty);
+  đầu tiên của khách sau tin của sale, chỉ ở chat 1-1 (trừ hội thoại nội bộ) và nhóm khách (khách = thành viên không phải nick công ty;
+  nick công ty khác — VD quản lý — trả lời trong nhóm khách thì lượt đó tính là đã trả lời, bài tự đăng không tính);
   nhóm cộng đồng / nhóm khác không ghi nhận (hoạt động liên tục, CRM không lưu tin thành viên); không tính sticker / cuộc gọi / nhắc hẹn,
   hội thoại giữa các nick công ty; trả lời = tin đầu tiên sale tự gửi sau đó (tin tự động không tính). Đúng hạn = trả lời trong 30 phút LÀM
   VIỆC: ca của sale ở Bảng công (hoặc giờ cố định ở ⚙), trừ nghỉ trưa (mặc định 12:00–13:30), bỏ ngày lễ / ngày nghỉ, nghỉ nửa ngày chỉ

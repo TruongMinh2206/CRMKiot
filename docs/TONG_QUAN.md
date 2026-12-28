@@ -301,8 +301,13 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   `skip_labels` nội bộ (VD Nội Bộ Cty, KHÁCH TEAM — thắng hai bộ kia; mặc định trống), `cust_labels` nhóm khách cần theo dõi trả lời
   (`null` = thẻ có chữ "KHÁCH", không phân biệt dấu), `comm_labels` nhóm cộng đồng (`null` = thẻ có chữ "CỘNG ĐỒNG"). Đổi bộ thẻ / bấm Lấy
   thẻ mới → `zalo.refresh_local` tính lại ngay các ngày chưa chốt (lượt khách, số to-do) và đánh dấu "không tính" tháng này + tháng trước.
+  Đọc tin (`zalo._streams`): `groupSelfOnly=1` + `fullGroupIds` = chỉ id **nhóm** khách (`groups` của thẻ từ máy Zalo ≥ 3.3.4-lb.5, hoặc nhóm
+  đã thấy ở `zl_convs` — không đưa UID khách 1-1 của thẻ KHÁCH VIP…), quá 400 nhóm thì chia theo nick; máy Zalo < 3.3.4-lb.4 (theo `/health`)
+  thì như cũ. Nhóm mới gắn thẻ nhóm khách: đọc bù riêng nhóm đó từ đầu khoảng chưa chốt, chưa hết trang thì lượt sau đọc tiếp
+  (`zl_cursor.bf`), chỉ vào `zl_accounts.grp_track` khi đọc hết.
 - **Zalo sale — lượt khách & Trả lời KH** (`zalo.py`): lượt = tin đầu tiên của khách sau tin của nick — chat 1-1 và **nhóm khách** (nhóm
-  gắn thẻ nhóm khách; khách = thành viên có `senderUid` khác mọi `zaloUid` nick công ty — tin nick công ty khác không mở / đóng lượt);
+  gắn thẻ nhóm khách; khách = thành viên có `senderUid` khác mọi `zaloUid` nick công ty — tin nick công ty khác không mở lượt mà **đóng**
+  lượt đang chờ: công ty đã trả lời, trừ tin thu hồi và bài tự đăng của nick đó — bản self `sentVia` ≠ user lệch ≤ 2 phút);
   nhóm cộng đồng / nhóm khác không ghi nhận; bỏ loại tin
   ở `zl_cfg.skip_types` — mặc định sticker / cuộc gọi / nhắc hẹn, tin đã thu hồi, hội thoại giữa các nick công ty. Hội thoại gắn thẻ nội
   bộ / nhóm đã thôi gắn thẻ nhóm khách: lượt đánh dấu `zl_turns.skip_label` (tên thẻ / `-`), không bao giờ chậm, không vào KPI, đếm riêng

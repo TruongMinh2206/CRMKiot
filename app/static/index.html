@@ -868,7 +868,7 @@ textarea.f{font-family:inherit;font-size:inherit}.cflow{display:grid;grid-templa
 .zsqr{display:flex;flex-direction:column;align-items:center;gap:8px;margin:8px 0}.zsqr img{width:240px;height:240px;image-rendering:pixelated;border:1px solid var(--border);border-radius:var(--r-md);background:#fff}
 .dgbzl{max-height:40vh;overflow:auto;border:1px solid var(--border);border-radius:var(--r-md);padding:6px 8px;display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .zsflt{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}.zsflt .chip{display:inline-flex;align-items:center;gap:2px;font:inherit;font-size:14px}
-.zsflt .chips{align-items:center}.zslab .zsdot{margin-right:2px}.zslab.show{background:var(--text);border-color:var(--text);color:var(--surface)}
+.zsflt .chips{align-items:center}.zsflt .zslabact{gap:6px}.zslab .zsdot{margin-right:2px}.zslab.show{background:var(--text);border-color:var(--text);color:var(--surface)}
 .zslab.show .tkn{background:color-mix(in srgb,currentColor 20%,transparent);color:inherit}.zslab.hide{text-decoration:line-through;opacity:.62;border-style:dashed}
 .zsltag{display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-2);margin-left:6px;white-space:nowrap}
 @media (max-width:760px){.zsmsg{grid-template-columns:1fr}.zsconv{max-height:40vh}.zsflt .zslabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.zsflt .zslabs>*{flex:none}}
@@ -7146,7 +7146,7 @@ async function zsSale(){const S=zsS(),d=S.d,b=$('#zsBody');if(!b)return;const K=
      <div class="card tile"><h3>Lượt trả lời chậm</h3><div class="v" style="color:var(--bad-ink)">${tot.sl}</div><div class="d">kể cả quá hạn mà chưa trả lời</div></div>
      <div class="card tile"><h3>Khách đang chờ quá ${thr}′</h3><div class="v" style="color:${tot.w?'var(--bad-ink)':'inherit'}">${tot.w}</div><div class="d">ngay lúc này, chưa ai trả lời</div></div>
      <div class="card tile"><h3>Sale có nick Zalo</h3><div class="v">${tot.n}/${tot.s}</div><div class="d">nick công ty đã ghép</div></div></div>
-   <p class="small muted" style="margin:10px 0">Lượt khách = tin đầu tiên của khách sau tin của sale — chat 1-1 và <b>nhóm khách</b> (nhóm gắn ${esc(d.cust_rule||'thẻ nhóm khách')}; khách = thành viên không phải nick công ty). Nhóm cộng đồng / nhóm khác không ghi nhận; không tính sticker, cuộc gọi${(d.skip_labels||[]).length?', hội thoại gắn thẻ nội bộ '+d.skip_labels.map(n=>'«'+esc(n)+'»').join(', '):''}. Đúng hạn = sale tự trả lời trong <b>${thr} phút làm việc</b>
+   <p class="small muted" style="margin:10px 0">Lượt khách = tin đầu tiên của khách sau tin của sale — chat 1-1 và <b>nhóm khách</b> (nhóm gắn ${esc(d.cust_rule||'thẻ nhóm khách')}; khách = thành viên không phải nick công ty; nick công ty khác trả lời trong nhóm = đã trả lời). Nhóm cộng đồng / nhóm khác không ghi nhận; không tính sticker, cuộc gọi${(d.skip_labels||[]).length?', hội thoại gắn thẻ nội bộ '+d.skip_labels.map(n=>'«'+esc(n)+'»').join(', '):''}. Đúng hạn = sale tự trả lời trong <b>${thr} phút làm việc</b>
      (${d.hours_src==='timesheet'?'ca ở Bảng công':'giờ '+esc(d.hours)}${d.lunch?', trừ nghỉ trưa '+esc(d.lunch):''}, bỏ ngày lễ / ngày nghỉ; khách nhắn ngoài giờ thì tính từ đầu ca kế tiếp). Nick mất kết nối lúc khách chờ = thiếu dữ liệu, không tính chậm.
      ${one?'':'Khoảng nhiều ngày: số to-do là trung bình mỗi ngày làm việc đã qua (không tính Chủ nhật, ngày lễ, ngày nghỉ của sale, hôm nay). '}Việc ⚡ tự điền vào To-do list từ ${dmy(d.todo_from)}; KPI Trả lời KH tính theo Zalo từ tháng ${esc(d.kpi_from.slice(5))}/${esc(d.kpi_from.slice(0,4))}. Bấm một sale để xem từng lượt.</p>
    <div class="card"><div class="tablewrap"><table><thead><tr><th>Sale</th><th>Nick Zalo</th><th class="r">Zalo cá nhân</th><th class="r" title="${esc(d.defs.group||'')}">Nhóm cộng đồng</th><th class="r">Bạn mới</th><th class="r" title="${esc(d.defs.call||'')}">Gọi Zalo</th><th class="r">Lượt khách</th><th class="r">Đúng hạn</th><th class="r">Chậm</th><th class="r">Đang chờ quá hạn</th><th class="r">Thiếu dữ liệu</th><th class="r">Mất kết nối</th></tr></thead><tbody>
@@ -7209,11 +7209,13 @@ function zsFltDraw(){const S=zsS(),el=$('#zsFlt'),r=S.cv;if(!el||!r)return;const
     return `<button class="chip ${f.kind===k?'on':''}" aria-pressed="${f.kind===k}" onclick="zsKind('${k}')">${l}<span class="tkn" title="${x.n} hội thoại${x.more?' (còn nữa — máy Zalo trả 500 hội thoại mới nhất mỗi loại)':''}">${x.n}${x.more?'+':''}</span>${un(x.unread)}</button>`}).join('')}</div>`;
   const L=r.labels||[];
   if(r.labels_ok&&L.length){const st=x=>f.hide.includes(zsLk(x.name))?'hide':f.show.includes(zsLk(x.name))?'show':'';
-    h+=`<div class="chips zslabs" role="group" aria-label="Thẻ phân loại Zalo"><span class="small muted">Thẻ Zalo:</span>${L.map(x=>{const s=st(x);
-      return `<button class="chip zslab ${s}" data-n="${esc(x.name)}" onclick="zsLab(this.dataset.n)" aria-pressed="${s?'true':'false'}" title="${s==='show'?'Đang chỉ xem thẻ này – bấm để ẩn thẻ này':s==='hide'?'Đang ẩn thẻ này – bấm để bỏ ẩn':'Bấm để chỉ xem thẻ này (bấm lần nữa để ẩn)'}"><span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${s==='hide'?'⊘ ':''}${x.emoji?esc(x.emoji)+' ':''}${esc(x.name)}<span class="tkn">${x.n}</span>${s==='hide'?'':un(x.unread)}</button>`}).join('')}
+    // thao tác một hàng riêng (điện thoại: dải thẻ cuộn ngang, nút ở cuối dải sẽ khuất)
+    h+=`<div class="chips zslabact" role="group" aria-label="Lọc theo thẻ Zalo"><span class="small muted">Thẻ Zalo:</span>
       <button class="chip zslab ${f.none?'show':''}" aria-pressed="${f.none}" onclick="zsNone()" title="Xem cả hội thoại chưa gắn thẻ nào">Chưa gắn thẻ<span class="tkn">${(r.untagged||{}).n||0}</span></button>
       ${f.show.length||f.hide.length||f.none?'<button class="btn small" onclick="zsLabClear()">Bỏ lọc thẻ</button>':''}
-      <button class="btn small" onclick="zsLabRefresh()" title="Hỏi lại Zalo thẻ phân loại mới nhất của nick (vừa gắn / đổi thẻ trên điện thoại)">↻ Lấy thẻ mới</button></div>`}
+      <button class="btn small" onclick="zsLabRefresh()" title="Hỏi lại Zalo thẻ phân loại mới nhất của nick (vừa gắn / đổi thẻ trên điện thoại)">↻ Lấy thẻ mới</button></div>`;
+    h+=`<div class="chips zslabs" role="group" aria-label="Thẻ phân loại Zalo">${L.map(x=>{const s=st(x);
+      return `<button class="chip zslab ${s}" data-n="${esc(x.name)}" onclick="zsLab(this.dataset.n)" aria-pressed="${s?'true':'false'}" title="${s==='show'?'Đang chỉ xem thẻ này – bấm để ẩn thẻ này':s==='hide'?'Đang ẩn thẻ này – bấm để bỏ ẩn':'Bấm để chỉ xem thẻ này (bấm lần nữa để ẩn)'}"><span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${s==='hide'?'⊘ ':''}${x.emoji?esc(x.emoji)+' ':''}${esc(x.name)}<span class="tkn">${x.n}</span>${s==='hide'?'':un(x.unread)}</button>`}).join('')}</div>`}
   else if(r.labels_ok)h+=`<div class="small muted">Nick này chưa có thẻ phân loại Zalo. <button class="btn small" onclick="zsLabRefresh()">↻ Lấy thẻ mới</button></div>`;
   else if(S.d.me.mgr)h+='<div class="small muted">Máy Zalo chưa gửi thẻ phân loại (bản máy Zalo cũ) – đang lọc theo loại hội thoại.</div>';
   const A=r.active||{show:[],hide:[]},on=[...A.show.map(n=>'chỉ thẻ «'+n+'»'),...(A.untagged?['chưa gắn thẻ']:[]),...A.hide.map(n=>'ẩn «'+n+'»')];
@@ -7310,7 +7312,7 @@ async function zsSetup(){const r=await api('/zalo/setup?labels=1');const b=$('#z
       <p class="small muted">Tháng đã chốt KPI giữ nguyên số chốt; tháng 12/2026 trở về trước không đổi.${r.closed_to?' Đã chốt số Zalo tới ngày '+dmy(r.closed_to)+'.':''}</p></div>
     <div class="card" style="margin-top:12px"><h3>Thẻ phân loại Zalo</h3><p class="small muted" style="margin:0 0 8px">Thẻ do sale gắn trên Zalo của nick (vừa đổi thẻ thì bấm ↻ Lấy thẻ mới ở tab Tin nhắn); so tên không phân biệt hoa thường. Đổi ở đây áp ngay cho lượt khách tháng này và tháng trước (tháng đã chốt KPI giữ nguyên) và số to-do các ngày chưa chốt.</p>
       ${LN.length?'':`<p class="small muted">${(r.labels||{}).ok?'Các nick chưa có thẻ phân loại nào.':'Chưa đọc được thẻ phân loại từ máy Zalo (máy Zalo bản cũ hoặc đang không trả lời) – vẫn gõ tên thẻ được.'}</p>`}
-      ${zsLabSet(r,'cust','Nhóm khách – CRM theo dõi trả lời','Nhóm gắn thẻ này: tin của thành viên không phải nick công ty là tin khách, tính Trả lời chậm / KPI Trả lời KH như chat 1-1. Nhóm không gắn thẻ này không ghi nhận.')}
+      ${zsLabSet(r,'cust','Nhóm khách – CRM theo dõi trả lời','Nhóm gắn thẻ này: tin của thành viên không phải nick công ty là tin khách, tính Trả lời chậm / KPI Trả lời KH như chat 1-1 (nick công ty khác trả lời trong nhóm cũng tính là đã trả lời). Nhóm không gắn thẻ này không ghi nhận.')}
       ${zsLabSet(r,'comm','Nhóm cộng đồng – to-do “Nhóm cộng đồng Zalo”','Số nhóm gắn thẻ này sale nhắn / đăng trong ngày. Nick chưa có thẻ nào như vậy thì tính mọi nhóm, trừ nhóm khách và nhóm nội bộ.')}
       ${zsLabSet(r,'skip','Nội bộ – không tính','Hội thoại / nhóm gắn thẻ này: lượt khách không bao giờ là chậm, không vào KPI; không tính vào Zalo cá nhân (chào hàng). Thắng hai bộ trên. VD: Nội Bộ Cty, KHÁCH TEAM.')}</div>
     <div class="card" style="margin-top:12px"><h3>Đăng bài vào nhóm Zalo</h3>
@@ -7328,17 +7330,19 @@ async function zsSetupSave(){const g=id=>$('#'+id).value,ck=id=>!!($('#'+id)||{}
   if((r.unknown_labels||[]).length)setTimeout(()=>toast('Đã lưu. Chưa thấy thẻ '+r.unknown_labels.map(n=>'«'+n+'»').join(', ')+' trên nick nào – kiểm tra lại tên thẻ',''),400);
   zalo()}
 // ⚙ một bộ thẻ Zalo: cust (nhóm khách) / comm (nhóm cộng đồng) — Tự động theo chữ trong tên thẻ (r.words, máy chủ đánh dấu thẻ khớp: x.auto)
-// hoặc chọn thẻ cụ thể; skip (nội bộ) luôn chọn tay. Ô thẻ khác: tên chưa thấy trên nick nào (gõ tay)
+// hoặc chọn thẻ cụ thể; skip (nội bộ) luôn chọn tay. Ô thêm tên: tên mới gõ tay (cách nhau bằng , ; hoặc xuống dòng); tên đã lưu mà chưa thấy
+// trên nick nào hiện thành ô tick (lưu lại không bị tách ở dấu phẩy)
 function zsLabSet(r,k,title,help){const c=r.cfg,LN=(r.labels||{}).names||[],v=c[k+'_labels'],auto=k!=='skip'&&v==null,lk=new Set(LN.map(x=>zsLk(x.name)));
-  const sel=new Set((v||[]).map(zsLk)),other=(v||[]).filter(n=>!lk.has(zsLk(n))),sk=new Set((c.skip_labels||[]).map(zsLk));
-  const on=x=>auto?!!(x.auto||{})[k]&&!sk.has(zsLk(x.name)):sel.has(zsLk(x.name));
+  // tên đã lưu mà chưa thấy trên nick nào: vẫn là ô tick (giữ nguyên tên, kể cả tên có dấu phẩy) — ô chữ chỉ để thêm tên mới
+  const sel=new Set((v||[]).map(zsLk)),other=(v||[]).filter(n=>!lk.has(zsLk(n))).map(n=>({name:n,nicks:0,miss:1})),sk=new Set((c.skip_labels||[]).map(zsLk));
+  const on=x=>auto?!!(x.auto||{})[k]&&!sk.has(zsLk(x.name)):sel.has(zsLk(x.name)),AL=LN.concat(other);
   return `<div style="margin-top:10px"><span class="flabel">${esc(title)}</span><p class="small muted" style="margin:0 0 4px">${esc(help)}</p>
     ${k!=='skip'?`<select class="f" id="zsLm_${k}" data-nosearch onchange="zsLabMode('${k}')" aria-label="${esc(title)}" style="width:100%;max-width:440px"><option value="auto" ${auto?'selected':''}>Tự động: thẻ có chữ «${esc((r.words||{})[k]||'')}» (không phân biệt dấu)</option><option value="pick" ${auto?'':'selected'}>Chọn thẻ bên dưới</option></select>`:''}
-    ${LN.length?`<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px">${LN.map(x=>`<label class="small"><input type="checkbox" class="zsL_${k}" value="${esc(x.name)}" ${on(x)?'checked':''} ${auto?'disabled':''}> <span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${esc(x.name)} <span class="muted">(${x.nicks} nick)</span></label>`).join('')}</div>`:''}
-    <label class="lb" style="margin-top:6px">Tên thẻ khác (cách nhau bằng dấu phẩy)<input class="f zsL_${k}" id="zsLo_${k}" value="${esc(other.join(', '))}" ${auto?'disabled':''} placeholder="${k==='skip'?'VD: Nội Bộ Cty, KHÁCH TEAM':''}"></label></div>`}
+    ${AL.length?`<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px">${AL.map(x=>`<label class="small" style="max-width:100%;overflow-wrap:anywhere"><input type="checkbox" class="zsL_${k}" value="${esc(x.name)}" ${on(x)?'checked':''} ${auto?'disabled':''}> <span class="zsdot" style="background:${zsColor(x.color)}" aria-hidden="true"></span>${esc(x.name)} <span class="muted">${x.miss?'(chưa thấy trên nick nào)':`(${x.nicks} nick)`}</span></label>`).join('')}</div>`:''}
+    <label class="lb" style="margin-top:6px">Thêm tên thẻ khác (cách nhau bằng dấu phẩy)<input class="f zsL_${k}" id="zsLo_${k}" value="" ${auto?'disabled':''} placeholder="${k==='skip'?'VD: Nội Bộ Cty, KHÁCH TEAM':''}"></label></div>`}
 function zsLabMode(k){const a=$('#zsLm_'+k).value==='auto';document.querySelectorAll('.zsL_'+k).forEach(e=>e.disabled=a)}
 function zsLabVal(k){if(k!=='skip'&&$('#zsLm_'+k).value==='auto')return null;
-  return [...document.querySelectorAll('input[type=checkbox].zsL_'+k+':checked')].map(x=>x.value).concat($('#zsLo_'+k).value.split(',').map(x=>x.trim()).filter(Boolean))}
+  return [...document.querySelectorAll('input[type=checkbox].zsL_'+k+':checked')].map(x=>x.value).concat($('#zsLo_'+k).value.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean))}
 
 // ============================================================================
 // Đào tạo (app/training.py): tài liệu học theo khoá — video / tệp tải lên máy chủ, hoặc link ngoài. Ai có trang cũng xem và tải về;

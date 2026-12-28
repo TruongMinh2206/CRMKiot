@@ -668,10 +668,10 @@ CREATE TABLE IF NOT EXISTS zl_todo_groups (sale TEXT, item TEXT, account_id TEXT
 CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT, m_first INTEGER, m_last INTEGER, posts INTEGER DEFAULT 0, at TEXT,
   PRIMARY KEY(d, account_id, group_id));
 -- zl_labels: thẻ phân loại Zalo của từng nick (Nội Bộ Cty, KHÁCH VIP…) đọc từ máy Zalo — tên, màu, các hội thoại gắn thẻ (threads = mã hội thoại
--- phía Zalo). Bộ nhớ đệm đọc lại được (không sao lưu): lọc tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do)
--- và hội thoại nội bộ không tính (zl_turns.skip_label)
+-- phía Zalo; groups = phần của threads là nhóm — chỉ id nhóm khách vào fullGroupIds khi đọc tin). Bộ nhớ đệm đọc lại được (không sao lưu): lọc
+-- tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do) và hội thoại nội bộ không tính (zl_turns.skip_label)
 CREATE TABLE IF NOT EXISTS zl_labels (account_id TEXT, label_id TEXT, name TEXT DEFAULT '', color TEXT DEFAULT '', emoji TEXT DEFAULT '',
-  threads TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
+  threads TEXT DEFAULT '[]', groups TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
 """
 
 
@@ -771,6 +771,8 @@ def init():
                         ("zl_daily", ("skipped INTEGER DEFAULT 0", "cgroups INTEGER DEFAULT 0")),
                         # sender_uid: mã Zalo người gửi (trong nhóm khách: phân biệt tin của nick công ty khác với tin của khách)
                         ("zl_msgs", ("sender_uid TEXT DEFAULT ''",)),
+                        # groups: id nhóm trong threads của thẻ (máy Zalo từ 3.3.4-lb.5) — chỉ id nhóm khách vào fullGroupIds, không UID khách 1-1
+                        ("zl_labels", ("groups TEXT DEFAULT '[]'",)),
                         # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
                         # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
                         # zl_ref: mã chống đăng trùng gửi kèm lệnh (externalRef) — giữ lại khi không rõ máy Zalo đã đăng chưa (hết giờ chờ) để gửi lại

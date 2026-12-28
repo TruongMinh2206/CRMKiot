@@ -48,6 +48,8 @@ class Engine:
         self.conv_label_ids = True               # False = /conversations chưa gửi labelIds (CRM so mã hội thoại với threads của thẻ)
         self.honor_thread = True                 # False = máy Zalo cũ bỏ qua threadType của /conversations
         self.unread = {}                         # conversationId → số tin chưa đọc (mặc định 1)
+        self.version = "3.3.4-lb.5"              # /health: từ 3.3.4-lb.4 hiểu groupSelfOnly&fullGroupIds, từ lb.5 /labels có groups
+        self.label_groups = True                 # False = /labels chưa gửi groups (máy Zalo 3.3.4-lb.4)
 
     def msg(self, mid, acc, conv, sender, at, via="user", ctype="text", thread="user", name=None, ext=None, content="Nội dung riêng tư",
             cap=None, deleted=False, uid=None):
@@ -83,7 +85,8 @@ class Engine:
             L = sorted((m for m in self.msgs if q.get("from", "") <= m["sentAt"] <= q.get("to", "9")
                         and (not q.get("capturedAfter") or m["capturedAt"] > q["capturedAfter"])
                         and (not q.get("accountId") or m["accountId"] == q["accountId"]) and (not q.get("threadType") or m["threadType"] == q["threadType"])
-                        and (q.get("groupSelfOnly") != "1" or m["threadType"] == "user" or m["senderType"] == "self")),
+                        and (q.get("groupSelfOnly") != "1" or m["threadType"] == "user" or m["senderType"] == "self"
+                             or m["externalThreadId"] in (q.get("fullGroupIds") or "").split(","))),
                        key=lambda m: (m["sentAt"], m["id"]))
             if q.get("after"):
                 a = json.loads(base64.urlsafe_b64decode(q["after"]))
@@ -109,7 +112,10 @@ class Engine:
         if p == "/labels" and self.label_api:
             if q.get("accountId") not in {a["id"] for a in self.accounts}:
                 return httpx.Response(404, json={"error": "account_not_found"})
-            return httpx.Response(200, json=[{**lb, "count": len(lb["threads"])} for lb in self.labels.get(q["accountId"], [])])
+            grp = {m["externalThreadId"] for m in self.msgs if m["accountId"] == q["accountId"] and m["threadType"] == "group"}
+            return httpx.Response(200, json=[{**lb, "count": len(lb["threads"]),
+                                              **({"groups": [t for t in lb["threads"] if t in grp]} if self.label_groups else {})}
+                                             for lb in self.labels.get(q["accountId"], [])])
         m = re.fullmatch(r"/conversations/([^/]+)/messages", p)
         if m:
             return httpx.Response(200, json=[{"id": x["id"], "senderType": x["senderType"], "senderName": x["contactName"] or "", "contentType": x["contentType"],
@@ -117,7 +123,7 @@ class Engine:
                                                                                                              {"type": "file", "url": "javascript:alert(1)", "name": "x"}]}
                                              for x in self.msgs if x["conversationId"] == m.group(1)])
         if p == "/health":
-            return httpx.Response(200, json={"ok": True, "version": "3.3.4-lb.2", "monitorOnly": True, "groupPostEnabled": True,
+            return httpx.Response(200, json={"ok": True, "version": self.version, "monitorOnly": True, "groupPostEnabled": True,
                                              "accounts": {"total": len(self.accounts), "connected": len(self.accounts)}})
         if p == "/groups":
             ids = set(q["groupIds"].split(",")) if q.get("groupIds") else None
@@ -286,7 +292,7 @@ def test_khoa_va_cai_dat(eng, client, admin):
     assert admin.post("/api/zalo/setup", json={"read_key": "k" * 20}).status_code == 400                # máy Zalo cần khoá ≥ 24 ký tự
     kt = login(client, "ketoan")
     assert kt.get("/api/zalo/setup").status_code == 403 and kt.get("/api/zalo").status_code == 403         # kế toán: không có trang Zalo sale
-    assert login(client, "admin", "admin-test").get("/api/zalo/setup").json()["health"]["version"] == "3.3.4-lb.2"
+    assert login(client, "admin", "admin-test").get("/api/zalo/setup").json()["health"]["version"] == "3.3.4-lb.5"
     assert login(client, "sale.a").get("/api/zalo/setup").status_code == 403
     assert login(client, "mkt.a").get("/api/zalo").status_code == 403                           # Marketing không có trang Zalo sale
     eng.read = "khoa-khac-" + "z" * 10                                                          # máy Zalo đổi khoá: báo lỗi rõ, ghi trạng thái
@@ -352,16 +358,30 @@ def test_con_tro_may_zalo_luon_tra_next(eng, clock, monkeypatch):
     clock.set(datetime(2027, 1, 5, 10, 10))
     assert zalo.pull()["more"] is True
     cur = json.loads(db.get_meta("zl_cursor"))
-    assert cur["after"] and cur["seq"] == U("2027-01-05T10:10")[:19] + ".000Z" and cur["cap"] == U("2027-01-05T10:00")[:19] + ".000Z"
+    left = cur["left"]
+    assert len(left) == 1 and left[0]["after"] and left[0]["p"] == {"groupSelfOnly": 1}
+    assert cur["seq"] == U("2027-01-05T10:10")[:19] + ".000Z" and cur["cap"] == U("2027-01-05T10:00")[:19] + ".000Z"
     eng.calls.clear()
     clock.set(datetime(2027, 1, 5, 10, 15))
     zalo.pull()
     c = [x for x in eng.calls if x[1] == "/messages"][0][2]
-    assert c["after"] == cur["after"] and c["capturedAfter"] == cur["ca"] and c["from"] == cur["from"]   # đọc tiếp đúng chuỗi cũ
+    assert c["after"] == left[0]["after"] and c["capturedAfter"] == cur["ca"] and c["from"] == cur["from"]   # đọc tiếp đúng chuỗi cũ
+    assert c["groupSelfOnly"] == "1"
     for _ in range(3):
         clock.set(zalo._now() + timedelta(minutes=5))
         zalo.pull()
     assert {"n0", "n1", "n2"} <= {m["id"] for m in db.rows("SELECT id FROM zl_msgs")}
+    # con trỏ dạng cũ (một luồng: after ở gốc, bản đang chạy trên VPS): đọc tiếp đúng con trỏ đó, tham số groupSelfOnly như cũ
+    eng.msg("n9", "acc-a", "c1", "contact", "2027-01-05T10:40")
+    old = {"cap": U("2027-01-05T10:00"), "seq": U("2027-01-05T10:30"), "from": U("2027-01-05T00:00"), "ca": U("2027-01-05T09:58"),
+           "after": Engine._cur(eng.msgs[-2])}
+    db.set_meta("zl_cursor", json.dumps(old))
+    eng.calls.clear()
+    clock.set(datetime(2027, 1, 5, 10, 45))
+    zalo.pull()
+    c = [x for x in eng.calls if x[1] == "/messages"][0][2]
+    assert (c["after"], c["from"], c["capturedAfter"], c["groupSelfOnly"]) == (old["after"], old["from"], old["ca"], "1")
+    assert db.one("SELECT 1 x FROM zl_msgs WHERE id='n9'")
     assert "seq" not in json.loads(db.get_meta("zl_cursor"))                                   # đọc xong chuỗi: về mốc lưu
 
 
@@ -1294,7 +1314,7 @@ def test_the_zalo_bo_nho_dem_va_lay_the_moi(eng, client, clock):
 def test_the_khong_tinh_luot_khach_tra_loi_cham_va_kpi(eng, client, clock):
     clock.set(datetime(2027, 1, 5, 15, 0))
     ad = login(client, "admin", "admin-test")
-    for bad in ({"skip_labels": ["x" * 61]}, {"skip_labels": [f"Thẻ {i}" for i in range(21)]}, {"skip_labels": {"a": 1}}, {"skip_labels": ["Nội\x07Bộ"]}):
+    for bad in ({"skip_labels": ["x" * 101]}, {"skip_labels": [f"Thẻ {i}" for i in range(21)]}, {"skip_labels": {"a": 1}}, {"skip_labels": ["Nội\x07Bộ"]}):
         assert ad.post("/api/zalo/setup", json={"cfg": bad}).status_code == 400
     eng.msg("n1", "acc-a", "cn", "contact", "2027-01-05T09:00")                                # nội bộ: không trả lời
     eng.msg("k1", "acc-a", "ck", "contact", "2027-01-05T09:00")
@@ -1408,6 +1428,21 @@ def test_vai_tro_the_zalo_theo_cai_dat():
     assert T["has_comm"] == {"b"} and T["comm"] == {("b", "77")}
     assert zalo.is_comm(T, "a", "999") and not zalo.is_comm(T, "a", "123") and not zalo.is_comm(T, "a", "u1")   # nick a chưa có thẻ cộng đồng
     assert zalo.is_comm(T, "b", "77") and not zalo.is_comm(T, "b", "78")                                      # nick b: chỉ nhóm gắn thẻ
+    assert T["cust_g"] == {("a", "123")}                                     # g<id> là nhóm; UID khách 1-1 của thẻ KHÁCH không vào fullGroupIds
+    T = zalo.track_map([{"account_id": "a", "name": "KHÁCH VIP", "threads": '["u2", "55", "66"]', "groups": '["55"]'}], zalo._clean_cfg({}), {("a", "66")})
+    assert T["cust"] == {("a", "u2"), ("a", "55"), ("a", "66")} and T["cust_g"] == {("a", "55"), ("a", "66")}   # groups máy Zalo + nhóm CRM đã biết
+
+
+def test_luong_doc_tin_nhom_khach():
+    """Đọc /messages: groupSelfOnly + fullGroupIds = chỉ id nhóm khách; quá 400 nhóm thì chia theo nick; máy Zalo < 3.3.4-lb.4 như cũ."""
+    assert zalo._ver("3.3.4-lb.5") == (3, 3, 4, 5) and zalo._ver("3.3.4") == (3, 3, 4, 0) and zalo._ver(None) == zalo._ver("abc") == (0,)
+    assert zalo._ver("3.3.4-lb.4") >= zalo.FULL_GROUPS_VER > zalo._ver("3.3.4-lb.3") and zalo._ver("3.4.0") > zalo.FULL_GROUPS_VER
+    assert zalo._streams({}, ["a"], True) == [{"groupSelfOnly": 1}]
+    assert zalo._streams({"a": {"g2", "g1"}, "b": {"g1"}}, ["a", "b"], True) == [{"groupSelfOnly": 1, "fullGroupIds": "g1,g2"}]
+    assert zalo._streams({"a": {"g1"}}, ["a"], False) == [{}] and zalo._streams({}, ["a"], False) == [{"groupSelfOnly": 1}]
+    S = zalo._streams({"a": {f"{i:04d}" for i in range(401)}, "b": {"x1"}}, ["a", "b", "c"], True)
+    assert [(x.get("accountId"), x.get("threadType"), len(x["fullGroupIds"].split(",")) if "fullGroupIds" in x else 0) for x in S] == [
+        ("a", None, 400), ("a", "group", 1), ("b", None, 1), ("c", None, 0)] and all(x["groupSelfOnly"] == 1 for x in S)
 
 
 def test_nhom_cong_dong_dem_so_nhom_va_zalo_ca_nhan_bo_noi_bo(eng, client, clock):
@@ -1440,7 +1475,7 @@ def test_nhom_cong_dong_dem_so_nhom_va_zalo_ca_nhan_bo_noi_bo(eng, client, clock
     d = login(client, "sale.a").get("/api/todo?d=2027-01-05").json()
     assert "«Nội Bộ Cty»" in d["zdefs"]["group"] and "«Nội Bộ Cty»" in d["zdefs"]["greet"]       # định nghĩa ở tên cột / ô To-do
     ad = login(client, "admin", "admin-test")
-    for bad in ({"comm_labels": ["x" * 61]}, {"cust_labels": {"a": 1}}, {"comm_labels": [f"T{i}" for i in range(21)]}):
+    for bad in ({"comm_labels": ["x" * 101]}, {"cust_labels": {"a": 1}}, {"comm_labels": [f"T{i}" for i in range(21)]}):
         assert ad.post("/api/zalo/setup", json={"cfg": bad}).status_code == 400
     r = ad.post("/api/zalo/setup", json={"cfg": {"comm_labels": ["nhóm sỉ", "Thẻ Lạ"]}})
     assert r.status_code == 200 and r.json()["cfg"]["comm_labels"] == ["nhóm sỉ", "Thẻ Lạ"] and r.json()["unknown_labels"] == ["Thẻ Lạ"]
@@ -1453,18 +1488,23 @@ def test_nhom_cong_dong_dem_so_nhom_va_zalo_ca_nhan_bo_noi_bo(eng, client, clock
 
 def test_nhom_khach_theo_doi_tra_loi(eng, client, clock):
     """Nhóm gắn thẻ nhóm khách: tin của thành viên không phải nick công ty là tin khách (senderUid khác mọi zaloUid), sale trả lời trong 30 phút
-    làm việc như chat 1-1; tin nick công ty khác không mở / đóng lượt. Nhóm cộng đồng / nhóm khác: không lưu tin thành viên, không có lượt.
+    làm việc như chat 1-1; tin nick công ty khác không mở lượt mà đóng lượt đang chờ (công ty đã trả lời) — trừ bài tự đăng của nick đó và tin
+    đã thu hồi. Nhóm cộng đồng / nhóm khác: không lưu tin thành viên, không có lượt; chỉ id nhóm khách vào fullGroupIds.
     Nhóm vừa gắn thẻ: đọc lại tin của nhóm từ đầu ngày; thôi gắn thẻ: lượt ngày chưa chốt tính lại (lượt đã miễn giữ, đánh dấu không tính)."""
     clock.set(datetime(2027, 1, 5, 8, 0))
     eng.labels["acc-a"] = [{"labelId": 31, "name": "NHÓM KHÁCH HÀNG ĐANG ĐẢM NHẬN", "color": "#43A047", "emoji": "", "threads": ["uid-gk"]},
                            {"labelId": 32, "name": "NHÓM CỘNG ĐỒNG CHÀO HÀNG", "color": "#E53935", "emoji": "", "threads": ["uid-gc"]}]
     G = {"thread": "group"}
     eng.msg("k1", "acc-a", "gk", "contact", "2027-01-05T09:00", uid="kh-1", **G)               # khách hỏi
-    eng.msg("k2", "acc-a", "gk", "contact", "2027-01-05T09:05", uid="uid-acc-b", **G)          # nick công ty khác nhắn: không phải trả lời của sale
-    eng.msg("k3", "acc-a", "gk", "contact", "2027-01-05T09:08", uid="kh-2", **G)               # khách khác nhắn tiếp: cùng lượt
-    eng.msg("k4", "acc-a", "gk", "self", "2027-01-05T09:20", **G)                              # sale trả lời: 20′ đúng hạn
+    eng.msg("k2", "acc-a", "gk", "contact", "2027-01-05T09:05", uid="uid-acc-b", **G)          # nick công ty khác trả lời: công ty đã trả lời (5′)
+    eng.msg("k3", "acc-a", "gk", "contact", "2027-01-05T09:08", uid="kh-2", **G)               # khách khác hỏi: lượt mới
+    eng.msg("k3b", "acc-a", "gk", "contact", "2027-01-05T09:10", uid="kh-1", **G)              # khách nhắn tiếp: cùng lượt
+    eng.msg("k4", "acc-a", "gk", "self", "2027-01-05T09:20", **G)                              # sale trả lời: 12′ đúng hạn
     eng.msg("k5", "acc-a", "gk", "contact", "2027-01-05T10:00", uid="uid-acc-b", **G)          # chỉ nick công ty nhắn: không mở lượt
     eng.msg("k6", "acc-a", "gk", "contact", "2027-01-05T10:30", uid="kh-1", **G)               # chưa trả lời → chậm
+    eng.msg("b1", "acc-b", "gkb", "self", "2027-01-05T10:40", via="automation", ext="uid-gk", **G)   # nick B tự đăng bài vào nhóm…
+    eng.msg("k7", "acc-a", "gk", "contact", "2027-01-05T10:40", uid="uid-acc-b", **G)          # …nick A thấy bài đó: không phải trả lời
+    eng.msg("k8", "acc-a", "gk", "contact", "2027-01-05T10:45", uid="uid-acc-b", deleted=True, **G)  # tin nick B đã thu hồi: không phải trả lời
     eng.msg("c1", "acc-a", "gc", "contact", "2027-01-05T09:00", uid="kh-9", **G)               # nhóm cộng đồng: không lưu
     eng.msg("c2", "acc-a", "gc", "self", "2027-01-05T09:30", **G)
     eng.msg("o1", "acc-a", "go", "contact", "2027-01-05T09:00", uid="kh-8", **G)               # nhóm chưa gắn thẻ: không lưu
@@ -1474,20 +1514,21 @@ def test_nhom_khach_theo_doi_tra_loi(eng, client, clock):
     clock.set(datetime(2027, 1, 5, 15, 0))
     zalo.pull()
     mc = [c[2] for c in eng.calls if c[1] == "/messages"]
-    assert "groupSelfOnly" not in mc[0]                                                          # có nhóm khách: đọc cả tin thành viên…
-    assert {m["id"] for m in db.rows("SELECT id FROM zl_msgs")} == {"k1", "k2", "k3", "k4", "k5", "k6", "c2", "o2", "u1", "u2"}   # …chỉ giữ của nhóm khách
+    assert len(mc) == 2 and (mc[0]["groupSelfOnly"], mc[0]["fullGroupIds"]) == ("1", "uid-gk")  # chỉ nhóm khách đủ tin, nhóm khác chỉ tin của nick
+    assert (mc[1]["accountId"], mc[1]["threadType"], mc[1]["fullGroupIds"]) == ("acc-a", "group", "uid-gk")   # lần đầu theo dõi: đọc bù nhóm
+    assert {m["id"] for m in db.rows("SELECT id FROM zl_msgs")} == {"k1", "k2", "k3", "k3b", "k4", "k5", "k6", "k7", "k8", "b1", "c2", "o2", "u1", "u2"}
     assert db.one("SELECT sender_uid FROM zl_msgs WHERE id='k2'")["sender_uid"] == "uid-acc-b"
     assert json.loads(db.one("SELECT grp_track FROM zl_accounts WHERE account_id='acc-a'")["grp_track"]) == ["uid-gk"]
     st = [(r["conv_id"], r["state"], r["wmin"], r["thread"], r["in_at"][11:16], (r["out_at"] or "")[11:16])
           for r in db.rows("SELECT * FROM zl_turns ORDER BY conv_id, in_at")]
-    assert st == [("cu", "ontime", 10, "user", "09:00", "09:10"), ("gk", "ontime", 20, "group", "09:00", "09:20"),
-                  ("gk", "slow", 180, "group", "10:30", "")]                                     # 10:30 → 15:00 trừ nghỉ trưa
+    assert st == [("cu", "ontime", 10, "user", "09:00", "09:10"), ("gk", "ontime", 5, "group", "09:00", "09:05"),
+                  ("gk", "ontime", 12, "group", "09:08", "09:20"), ("gk", "slow", 180, "group", "10:30", "")]   # 10:30 → 15:00 trừ nghỉ trưa
     d5 = db.one("SELECT * FROM zl_daily WHERE d='2027-01-05' AND account_id='acc-a'")
-    assert (d5["ontime"], d5["slow"], d5["cgroups"]) == (2, 1, 1)                                # nhóm cộng đồng: chỉ gc (go chưa gắn thẻ, gk là nhóm khách)
+    assert (d5["ontime"], d5["slow"], d5["cgroups"]) == (3, 1, 1)                                # nhóm cộng đồng: chỉ gc (go chưa gắn thẻ, gk là nhóm khách)
     ad = login(client, "admin", "admin-test")
     t = ad.get("/api/zalo/turns?from=2027-01-05&to=2027-01-05&state=late").json()["turns"]
     assert [(x["contact"], x["thread"], x["state"]) for x in t] == [("Nhóm gk", "group", "slow")]
-    assert zalo.reply_days(["Sale A"], ["2027-01-05"]) == {("Sale A", "2027-01-05"): (2, 3)}
+    assert zalo.reply_days(["Sale A"], ["2027-01-05"]) == {("Sale A", "2027-01-05"): (3, 4)}
     # gắn thẻ nhóm khách cho go (sale bấm Lấy thẻ mới): lượt sau đọc lại tin của go từ đầu ngày
     eng.labels["acc-a"][0]["threads"].append("uid-go")
     clock.set(datetime(2027, 1, 5, 15, 2))
@@ -1497,6 +1538,8 @@ def test_nhom_khach_theo_doi_tra_loi(eng, client, clock):
     zalo.pull()
     bf = [c[2] for c in eng.calls if c[1] == "/messages" and c[2].get("accountId") == "acc-a"]
     assert len(bf) == 1 and bf[0]["threadType"] == "group" and bf[0]["from"] == U("2027-01-05T00:00")[:19] + ".000Z" and "capturedAfter" not in bf[0]
+    assert (bf[0]["groupSelfOnly"], bf[0]["fullGroupIds"]) == ("1", "uid-go")                    # chỉ nhóm mới gắn thẻ, không kéo cả tin nhóm cộng đồng
+    assert [c[2]["fullGroupIds"] for c in eng.calls if c[1] == "/messages" and "accountId" not in c[2]] == ["uid-gk,uid-go"]
     assert db.one("SELECT 1 x FROM zl_msgs WHERE id='o1'") and not db.one("SELECT 1 x FROM zl_msgs WHERE id='c1'")
     assert db.one("SELECT state, wmin FROM zl_turns WHERE conv_id='go'") == {"state": "slow", "wmin": 120}
     eng.calls.clear()
@@ -1527,6 +1570,121 @@ def test_khong_co_nhom_khach_chi_doc_tin_cua_nick_trong_nhom(eng, clock):
     mc = [c[2] for c in eng.calls if c[1] == "/messages"]
     assert len(mc) == 1 and mc[0]["groupSelfOnly"] == "1"
     assert {m["id"] for m in db.rows("SELECT id FROM zl_msgs")} == {"c2"} and not db.rows("SELECT * FROM zl_turns")
+
+
+
+def test_the_khach_1_1_khong_keo_tin_nhom_cong_dong(eng, client, clock):
+    """Thẻ KHÁCH VIP chỉ gắn khách 1-1 (không có nhóm khách nào): vẫn groupSelfOnly, không fullGroupIds, không đọc bù nhóm — UID khách 1-1
+    không bao giờ thành "nhóm khách" (cả lúc chốt ngày)."""
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    eng.labels["acc-a"] = [{"labelId": 3, "name": "KHÁCH VIP", "threads": ["uid-cu"]},
+                           {"labelId": 32, "name": "NHÓM CỘNG ĐỒNG CHÀO HÀNG", "threads": ["uid-gc"]}]
+    eng.labels["acc-b"] = [{"labelId": 9, "name": "KHÁCH A", "threads": ["uid-cb"]}]
+    G = {"thread": "group"}
+    for i in range(5):
+        eng.msg(f"c{i}", "acc-a", "gc", "contact", f"2027-01-05T09:0{i}", uid=f"kh-{i}", **G)     # luồng tin nhóm cộng đồng: không kéo về
+    eng.msg("c9", "acc-a", "gc", "self", "2027-01-05T09:30", **G)
+    eng.msg("u1", "acc-a", "cu", "contact", "2027-01-05T09:00")
+    eng.msg("u2", "acc-a", "cu", "self", "2027-01-05T09:40")
+    eng.msg("b1", "acc-b", "cb", "contact", "2027-01-05T10:00")
+    zalo.pull()
+    mc = [c[2] for c in eng.calls if c[1] == "/messages"]
+    assert len(mc) == 1 and mc[0]["groupSelfOnly"] == "1" and "fullGroupIds" not in mc[0]
+    assert {m["id"] for m in db.rows("SELECT id FROM zl_msgs")} == {"c9", "u1", "u2", "b1"}
+    assert all(json.loads(r["grp_track"] or "[]") == [] for r in db.rows("SELECT grp_track FROM zl_accounts"))
+    assert [(r["conv_id"], r["state"]) for r in db.rows("SELECT * FROM zl_turns ORDER BY conv_id")] == [("cb", "slow"), ("cu", "slow")]
+    eng.calls.clear()                                                                            # chốt ngày: cũng chỉ groupSelfOnly
+    zalo.pull(close_days=[date(2027, 1, 5)])
+    mc = [c[2] for c in eng.calls if c[1] == "/messages"]
+    assert mc and all(c["groupSelfOnly"] == "1" and "fullGroupIds" not in c for c in mc)
+
+
+def test_doc_bu_nhom_moi_gan_the_doc_tiep_khi_chua_het(eng, client, clock, monkeypatch):
+    """Nhóm vừa gắn thẻ nhóm khách: đọc bù chỉ tin nhóm của nick + đủ tin nhóm mới (groupSelfOnly + fullGroupIds); luồng bài của nick lấp đầy
+    các trang thì lượt sau đọc tiếp từ con trỏ — nhóm chỉ vào grp_track khi đã đọc hết, tin khách cũ không bao giờ mất."""
+    monkeypatch.setattr(zalo, "PAGE", 5)
+    monkeypatch.setattr(zalo, "BACKFILL_PAGES", 2)
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    G = {"thread": "group"}
+    eng.labels["acc-a"] = [{"labelId": 32, "name": "NHÓM CỘNG ĐỒNG CHÀO HÀNG", "threads": ["uid-gc"]}]
+    for i in range(20):                                                                          # sale đăng nhiều vào nhóm cộng đồng (lưu từ sáng)
+        at = (datetime(2027, 1, 5, 8, 0) + timedelta(minutes=i)).isoformat(timespec="minutes")
+        eng.msg(f"p{i:02d}", "acc-a", "gc", "self", at, cap=at, **G)
+        eng.msg(f"q{i:02d}", "acc-a", "gc", "contact", at, cap=at, uid=f"kh-c{i}", **G)          # thành viên nhóm cộng đồng
+    eng.msg("k1", "acc-a", "gk", "contact", "2027-01-05T09:00", cap="2027-01-05T09:00", uid="kh-1", **G)   # khách hỏi trong nhóm chưa gắn thẻ
+    zalo.pull()
+    assert not db.one("SELECT 1 x FROM zl_msgs WHERE id='k1'")
+    eng.labels["acc-a"].append({"labelId": 31, "name": "NHÓM KHÁCH HÀNG ĐANG ĐẢM NHẬN", "threads": ["uid-gk"]})
+    clock.set(datetime(2027, 1, 5, 15, 2))
+    assert login(client, "sale.a").get("/api/zalo/labels?account=acc-a&refresh=1").status_code == 200
+    seen = []
+    for k in range(3):
+        eng.calls.clear()
+        clock.set(datetime(2027, 1, 5, 15, 5 + 5 * k))
+        zalo.pull()
+        bf = [c[2] for c in eng.calls if c[1] == "/messages" and c[2].get("accountId") == "acc-a"]
+        assert bf and all((c["threadType"], c["groupSelfOnly"], c["fullGroupIds"]) == ("group", "1", "uid-gk") for c in bf)
+        assert all(c["from"] == U("2027-01-05T00:00")[:19] + ".000Z" for c in bf)
+        seen.append((bool(db.one("SELECT 1 x FROM zl_msgs WHERE id='k1'")),
+                     json.loads(db.one("SELECT grp_track FROM zl_accounts WHERE account_id='acc-a'")["grp_track"]),
+                     "bf" in json.loads(db.get_meta("zl_cursor"))))
+    assert seen == [(False, [], True), (False, [], True), (True, ["uid-gk"], False)]            # 21 tin / 10 mỗi lượt: lượt thứ 3 mới tới k1
+    assert db.one("SELECT state FROM zl_turns WHERE conv_id='gk'")["state"] == "slow"
+    assert not db.one("SELECT 1 x FROM zl_msgs WHERE id LIKE 'q%'")                              # tin thành viên nhóm cộng đồng không bao giờ lưu
+    eng.calls.clear()
+    clock.set(datetime(2027, 1, 5, 15, 25))
+    zalo.pull()
+    assert not [c for c in eng.calls if c[1] == "/messages" and c[2].get("accountId")]             # đã đọc hết: không đọc bù nữa
+
+
+def test_qua_400_nhom_khach_chia_theo_nick_va_may_zalo_cu(eng, client, clock, monkeypatch):
+    """Nhiều nhóm khách hơn trần fullGroupIds: đọc theo từng nick. Máy Zalo < 3.3.4-lb.4: có nhóm khách thì đọc cả tin nhóm như trước."""
+    monkeypatch.setattr(zalo, "FULL_GROUPS_MAX", 1)
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    G = {"thread": "group"}
+    eng.labels["acc-a"] = [{"labelId": 31, "name": "NHÓM KHÁCH", "threads": ["uid-ga", "uid-gz"]}]
+    eng.labels["acc-b"] = [{"labelId": 41, "name": "NHÓM KHÁCH", "threads": ["uid-gb"]}]
+    eng.msg("a1", "acc-a", "ga", "contact", "2027-01-05T09:00", uid="kh-1", **G)
+    eng.msg("z1", "acc-a", "gz", "contact", "2027-01-05T09:00", uid="kh-3", **G)
+    eng.msg("b1", "acc-b", "gb", "contact", "2027-01-05T09:00", uid="kh-2", **G)
+    eng.msg("x1", "acc-b", "gx", "contact", "2027-01-05T09:00", uid="kh-9", **G)                # nhóm chưa gắn thẻ: không lưu
+    zalo.pull()
+    mc = [c[2] for c in eng.calls if c[1] == "/messages"]
+    by = {(c.get("accountId"), c.get("threadType"), c.get("fullGroupIds")) for c in mc}
+    assert {("acc-a", None, "uid-ga"), ("acc-a", "group", "uid-gz"), ("acc-b", None, "uid-gb"), ("acc-c", None, None), ("acc-x", None, None)} <= by
+    assert all(c.get("accountId") and c["groupSelfOnly"] == "1" and len((c.get("fullGroupIds") or "x").split(",")) == 1 for c in mc)
+    assert {m["id"] for m in db.rows("SELECT id FROM zl_msgs")} == {"a1", "z1", "b1"}
+    # máy Zalo bản cũ: không hiểu fullGroupIds → đọc cả tin nhóm (CRM chỉ giữ tin nhóm khách), không có nhóm khách thì groupSelfOnly
+    eng.version = "3.3.4-lb.2"
+    eng.msg("a2", "acc-a", "ga", "contact", "2027-01-05T15:01", uid="kh-1", **G)
+    eng.msg("x2", "acc-b", "gx", "contact", "2027-01-05T15:01", uid="kh-9", **G)
+    eng.calls.clear()
+    clock.set(datetime(2027, 1, 5, 15, 5))
+    zalo.pull()
+    mc = [c[2] for c in eng.calls if c[1] == "/messages"]
+    main = [c for c in mc if not c.get("accountId")]
+    assert len(main) == 1 and "groupSelfOnly" not in main[0] and not [c for c in mc if "fullGroupIds" in c]
+    assert {m["id"] for m in db.rows("SELECT id FROM zl_msgs")} == {"a1", "a2", "z1", "b1"}
+
+
+def test_ten_the_dai_dau_phay_ky_tu_dieu_khien_luu_duoc(eng, client, clock):
+    """Tên thẻ ⚙ cho tick là lưu được: cùng giới hạn LABEL_NAME_MAX với thẻ đọc từ máy Zalo; ký tự điều khiển trong tên thẻ máy Zalo bị bỏ;
+    tên có dấu phẩy (phần tử mảng) giữ nguyên; chuỗi gõ tay tách ở , ; xuống dòng."""
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    long = "KHÁCH " + "x" * 80
+    eng.labels["acc-a"] = [{"labelId": 1, "name": long, "threads": []}, {"labelId": 2, "name": "Nội\x01 Bộ, Cty", "threads": []},
+                           {"labelId": 3, "name": "y" * 150, "threads": []}]
+    zalo.pull()
+    names = sorted(r["name"] for r in db.rows("SELECT name FROM zl_labels"))
+    assert names == sorted([long, "Nội Bộ, Cty", "y" * zalo.LABEL_NAME_MAX])
+    ad = login(client, "admin", "admin-test")
+    r = ad.post("/api/zalo/setup", json={"cfg": {"skip_labels": ["Nội Bộ, Cty", "y" * zalo.LABEL_NAME_MAX], "cust_labels": [long]}})
+    assert r.status_code == 200, r.text
+    c = r.json()["cfg"]
+    assert c["skip_labels"] == ["Nội Bộ, Cty", "y" * zalo.LABEL_NAME_MAX] and c["cust_labels"] == [long] and r.json()["unknown_labels"] == []
+    assert ad.post("/api/zalo/setup", json={"cfg": {"skip_labels": "A; B\nC, D"}}).json()["cfg"]["skip_labels"] == ["A", "B", "C", "D"]
+    for bad in (["y" * (zalo.LABEL_NAME_MAX + 1)], ["Nội\x01Bộ"]):
+        assert ad.post("/api/zalo/setup", json={"cfg": {"skip_labels": bad}}).status_code == 400
 
 
 NODE = pytest.mark.skipif(not shutil.which("node"), reason="Máy chưa cài Node.js")
