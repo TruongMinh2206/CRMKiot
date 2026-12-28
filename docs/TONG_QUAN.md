@@ -150,7 +150,10 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,
   HCNS, Trưởng phòng, Leader Kho… (quản trị thêm / sửa vai trò trong Cài đặt → Phân quyền).
 - `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
-- Khách KiotViet (`pages_for`): hồ sơ `/api/customers/{id}` cần một trang về khách (`CUSTOMER_PAGES`); ô tìm `/api/customers/search` cần trang về khách
+- Khách KiotViet (`pages_for`): mọi đường `/api/customers/…` (hồ sơ, ghi chú, gán sale; đường chỉ nhận chữ số `{cid:int}`) cần một trang về khách
+  (`CUSTOMER_PAGES`), ghi chú thêm kiểm phạm vi sale như mở hồ sơ; `page_guard` xét `scope["path"]` (đường bộ định tuyến khớp, không theo Host).
+  Danh sách khách sếp `GET /api/boss` chỉ quản lý dữ liệu; việc gắn khách (`/api/tasks`, `/tasks/bulk`) chỉ khách trong phạm vi sale của người tạo, gắn lead
+  cần trang Khách tiềm năng (`extras._task_target`); gợi ý việc `/tasks/suggest` chỉ người có trang về khách. Ô tìm `/api/customers/search` cần trang về khách
   hoặc trang có ô chọn khách (`CUSTOMER_FIND_PAGES`: Chiến dịch banner, Giá riêng, Công việc). Người chỉ có trang chọn khách (vd Marketing) nhận dòng rút gọn
   mã số / mã / tên / sale — không SĐT, doanh số, công nợ, không tìm theo SĐT (`sees_customers`); HCNS / Trưởng phòng nhận 403. Ctrl+K chỉ tìm khách khi có trang về khách.
 - Khoá trang không có mục menu riêng (hiện thành tab của trang khác, vẫn bật / tắt riêng cho từng nhóm quyền): `pos` (Hỗ trợ khách) và

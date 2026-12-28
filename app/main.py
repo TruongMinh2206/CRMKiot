@@ -617,7 +617,7 @@ def c_search(q: str = "", sale: str = None, user=Depends(current_user)):
     return reports.search_customers(q, sale_scope(user, sale), full=sees_customers(user))
 
 
-@app.get("/api/customers/{cid}")
+@app.get("/api/customers/{cid:int}")                 # :int = chỉ chữ số (1001.0, +1001, 1_001 → 404)
 def c_detail(cid: int, user=Depends(current_user)):
     d = reports.customer_detail(cid)
     if not d:
@@ -627,7 +627,7 @@ def c_detail(cid: int, user=Depends(current_user)):
     return d
 
 
-@app.post("/api/customers/{cid}/sale")
+@app.post("/api/customers/{cid:int}/sale")
 async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
@@ -644,8 +644,13 @@ async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
-@app.post("/api/customers/{cid}/notes")
+@app.post("/api/customers/{cid:int}/notes")
 async def c_note(cid: int, request: Request, user=Depends(current_user)):
+    c = db.one(f"SELECT {reports.sale_expr()} sale FROM customers c WHERE c.id=?", (cid,))
+    if not c:
+        raise HTTPException(404)
+    if not allowed(user, c["sale"]):                # như mở hồ sơ (c_detail): chỉ ghi chú cho khách trong phạm vi sale của mình
+        raise HTTPException(403)
     body = await request.json()
     with db.cursor() as con:
         con.execute("INSERT INTO notes(customer_id,created,author,content) VALUES(?,?,?,?)",
@@ -1186,7 +1191,7 @@ def startup():
 @app.middleware("http")
 async def page_guard(request: Request, call_next):
     """Chặn API của những trang mà nhóm quyền của người dùng không được xem."""
-    need = pages_for(request.url.path)
+    need = pages_for(request.scope["path"])     # đúng đường bộ định tuyến khớp (url.path dựng lại từ Host nên lệch được khi gọi thẳng cổng 8000)
     if need:
         try:
             user = current_user(request)

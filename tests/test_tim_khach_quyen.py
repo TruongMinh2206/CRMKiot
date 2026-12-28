@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from app import ai, ai_act, ai_view, db
+from app import ai, ai_act, ai_view, db, reports
 from app.main_auth import COOKIE, CUSTOMER_FIND_PAGES, CUSTOMER_PAGES, pages_for, resolve, sees_customers
 
 from conftest import add_user, login
@@ -65,6 +65,8 @@ def _find(c, q, **kw):
 def test_cong_tim_khach_theo_trang():
     assert pages_for(S) == set(CUSTOMER_PAGES) | {"banner", "prices", "tasks"}
     assert pages_for("/api/customers/1") == pages_for("/api/customers/1/notes") == set(CUSTOMER_PAGES)     # hồ sơ khách: như cũ
+    for x in ("1.0", "+1", " 1", "1 ", "1_0", "1.0/notes", "abc", "search/"):      # mọi đường con khác ô tìm: cần trang về khách (trước chỉ \d+)
+        assert pages_for("/api/customers/" + x) == set(CUSTOMER_PAGES), x
     assert set(CUSTOMER_FIND_PAGES) == {"banner", "prices", "tasks"} and not set(CUSTOMER_FIND_PAGES) & set(CUSTOMER_PAGES)
 
 
@@ -182,6 +184,7 @@ def test_giao_dien_khop_may_chu():
     assert "state.cmdQ.trim().length>=2&&custFull())tm=setTimeout" in cmd and ".some(hasPg)" not in cmd
     assert "(custFull()?', hoặc từ 2 ký tự tên / SĐT / mã khách':'')" in cmd and "${custFull()?'Tìm trang hoặc khách hàng" in cmd
     assert "'Không tìm thấy trang'+(custFull()?' hay khách':'')+' nào'" in cmd
+    assert "placeholder=\"Gõ tên / mã${custFull()?' / SĐT':''} khách (từ 2 ký tự)\"" in dong("function prcAdd(")     # Giá riêng: không hứa tìm theo SĐT
     # mọi chỗ gọi ô tìm khách nằm ở trang được phép gọi (pos, leads, campaign: trang về khách; banner, prices, tasks: trang chọn khách) hoặc tự chặn
     where = {}
     for i, x in enumerate(LINES):
@@ -218,3 +221,107 @@ console.log(JSON.stringify(R));"""
         assert r[k] == pick, k
     assert r["hcns"] == {"full": False, "pick": False, "o": False, "lb": "", "ph": "Gõ tên hoặc mã KH"}     # không có ô tìm khách ở Thêm việc
     assert r["co_id"] is False                                                  # mở từ hồ sơ khách / thẻ khách tiềm năng: không có ô tìm
+
+
+
+# ---------------------------------------------------------------------------
+# Các lối khác ra cùng dữ liệu khách (vòng soát chéo tìm ra, có từ trước): hồ sơ khách qua dạng số lạ, danh sách khách sếp, gắn khách bất kỳ
+# vào việc rồi đọc SĐT ở danh sách việc, gợi ý việc cho người chỉ có quyền xem việc mọi người, ghi chú khách ngoài phạm vi, tiêu đề Host lạ
+# ---------------------------------------------------------------------------
+def test_ho_so_khach_dang_so_la_khong_lot(client):
+    """Trước: pages_for chỉ chặn /api/customers/\\d+ mà FastAPI vẫn đọc 1.0, +1, %201, 1%20, 0_1 ra số 1 → người không có trang về khách
+    mở được hồ sơ đầy đủ (SĐT, công nợ, hoá đơn, ghi chú) và ghi chú được. Giờ chặn cả tiền tố, đường chỉ nhận chữ số."""
+    _seed()
+    for u in ("hcns.a", "mkt.a", "head.a", "trong.a"):
+        c = login(client, u)
+        for x in ("1", "01", "1.0", "+1", "%2B1", "%201", "1%20", "0_1"):
+            r = c.get(f"/api/customers/{x}")
+            assert r.status_code in (403, 404) and "0912000111" not in r.text, (u, x, r.status_code)
+            assert c.post(f"/api/customers/{x}/notes", json={"content": "lọt"}).status_code in (403, 404), (u, x)
+            assert c.post(f"/api/customers/{x}/sale", json={"sale": "Sale Dũng"}).status_code in (403, 404), (u, x)
+    assert db.one("SELECT COUNT(*) n FROM notes")["n"] == 0
+    assert db.one("SELECT sale_manual FROM customers WHERE id=1")["sale_manual"] in (None, "")
+    c = login(client, "kt.a")                       # có trang về khách: số chuẩn mở được; dạng số lạ không còn khớp đường nào (404)
+    assert c.get("/api/customers/1").json()["customer"]["contact_number"] == "0912000111"
+    for x in ("1.0", "+1", "%201", "1%20", "0_1"):
+        assert c.get(f"/api/customers/{x}").status_code == 404, x
+    client.cookies.clear()
+
+
+def test_ghi_chu_khach_trong_pham_vi(client):
+    _seed()
+    c = login(client, "sale.binh")                  # sale chỉ xem khách của mình: ghi chú như mở hồ sơ
+    assert c.get("/api/customers/1").status_code == 403
+    assert c.post("/api/customers/1/notes", json={"content": "x"}).status_code == 403          # khách của Sale An
+    assert c.post("/api/customers/2/notes", json={"content": "Gọi lại thứ 2"}).status_code == 200
+    assert c.post("/api/customers/99/notes", json={"content": "x"}).status_code == 404
+    assert [r["customer_id"] for r in db.rows("SELECT customer_id FROM notes")] == [2]
+    assert login(client, "lead.an").post("/api/customers/2/notes", json={"content": "Trưởng nhóm"}).status_code == 200   # khách trong team
+    client.cookies.clear()
+
+
+def test_khach_sep_chi_quan_ly_du_lieu(client):
+    """GET /api/boss (SĐT + doanh số 12 tháng của mọi khách sếp, không lọc theo sale) trước mở cho mọi tài khoản đã đăng nhập."""
+    _seed()
+    with db.cursor() as con:
+        con.execute("UPDATE customers SET is_boss=1 WHERE id IN (1,3)")
+    for u in ("hcns.a", "head.a", "trong.a", "mkt.a", "sale.binh", "lead.an", "viec.a"):
+        r = login(client, u).get("/api/boss")
+        assert r.status_code == 403 and "0912000111" not in r.text, u
+    r = login(client, "kt.a").get("/api/boss")                   # quản lý dữ liệu (kế toán, BGĐ, quản trị): như cũ, trang Cài đặt dùng
+    assert r.status_code == 200 and {x["code"] for x in r.json()} == {"KH0001", "KH0003"}
+    client.cookies.clear()
+
+
+def test_viec_chi_gan_khach_trong_pham_vi(client):
+    """Trước: POST /api/tasks, /api/tasks/bulk nhận customer_id / lead_id bất kỳ, rồi /api/tasks trả tên + SĐT khách đó."""
+    _seed()
+    for u in ("mkt.a", "hcns.a", "hh.a", "trong.a"):              # không có trang về khách lẫn trang Công việc
+        c = login(client, u)
+        assert c.post("/api/tasks", json={"title": "x", "customer_id": 1}).status_code == 403, u
+        assert c.post("/api/tasks/bulk", json={"items": [{"customer_id": 3, "title": "x", "auto_key": "k3" + u}]}).status_code == 403, u
+        assert c.post("/api/tasks", json={"title": "x", "lead_id": 1}).status_code == 403, u          # không có trang Khách tiềm năng
+        assert "0912000" not in c.get("/api/tasks").text
+    c = login(client, "sale.binh")
+    assert c.post("/api/tasks", json={"title": "x", "customer_id": 1}).status_code == 403             # khách của Sale An
+    assert c.post("/api/tasks/bulk", json={"items": [{"customer_id": 2, "title": "a", "auto_key": "a2"},
+                                                      {"customer_id": 1, "title": "b", "auto_key": "b1"}]}).status_code == 403
+    assert c.post("/api/tasks", json={"title": "x", "customer_id": 99}).status_code == 404
+    assert c.post("/api/tasks", json={"title": "x", "customer_id": "abc"}).status_code == 400
+    assert c.post("/api/tasks", json={"title": "Gọi khách", "customer_id": 2}).status_code == 200      # khách của mình: như cũ
+    assert c.post("/api/tasks/bulk", json={"items": [{"customer_id": 2, "title": "Chúc mừng", "auto_key": "bd:2"}]}).json()["created"] == 1
+    c = login(client, "viec.a")                     # chỉ trang Công việc, phạm vi team An (Sale An, Sale Bình)
+    assert c.post("/api/tasks", json={"title": "x", "customer_id": 2}).status_code == 200
+    assert c.post("/api/tasks", json={"title": "x", "customer_id": 3}).status_code == 403             # khách team Dũng
+    c = login(client, "kt.a")                       # kế toán nhắc công nợ khách của mọi sale
+    assert c.post("/api/tasks", json={"title": "Nhắc công nợ", "type": "debt", "customer_id": 3, "assigned_to": "Sale Dũng",
+                                      "auto_key": "debt:3:2026-12"}).status_code == 200
+    bad = db.one("""SELECT COUNT(*) n FROM tasks WHERE (customer_id IN (1,3) AND created_by IN ('mkt.a','hcns.a','hh.a','trong.a','sale.binh','viec.a'))
+                    OR lead_id IS NOT NULL""")["n"]
+    assert bad == 0
+    client.cookies.clear()
+
+
+def test_goi_y_viec_chi_nguoi_co_trang_ve_khach(client, monkeypatch):
+    """Gợi ý việc (sinh nhật, mua lại, ngừng mua: SĐT, sale, doanh số) trước theo quyền xem việc: nhóm tự tạo có "xem việc mọi người" nhưng
+    không có trang về khách vẫn nhận gợi ý của mọi khách."""
+    _seed()
+    monkeypatch.setattr(reports, "birthdays", lambda days, s=None: [{"id": 1, "name": "Spa Hoa Mai", "contact_number": "0912000111", "sale": "Sale An",
+                                                                     "birthday_ddmm": "29/12", "days_until": 1, "next_birthday": "2026-12-29",
+                                                                     "lifetime_revenue": 90_000_000}])
+    _role("truong_vp", ["events", "workflow", "training"], perms=["task_all"])
+    add_user("tvp.a", role="truong_vp", dept="HCNS")
+    assert login(client, "tvp.a").get("/api/tasks/suggest").json() == []
+    assert "0912000111" in login(client, "kt.a").get("/api/tasks/suggest").text        # có trang về khách: như cũ
+    client.cookies.clear()
+
+
+def test_cong_theo_duong_that_khong_theo_host(client):
+    """page_guard xét đúng đường bộ định tuyến khớp (scope["path"]); trước xét request.url.path dựng từ Host nên Host "crm.local/x" (gọi thẳng
+    cổng 8000, Caddy không cho) làm lệch đường và lọt chặn."""
+    _seed()
+    c = login(client, "hcns.a")
+    for path in (S + "?q=Spa", "/api/customers/1"):
+        r = c.get(path, headers={"host": "crm.local/x"})
+        assert r.status_code in (403, 404) and "0912000111" not in r.text and "Spa Hoa Mai" not in r.text, (path, r.status_code)
+    client.cookies.clear()

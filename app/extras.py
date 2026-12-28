@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from . import db, reports, config, work                  # work.now() gọi qua module (bài kiểm tra vá work.now)
-from .main_auth import current_user, scope, allowed, col_in, is_mgr, can, team_names, task_names, task_cond, task_key
+from .main_auth import current_user, scope, allowed, col_in, is_mgr, can, team_names, task_names, task_cond, task_key, sees_customers, is_admin
 
 router = APIRouter(prefix="/api")
 
@@ -451,6 +451,25 @@ def tasks_list(status: str = "open", sale: str = None, days: int = 7, user=Depen
     return rows
 
 
+def _task_target(user, customer_ids=(), lead_ids=()):
+    """Việc gắn khách KiotViet / khách tiềm năng: người tạo phải được chọn khách (trang về khách hoặc trang Công việc) và khách trong phạm vi
+    sale của mình (như mở hồ sơ); gắn lead cần trang Khách tiềm năng. Trước đây gắn được mã số bất kỳ rồi đọc tên / SĐT ở danh sách việc."""
+    try:
+        ids = sorted({int(x) for x in customer_ids if x})
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Mã khách không hợp lệ")
+    if ids:
+        if not (sees_customers(user) or "tasks" in (user.get("pages") or [])):
+            raise HTTPException(403, "Tài khoản chưa được cấp quyền gắn khách vào việc")
+        got = {r["id"]: r["sale"] for r in db.rows(f"SELECT c.id, {reports.sale_expr()} sale FROM customers c WHERE c.id IN ({','.join('?' * len(ids))})", tuple(ids))}
+        if len(got) < len(ids):
+            raise HTTPException(404, "Không có khách này")
+        if not all(allowed(user, v) for v in got.values()):
+            raise HTTPException(403, "Khách ngoài phạm vi của bạn")
+    if any(lead_ids) and not (is_admin(user) or "leads" in (user.get("pages") or [])):
+        raise HTTPException(403, "Tài khoản chưa được cấp quyền gắn khách tiềm năng vào việc")
+
+
 @router.post("/tasks")
 async def tasks_save(request: Request, user=Depends(current_user)):
     b = await request.json()
@@ -474,6 +493,7 @@ async def tasks_save(request: Request, user=Depends(current_user)):
                             (b.get("title"), b.get("type", "call"), b.get("due_date"), b.get("assigned_to"), int(b.get("priority") or 0), b["id"]))
             return {"ok": True, "id": b["id"]}
         assigned = b.get("assigned_to") or task_key(user)
+        _task_target(user, [b.get("customer_id")], [b.get("lead_id")])
         # kế toán / quản lý dữ liệu nhắc việc cho sale (nhắc công nợ ở trang Công nợ, hoặc "Nhắc việc" ở trang Công việc)
         mgr_ok = _is_mgr(user)
         if names is not None and assigned not in names and not mgr_ok:
@@ -498,6 +518,7 @@ async def tasks_bulk(request: Request, user=Depends(current_user)):
     b = await request.json()
     n = 0
     names = task_names(user)
+    _task_target(user, [t.get("customer_id") for t in b.get("items", [])])
     with db.cursor() as con:
         for t in b.get("items", []):
             who = t.get("assigned_to") or task_key(user)
@@ -636,6 +657,8 @@ async def tasks_auto_done(request: Request, user=Depends(current_user)):
 @router.get("/tasks/suggest")
 def tasks_suggest(sale: str = None, user=Depends(current_user)):
     """Gợi ý việc tự động: sinh nhật, ngừng mua, đến kỳ mua lại — chỉ cho những người mà tài khoản này được xem việc."""
+    if not sees_customers(user):            # gợi ý có SĐT, sale, doanh số, công nợ: chỉ người có trang về khách (vd quyền "xem việc mọi người" thôi thì không)
+        return []
     names = task_names(user)
     s = (sale or None) if names is None else (names[0] if len(names) == 1 else names)
     sf, sp = reports._sale_filter(s)
@@ -910,6 +933,8 @@ async def catmap_save(request: Request, user=Depends(current_user)):
 
 @router.get("/boss")
 def boss_list(user=Depends(current_user)):
+    if not _is_mgr(user):                   # như POST /boss; danh sách có SĐT + doanh số 12 tháng của mọi khách sếp
+        raise HTTPException(403)
     rows = db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, COALESCE(c.boss_no_kpi,0) boss_no_kpi,
         COALESCE((SELECT SUM(i.total) FROM invoices i WHERE i.customer_id=c.id AND i.status=1
                   AND i.purchase_date >= date('now','-365 days')),0) rev

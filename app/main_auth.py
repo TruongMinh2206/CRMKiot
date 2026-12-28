@@ -413,8 +413,8 @@ def pages_for(path):
         return None                     # Bài Học: ai cũng gửi được và xem được bài của mình, không cần ô Quy trình; quyền xem / xét / tạo đợt kiểm ở lessons*.py
     if path == "/api/customers/search":     # ô tìm khách: trang về khách (đủ cột) hoặc trang có ô chọn khách (dòng rút gọn, main.c_search)
         return set(CUSTOMER_PAGES) | set(CUSTOMER_FIND_PAGES)
-    if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
-        return set(CUSTOMER_PAGES)
+    if path.startswith("/api/customers/"):     # hồ sơ khách (có doanh số, công nợ) và mọi đường con: chỉ người có trang về khách / bán hàng
+        return set(CUSTOMER_PAGES)              # chặn cả tiền tố — trước chỉ chặn /\d+ nên 1001.0, +1001, 1_001 (FastAPI vẫn đọc ra số) lọt qua
     for prefix, pages in API_PAGES:
         if path == prefix or path.startswith(prefix + "/"):
             return set(pages.split())
