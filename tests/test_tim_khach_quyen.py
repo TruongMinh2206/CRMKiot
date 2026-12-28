@@ -1,0 +1,220 @@
+"""Ô tìm khách /api/customers/search theo trang được phân quyền (main_auth.pages_for, main.c_search, reports.search_customers):
+- không có trang về khách lẫn trang chọn khách (HCNS, Trưởng phòng HCNS, Trưởng phòng, nhóm chỉ có Hàng hoá / không có trang nào): 403, không dữ liệu;
+- có trang về khách (CUSTOMER_PAGES — cả Kho nhờ Hành trình đơn): đủ cột (SĐT, sale, doanh số, công nợ, nhóm) trong phạm vi sale, xếp theo doanh số;
+- chỉ có trang chọn khách (CUSTOMER_FIND_PAGES — Marketing có Chiến dịch banner, nhóm chỉ có Giá riêng / Công việc): dòng rút gọn mã số / mã /
+  tên / sale, không tìm theo SĐT, xếp theo tên, vẫn trong phạm vi sale; quản trị gốc như cũ;
+- trợ lý ảo: tim_khach bị chặn hoặc nhận 403 gọn như các trang bị chặn khác; thao tác tạo việc không dò khách bằng SĐT khi không có trang về khách;
+- giao diện (chạy đúng các dòng của index.html bằng Node): danh sách trang khớp máy chủ, Ctrl+K chỉ tìm khách khi có trang về khách, ô tìm khách ở
+  Thêm việc / Chiến dịch banner theo quyền. Tên giả."""
+import json
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from app import ai, ai_act, ai_view, db
+from app.main_auth import COOKIE, CUSTOMER_FIND_PAGES, CUSTOMER_PAGES, pages_for, resolve, sees_customers
+
+from conftest import add_user, login
+from test_frontend import HTML
+
+S = "/api/customers/search"
+FULL = {"id", "code", "name", "contact_number", "sale", "total_revenue", "debt", "groups"}
+PICK = {"id", "code", "name", "sale"}
+DENY = "Tài khoản chưa được cấp quyền xem mục này"          # chữ của page_guard (main.py)
+SRC = HTML.read_text(encoding="utf-8")
+LINES = SRC.split("\n")
+NODE = pytest.mark.skipif(not shutil.which("node"), reason="Máy chưa cài Node.js")
+
+
+def _role(code, pages, scope="all", perms=()):
+    with db.cursor() as con:
+        con.execute("INSERT INTO roles(code,name,pages,scope,perms,builtin,position) VALUES(?,?,?,?,?,0,99)",
+                    (code, code, json.dumps(pages), scope, json.dumps(list(perms))))
+
+
+def _seed():
+    with db.cursor() as con:
+        con.execute("INSERT INTO teams(sale,team) VALUES('Sale An','An'),('Sale Bình','An'),('Sale Dũng','Dũng')")
+        con.executemany("""INSERT INTO customers(id,code,name,contact_number,is_active,sale_name,total_revenue,debt,groups)
+                           VALUES(?,?,?,?,?,?,?,?,?)""",
+                        [(1, "KH0001", "Spa Hoa Mai", "0912000111", 1, "Sale An", 90_000_000, 4_500_000, "VIP"),
+                         (2, "KH0002", "Anh Bảo Spa", "0912000222", 1, "Sale Bình", 5_000_000, 0, ""),
+                         (3, "KH0003", "Chị Cúc Spa", "0912000333", 1, "Sale Dũng", 50_000_000, 1_000_000, "A"),
+                         (4, "KH0004", "Spa Đã Khoá", "0912000444", 0, "Sale An", 1_000_000, 0, "")])
+    _role("chi_hh", ["products"])                                   # trợ lý coi là người dùng bán hàng (ai.biz) nhưng không có trang về khách
+    _role("trong", [])
+    _role("chi_gia", ["prices"], scope="own")
+    _role("chi_viec", ["tasks"], scope="team")
+    _role("hh_viec", ["products", "tasks"])
+    for u, role, dept, sale in (("hcns.a", "hcns", "HCNS", None), ("tphcns.a", "hcns_lead", "HCNS", None), ("head.a", "head", "KHO", None),
+                                ("hh.a", "chi_hh", "KHO", None), ("trong.a", "trong", "KHO", None), ("mkt.a", "mkt", "MKT", None),
+                                ("gia.a", "chi_gia", "KT", "Sale Dũng"), ("viec.a", "chi_viec", "SALE", "Sale An"), ("hhv.a", "hh_viec", "KHO", None),
+                                ("kho.a", "kho", "KHO", None), ("kt.a", "accountant", "KT", None), ("lead.an", "lead", "SALE", "Sale An"),
+                                ("sale.binh", "sale", "SALE", "Sale Bình")):
+        add_user(u, role=role, dept=dept, sale_name=sale)
+
+
+def _find(c, q, **kw):
+    r = c.get(S, params={"q": q, **kw})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_cong_tim_khach_theo_trang():
+    assert pages_for(S) == set(CUSTOMER_PAGES) | {"banner", "prices", "tasks"}
+    assert pages_for("/api/customers/1") == pages_for("/api/customers/1/notes") == set(CUSTOMER_PAGES)     # hồ sơ khách: như cũ
+    assert set(CUSTOMER_FIND_PAGES) == {"banner", "prices", "tasks"} and not set(CUSTOMER_FIND_PAGES) & set(CUSTOMER_PAGES)
+
+
+def test_khong_co_trang_ve_khach_bi_chan(client):
+    _seed()
+    for u in ("hcns.a", "tphcns.a", "head.a", "hh.a", "trong.a"):
+        c = login(client, u)
+        assert not sees_customers(resolve(u)), u
+        for q in ("KH0001", "0912000111", "Spa", "", "%"):
+            r = c.get(S, params={"q": q})
+            assert r.status_code == 403 and r.json() == {"detail": DENY}, (u, q)
+        assert c.get("/api/customers/1").status_code == 403                    # cùng nhóm người không mở được hồ sơ khách
+    client.cookies.clear()
+    assert client.get(S, params={"q": "Spa"}).status_code == 401
+
+
+def test_co_trang_ve_khach_du_cot_trong_pham_vi(client, admin):
+    _seed()
+    r = _find(admin, "Spa")                                                     # quản trị gốc: như cũ — mọi khách đang hoạt động, đủ cột
+    assert [x["code"] for x in r] == ["KH0001", "KH0003", "KH0002"] and all(set(x) == FULL for x in r)
+    assert r[0] == {"id": 1, "code": "KH0001", "name": "Spa Hoa Mai", "contact_number": "0912000111", "sale": "Sale An",
+                    "total_revenue": 90_000_000, "debt": 4_500_000, "groups": "VIP"}
+    assert [x["code"] for x in _find(admin, "0912000333")] == ["KH0003"] and [x["code"] for x in _find(admin, "Spa", sale="Sale Dũng")] == ["KH0003"]
+    for u in ("kt.a", "kho.a"):                                                 # phạm vi tất cả; Kho có trang Hành trình đơn (về khách)
+        r = _find(login(client, u), "Spa")
+        assert [x["code"] for x in r] == ["KH0001", "KH0003", "KH0002"] and all(set(x) == FULL for x in r), u
+    r = _find(login(client, "lead.an"), "Spa")                                 # trưởng nhóm: cả team
+    assert [x["code"] for x in r] == ["KH0001", "KH0002"] and all(set(x) == FULL for x in r)
+    s = login(client, "sale.binh")                                              # sale: chỉ khách của mình, tìm cả theo SĐT
+    assert [(x["code"], x["contact_number"], x["debt"]) for x in _find(s, "Spa")] == [("KH0002", "0912000222", 0)]
+    assert _find(s, "0912000111") == [] and [x["code"] for x in _find(s, "0912000222")] == ["KH0002"]
+    assert sees_customers(resolve("sale.binh")) and sees_customers(resolve(None, env=True))
+
+
+def test_chi_co_trang_chon_khach_nhan_dong_rut_gon(client):
+    _seed()
+    m = login(client, "mkt.a")                                                  # Marketing: Chiến dịch banner, phạm vi tất cả
+    assert not sees_customers(resolve("mkt.a")) and "banner" in resolve("mkt.a")["pages"]
+    r = _find(m, "Spa")
+    assert r == [{"id": 2, "code": "KH0002", "name": "Anh Bảo Spa", "sale": "Sale Bình"},
+                 {"id": 3, "code": "KH0003", "name": "Chị Cúc Spa", "sale": "Sale Dũng"},
+                 {"id": 1, "code": "KH0001", "name": "Spa Hoa Mai", "sale": "Sale An"}]      # xếp theo tên, không theo doanh số
+    assert [x["code"] for x in _find(m, "")] == ["KH0002", "KH0003", "KH0001"]           # không lộ thứ hạng doanh số
+    assert [x["code"] for x in _find(m, "kh0001")] == ["KH0001"]
+    assert _find(m, "0912000111") == [] and _find(m, "000111") == []                      # không dò khách bằng SĐT
+    body = m.get(S, params={"q": "Spa"}).text
+    assert not re.search(r"0912|90000000|4500000|VIP|contact_number|total_revenue|debt|groups", body)
+    assert m.get("/api/customers/1").status_code == 403                                   # vẫn không mở được hồ sơ khách
+    r = _find(login(client, "gia.a"), "Spa")                                               # chỉ Giá riêng, phạm vi của mình
+    assert r == [{"id": 3, "code": "KH0003", "name": "Chị Cúc Spa", "sale": "Sale Dũng"}]
+    r = _find(login(client, "viec.a"), "Spa")                                              # chỉ Công việc, phạm vi team
+    assert [x["code"] for x in r] == ["KH0002", "KH0001"] and all(set(x) == PICK for x in r)
+    assert _find(login(client, "viec.a"), "0912000222") == []
+
+
+def test_tro_ly_tim_khach_theo_dung_quyen(client):
+    _seed()
+    ask = lambda q: {"name": "crm_view", "input": {"page": "tim_khach", "params": {"q": q}}}      # noqa: E731
+    # HCNS: không phải người dùng bán hàng → trợ lý chặn trước; gọi thẳng trang bằng phiên HCNS cũng nhận 403 của máy chủ
+    c = login(client, "hcns.a")
+    ck = c.cookies.get(COOKIE)
+    assert ai_view.run(ck, page="tim_khach", params={"q": "KH0001"}) == {"error": f"Trang trả lỗi 403: {DENY}"}
+    assert "không có quyền" in ai._run_one(resolve("hcns.a"), ck, ask("KH0001"), [])
+    assert "tim_khach" not in ai_view.tool_def(internal=True)["input_schema"]["properties"]["page"]["enum"]
+    # nhóm chỉ có Hàng hoá: trợ lý có trang tim_khach (người dùng bán hàng) nhưng máy chủ trả 403 gọn, như các trang bị chặn khác
+    h = login(client, "hh.a")
+    hu, hk = resolve("hh.a"), h.cookies.get(COOKIE)
+    cv = next(d for d in ai._tool_defs(hu, "claude-haiku-4-5") if d["name"] == "crm_view")
+    assert "tim_khach" in cv["input_schema"]["properties"]["page"]["enum"]
+    out = ai._run_one(hu, hk, ask("Spa"), [])
+    assert json.loads(out) == {"error": f"Trang trả lỗi 403: {DENY}"}
+    # Marketing: trợ lý chặn (không phải người dùng bán hàng); trang trả dòng rút gọn
+    m = login(client, "mkt.a")
+    mk = m.cookies.get(COOKIE)
+    assert "không có quyền" in ai._run_one(resolve("mkt.a"), mk, ask("Spa"), [])
+    assert ai_view.run(mk, page="tim_khach", params={"q": "KH0001"}) == [{"id": 1, "code": "KH0001", "name": "Spa Hoa Mai", "sale": "Sale An"}]
+    # sale: chỉ khách của mình, đủ cột
+    s = login(client, "sale.binh")
+    out = json.loads(ai._run_one(resolve("sale.binh"), s.cookies.get(COOKIE), ask("Spa"), []))
+    assert [x["code"] for x in out] == ["KH0002"] and set(out[0]) == FULL
+    # thao tác tạo việc: không có trang về khách thì không dò khách bằng SĐT (như ô tìm khách); có trang về khách thì như cũ
+    hv = resolve("hhv.a")
+    with pytest.raises(ValueError, match="Không thấy khách"):
+        ai_act._customer(hv, "0912000111")
+    assert ai_act._customer(hv, "kh0001")["id"] == 1
+    lines, _, path, body = ai_act.p_customer_task(hv, "Gọi chúc mừng", "2026-12-12", customer="Spa Hoa Mai")
+    assert "Khách: Spa Hoa Mai (KH0001)" in lines and (path, body["customer_id"]) == ("/api/tasks", 1)
+    assert ai_act._customer(resolve("kt.a"), "0912000111")["id"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Giao diện
+def dong(dau):
+    return next(x for x in LINES if x.startswith(dau))
+
+
+def khoi(dau, den):
+    a = next(i for i, x in enumerate(LINES) if x.startswith(dau))
+    return "\n".join(LINES[a:next(i for i in range(a + 1, len(LINES)) if LINES[i].startswith(den))])
+
+
+def _node(js, tmp_path):
+    f = tmp_path / "t.mjs"
+    f.write_text(js, encoding="utf-8")
+    r = subprocess.run(["node", str(f)], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout)
+
+
+def test_giao_dien_khop_may_chu():
+    m = re.search(r"^const CUST_PAGES=\[([^\]]*)\],CUST_PICK=\[([^\]]*)\];", SRC, re.M)
+    assert re.findall(r"'(\w+)'", m.group(1)) == list(CUSTOMER_PAGES) and re.findall(r"'(\w+)'", m.group(2)) == list(CUSTOMER_FIND_PAGES)
+    # Ctrl+K: khách bấm vào là mở hồ sơ (cần trang về khách, cả Hỗ trợ khách) → tìm khách chỉ khi custFull(); không còn danh sách trang viết tay
+    cmd = khoi("function cmdOpen(", "function cmdMark(")
+    assert "state.cmdQ.trim().length>=2&&custFull())tm=setTimeout" in cmd and ".some(hasPg)" not in cmd
+    assert "(custFull()?', hoặc từ 2 ký tự tên / SĐT / mã khách':'')" in cmd and "${custFull()?'Tìm trang hoặc khách hàng" in cmd
+    assert "'Không tìm thấy trang'+(custFull()?' hay khách':'')+' nào'" in cmd
+    # mọi chỗ gọi ô tìm khách nằm ở trang được phép gọi (pos, leads, campaign: trang về khách; banner, prices, tasks: trang chọn khách) hoặc tự chặn
+    where = {}
+    for i, x in enumerate(LINES):
+        if "api('/customers/search" in x:
+            fn = next(re.match(r"(?:async )?function (\w+)\(", LINES[j]).group(1) for j in range(i, -1, -1)
+                      if re.match(r"(?:async )?function \w+\(", LINES[j]))
+            where[fn] = where.get(fn, 0) + 1
+    assert where == {"posEdit": 1, "prcAdd": 1, "bnFind": 1, "campForm": 1, "newTask": 1, "careMForm": 1, "carePfNew": 1, "cmdOpen": 1}
+
+
+@NODE
+def test_giao_dien_o_tim_khach_theo_quyen(tmp_path):
+    js = "\n".join([dong("const isAdmin="), dong("const hasPg="), dong("const CUST_PAGES="), dong("const custFull="),
+                    khoi("async function newTask(", "// ="), khoi("function bnAdd(", "async function bnFind(")]) + """
+const R={},MB={innerHTML:''},EL={'#tSave':{}};let H='';
+const state={user:{role:'sale',pages:[]},bnD:{campaign:{name:'CD'},me:{manage:false,sale:''},rows:[]},sales:[]};
+globalThis.window={_tkP:{people:[{value:'A',label:'A'}],me:'A'}};
+const esc=s=>String(s),iso=()=>'2026-12-11',$=s=>s==='#modalBody'?MB:s==='#modal'?{classList:{add(){}}}:EL[s]||null;
+function evModal(h){H=h}
+const xem=async pg=>{state.user.pages=pg;await newTask();const t=MB.innerHTML;bnAdd('find');
+  return {full:custFull(),pick:custPick(),o:t.includes('id="tCust"'),lb:(t.match(/Khách \\(tìm theo ([^)]*)\\)/)||[])[1]||'',
+          ph:(H.match(/id="baQ" placeholder="([^"]*)"/)||[])[1]||''}};
+R.sale=await xem(['customers','tasks','banner','prices']);R.mkt=await xem(['events','banner','workflow']);R.hcns=await xem(['events','workflow']);
+R.kho=await xem(['events','products','journey']);R.chi_pos=await xem(['pos']);R.chi_viec=await xem(['tasks']);R.chi_gia=await xem(['prices']);
+R.co_id=(await newTask(5),MB.innerHTML.includes('id="tCust"'));
+state.user.role='admin';R.admin=await xem([]);
+console.log(JSON.stringify(R));"""
+    r = _node(js, tmp_path)
+    full = {"full": True, "pick": True, "o": True, "lb": "tên/SĐT", "ph": "Gõ tên, mã KH hoặc số điện thoại"}
+    pick = {"full": False, "pick": True, "o": True, "lb": "tên / mã KH", "ph": "Gõ tên hoặc mã KH"}
+    for k in ("sale", "kho", "chi_pos", "admin"):
+        assert r[k] == full, k
+    for k in ("mkt", "chi_viec", "chi_gia"):
+        assert r[k] == pick, k
+    assert r["hcns"] == {"full": False, "pick": False, "o": False, "lb": "", "ph": "Gõ tên hoặc mã KH"}     # không có ô tìm khách ở Thêm việc
+    assert r["co_id"] is False                                                  # mở từ hồ sơ khách / thẻ khách tiềm năng: không có ô tìm

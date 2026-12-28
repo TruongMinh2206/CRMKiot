@@ -1543,6 +1543,10 @@ const can=p=>isAdmin()||(state.user.perms||[]).includes(p);
 const isMgr=()=>can('manage');
 const canHR=()=>isAdmin()||['bgd','hcns','hcns_lead'].includes(state.user.role)||String(state.user.dept||'').toUpperCase()==='HCNS';   // khớp timesheet.mgr ở máy chủ
 const hasPg=k=>isAdmin()||(state.user.pages||[]).includes(k);
+// Ô tìm khách /api/customers/search — khớp main_auth.CUSTOMER_PAGES / CUSTOMER_FIND_PAGES ở máy chủ: có trang về khách thì đủ cột (SĐT, sale) và mở được hồ sơ;
+// chỉ có trang chọn khách (Chiến dịch banner, Giá riêng, Công việc) thì chỉ mã / tên / sale, không tìm theo SĐT; không có trang nào thì máy chủ trả 403
+const CUST_PAGES=['overview','sales','customers','debts','leads','birthdays','board','campaign','pos','trend','journey','kpi'],CUST_PICK=['banner','prices','tasks'];
+const custFull=()=>CUST_PAGES.some(hasPg),custPick=()=>custFull()||CUST_PICK.some(hasPg);
 const bnGo=()=>location.replace('#events?tab=banner');   // Chiến dịch banner, Hỗ trợ khách: tab con của Sự kiện → Lặp lại (link #banner, #pos từ thông báo, Ctrl+K, nút Xem ở KPI tổng hợp)
 const posGo=()=>location.replace('#events?tab=pos');
 const gfGo=()=>{state.prodTab='gift';location.replace('#products')};   // Hàng tặng: tab trong trang Hàng hoá (quyền riêng 'gifts', link #gifts từ thông báo)
@@ -5313,7 +5317,7 @@ async function prcRemove(code){if(!confirm('Bỏ khách này khỏi danh sách g
   await api(`/prices/customer/${encodeURIComponent(code)}/remove`,{method:'POST',body:{},quiet:true});toast('Đã bỏ khỏi danh sách giá riêng');closeModal();prices()}
 async function prcTierSet(code,tier){await api(`/prices/customer/${encodeURIComponent(code)}/tier`,{method:'POST',body:{tier},quiet:true});toast(tier?'Đã đặt bảng giá nền: '+tier:'Bảng giá nền theo nhóm khách KiotViet');prcCust(code)}
 // thêm khách vào danh sách giá riêng: tìm khách KiotViet rồi mở bảng giá của khách để nhập giá
-function prcAdd(){evModal(`<h2>Thêm khách giá riêng</h2><input class="f" id="prcFind" placeholder="Gõ tên / mã / SĐT khách (từ 2 ký tự)" style="width:100%"><div id="prcFound" style="margin-top:8px"></div>`);
+function prcAdd(){evModal(`<h2>Thêm khách giá riêng</h2><input class="f" id="prcFind" placeholder="Gõ tên / mã${custFull()?' / SĐT':''} khách (từ 2 ký tự)" style="width:100%"><div id="prcFound" style="margin-top:8px"></div>`);
   let tm;$('#prcFind').focus();$('#prcFind').oninput=e=>{clearTimeout(tm);const q=e.target.value.trim();if(q.length<2){$('#prcFound').innerHTML='';return}
     tm=setTimeout(async()=>{const L=await api('/customers/search?q='+encodeURIComponent(q));const el=$('#prcFound');if(!el)return;
       el.innerHTML=L.slice(0,20).map(c=>`<button class="btn" style="display:flex;width:100%;justify-content:space-between;margin-bottom:4px" onclick="prcCust('${esc(c.code)}')"><span><b>${esc(c.name)}</b> <span class="muted">${esc(c.code)}</span></span><span class="small muted">${esc(c.sale||'')}</span></button>`).join('')||'<div class="small muted">Không tìm thấy khách</div>'},250)}}
@@ -6061,7 +6065,7 @@ const bnCampSave=id=>async()=>{const r=await api('/banner/campaign',{method:'POS
 const bnCampDel=id=>async()=>{if(!confirm('Xoá chiến dịch trống này?'))return;await api('/banner/campaign',{method:'POST',body:{id,delete:true}});state.bn.cid=null;closeModal();bnLoad()};
 function bnAdd(tab){tab=tab||'find';const d=state.bnD,me=d.me;state.bnPick=new Set();
   evModal(`<h2>Thêm khách vào “${esc(d.campaign.name)}”</h2><div class="chips" style="margin-bottom:10px">${[['find','Tìm khách'],['codes','Dán nhiều mã KH'],['other','Khách ngoài KiotViet']].map(([k,l])=>`<button class="chip ${k===tab?'on':''}" onclick="bnAdd('${k}')">${l}</button>`).join('')}</div>
-   ${tab==='find'?`<input class="f" id="baQ" placeholder="Gõ tên, mã KH hoặc số điện thoại" oninput="clearTimeout(state.bnT);state.bnT=setTimeout(bnFind,300)" style="width:100%"><div id="baL" class="bnfind"><div class="small muted">Gõ ít nhất 2 ký tự.</div></div>
+   ${tab==='find'?`<input class="f" id="baQ" placeholder="${custFull()?'Gõ tên, mã KH hoặc số điện thoại':'Gõ tên hoặc mã KH'}" oninput="clearTimeout(state.bnT);state.bnT=setTimeout(bnFind,300)" style="width:100%"><div id="baL" class="bnfind"><div class="small muted">Gõ ít nhất 2 ký tự.</div></div>
       <div class="row"><button class="btn primary" id="baOk" onclick="evRun(this,bnAddSave({customer_ids:[...state.bnPick]}))" disabled>Thêm khách đã chọn</button></div>`
     :tab==='codes'?`<label class="lb">Mã khách hàng — dán cả cột “Khách hàng” từ sheet cũ được, CRM tự lấy mã KH trong từng dòng<textarea class="f" id="baC" rows="8" placeholder="KH002346&#10;KH002082"></textarea></label><div class="row"><button class="btn primary" onclick="evRun(this,bnAddSave({codes:$('#baC').value}))">Thêm</button></div>`
     :`<label class="lb">Tên khách<input class="f" id="baN"></label>${me.manage?`<label class="lb">Sale phụ trách<input class="f" id="baS" value="${esc(me.sale)}" list="baSL"><datalist id="baSL">${(state.sales||[]).map(s=>`<option value="${esc(s.name||s)}">`).join('')}</datalist></label>`:''}<div class="row"><button class="btn primary" onclick="evRun(this,bnAddSave({name:$('#baN').value,sale:$('#baS')?$('#baS').value:''}))">Thêm</button></div>`}`);
@@ -9217,7 +9221,7 @@ async function newTask(cid,lid){if(!window._tkP)window._tkP=await api('/tasks/pe
   <label>Loại<br><select class="f" id="tType" style="width:100%"><option value="call">Gọi điện</option><option value="visit">Ghé thăm</option><option value="message">Nhắn tin</option><option value="debt">Nhắc công nợ</option><option value="other">Khác</option></select></label>
   <label>Hạn<br><input class="f" type="date" id="tDue" value="${iso(new Date())}" style="width:100%"></label>
   ${P.people.length>1?`<label>Giao cho<br><select class="f" id="tWho" style="width:100%">${P.people.map(p=>`<option value="${esc(p.value)}" ${p.value===P.me?'selected':''}>${esc(p.value===P.me?'Tôi ('+p.label+')':p.label)}</option>`).join('')}</select></label>`:''}
-  ${cid||lid?'':`<label>Khách (tìm theo tên/SĐT)<br><input class="f" id="tCust" list="custList" style="width:100%" placeholder="gõ để tìm…"><datalist id="custList"></datalist></label>`}</div>
+  ${cid||lid||!custPick()?'':`<label>Khách (tìm theo ${custFull()?'tên/SĐT':'tên / mã KH'})<br><input class="f" id="tCust" list="custList" style="width:100%" placeholder="gõ để tìm…"><datalist id="custList"></datalist></label>`}</div>
   <div class="row" style="margin-top:12px"><button class="btn primary" id="tSave">Lưu</button></div>`;
   $('#modal').classList.add('open');let pickedId=cid||null;
   const tc=$('#tCust');if(tc){tc.oninput=async()=>{const q=tc.value.trim();if(q.length<2)return;const r=await api('/customers/search?q='+encodeURIComponent(q));$('#custList').innerHTML=r.map(c=>`<option value="${esc(c.name)} [${c.id}]">`).join('')};tc.onchange=()=>{const m=tc.value.match(/\[(\d+)\]$/);pickedId=m?+m[1]:null}}
@@ -10088,16 +10092,16 @@ async function openCustomer(id){
 function closeModal(){$('#modal').classList.remove('open');$('#modalBody').style.width='';$('#modalBody').classList.remove('cmdbox');const o=state._opener;state._opener=null;if(o&&o.isConnected)o.focus()}
 // Tìm nhanh kiểu Attio: Ctrl/⌘ + K mở ô tìm trang và khách hàng
 function cmdOpen(){if(!state.user)return;state.cmdQ='';state.cmdCust=[];state.cmdSel=0;
-  evModal(`<div class="cmdin">${ic('search')}<input id="cmdQ" placeholder="Tìm trang hoặc khách hàng (tên, SĐT, mã KH)…" autocomplete="off" spellcheck="false" aria-label="Tìm nhanh" aria-controls="cmdList"><kbd>Esc</kbd></div><div id="cmdList" role="listbox" aria-label="Kết quả"></div>`);
+  evModal(`<div class="cmdin">${ic('search')}<input id="cmdQ" placeholder="${custFull()?'Tìm trang hoặc khách hàng (tên, SĐT, mã KH)…':'Tìm trang…'}" autocomplete="off" spellcheck="false" aria-label="Tìm nhanh" aria-controls="cmdList"><kbd>Esc</kbd></div><div id="cmdList" role="listbox" aria-label="Kết quả"></div>`);
   $('#modalBody').classList.add('cmdbox');cmdRender();let tm;
   $('#cmdQ').oninput=e=>{state.cmdQ=e.target.value;state.cmdSel=0;if(state.cmdQ.trim().length<2)state.cmdCust=[];cmdRender();clearTimeout(tm);
-    if(state.cmdQ.trim().length>=2&&['overview','sales','customers','debts','leads','birthdays','board','campaign','trend','journey','kpi'].some(hasPg))tm=setTimeout(async()=>{const q=state.cmdQ;try{const r=await api('/customers/search?q='+encodeURIComponent(q.trim()));if(q===state.cmdQ){state.cmdCust=r.slice(0,8);cmdRender()}}catch(_){}},250)};
+    if(state.cmdQ.trim().length>=2&&custFull())tm=setTimeout(async()=>{const q=state.cmdQ;try{const r=await api('/customers/search?q='+encodeURIComponent(q.trim()));if(q===state.cmdQ){state.cmdCust=r.slice(0,8);cmdRender()}}catch(_){}},250)};
   $('#cmdQ').onkeydown=e=>{const it=[...document.querySelectorAll('.cmdit')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();state.cmdSel=Math.max(0,Math.min(it.length-1,state.cmdSel+(e.key==='ArrowDown'?1:-1)));cmdMark()}
     else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(it[state.cmdSel])it[state.cmdSel].click()}}}
 function cmdRender(){const n=evNoAcc(state.cmdQ),P=PAGES.filter(p=>canPage(p[0])&&(!n||evNoAcc(p[1]).includes(n))),C=state.cmdCust||[];
   $('#cmdList').innerHTML=(P.length?'<div class="cmdsec">Trang</div>'+P.map(p=>`<button class="cmdit" role="option" onclick="closeModal();location.hash='#${p[0]}'">${pgIco(p[0])}${p[1]}${p[0]==='pos'||p[0]==='banner'?'<span class="small muted">Sự kiện › Lặp lại</span>':p[0]==='newdata'?'<span class="small muted">Khách tiềm năng</span>':''}</button>`).join(''):'')
    +(C.length?'<div class="cmdsec">Khách hàng</div>'+C.map(c=>`<button class="cmdit" role="option" onclick="closeModal();openCustomer(${c.id})">${pgIco('customers')}<span>${esc(c.name)}</span><span class="small muted">${esc([c.code,c.contact_number,c.sale].filter(Boolean).join(' · '))}</span></button>`).join(''):'')
-   ||`<div class="cmdempty">${state.cmdQ.trim().length>=2?'Không tìm thấy trang hay khách nào':'Gõ tên trang'+(['customers','sales','overview','debts','leads','board'].some(hasPg)?', hoặc từ 2 ký tự tên / SĐT / mã khách':'')}</div>`;cmdMark()}
+   ||`<div class="cmdempty">${state.cmdQ.trim().length>=2?'Không tìm thấy trang'+(custFull()?' hay khách':'')+' nào':'Gõ tên trang'+(custFull()?', hoặc từ 2 ký tự tên / SĐT / mã khách':'')}</div>`;cmdMark()}
 function cmdMark(){document.querySelectorAll('.cmdit').forEach((b,i)=>{b.setAttribute('aria-selected',String(i===state.cmdSel));if(i===state.cmdSel)b.scrollIntoView({block:'nearest'})})}
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'&&state.user){e.preventDefault();cmdOpen()}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#modal').classList.contains('open'))closeModal();else if($('#nav.open'))navSet(false)});

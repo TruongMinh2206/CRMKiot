@@ -70,7 +70,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow", "training", "newdata"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
-# API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
+# API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (sale, trạng thái) không chặn; API khách xem pages_for.
 API_PAGES = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
@@ -82,6 +82,9 @@ EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "cust
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
                 "campaign_detail": "campaign"}
 CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "pos", "trend", "journey", "kpi")
+# Trang không về khách nhưng có ô chọn khách (Chiến dịch banner, Giá riêng: thêm khách giá riêng, Công việc: ＋ Thêm việc): được gọi ô tìm khách
+# /api/customers/search, chỉ nhận dòng rút gọn để chọn khách (main.c_search, sees_customers). Khớp CUST_PICK ở giao diện
+CUSTOMER_FIND_PAGES = ("banner", "prices", "tasks")
 PBKDF2_ROUNDS = 120_000
 
 
@@ -408,6 +411,8 @@ def pages_for(path):
         return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, request.can_see)
     if path == "/api/wf/lessons" or path.startswith("/api/wf/lessons/") and not path.startswith("/api/wf/lessons/tickets/"):
         return None                     # Bài Học: ai cũng gửi được và xem được bài của mình, không cần ô Quy trình; quyền xem / xét / tạo đợt kiểm ở lessons*.py
+    if path == "/api/customers/search":     # ô tìm khách: trang về khách (đủ cột) hoặc trang có ô chọn khách (dòng rút gọn, main.c_search)
+        return set(CUSTOMER_PAGES) | set(CUSTOMER_FIND_PAGES)
     if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
         return set(CUSTOMER_PAGES)
     for prefix, pages in API_PAGES:
@@ -433,6 +438,12 @@ def can(user, perm):
 def is_mgr(user):
     """Quyền quản lý dữ liệu (trước đây: quản trị + kế toán)."""
     return can(user, "manage")
+
+
+def sees_customers(user):
+    """Có trang về khách / bán hàng (CUSTOMER_PAGES): mở được hồ sơ khách, ô tìm khách trả đủ cột (SĐT, doanh số, công nợ, nhóm).
+    Người chỉ có trang chọn khách (CUSTOMER_FIND_PAGES, vd Marketing có Chiến dịch banner) nhận dòng rút gọn."""
+    return is_admin(user) or bool(set(user.get("pages") or []) & set(CUSTOMER_PAGES))
 
 
 def cash_scope(user):

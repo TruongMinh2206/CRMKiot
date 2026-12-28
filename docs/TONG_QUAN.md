@@ -150,6 +150,9 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
 - **Vai trò mặc định** (`DEFAULT_ROLES`): Quản trị, Ban giám đốc, Kế toán, Trưởng nhóm sale, Sale, Marketing, Kho / Thu mua,
   HCNS, Trưởng phòng, Leader Kho… (quản trị thêm / sửa vai trò trong Cài đặt → Phân quyền).
 - `API_PAGES`: mỗi tiền tố API thuộc trang nào; người không có trang đó nhận 403. **Mọi API ghi đều kiểm quyền phía máy chủ.**
+- Khách KiotViet (`pages_for`): hồ sơ `/api/customers/{id}` cần một trang về khách (`CUSTOMER_PAGES`); ô tìm `/api/customers/search` cần trang về khách
+  hoặc trang có ô chọn khách (`CUSTOMER_FIND_PAGES`: Chiến dịch banner, Giá riêng, Công việc). Người chỉ có trang chọn khách (vd Marketing) nhận dòng rút gọn
+  mã số / mã / tên / sale — không SĐT, doanh số, công nợ, không tìm theo SĐT (`sees_customers`); HCNS / Trưởng phòng nhận 403. Ctrl+K chỉ tìm khách khi có trang về khách.
 - Khoá trang không có mục menu riêng (hiện thành tab của trang khác, vẫn bật / tắt riêng cho từng nhóm quyền): `pos` (Hỗ trợ khách) và
   `banner` (Chiến dịch banner) — tab con của **Sự kiện → Lặp lại**: mục Sự kiện hiện khi có `events`, `pos` hoặc `banner`; tab Sự Kiện Lớn chỉ khi
   có `events` (`/api/events` trả 403 nếu không có), nên người chỉ có `pos` / `banner` (vd Marketing) không còn vào trang Công việc;
