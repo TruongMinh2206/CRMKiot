@@ -15,7 +15,7 @@ D1, D2 = "2026-12-01", "2026-12-05"
 # mã: (tên KiotViet, nhóm hàng, tồn hiện tại)
 PRODUCTS = {"SP101": ("Kem A 50ml XVAT(108L/Thùng)", "Kem", 30), "SP102": ("Mặt nạ B (10M/Set)(50S/TH) (VAT)", "Mặt nạ", 5),
             "SP103": ("Serum C 30ml", "Serum", 40), "SP900": ("Tem QR C", "Tem Phụ", 1000), "SP104": ("Gội D 500ml (VAT)", "Gội xả", 8),
-            "SP105": ("Sữa tắm E", "Sữa tắm", 0), "8801234567890": ("Toner F", "Toner", 3)}
+            "SP105": ("Sữa tắm E", "Sữa tắm", 0), "8801234567890": ("Toner F", "Toner", 3), "SP106": ("Son G XVAT (D)", "Son", 4)}
 # dòng MISA: (mã, tên, ĐVT, đầu kỳ, nhập, xuất, cuối kỳ) — mã vạch ghi dạng số như MISA xuất
 MISA = [("SP101", "Kem dưỡng A", "Hộp", 26, 0, 6, 20), ("SP102_ vat cũ", "Mặt nạ B", "Miếng", 130, 0, 30, 100),
         ("SP104", "Dầu gội D", "Chai", 4, 0, 4, 0), ("SP105", "Sữa tắm E", "Chai", 12, 0, 0, 12),
@@ -98,7 +98,7 @@ def rows_by(d):
 def test_doc_so_va_nhan_ten():
     assert vat._num("1.234") == 1234 and vat._num("1,5") == 1.5 and vat._num("(12)") == -12 and vat._num("1.234,5") == 1234.5
     assert vat._num("") == 0 and vat._num("abc") is None and vat._num(7) == 7
-    assert vat._label("Kem A XVAT(108L/Thùng)") == "xvat" and vat._label("Tinh chất X VAT (50L)") == "xvat"
+    assert vat._label("Kem A XVAT(108L/Thùng)") == "xvat"                          # XVAT = bắt buộc xuất VAT and vat._label("Tinh chất X VAT (50L)") == "xvat"
     assert vat._label("Kem B (VAT)(D)") == "vat" and vat._label("Medipeel (Tem-VAT)") == "vat" and vat._label("Serum thường") == ""
     assert vat._strip("SP508192_ cũ") == "SP508192" and vat._strip("5061014610765- Vat cũ") == "5061014610765" and vat._strip("Sp508687.1") == "SP508687"
     assert vat._guess_factor("Miếng", "Set Mặt Nạ (10M/Set)(50S/TH)") == 10 and vat._guess_factor("Miếng", "Mặt nạ (10M/1 Bịch)") == 10
@@ -126,7 +126,7 @@ def test_tach_ban_va_ton_co_vat_khong_vat(ready):
     R = rows_by(d)
     a = R["SP101"]                     # bán 11 − trả 1 (HĐ huỷ, HĐ ngoài kỳ không tính); MISA xuất 6
     assert (a["ks"], a["s_vat"], a["s_novat"], a["k1"], a["t_vat"], a["t_novat"], a["grp"]) == (10, 6, 4, 30, 20, 10, "both")
-    assert "xvat_has" in a["flags"] and a["label"] == "xvat"
+    assert a["label"] == "xvat" and "xvat_novat" in a["flags"] and "xvat_none" not in a["flags"]    # XVAT bán 10, MISA xuất 6 → 4 bán không VAT
     b = R["SP102"]                     # mã MISA "SP102_ vat cũ" bỏ đuôi; 100 miếng = 10 set (CRM đoán theo "(10M/Set)")
     assert b["misa"][0]["how"] == "strip" and b["misa"][0]["guess"] and b["misa"][0]["factor"] == 10 and "guess" in b["flags"]
     assert (b["m_q1"], b["m_qo"], b["s_vat"], b["s_novat"], b["t_vat"], b["t_extra"]) == (10, 3, 3, 2, 5, 5)
@@ -134,17 +134,21 @@ def test_tach_ban_va_ton_co_vat_khong_vat(ready):
     assert R["SP104"]["grp"] == "kiot_novat" and "vat_none" in R["SP104"]["flags"] and R["SP104"]["s_extra"] == 2
     assert R["SP105"]["grp"] == "misa_only" and R["SP105"]["t_extra"] == 12
     assert R["8801234567890"]["grp"] == "both" and R["8801234567890"]["misa"][0]["how"] == "same"
+    assert R["SP106"]["grp"] == "kiot_only" and R["SP106"]["flags"] == ["xvat_none"]                  # XVAT còn hàng, MISA không có
     assert R["VT9"]["grp"] == "unmatched" and "SP900" not in R                       # Tem phụ không tính (mặc định)
     t = d["totals"]
     assert (t["sold"], t["s_vat"], t["s_novat"], t["s_extra"]) == (24, 11, 13, 2)
-    assert (t["stock"], t["t_vat"], t["t_novat"], t["t_extra"], t["codes_stock"], t["codes_vat"]) == (86, 28, 58, 17, 5, 3)
-    assert t["s_vat_pct"] == round(11 / 24 * 100, 1) and t["t_vat_pct"] == round(28 / 86 * 100, 1) and t["unmatched"] == 1
+    assert (t["stock"], t["t_vat"], t["t_novat"], t["t_extra"], t["codes_stock"], t["codes_vat"]) == (90, 28, 62, 17, 6, 3)
+    assert t["s_vat_pct"] == round(11 / 24 * 100, 1) and t["t_vat_pct"] == round(28 / 90 * 100, 1) and t["unmatched"] == 1
+    assert t["flags"]["xvat_novat"] == 1 and t["flags"]["xvat_none"] == 1 and t["flags"]["vat_none"] == 1
     assert d["excluded"] == {"n": 1, "k1": 1000, "ks": 0}
     g = {k: v["n"] for k, v in d["groups"].items()}
-    assert g == {"both": 3, "kiot_novat": 1, "kiot_only": 1, "misa_only": 1, "none": 0, "nostock": 0, "unmatched": 1}
+    assert g == {"both": 3, "kiot_novat": 1, "kiot_only": 2, "misa_only": 1, "none": 0, "nostock": 0, "unmatched": 1}
     L = {x["key"]: (x["codes"], x["codes_vat"]) for x in d["labels"]}
-    assert L == {"xvat": (1, 1), "vat": (2, 1), "": (2, 1)}
-    assert any("Tồn KiotViet cuối kỳ 86" in x["text"] for x in d["concl"]) and any("1 mã MISA chưa ghép" in x["text"] for x in d["concl"])
+    assert L == {"xvat": (2, 1), "vat": (2, 1), "": (2, 1)}
+    C = [x["text"] for x in d["concl"]]
+    assert any("Tồn KiotViet cuối kỳ 90" in x for x in C) and any("1 mã MISA chưa ghép" in x for x in C)
+    assert "Hàng XVAT (bắt buộc xuất VAT): bán không VAT 4 (1 mã, KiotViet bán nhiều hơn MISA xuất); 1 mã còn hàng mà MISA hết VAT." in C
 
 
 def test_nguon_ton_kiotviet_cuoi_ky(ready):

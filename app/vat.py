@@ -13,7 +13,8 @@
 - Mỗi mã (đơn vị KiotViet): bán có VAT = min(bán Kiot, xuất MISA), bán không VAT = phần còn lại của bán Kiot, MISA xuất dư = phần xuất MISA
   vượt bán Kiot; tồn có VAT = min(tồn Kiot, tồn MISA), tồn không VAT = phần tồn Kiot vượt MISA, MISA dư = phần tồn MISA vượt tồn Kiot (hàng
   VAT trên sổ mà kho không có). 100% = tổng bán / tổng tồn KiotViet (không tính nhóm hàng / mã kế toán loại ra như Tem phụ — trừ khi có trên MISA).
-- Nhãn trên tên hàng KiotViet: "XVAT" = hàng không VAT, "(VAT)" = hàng có VAT (người dùng chốt 28/12/2026); trang so nhãn với thực tế MISA.
+- Nhãn trên tên hàng KiotViet: "XVAT" = hàng bắt buộc xuất hoá đơn VAT, "(VAT)" = hàng có VAT (người dùng chốt 28/12/2026) — cả hai là hàng VAT:
+  trang cảnh báo mã XVAT bán không VAT / còn hàng mà MISA hết VAT, mã (VAT) còn hàng mà MISA hết VAT.
 Quyền: trang `vat` (main_auth.API_PAGES chặn sẵn); tải / xoá file, ghép mã, cài đặt: quyền Quản lý dữ liệu (`manage`); Excel: quyền `export`.
 """
 import base64
@@ -41,9 +42,10 @@ EPS = 1e-6
 # nhóm tồn của một mã (cần tồn KiotViet cuối kỳ); nostock = chưa có tồn KiotViet của kỳ, unmatched = mã MISA chưa ghép
 GROUPS = {"both": "Còn cả MISA và KiotViet", "kiot_novat": "KiotViet còn, MISA hết VAT", "kiot_only": "KiotViet còn, không có trên MISA",
           "misa_only": "MISA còn, KiotViet hết", "none": "Hết cả hai", "nostock": "Chưa có tồn KiotViet", "unmatched": "Mã MISA chưa ghép"}
-FLAGS = {"xvat_has": "Tên ghi XVAT nhưng MISA còn VAT", "vat_none": "Tên ghi (VAT) nhưng MISA không còn VAT",
+FLAGS = {"xvat_novat": "XVAT (bắt buộc xuất VAT) nhưng có bán không VAT", "xvat_none": "XVAT (bắt buộc xuất VAT) nhưng MISA hết VAT",
+         "vat_none": "Tên ghi (VAT) nhưng MISA không còn VAT",
          "unit": "Nghi lệch đơn vị", "guess": "Quy đổi CRM đoán", "neg": "Tồn KiotViet âm"}
-LABELS = {"vat": "Ghi (VAT)", "xvat": "Ghi XVAT", "": "Không ghi"}
+LABELS = {"xvat": "XVAT (bắt buộc xuất VAT)", "vat": "Ghi (VAT)", "": "Không ghi"}
 _cache = {}
 _clock = threading.Lock()
 _rev = [0]
@@ -121,7 +123,7 @@ def _next(d):
 
 
 def _label(name):
-    """Nhãn trên tên hàng KiotViet: xvat = ghi XVAT (không VAT), vat = ghi (VAT) / Tem-VAT (có VAT), '' = không ghi."""
+    """Nhãn trên tên hàng KiotViet: xvat = ghi XVAT (bắt buộc xuất VAT), vat = ghi (VAT) / Tem-VAT (có VAT), '' = không ghi."""
     n = _na(name)
     if re.search(r"(?<![a-z])x\s*-?\s*vat|(?<![a-z])xat(?![a-z])", n):
         return "xvat"
@@ -400,10 +402,10 @@ def _compute(fid):
             r.update(t_novat=k1 - r["t_vat"], t_extra=m1 - r["t_vat"])
             grp = ("both" if M1 > EPS else "kiot_novat" if in_m else "kiot_only") if K1 > EPS else ("misa_only" if M1 > EPS else "none")
         fl = []
-        if r["label"] == "xvat" and M1 > EPS:
-            fl.append("xvat_has")
-        if r["label"] == "vat" and K1 is not None and K1 > EPS and M1 <= EPS:
-            fl.append("vat_none")
+        if r["label"] == "xvat" and r["s_novat"] > EPS:                       # bắt buộc xuất VAT mà bán nhiều hơn MISA xuất
+            fl.append("xvat_novat")
+        if r["label"] in ("xvat", "vat") and K1 is not None and K1 > EPS and M1 <= EPS:
+            fl.append("xvat_none" if r["label"] == "xvat" else "vat_none")
         r["unit_hint"] = None
         if in_m and not any(x["set"] for x in r["misa"]) and sk > EPS and smo >= 3 * sk and smo - sk >= 30:
             fl.append("unit")
@@ -521,9 +523,12 @@ def conclude(d, trend):
             L.append({"level": "warn", "text": f"MISA còn {_f(t['t_extra'])} hàng VAT trên sổ mà kho KiotViet không có ({n} mã MISA còn – KiotViet hết, "
                       "còn lại là mã MISA nhiều hơn KiotViet)."})
     fl = t["flags"]
-    if fl["xvat_has"] or fl["vat_none"]:
-        L.append({"level": "warn", "text": f"Nhãn tên KiotViet chưa khớp MISA: {fl['xvat_has']} mã ghi XVAT nhưng MISA còn VAT, "
-                  f"{fl['vat_none']} mã ghi (VAT) nhưng MISA không còn VAT."})
+    xv = next((x for x in d["labels"] if x["key"] == "xvat"), {})
+    if fl["xvat_novat"] or fl["xvat_none"]:
+        bits = ([f"bán không VAT {_f(xv.get('sold', 0) - xv.get('s_vat', 0))} ({fl['xvat_novat']} mã, KiotViet bán nhiều hơn MISA xuất)"] if fl["xvat_novat"] else []) +                ([f"{fl['xvat_none']} mã còn hàng mà MISA hết VAT"] if fl["xvat_none"] else [])
+        L.append({"level": "bad", "text": "Hàng XVAT (bắt buộc xuất VAT): " + "; ".join(bits) + "."})
+    if fl["vat_none"]:
+        L.append({"level": "warn", "text": f"{fl['vat_none']} mã ghi (VAT) còn hàng trên KiotViet nhưng MISA không còn tồn VAT."})
     if t["unmatched"] or fl["unit"]:
         bits = ([f"{t['unmatched']} mã MISA chưa ghép với KiotViet"] if t["unmatched"] else []) + ([f"{fl['unit']} mã nghi lệch đơn vị"] if fl["unit"] else [])
         L.append({"level": "warn", "text": " · ".join(bits) + " — lọc ở bảng dưới để ghép / đặt quy đổi."})

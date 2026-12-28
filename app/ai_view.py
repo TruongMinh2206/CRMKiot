@@ -76,7 +76,7 @@ VIEWS = {
                       "CRM tự lưu, live = tồn hiện tại), stock / t_vat / t_novat (+ _pct) = tồn KiotViet cuối kỳ có / không VAT, t_extra = MISA dư "
                       "(VAT trên sổ, kho không có), codes_stock / codes_vat = số mã còn tồn / còn VAT; groups = số mã theo nhóm (both còn cả hai, "
                       "kiot_novat Kiot còn – MISA hết VAT, kiot_only không có trên MISA, misa_only MISA còn – Kiot hết, none hết cả hai, unmatched mã "
-                      "MISA chưa ghép); labels = theo nhãn tên KiotViet ((VAT) / XVAT / không ghi) so với thực tế MISA; rows = từng mã (k1 tồn Kiot, "
+                      "MISA chưa ghép); labels = theo nhãn tên KiotViet (XVAT = bắt buộc xuất VAT / (VAT) / không ghi) so với thực tế MISA; flags xvat_novat = hàng XVAT bán không VAT; rows = từng mã (k1 tồn Kiot, "
                       "ks bán Kiot, m_q1 / m_qo tồn / xuất MISA đã quy đổi, misa = các mã MISA ghép vào, flags); trend = tỉ lệ có VAT từng kỳ; "
                       "concl = kết luận nhanh", ["file"]),
     "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Trang Khách mục tiêu: top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
@@ -401,7 +401,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   file "Tổng hợp tồn kho" MISA từng kỳ; tồn KiotViet cuối kỳ lấy từ file Xuất nhập tồn KiotViet cùng ngày cuối, hoặc bản CRM tự lưu cuối mỗi
   ngày. Mỗi mã (đơn vị KiotViet, quy đổi 1 set = N miếng…): bán có VAT = min(bán KiotViet, xuất kho MISA), không VAT = phần còn lại; tồn có VAT
   = min(tồn KiotViet, tồn MISA), không VAT = phần KiotViet vượt MISA, MISA dư = VAT trên sổ mà kho không có. 100% = tổng bán / tồn KiotViet.
-  Nhãn tên KiotViet "(VAT)" = có VAT, "XVAT" = không VAT; trang so nhãn với thực tế MISA. Mã MISA ghép theo mã KiotViet (bỏ đuôi "_cũ",
+  Nhãn tên KiotViet "(VAT)" = có VAT, "XVAT" = bắt buộc xuất hoá đơn VAT (cả hai là hàng VAT); trang cảnh báo hàng XVAT bán không VAT
+  hoặc còn hàng mà MISA hết VAT. Mã MISA ghép theo mã KiotViet (bỏ đuôi "_cũ",
   "_ vat cũ", ".1"), kế toán ghép tay / bỏ qua mã còn lại.
 - Hàng tặng (tab trong trang Hàng hoá): chỉ để theo dõi quà có tặng đúng sản phẩm không, không tính thưởng / phạt. Dòng 0 đồng trên hoá đơn
   (thành tiền 0, kể cả chiết khấu 100%; hoá đơn Hoàn thành + Đang xử lý) = hàng tặng; quà khớp luật 2 tab của file chính sách bán hàng: tab
