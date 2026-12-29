@@ -57,7 +57,8 @@ PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/
 # của trưởng nhóm không gửi tới sale / trưởng nhóm khác (sale cũng có trang Công việc, KPI sale), chỉ BGĐ / quản lý (todo.full)
 AREA_WHO = {"todolead": lambda u: u.get("role") == "admin" or bool({"manage", "task_all"} & set(u.get("perms") or []))}
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/notif", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export",
-        "/api/push", "/api/leaddata/preview")         # Xem trước bảng dán Data khách mới: chỉ đọc
+        "/api/push", "/api/leaddata/preview",         # Xem trước bảng dán Data khách mới: chỉ đọc
+        "/api/debts/score/terms/preview")             # Xem trước nhập hạn nợ (Chấm công nợ): chỉ đọc
 
 
 def _now():

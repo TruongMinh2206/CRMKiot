@@ -1048,16 +1048,19 @@ async def debts_term(request: Request, user=Depends(current_user)):
     if cid:
         if v is not None and not 0 <= v <= 365:
             raise HTTPException(400, "Hạn nợ riêng từ 0 đến 365 ngày")
+        from . import debt_score
         with db.cursor() as con:
             old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
             lim = _money(b.get("limit")) if "limit" in b else (old["limit_amount"] if old else None)
-            if v is None and not lim:
+            if v is None and not lim and not (old and old["pen_days"] is not None):
                 con.execute("DELETE FROM debt_terms WHERE customer_id=?", (cid,))
-            else:
+            else:                                   # giữ số ngày chấm phạt (pen_days — tab Chấm công nợ) nếu khách đã có
                 con.execute("""INSERT INTO debt_terms(customer_id,days,note,limit_amount,updated,updated_by) VALUES(?,?,?,?,?,?)
                     ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, note=excluded.note, limit_amount=excluded.limit_amount,
                     updated=excluded.updated, updated_by=excluded.updated_by""",
                             (cid, v, (b.get("note") or "").strip(), lim or None, _now(), user["display_name"]))
+            debt_score.log_terms(con, [(cid, "days", old["days"] if old else None, v),
+                                       (cid, "limit_amount", old["limit_amount"] if old else None, lim or None)], "tay", user)
         return {"ok": True}
     if v not in (30, 60, 90):
         raise HTTPException(400, "Hạn nợ chung chỉ nhận 30, 60 hoặc 90 ngày")
@@ -1066,9 +1069,14 @@ async def debts_term(request: Request, user=Depends(current_user)):
 
 
 def _money(v):
-    """'3.000.000' / '3000000' / 3e6 → số; trống → None."""
-    s = "".join(ch for ch in str(v if v is not None else "") if ch.isdigit())
-    return float(s) if s else None
+    """'3.000.000' / '3000000' / 3e6 → số (đồng); có đơn vị: '50TR' = 50.000.000, '1T2' = 1,2 tỷ, '900TR', '500K' (debt_score.parse_money —
+    trước đây chỉ giữ chữ số nên '50TR' thành 50đ, 3e6 thành 30 triệu); trống → None. Chữ không đọc được: giữ cách cũ (lấy các chữ số)."""
+    from . import debt_score
+    try:
+        return debt_score.parse_money(v)
+    except ValueError:
+        s = "".join(ch for ch in str(v if v is not None else "") if ch.isdigit())
+        return float(s) if s else None
 
 
 @router.post("/debts/terms/import")
@@ -1078,9 +1086,18 @@ async def debts_terms_import(request: Request, user=Depends(current_user)):
         raise HTTPException(403)
     b = await request.json()
     import re
+    from . import debt_score
     done, missing = 0, []
     codes = {r["code"].upper(): r["id"] for r in db.rows("SELECT id, code FROM customers WHERE code IS NOT NULL")}
+
+    def days_of(x):                                  # 30 / "30 ngày" / mã N3 · N7 · N15 · NT (= 30); không đọc được: cách cũ (lấy chữ số)
+        try:
+            return debt_score.parse_days(x)
+        except ValueError:
+            v = _money(x)
+            return int(v) if v is not None and v <= 365 else None
     with db.cursor() as con:
+        changes = []
         for line in str(b.get("text") or "").splitlines():
             parts = [p.strip() for p in re.split(r"\t|\||;", line)]       # giữ vị trí cột: cột trống = giữ nguyên giá trị cũ
             if not parts or not parts[0]:
@@ -1090,15 +1107,17 @@ async def debts_terms_import(request: Request, user=Depends(current_user)):
                 if re.match(r"^[A-Za-z]{2,4}\d+$", parts[0]):
                     missing.append(parts[0])
                 continue
-            days = _money(parts[1]) if len(parts) > 1 and parts[1] else None
+            days = days_of(parts[1]) if len(parts) > 1 and parts[1] else None
             lim = _money(parts[2]) if len(parts) > 2 and parts[2] else None
             old = con.execute("SELECT * FROM debt_terms WHERE customer_id=?", (cid,)).fetchone()
-            days = int(days) if days is not None and days <= 365 else (old["days"] if old else None)
+            days = days if days is not None else (old["days"] if old else None)
             lim = lim if lim is not None else (old["limit_amount"] if old else None)
             con.execute("""INSERT INTO debt_terms(customer_id,days,note,limit_amount,updated,updated_by) VALUES(?,?,?,?,?,?)
                 ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, limit_amount=excluded.limit_amount, updated=excluded.updated,
                 updated_by=excluded.updated_by""", (cid, days, old["note"] if old else "", lim, _now(), user["display_name"]))
+            changes += [(cid, "days", old["days"] if old else None, days), (cid, "limit_amount", old["limit_amount"] if old else None, lim)]
             done += 1
+        debt_score.log_terms(con, changes, "sheet", user)
     return {"ok": True, "updated": done, "missing": missing[:50]}
 
 

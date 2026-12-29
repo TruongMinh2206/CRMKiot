@@ -643,6 +643,24 @@ CREATE TABLE IF NOT EXISTS okr_weekly (id INTEGER PRIMARY KEY AUTOINCREMENT, cyc
 CREATE INDEX IF NOT EXISTS ix_pack_at ON pack_scans(at);
 -- Hạn nợ riêng của từng khách (số ngày được nợ); khách không có dòng ở đây dùng hạn chung
 CREATE TABLE IF NOT EXISTS debt_terms (customer_id INTEGER PRIMARY KEY, days INTEGER, note TEXT, updated TEXT, updated_by TEXT);
+-- Nhật ký đổi hạn nợ (debt_score.log_terms): cột pen_days (số ngày được nợ chấm phạt) / limit_amount (hạn mức) / days (hạn nợ trang Công nợ),
+-- src = file | paste (nhập file đăng ký hạn nợ) | tay (sửa từng khách) | sheet (dán ở trang Công nợ)
+CREATE TABLE IF NOT EXISTS debt_terms_log (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, field TEXT, old REAL, new REAL, src TEXT,
+  by_user TEXT, by_name TEXT, at TEXT);
+-- Chấm công nợ (app/debt_score.py): mỗi tháng 2 đợt — rid "YYYY-MM-1" (Lần 1, mốc ngày 15) | "YYYY-MM-2" (Lần 2, mốc cuối tháng).
+-- debt_score_rounds: nháp / đã chốt, trial = tính thử (trước đợt bắt đầu), cfg = quy tắc dùng lúc tính, sum = tổng theo sale, hash = dấu số
+-- để biết có đổi; debt_score_rows: bản chụp từng khách (JSON data: nợ tại mốc, ân hạn, số ngày / hạn mức đang dùng, quá hạn, mức, tiền phạt,
+-- trạng thái) — đợt đã chốt đọc từ đây, không tính lại; debt_score_edits: sửa tay theo khách (điều chỉnh, miễn, 6.1, sửa tiền phạt, đổi sale,
+-- ghi chú — giữ khi tính lại); debt_score_log: tạo / tính lại / sửa / chốt / mở lại (mở lại: data = bản đã chốt)
+CREATE TABLE IF NOT EXISTS debt_score_rounds (rid TEXT PRIMARY KEY, ym TEXT, part INTEGER, mark_d TEXT, grace_end TEXT, trial INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'draft', cfg TEXT, sum TEXT, hash TEXT, sync_at TEXT, computed_at TEXT, checked_at TEXT, created_at TEXT, created_by TEXT,
+  closed_at TEXT, closed_by TEXT, closed_by_name TEXT, reopen_n INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS debt_score_rows (rid TEXT, customer_id INTEGER, sale TEXT, team TEXT, status TEXT, fine REAL DEFAULT 0, data TEXT,
+  PRIMARY KEY(rid, customer_id));
+CREATE TABLE IF NOT EXISTS debt_score_edits (rid TEXT, customer_id INTEGER, data TEXT, by_user TEXT, by_name TEXT, at TEXT, PRIMARY KEY(rid, customer_id));
+CREATE TABLE IF NOT EXISTS debt_score_log (id INTEGER PRIMARY KEY AUTOINCREMENT, rid TEXT, customer_id INTEGER, action TEXT, by_user TEXT, by_name TEXT,
+  at TEXT, note TEXT, data TEXT);
+CREATE INDEX IF NOT EXISTS ix_debt_score_log ON debt_score_log(rid, id);
 -- Quà sinh nhật: mỗi khách một dòng cho mỗi năm
 CREATE TABLE IF NOT EXISTS birthday_gifts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, year INTEGER, gift INTEGER DEFAULT 0, gift_name TEXT,
@@ -778,8 +796,13 @@ def init():
         for c in ("code", "level", "form"):        # mã NV, cấp bậc, hình thức làm việc (bảng Đăng ký lịch làm)
             if c not in tcols:
                 con.execute(f"ALTER TABLE ts_people ADD COLUMN {c} TEXT")
-        if "limit_amount" not in [r[1] for r in con.execute("PRAGMA table_info(debt_terms)")]:
-            con.execute("ALTER TABLE debt_terms ADD COLUMN limit_amount REAL")      # hạn mức tiền được nợ của khách (KPI công nợ)
+        dtcols = [r[1] for r in con.execute("PRAGMA table_info(debt_terms)")]
+        if "limit_amount" not in dtcols:
+            con.execute("ALTER TABLE debt_terms ADD COLUMN limit_amount REAL")      # hạn mức tiền được nợ của khách (KPI công nợ, chấm công nợ)
+        if "pen_days" not in dtcols:
+            # số ngày được nợ dùng cho CHẤM CÔNG NỢ (app/debt_score.py, file đăng ký hạn nợ: 3 / 7 / 15 / 30) — riêng với cột days (hạn nợ của
+            # trang Công nợ, Nhắc công nợ, KPI) để nhập hạn chấm phạt không làm đổi tuổi nợ / việc nhắc / KPI đang chạy
+            con.execute("ALTER TABLE debt_terms ADD COLUMN pen_days INTEGER")
         if "rq_id" not in [r[1] for r in con.execute("PRAGMA table_info(pos_support)")]:
             con.execute("ALTER TABLE pos_support ADD COLUMN rq_id INTEGER")     # đề xuất duyệt chi phí: Kế toán bán hàng → sếp (pos.py)
         if "auto_to" not in [r[1] for r in con.execute("PRAGMA table_info(tasks)")]:

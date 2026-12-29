@@ -103,6 +103,15 @@ VIEWS = {
                           "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
     "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers", "Tỉ lệ công nợ / doanh số từng khách của một sale (sale bắt buộc, ym)", ["sale", "ym"]),
     "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
+    "cham_cong_no": ("/api/debts/score", "Chấm công nợ (tab Chấm công nợ của trang Công nợ): một đợt phạt sale theo nợ quá hạn — rid = YYYY-MM-1 "
+                     "(Lần 1, mốc ngày 15) | YYYY-MM-2 (Lần 2, mốc cuối tháng), trống = đợt mặc định; status draft = NHÁP (còn đổi) | closed = "
+                     "ĐÃ CHỐT, trial = tính thử (trước đợt chính thức đầu tiên, không vào tổng chính thức); rows = từng khách: debt_mark nợ tại "
+                     "mốc, grace_paid thanh toán trong ân hạn, adjust điều chỉnh tay, actual nợ thực tế, pen_days số ngày được nợ, limit_amount "
+                     "hạn mức, last_inv ngày HĐ gần nhất, due_d hạn trả, late_days số ngày quá hạn, over_amount số tiền quá hạn, tier_label "
+                     "mức, fine tiền phạt (fine_auto = CRM tính trước khi sửa tay), status fined | over | late | ok | paid | exempt | "
+                     "unassigned, exempt_label lý do miễn; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
+                     "tổng tháng (Lần 1 + Lần 2); checklist = danh sách kiểm trước khi chốt (chỉ kế toán / quản lý). Sale chỉ thấy dòng của "
+                     "mình", ["rid", "sale"]),
     "nhac_cong_no": ("/api/debts/remind", "Nhắc công nợ tự động: bật / tắt, ngày bắt đầu, người nhận mặc định; kế toán / quản lý thấy thêm số khách nợ "
                      "quá hạn, việc nhắc đang mở, khách chưa có người nhận (unmatched = tên sale không có tài khoản CRM)", []),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
@@ -418,6 +427,21 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng
   không làm đổi số đã chốt); mở lại phải ghi lý do.
 - Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
+- Chấm công nợ (tab trong trang Công nợ, crm_view cham_cong_no): phạt sale theo nợ quá hạn của khách, 2 đợt / tháng — Lần 1 mốc ngày 15, Lần 2
+  mốc ngày cuối tháng (23:59 giờ Việt Nam, ngày lịch, không dời khi trùng cuối tuần / lễ); chính thức từ Lần 1 tháng 01/2027 (đợt trước đó chỉ
+  tính thử để so). Nợ tại mốc = nợ tính lùi về 23:59 ngày mốc (như "Còn nợ cuối tháng" trang Công nợ); ân hạn 7 ngày: phiếu thu và phiếu trả
+  hàng (không huỷ) trong 7 ngày sau mốc được trừ ("Thanh toán trong ân hạn"), hoá đơn mới sau mốc không cộng, tiền về sau ân hạn không trừ.
+  Nợ thực tế = nợ tại mốc − thanh toán trong ân hạn − điều chỉnh tay của kế toán (tiền đã nhận chưa lên KiotViet). Ngày HĐ gần nhất = hoá đơn
+  hoàn thành > 0đ mới nhất tới mốc (hoá đơn 0đ không làm mới hạn); hạn trả = ngày đó + số ngày được nợ (đăng ký riêng cho chấm phạt: 3 / 7 / 15 /
+  30 ngày — N3 / N7 / N15 / NT, nhập từ file "Đăng ký thời hạn thu công nợ"; khác hạn nợ của trang Công nợ); số ngày quá hạn = mốc − hạn trả. Số
+  tiền quá hạn = nợ thực tế − hạn mức tiền được nợ (chưa đăng ký số ngày = 0 ngày, chưa có hạn mức = 0 — vào danh sách kiểm). Chỉ phạt khi
+  vừa quá hạn vừa vượt hạn mức: 1–5 ngày 5%, 6–15 ngày 8%, 16–30 ngày 15% × số tiền quá hạn ÷ 30 × số ngày quá hạn (làm tròn tới đồng
+  từng dòng); từ 31 ngày (mục 6.2) phạt cố định mỗi đợt theo nợ thực tế: tới 5 triệu (kể cả dưới 1 triệu) 200.000, tới 10 triệu 500.000,
+  trên 10 triệu 1.000.000. Mục 6.1 kế toán áp tay theo số tiền quá hạn: dưới 200 triệu 100.000, 200–500 triệu 200.000, trên 500 triệu 500.000.
+  Khách của sale thuộc diện chấm (Xếp team, trừ team Kế toán / Khác); khách (Chưa gán) chưa tính; khách sếp tính như khách thường theo hạn
+  mức đã đăng ký. Kế toán miễn (Thu COD / ship thu tiền, đơn do sếp lên, hàng chưa giao, ký gửi live, lịch thanh toán cố định, khách hẹn
+  trả, Khác…), áp 6.1, sửa tiền phạt, đổi sale chịu phạt — đều có lý do, vẫn giữ số CRM tính. CRM tự tính NHÁP sáng hôm sau ngày hết ân
+  hạn, tự tính lại sau mỗi lượt đồng bộ; kế toán chốt (khoá) hoặc mở lại (ghi lý do). Sale chỉ thấy dòng của mình, trưởng nhóm thấy team.
 - Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn

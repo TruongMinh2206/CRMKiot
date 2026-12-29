@@ -61,6 +61,8 @@ async def report_cache(request: Request, call_next):
 app.include_router(extras.router)
 from . import debt_remind  # noqa: E402
 app.include_router(debt_remind.router)
+from . import debt_score  # noqa: E402
+app.include_router(debt_score.router)            # Chấm công nợ: /api/debts/score… (tab trong trang Công nợ)
 app.include_router(campaign.router)
 app.include_router(pos.router)
 app.include_router(gifts.router)

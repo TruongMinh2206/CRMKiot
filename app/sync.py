@@ -396,6 +396,11 @@ def sync_all(full=False, light=False):
             debt_remind.run(auto=True)  # khách nợ quá hạn → việc "Nhắc công nợ" của người phụ trách (sau khi gán sale; bản thử bỏ qua)
         except Exception:
             log.exception("debt remind failed")
+        try:
+            from . import debt_score    # chấm công nợ: đợt hết ân hạn → bản NHÁP (đợt lỡ làm bù), nháp tính lại theo số mới (bản thử bỏ qua)
+            debt_score.tick(auto=True, sync_at=started.isoformat(timespec="seconds"))
+        except Exception:
+            log.exception("debt score failed")
 
         db.set_meta("last_sync", started.isoformat(timespec="seconds"))
         msg = "OK" if heavy else "OK · lượt nhanh (hàng hoá – tồn kho, sổ quỹ, Base 30 phút / lần)"

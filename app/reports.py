@@ -1599,6 +1599,23 @@ def _debt_by_month(sf, sp, months):
     return custs, out
 
 
+def debt_at(day):
+    """Nợ của từng khách lúc 23:59 ngày `day` (giờ Việt Nam — 'YYYY-MM-DD' hoặc date, do nơi gọi truyền vào), tính lùi từ nợ hiện tại
+    đúng cách debt_aging / _debt_by_month: nợ hiện tại − hoá đơn hoàn thành sau ngày đó + trả hàng sau ngày đó + phiếu thu (sổ quỹ,
+    status 0) sau ngày đó. `day` là ngày cuối tháng → đúng số "Còn nợ cuối tháng" của trang Công nợ. Ngày giờ trong CRM là giờ KiotViet
+    (giờ Việt Nam) nên "sau ngày đó" = từ 00:00 ngày hôm sau. Trả {id khách: số nợ} cho mọi khách (kể cả nợ ≤ 0) — Chấm công nợ
+    (debt_score.py) dùng làm "Nợ tại mốc"."""
+    after = (date.fromisoformat(str(day)[:10]) + timedelta(days=1)).isoformat()
+    out = {r["id"]: r["debt"] for r in db.rows("SELECT id, COALESCE(debt,0) debt FROM customers")}
+    for sql, sign in ((f"SELECT customer_id cid, SUM(total) v FROM invoices i WHERE {INV_OK} AND purchase_date >= ? GROUP BY 1", -1),
+                      ("SELECT customer_id cid, SUM(total) v FROM returns WHERE return_date >= ? GROUP BY 1", 1),
+                      ("SELECT partner_id cid, SUM(amount) v FROM cashflow WHERE status=0 AND trans_date >= ? GROUP BY 1", 1)):
+        for r in db.rows(sql, (after,)):
+            if r["cid"] in out:
+                out[r["cid"]] += sign * (r["v"] or 0)
+    return out
+
+
 def debt_ratio(sale=None, ym=None, n=6):
     """Tỉ lệ công nợ / doanh số theo sale và team: nợ cuối tháng ÷ doanh số trong tháng, kèm n tháng gần nhất.
 

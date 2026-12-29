@@ -31,7 +31,9 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "vat_files", "vat_rows", "vat_map", "kv_stock_daily",       # Đối chiếu VAT: file MISA / KiotViet tải lên, ghép mã tay, tồn KiotViet từng ngày (không lấy lại được)
           "zl_todo_groups", "zl_group_days",                        # tab "Nhóm to-do" cũ (đã bỏ 28/12/2026): giữ dữ liệu ghép tay cũ, CRM không dùng nữa
           "lead_data",                                                # Data khách mới: data khách các bộ phận nhập, chia team / sale, chăm sóc
-          "tdl_forms", "tdl_grades", "tdl_confirms", "tdl_reviews", "tdl_auto", "tdl_remind"]   # To-do leader: mẫu, BGĐ chấm, Đã xem, review 1-1, kết quả chốt, dấu đã nhắc
+          "tdl_forms", "tdl_grades", "tdl_confirms", "tdl_reviews", "tdl_auto", "tdl_remind",   # To-do leader: mẫu, BGĐ chấm, Đã xem, review 1-1, kết quả chốt, dấu đã nhắc
+          # Chấm công nợ: đợt (nháp / đã chốt), bản chụp từng khách (đợt đã chốt không tính lại được), sửa tay, nhật ký; nhật ký đổi hạn nợ
+          "debt_score_rounds", "debt_score_rows", "debt_score_edits", "debt_score_log", "debt_terms_log"]
 
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "debt_remind", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "kpi_total_cfg", "push_vapid", "push_brief_day", "sync_minutes", "gift_sheet_id", "gift_cfg", "gift_alias", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",
@@ -41,7 +43,8 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
                 "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "wf_access_old", "wf_gop_v1", "rq_roles", "rq_accounts",
                 "zl_base_url", "zl_read_key", "zl_send_key", "zl_cfg", "zalo_page_v1", "todo_auto2_v1", "todo_auto3_v1", "todo_auto4_v1",
-                "newdata_page_v1", "newdata_sheet_by_v1", "vat_cfg", "vat_page_v1", "kpi_all_v1", "todo_lead_cfg"]
+                "newdata_page_v1", "newdata_sheet_by_v1", "vat_cfg", "vat_page_v1", "kpi_all_v1", "todo_lead_cfg",
+                "debt_score_cfg"]                                             # Chấm công nợ: ân hạn, bậc %, mục 6.1 / 6.2, sale thuộc diện chấm, đợt bắt đầu
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.
