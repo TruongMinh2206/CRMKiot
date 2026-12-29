@@ -73,10 +73,12 @@ VIEWS = {
     "doi_chieu_vat": ("/api/vat/report", "Đối chiếu VAT (tab của trang Hàng hoá; kế toán / BGĐ): một kỳ file MISA (mặc định kỳ mới nhất; file = id "
                       "kỳ trong trend) so với KiotViet. totals: sold = bán KiotViet trong kỳ (đơn vị KiotViet), s_vat / s_novat (+ _pct) = bán có / "
                       "không VAT, s_extra = MISA xuất dư; has_stock = đã có tồn KiotViet cuối kỳ (stock.src file = file Xuất nhập tồn KiotViet, snap = "
-                      "CRM tự lưu, live = tồn hiện tại), stock / t_vat / t_novat (+ _pct) = tồn KiotViet cuối kỳ có / không VAT, t_extra = MISA dư "
+                      "CRM tự lưu, live = tồn hiện tại, est = ƯỚC TÍNH tính ngược bằng hoá đơn / trả hàng / phiếu nhập KiotViet — chưa tính kiểm kho / xuất huỷ, "
+                      "stock.est = mốc tính ngược + số phiếu; nói rõ là ước tính khi trả lời), stock / t_vat / t_novat (+ _pct) = tồn KiotViet cuối kỳ có / không VAT, t_extra = MISA dư "
                       "(VAT trên sổ, kho không có), codes_stock / codes_vat = số mã còn tồn / còn VAT; groups = số mã theo nhóm (both còn cả hai, "
                       "kiot_novat Kiot còn – MISA hết VAT, kiot_only không có trên MISA, misa_only MISA còn – Kiot hết, none hết cả hai, unmatched mã "
-                      "MISA chưa ghép); labels = theo nhãn tên KiotViet (XVAT = bắt buộc xuất VAT / (VAT) / không ghi) so với thực tế MISA; flags xvat_novat = hàng XVAT bán không VAT; rows = từng mã (k1 tồn Kiot, "
+                      "MISA chưa ghép); labels = theo nhãn tên KiotViet (XVAT = bắt buộc xuất VAT / (VAT) / không ghi) so với thực tế MISA; s_must / t_must (+ _pct) = "
+                      "phần bán / tồn là hàng phải có VAT theo nhãn (XVAT + (VAT)), s_must_novat = hàng phải có VAT mà chưa xuất VAT; flags xvat_novat = hàng XVAT bán không VAT; rows = từng mã (k1 tồn Kiot, "
                       "ks bán Kiot, amt doanh thu, cost giá vốn đơn vị, m_q1 / m_qo tồn / xuất MISA đã quy đổi, misa = các mã MISA ghép vào, flags); trend = tỉ lệ có VAT từng kỳ; "
                       "concl = kết luận nhanh", ["file"]),
     "top10_khach_thuong_hieu": ("/api/report/products/exclusive/top", "Trang Khách mục tiêu: top 10 khách theo từng thương hiệu độc quyền (KRLAB, NGHỆ 365, DERMAXILIC…) và tổng; customers = doanh thu từng khách theo thương hiệu (by); boss = all | boss | sale; grp = all | excl_new | excl_old (nhóm ĐQ mới / cũ theo thiết lập)", ["from", "to", "sale", "boss", "grp"]),
