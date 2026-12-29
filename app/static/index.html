@@ -6121,7 +6121,7 @@ function tdlFormDraw(){const f=state.tdlF,it=f.item,D=Object.assign({},f.data||{
   const fs=f.form;
   evModal(`<h2>${esc(it.name)} <span class="small muted">· ${esc(f.leader.sale)} · ${tdlPer(it,f.period)}</span></h2>
    <div class="small tdlhd2">${tdlSt(r)} ${esc(r.why||'')}</div>${tdlGraded(r)}
-   ${it.req?`<div class="okdk small" style="margin-top:8px"><b>Yêu cầu:</b> ${esc(it.req)} · ${esc(it.due_text)}${r.due?' ('+dmy(r.due).slice(0,5)+')':''}</div>`:''}
+   ${it.req?`<div class="okdk small" style="margin-top:8px"><b>Yêu cầu:</b> ${esc(it.req)} · ${r.due&&it.freq!=='day'?'hạn '+['Chủ nhật','thứ Hai','thứ Ba','thứ Tư','thứ Năm','thứ Sáu','thứ Bảy'][new Date(r.due+'T00:00').getDay()]+' '+dmy(r.due).slice(0,5):esc(it.due_text)}</div>`:''}
    ${fs?`<div class="small muted" style="margin-top:6px">${fs.status==='sent'?'Đã nộp lúc '+String(fs.submitted_at||'').slice(11,16)+' '+dmy(fs.submitted_at):'Bản nháp'}${fs.updated?' · sửa lần cuối '+String(fs.updated).slice(11,16)+' '+dmy(fs.updated):''}</div>`:''}
    ${body}
    ${ed&&it.form&&it.form!=='review'?`<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">${fs&&fs.status==='sent'?'':`<button class="btn" onclick="evRun(this,()=>tdlSave(false))">Lưu nháp</button>`}<button class="btn primary" onclick="evRun(this,()=>tdlSave(true))">${fs&&fs.status==='sent'?'Lưu thay đổi':'Nộp'}</button></div>`:''}
