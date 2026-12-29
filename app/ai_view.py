@@ -155,9 +155,10 @@ VIEWS = {
     "pheu_lead_thong_ke": ("/api/leads/stats", "Thống kê phễu lead theo nguồn, sale, tỉ lệ chốt", ["from_d", "to_d", "sale"]),
     "data_khach_moi": ("/api/leaddata", "Data khách mới (tab trong Khách tiềm năng): data khách các bộ phận nhập (nguồn: sếp, hotline, marketing, "
                        "HCNS…) → kế toán chia team → trưởng nhóm giao sale → sale chăm. Mỗi dòng: tên, SĐT, nguồn (source, src_from), mã quan tâm "
-                       "(interest), ngày nhận (received), team, sale, stage (chua-chia | cho-giao | open chưa liên hệ | care đang chăm | won đã lấy "
-                       "hàng | lost chưa lấy hàng), value, auto = tự khớp hoá đơn KiotViet, late = quá hạn (chưa chia / chờ giao quá 4 giờ, sale chưa "
-                       "liên hệ quá 24 giờ); counts = số theo stage; report như data_khach_moi_bao_cao. from / to = kỳ theo ngày nhận (trống = mọi "
+                       "(interest), ngày nhận (received), team, sale, team_by = kế toán phân bổ (người chia team), no = STT theo ngày nhận trong kỳ, stage "
+                       "(chua-chia | cho-giao | open chưa liên hệ | care đang chăm | won đã lấy hàng | lost chưa lấy hàng), value, auto = tự khớp hoá "
+                       "đơn KiotViet, late = quá hạn (chưa chia / chờ giao quá 4 giờ, sale chưa liên hệ quá 24 giờ); counts = số theo stage; facets = "
+                       "số data theo từng giá trị của nguồn / page / team / sale / mã quan tâm; report như data_khach_moi_bao_cao. from / to = kỳ theo ngày nhận (trống = mọi "
                        "ngày), state = stage để lọc, q = tìm tên / SĐT / mã, lim = số dòng (mặc định 200); máy chủ tự lọc đúng phạm vi người hỏi",
                        ["from", "to", "source", "team", "sale", "state", "q", "lim"]),
     "data_khach_moi_bao_cao": ("/api/leaddata/report", "Báo cáo Data khách mới theo kỳ ngày nhận (from / to): total (tổng data, đã phân bổ = có sale "

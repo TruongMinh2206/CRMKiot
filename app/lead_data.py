@@ -19,6 +19,10 @@ team đó, data_assign.
 Chống dò doanh số khách bất kỳ (nhập mã KH / SĐT + lùi ngày nhận): người không có data_assign chỉ ghi ngày nhận trong 31 ngày trước ngày
 nhập (BACK_DAYS); tên, sale phụ trách, từng hoá đơn của khách đã khớp chỉ hiện cho người xem được hồ sơ khách đó (_kv_see) — người khác chỉ
 thấy tình trạng + tổng giá trị. Thông báo chia / giao không ghi tên / SĐT khách (sự kiện tức thì tới mọi người có trang newdata).
+
+Giao diện dạng bảng như sheet cũ (14 cột, đúng thứ tự): danh sách có lọc từng cột nhiều giá trị (tham số cf, như bộ lọc của Google Sheet) kèm
+số đếm từng giá trị (facets — số của một cột không tính bộ lọc của chính cột đó), STT theo ngày nhận; sửa từng ô bằng POST /cell — mỗi ô kiểm
+đúng quyền như form / chia / giao / chăm sóc (e · t · s · c), chỉ ghi đúng cột đó, không đè các cột khác.
 """
 import csv
 import hashlib
@@ -76,6 +80,20 @@ CARE_COLS = ("status", "value", "reason", "solution")   # chăm sóc do sale / k
 PFX = {"sale", "sales", "team", "nvkd", "kd", "nhom", "leader"}     # tiền tố bỏ khi so tên team / sale ("SALE AN" ≈ "An")
 # SĐT Việt Nam trong ô có thể ghi nhiều số, có dấu cách / chấm / gạch giữa các chữ số: 0 hoặc 84 + 9 số (máy bàn 02x: 10 số)
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)[ .\-]?(?:2(?:[ .\-]?\d){9}|[1-9](?:[ .\-]?\d){8})(?!\d)")
+# Bảng dạng sheet: cột lọc được (nhiều giá trị), cột so không dấu / không phân biệt hoa thường (như nguồn), "__none__" = ô trống
+FCOLS = ("source", "src_from", "team", "sale", "interest", "stage")
+FOLD_COLS = {"source", "src_from", "interest"}
+NONE = "__none__"
+# Sửa từng ô (POST /cell): cột → chữ quyền của _can (e thông tin · t chia team · s giao sale · c chăm sóc) — đúng quyền form / chia / giao / chăm sóc
+INFO = ("code", "name", "phone", "fb", "source", "src_from", "interest", "received")
+CARE = ("status", "value", "reason", "solution", "zalo", "note")
+CELL = {**dict.fromkeys(INFO, "e"), "team": "t", "sale": "s", **dict.fromkeys(CARE, "c")}
+CELL_LBL = {"code": "mã KH", "name": "tên khách", "phone": "SĐT", "fb": "link Facebook", "source": "nguồn nhận", "src_from": "từ page / SĐT",
+            "interest": "mã quan tâm", "received": "ngày nhận"}
+CELL_DENY = {"e": "Data đã chia cho team / sale — chỉ kế toán (quyền chia data) sửa được thông tin",
+             "t": "Chỉ kế toán / người có quyền chia data mới chia data cho team",
+             "s": "Data này không thuộc team của bạn — chỉ trưởng nhóm của team hoặc kế toán giao sale",
+             "c": "Chỉ sale được giao, trưởng nhóm của team hoặc kế toán cập nhật chăm sóc data này"}
 _KV = {"sig": None}
 _DONE = {}                                            # (tài khoản, mã băm bảng dán) → lúc lưu: bấm Lưu hai lần không nhập trùng
 
@@ -231,6 +249,18 @@ def _status(s, reason="", solution=""):
 
 def _src_key(s):
     return _fold(s) or ""
+
+
+def _toks(s):
+    """Ô "khách đang quan tâm mã nào" ghi nhiều mã như ô chọn nhiều của sheet ("DERMAXILIC, KRLAB") → từng mã, bỏ trùng (không dấu)."""
+    out, seen = [], set()
+    for t in re.split(r"[,;\n]+", str(s or "")):
+        t = " ".join(t.split())
+        k = _fold(t)
+        if k and k not in seen:
+            seen.add(k)
+            out.append(t)
+    return out
 
 
 def _start(r):
@@ -624,6 +654,64 @@ def _filt(rows, source="", team="", sale=""):
     return out
 
 
+def _cf(raw, source="", team="", sale="", state=""):
+    """Bộ lọc từng cột như bộ lọc của Google Sheet: cf = JSON {cột: [giá trị…]} (cột trong FCOLS, "__none__" = ô trống, stage nhận thêm "late"
+    = quá hạn) + tham số cũ một giá trị source / team / sale / state (link thông báo, trợ lý). Trả (cột → tập khoá đã chuẩn hoá, cột → chữ gốc)."""
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        raise HTTPException(400, "Bộ lọc cột không hợp lệ")
+    if not isinstance(d, dict):
+        raise HTTPException(400, "Bộ lọc cột không hợp lệ")
+    picked = {}
+    for k in FCOLS:
+        v = d.get(k)
+        v = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+        v = [str(x).strip()[:300] for x in v if isinstance(x, (str, int, float)) and not isinstance(x, bool) and str(x).strip()][:300]
+        if v:
+            picked[k] = v
+    for k, v in (("source", source), ("team", team), ("sale", sale), ("stage", state)):
+        if (v or "").strip() and k not in picked:
+            picked[k] = [v.strip()]
+    sets = {k: {("" if x == NONE else _fold(x) if k in FOLD_COLS else x) for x in v} for k, v in picked.items()}
+    return sets, picked
+
+
+def _fkeys(r, k):
+    """Khoá của một dòng ở cột k để so với bộ lọc cột (ô "quan tâm" nhiều mã → mỗi mã một khoá; trống → '')."""
+    if k == "interest":
+        return {_fold(t) for t in _toks(r.get("interest"))} or {""}
+    if k == "stage":
+        return {r["stage"], "late"} if r["late"] else {r["stage"]}
+    return {_fold(r.get(k))} if k in FOLD_COLS else {r.get(k) or ""}
+
+
+def _facet(k, rows, picked, lab):
+    """Số data theo từng giá trị của cột k: [[giá trị gửi lại khi lọc, số], …] nhiều trước, ô trống ("__none__") cuối; giá trị đang lọc mà
+    không còn data vẫn có (số 0) để bỏ tích được. lab: khoá không dấu → chữ hiện (chữ dùng nhiều nhất)."""
+    cnt = {}
+    for r in rows:
+        for x in _fkeys(r, k):
+            cnt[x] = cnt.get(x, 0) + 1
+    for v in picked:
+        x = "" if v == NONE else _fold(v) if k in FOLD_COLS else v
+        cnt.setdefault(x, 0)
+        if k in FOLD_COLS and x:
+            lab.setdefault(x, v)
+    out = [[(lab.get(x) or x) if k in FOLD_COLS and x else x or NONE, n] for x, n in cnt.items()]
+    return sorted(out, key=lambda e: (e[0] == NONE, -e[1], _fold(e[0])))
+
+
+def _tok_labels(rows):
+    """Chữ hiện cho mỗi mã quan tâm (gộp hoa / thường, có dấu / không dấu): chữ dùng nhiều nhất."""
+    cnt = {}
+    for r in rows:
+        for t in _toks(r.get("interest")):
+            d = cnt.setdefault(_fold(t), {})
+            d[t] = d.get(t, 0) + 1
+    return {k: max(d.items(), key=lambda x: (x[1], x[0]))[0] for k, d in cnt.items()}
+
+
 def _hit(r, qf, qd):
     """Ô tìm: tên / mã / nguồn… (bỏ dấu) hoặc chữ số của SĐT. SĐT so như báo trùng / khớp KiotViet: gõ đủ số (0912…, +84 912…) thì so 9 số
     cuối; gõ một đoạn thì bỏ số 0 / 84 đầu rồi tìm trong số đã lưu — data dán từ Excel mất số 0 đầu hoặc ghi +84 vẫn tìm ra."""
@@ -711,26 +799,35 @@ def _meta(c, rows):
             seen.add(k)
             sources.append(s.strip())
     frm = [x["s"] for x in db.rows("""SELECT src_from s, COUNT(*) n FROM lead_data WHERE COALESCE(src_from,'')<>'' GROUP BY 1 ORDER BY 2 DESC LIMIT 40""")]
+    # gợi ý ô "quan tâm mã nào" (như nguồn / page: các mã đã dùng, nhiều trước) — mỗi ô có thể ghi nhiều mã cách nhau dấu phẩy
+    tk = {}
+    for x in db.rows("SELECT interest s FROM lead_data WHERE COALESCE(interest,'')<>'' ORDER BY id DESC LIMIT 3000"):
+        for t in _toks(x["s"]):
+            d = tk.setdefault(_fold(t), {})
+            d[t] = d.get(t, 0) + 1
+    interest = [max(d.items(), key=lambda y: (y[1], y[0]))[0] for _, d in sorted(tk.items(), key=lambda e: (-sum(e[1].values()), e[0]))][:40]
     last = db.one("SELECT source FROM lead_data WHERE created_by=? AND COALESCE(source,'')<>'' ORDER BY id DESC LIMIT 1", (c["username"],))
     return {"can": {"assign": c["assign"], "lead": c["lead_team"], "bulk": c["assign"] or bool(c["lead_team"]), "full": c["full"]},
             "me": c["me"], "teams": T,
             "no_team_sales": [s for s in P["sales"] if s not in P["team_of"]] if c["assign"] else [],
-            "sources": sources, "src_from": frm,
+            "sources": sources, "src_from": frm, "interest": interest,
             "my_source": (last or {}).get("source") or DEPT_SOURCE.get((c["user"].get("dept") or "").upper(), ""),
             "f_teams": sorted({r["team"] for r in rows if r["team"]}, key=_fold), "f_sales": sorted({r["sale"] for r in rows if r["sale"]}, key=_fold),
             "cols": [n for _, n in COLS], "stages": STAGE, "late": {"assign": LATE_ASSIGN_H, "open": LATE_OPEN_H},
             "back_days": 0 if c["assign"] else BACK_DAYS}           # ngày nhận sớm nhất = ngày nhập − back_days (0 = không giới hạn)
 
 
-LIST_KEYS = ("id", "code", "name", "phone", "fb", "source", "src_from", "interest", "received", "team", "sale", "status", "zalo",
-             "created_name", "created", "stage", "res", "value", "auto", "late", "age_h", "first_d", "inv_n")
+LIST_KEYS = ("id", "code", "name", "phone", "fb", "source", "src_from", "interest", "received", "team", "sale", "team_by", "status", "zalo",
+             "created_name", "created", "stage", "res", "value", "value_manual", "auto", "late", "age_h", "first_d", "inv_n")
 
 
 def _slim(c, r, kv=None, see=()):
     """Một dòng của danh sách. kv: khách KiotViet theo id; see: id khách người xem được thấy chi tiết (_kv_see) — khách khác chỉ còn tình
-    trạng + tổng giá trị (không mã / tên khách, ngày đơn đầu, số hoá đơn)."""
+    trạng + tổng giá trị (không mã / tên khách, ngày đơn đầu, số hoá đơn). team_by = cột KẾ TOÁN PHÂN BỔ (người chia team)."""
     out = {k: r.get(k) for k in LIST_KEYS}
     out["value"] = round(out["value"] or 0)
+    out["value_manual"] = round(out["value_manual"]) if out["value_manual"] else None
+    out["team_by"] = out["team_by"] or ""
     out["reason"] = (r.get("reason") or "")[:200]
     out["solution"] = (r.get("solution") or "")[:200]
     out["can"] = _can(c, r)
@@ -745,27 +842,40 @@ def _slim(c, r, kv=None, see=()):
 
 @router.get("")
 def data_list(from_d: str = Query("", alias="from"), to_d: str = Query("", alias="to"), source: str = "", team: str = "", sale: str = "",
-              state: str = "", q: str = "", lim: int = LIST_LIM, user=Depends(current_user)):
-    """Danh sách data trong phạm vi xem (kỳ theo ngày nhận) + số theo tình trạng + báo cáo + thông tin để chia / lọc."""
+              state: str = "", q: str = "", lim: int = LIST_LIM, cf: str = "", user=Depends(current_user)):
+    """Danh sách data trong phạm vi xem (kỳ theo ngày nhận) + số theo tình trạng + báo cáo + thông tin để chia / lọc.
+    Lọc từng cột (cf, _cf): số theo tình trạng (counts) và số theo giá trị từng cột (facets) tính theo ô tìm + bộ lọc các cột khác, không tính
+    bộ lọc của chính cột đó; báo cáo theo bộ lọc các cột trừ tình trạng, không theo ô tìm (như trước). rows: mới nhất trước, tối đa lim dòng;
+    no = STT của dòng trong cả kỳ (cũ nhất = 1, không đổi khi lọc cột — như số dòng của sheet)."""
     c = _ctx(user)
     f, t = _ymd(from_d, "Từ ngày"), _ymd(to_d, "Đến ngày")
     base = _load(c, f, t)
-    rows = _filt(base, source, team, sale)
+    F, picked = _cf(cf, source, team, sale, state)
     qf, qd = _fold(q), re.sub(r"\D", "", q or "")
-    hits = [r for r in rows if _hit(r, qf, qd)] if (q or "").strip() else rows
+    qok = [_hit(r, qf, qd) for r in base] if (q or "").strip() else [True] * len(base)
+    keys = [{k: _fkeys(r, k) for k in F} for r in base]
+
+    def ok(i, skip=None):
+        return all(keys[i][k] & F[k] for k in F if k != skip)
+    show = [r for i, r in enumerate(base) if qok[i] and ok(i)]
     counts = {k: 0 for k in STAGE}
+    hits = [r for i, r in enumerate(base) if qok[i] and ok(i, "stage")]
     for r in hits:
         counts[r["stage"]] += 1
     counts["all"] = len(hits)
     counts["late"] = sum(1 for r in hits if r["late"])
-    show = [r for r in hits if not state or r["stage"] == state or (state == "late" and r["late"])]
+    lab = {"source": _labels(base, "source"), "src_from": _labels(base, "src_from"), "interest": _tok_labels(base)}
+    facets = {k: _facet(k, [r for i, r in enumerate(base) if qok[i] and ok(i, k)], picked.get(k, []), lab.get(k, {}))
+              for k in FCOLS if k != "stage"}
     lim = max(20, min(int(lim or LIST_LIM), 5000))
     kv = _kv_index()["id"]
     see = _kv_see(c, [r.get("customer_id") for r in show[:lim]])
+    no = {r["id"]: len(base) - i for i, r in enumerate(base)}
     meta = _meta(c, base)                       # danh sách team / sale của ô lọc: theo cả kỳ, không theo ô đang lọc
-    return {"rows": [_slim(c, r, kv, see) for r in show[:lim]], "n": len(show),
+    return {"rows": [{**_slim(c, r, kv, see), "no": no[r["id"]]} for r in show[:lim]], "n": len(show), "total": len(base),
             "ids": [r["id"] for r in show if set(_can(c, r)) & {"t", "s"}] if meta["can"]["bulk"] else [],
-            "counts": counts, "report": _report(rows), "meta": meta, "from": f, "to": t}
+            "counts": counts, "facets": facets, "cf": picked,
+            "report": _report([r for i, r in enumerate(base) if ok(i, "stage")]), "meta": meta, "from": f, "to": t}
 
 
 @router.get("/report")
@@ -1016,7 +1126,17 @@ async def data_save(request: Request, user=Depends(current_user)):
     info = ""
     if kv:
         info = _kv_line(kv, _kv_sales([kv["id"]]).get(kv["id"], "") if kv["id"] in _kv_see(c, [kv["id"]]) else None)
-    return {"ok": True, "id": rid, "info": info}
+    return {"ok": True, "id": rid, "info": info, "row": _row_out(c, rid)}
+
+
+def _row_out(c, lid):
+    """Dòng danh sách (như GET "") của một data sau khi ghi — bảng dạng sheet thay đúng dòng đó, không tải lại cả bảng. None: không còn
+    trong phạm vi xem của người vừa sửa."""
+    r = _row(lid)
+    if not r or not _sees(c, r):
+        return None
+    r = _compute([r])[0]
+    return _slim(c, r, _kv_index()["id"], _kv_see(c, [r.get("customer_id")]))
 
 
 @router.post("/delete")
@@ -1081,7 +1201,12 @@ async def data_care(request: Request, user=Depends(current_user)):
     c = _ctx(user)
     r = _get((_ids(b.get("id")) or [0])[0], c)
     if "c" not in _can(c, r):
-        raise HTTPException(403, "Chỉ sale được giao, trưởng nhóm của team hoặc kế toán cập nhật chăm sóc data này")
+        raise HTTPException(403, CELL_DENY["c"])
+    return {"ok": True, "changed": _care_upd(c, r, b)}
+
+
+def _care_upd(c, r, b):
+    """Ghi các ô chăm sóc có trong b (status, reason, solution, zalo, note, value) của dòng r đã kiểm quyền c; trả số mục đã đổi."""
     upd, notes = {}, []
     if "status" in b:
         st = str(b.get("status") or "")
@@ -1104,12 +1229,64 @@ async def data_care(request: Request, user=Depends(current_user)):
             upd["value_manual"] = v
             notes.append("giá trị " + (f"{v:,.0f}".replace(",", ".") if v else "trống"))
     if not upd:
-        return {"ok": True, "changed": 0}
+        return 0
     upd["log"] = _log(r.get("log"), c["name"], "Cập nhật: " + ", ".join(notes))
     upd["updated"], upd["updated_by"] = _now(), c["username"]
     with db.cursor() as con:
         con.execute(f"UPDATE lead_data SET {', '.join(k + '=?' for k in upd)} WHERE id=?", tuple(upd.values()) + (r["id"],))
-    return {"ok": True, "changed": len(notes)}
+    return len(notes)
+
+
+@router.post("/cell")
+async def data_cell(request: Request, user=Depends(current_user)):
+    """Sửa một ô của bảng dạng sheet: {id, k, v, force?}. Mỗi cột kiểm đúng quyền như chỗ sửa cũ (CELL: thông tin = e như form Sửa thông tin,
+    team = t như chia team, sale = s như giao sale, trạng thái / giá trị / lý do… = c như cập nhật chăm sóc) và chỉ ghi đúng cột đó (form ghi
+    cả 9 cột thông tin). Ô thông tin: cùng luật form — cần tên hoặc SĐT, ngày nhận không lùi quá 31 ngày (người không có quyền chia data),
+    đổi mã KH / SĐT / tên / ngày nhận thì báo trùng (force=true để vẫn lưu) và đổi mã / SĐT thì khớp lại KiotViet; team / sale qua _assign
+    (thông báo như chia / giao). Trả {ok, changed, row (dòng mới như danh sách, None nếu ngoài phạm vi xem), info}."""
+    b = await _body(request)
+    c = _ctx(user)
+    k = str(b.get("k") or "")
+    if k not in CELL:
+        raise HTTPException(400, "Ô này không sửa được")
+    r = _get((_ids(b.get("id")) or [0])[0], c)
+    if CELL[k] not in _can(c, r):
+        raise HTTPException(403, CELL_DENY[CELL[k]])
+    v, n, info = b.get("v"), 0, ""
+    if CELL[k] == "e":
+        if k == "received" and not str(v or "").strip():
+            raise HTTPException(400, "Nhập ngày nhận khách")          # form để trống = hôm nay; sửa ô thì không tự đổi ngày
+        f = _clean({**{x: r.get(x) or "" for x in INFO}, "note": r.get("note") or "", k: v}, work.now().date(), c, r)
+        if f[k] != (r.get(k) or ""):
+            if k in ("name", "phone") and not f["name"] and not f["phone"]:
+                raise HTTPException(400, "Nhập tên hoặc SĐT khách")
+            if k in ("code", "phone", "name", "received") and not b.get("force"):
+                d = _dup_of(_recent([f["received"]], r["id"]), f["code"], f["phone"], f["name"], f["received"])
+                if d:
+                    return {"ok": False, "dup": True, "message": _dup_text(d)}
+            upd = {k: f[k]}
+            if k in ("code", "phone") and (f["code"] != (r["code"] or "") or _phones(f["phone"]) != _phones(r["phone"])):
+                kv = _kv_find(_kv_index(), f["code"], f["phone"])            # đổi mã / SĐT: khớp lại KiotViet (như form)
+                upd["customer_id"] = kv["id"] if kv else None
+                if kv:
+                    info = _kv_line(kv, _kv_sales([kv["id"]]).get(kv["id"], "") if kv["id"] in _kv_see(c, [kv["id"]]) else None)
+            upd["log"] = _log(r.get("log"), c["name"], "Sửa " + CELL_LBL[k])
+            upd["updated"], upd["updated_by"] = _now(), c["username"]
+            with db.cursor() as con:
+                con.execute(f"UPDATE lead_data SET {', '.join(x + '=?' for x in upd)} WHERE id=?", tuple(upd.values()) + (r["id"],))
+            n = 1
+    elif CELL[k] in ("t", "s"):
+        val, P = _txt(v, k), c["P"]
+        if k == "team" and val and val not in P["teams"]:
+            raise HTTPException(400, "Không có team này ở Xếp team")
+        if k == "sale" and val and val not in (P["sales"] if c["assign"] else c["members"]):
+            raise HTTPException(400 if c["assign"] else 403, "Không có sale này trong CRM" if c["assign"] else "Sale này không thuộc team của bạn")
+        with db.cursor() as con:
+            n, msgs = _assign(con, c, [r], **{k: val})
+        _tell(c, msgs)
+    else:
+        n = _care_upd(c, r, {k: v})
+    return {"ok": True, "changed": n, "row": _row_out(c, r["id"]), "info": info}
 
 
 @router.post("/unmatch")
