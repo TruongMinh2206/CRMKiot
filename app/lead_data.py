@@ -1538,7 +1538,7 @@ async def data_import(request: Request, user=Depends(current_user)):
             if x["i"] in skip or x["err"]:
                 continue
             at = now if x["received"] >= fresh else x["received"] + "T00:00"
-            by = x["by"] or c["name"]
+            by = x["by"] or (c["name"] if x["received"] >= fresh else "")     # data cũ sheet không ghi người phân bổ: để trống như sheet (người dán không phải người chia)
             log = _log("[]", c["name"], "Dán từ Excel" + (f" · team {x['team']}" if x["team"] else "") + (f" · sale {x['sale']}" if x["sale"] else ""))
             con.execute("""INSERT INTO lead_data(code,name,phone,fb,source,src_from,interest,received,team,team_by,team_at,sale,sale_by,sale_at,
                            status,reason,solution,zalo,value_manual,customer_id,note,log,created,created_by,created_name,updated,updated_by)

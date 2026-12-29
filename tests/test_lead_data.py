@@ -945,3 +945,34 @@ R.body=[ndNewBody(D,{can:{assign:true}}),ndNewBody(D,{can:{assign:false}},1),ndN
     one = {"name": "Khách Mới", "phone": "", "code": "", "fb": "", "source": "Marketing", "src_from": "PAGE LB", "interest": "KRLAB", "received": "2026-12-11",
            "note": "", "force": False}
     assert r["body"] == [{**one, "team": "An", "sale": "Sale B"}, {**one, "force": True}, None, one]
+
+
+def test_dan_du_lieu_cu_khong_ghi_nguoi_phan_bo_de_trong(client):
+    """Sheet cũ để trống KẾ TOÁN PHÂN BỔ: data cũ để trống người chia / người giao như sheet (người dán không phải người chia); data hôm nay /
+    hôm qua ghi người dán (chính họ đang chia); sheet có ghi thì giữ tên đó. Một lần: đợt chuyển sheet 28/12/2026 16:51 bằng Quản trị bỏ chữ
+    "Quản trị" ở người chia / người giao, tên thật từ sheet giữ nguyên."""
+    from app import config
+    _seed()
+    hom_nay = lead_data.work.now().date().strftime("%d/%m/%Y")
+    text = _paste(["1", "", "Khách Cũ Trống", "0911 000 001", "", "MARKETING", "", "SALE AN", "SALE BÌNH", "", "", "02/10/2026", "", "", "", "", ""],
+                  ["2", "", "Khách Cũ Có Tên", "0911 000 002", "", "MARKETING", "", "SALE AN", "", "KT A", "", "03/10/2026", "", "", "", "", ""],
+                  ["3", "", "Khách Hôm Nay", "0911 000 003", "", "HOTLINE", "", "SALE DŨNG", "", "", "", hom_nay, "", "", "", "", ""])
+    login(client, "kt.a")
+    p = client.post(f"{D}/preview", json={"text": text}).json()
+    assert client.post(f"{D}/import", json={"text": text, "skip": [x["i"] for x in p["rows"] if not x["pick"]]}).json()["created"] == 3
+    got = {r["name"]: (r["team_by"], r["sale_by"]) for r in db.rows("SELECT name, team_by, sale_by FROM lead_data")}
+    assert got == {"Khách Cũ Trống": ("", ""), "Khách Cũ Có Tên": ("KT A", ""), "Khách Hôm Nay": ("Kế toán A", "")}
+    with db.cursor() as con:                      # đợt chuyển sheet 28/12/2026 (Dán từ Excel bằng Quản trị) + một dòng ngoài đợt
+        con.executemany("""INSERT INTO lead_data(name,phone,received,team,team_by,sale,sale_by,status,log,created,created_by,created_name)
+                           VALUES(?,?,?,?,?,?,?,'open',?,?,?,'Quản trị')""",
+                        [("Sheet Trống", "0922000001", "2026-11-02", "An", "Quản trị", "Sale An", "Quản trị",
+                          '[{"by": "Quản trị", "t": "Dán từ Excel · team An · sale Sale An"}]', "2026-12-28T16:51", config.ADMIN_USER),
+                         ("Sheet Có Tên", "0922000002", "2026-11-03", "An", "KT B", "Sale An", "KT B",
+                          '[{"by": "Quản trị", "t": "Dán từ Excel · team An"}]', "2026-12-28T16:51", config.ADMIN_USER),
+                         ("Ngoài Đợt", "0922000003", "2026-12-28", "An", "Quản trị", "", "", "[]", "2026-12-28T17:30", config.ADMIN_USER)])
+        con.execute("DELETE FROM meta WHERE key='newdata_sheet_by_v1'")
+    db.init()
+    got = {r["name"]: (r["team_by"], r["sale_by"]) for r in db.rows("SELECT name, team_by, sale_by FROM lead_data WHERE phone LIKE '0922%'")}
+    assert got == {"Sheet Trống": ("", ""), "Sheet Có Tên": ("KT B", "KT B"), "Ngoài Đợt": ("Quản trị", "")}
+    assert db.get_meta("newdata_sheet_by_v1") == "1" and "newdata_sheet_by_v1" in backup.SETTING_KEYS
+    client.cookies.clear()

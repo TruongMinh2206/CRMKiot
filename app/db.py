@@ -896,6 +896,14 @@ def init():
             for a in adds:
                 if a.split()[0] not in have:
                     con.execute(f"ALTER TABLE {t} ADD COLUMN {a}")
+        if not con.execute("SELECT 1 FROM meta WHERE key='newdata_sheet_by_v1'").fetchone():
+            # Một lần: 72 dòng chuyển từ sheet theo dõi khách mới (Dán từ Excel bằng Quản trị, 28/12/2026 16:51) ghi "Kế toán phân bổ" /
+            # người giao sale = Quản trị — sheet cũ để trống cột này, nên để trống lại
+            con.execute("""UPDATE lead_data SET team_by=CASE WHEN team_by='Quản trị' THEN '' ELSE team_by END,
+                           sale_by=CASE WHEN sale_by='Quản trị' THEN '' ELSE sale_by END
+                           WHERE created_by=? AND created LIKE '2026-12-28T16:51%' AND log LIKE '%Dán từ Excel%'""", (config.ADMIN_USER,))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('newdata_sheet_by_v1','1')")
+            con.commit()
         done = con.execute("SELECT value FROM meta WHERE key='slim_v1'").fetchone()
         if not done:
             for t in ("invoices", "products", "orders"):
