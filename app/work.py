@@ -126,6 +126,11 @@ def _see_all(user):
     return can(user, "task_all")          # Quản trị / BGĐ: xem việc mọi phòng
 
 
+def kpi_all(user):
+    """Xem KPI mọi phòng (KPI năng suất, KPI chỉ tiêu, tổng quan công việc) — chỉ xem; duyệt / sửa vẫn theo _mgr_of."""
+    return _see_all(user) or can(user, "kpi_all")
+
+
 def _managers(dept, exclude=None):
     """Tài khoản quản lý giao việc của phòng (nhận thông báo khi nhân viên cập nhật việc)."""
     return [p["username"] for p in people() if p["manager"] and p["dept"] == dept and p["username"] != exclude]
@@ -371,7 +376,7 @@ def meta(user=Depends(current_user)):
     P = people()
     return {"me": {"username": user["username"], "name": user["display_name"], "dept": user.get("dept") or "",
                    "assign": can(user, "work_assign"), "manage": can(user, "work_manage"), "all": _see_all(user),
-                   "admin": user.get("role") == "admin"},
+                   "kpi_all": kpi_all(user), "admin": user.get("role") == "admin"},
             "depts": [dict(d, sync=last_sync(d["code"]), recur_from=recur_from(d["code"])) for d in depts(False)], "people": P, "status": STATUS, "cycles": CYCLES,
             "sa_email": _sa_email()}
 
@@ -817,7 +822,7 @@ def kpi_detail(who: str, dept: str = None, from_d: str = None, to_d: str = None,
     d1 = date.fromisoformat(from_d) if from_d else t.date().replace(day=1)
     d2 = date.fromisoformat(to_d) if to_d else t.date()
     dept = dept or user.get("dept") or ""
-    if not (_mgr_of(user, dept) or who == user["username"]):
+    if not (_mgr_of(user, dept) or kpi_all(user) or who == user["username"]):
         raise HTTPException(403, "Chỉ xem được KPI của mình")
     rows = kpi_rows(dept, d1, d2, t, only=who, detail=True)
     if not rows:
@@ -844,7 +849,7 @@ def kpi_export(dept: str = None, who: str = None, from_d: str = None, to_d: str 
     d1 = date.fromisoformat(from_d) if from_d else t.date().replace(day=1)
     d2 = date.fromisoformat(to_d) if to_d else t.date()
     dept = dept or user.get("dept") or ""
-    if not _mgr_of(user, dept):
+    if not (_mgr_of(user, dept) or kpi_all(user)):
         if who and who != user["username"]:
             raise HTTPException(403, "Chỉ xuất được KPI của mình")
         who = user["username"]
@@ -899,14 +904,14 @@ def kpi_export(dept: str = None, who: str = None, from_d: str = None, to_d: str 
 
 @router.get("/overview")
 def overview(from_d: str = None, to_d: str = None, user=Depends(current_user)):
-    """Dashboard công việc: BGĐ / quản trị xem toàn công ty; trưởng phòng chỉ xem nhân sự phòng mình.
+    """Dashboard công việc: BGĐ / quản trị / quyền xem KPI mọi phòng xem toàn công ty; trưởng phòng chỉ xem nhân sự phòng mình.
     Hiệu suất từng người (KPI năng suất, việc xong, đúng hạn, sao), từng phòng (trung bình theo người), tổng việc / đang làm / quá hạn."""
     t = now()
     d1 = date.fromisoformat(from_d) if from_d else t.date().replace(day=1)
     d2 = date.fromisoformat(to_d) if to_d else t.date()
     if d2 < d1:
         raise HTTPException(400, "Từ ngày phải trước đến ngày")
-    if _see_all(user):
+    if kpi_all(user):
         codes = [d["code"] for d in depts()]
     elif can(user, "work_manage") and user.get("dept"):
         codes = [user["dept"].upper()]
@@ -942,7 +947,7 @@ def overview(from_d: str = None, to_d: str = None, user=Depends(current_user)):
     kp = [p["kpi_pct"] for p in out_p if p["kpi_pct"] is not None]
     s = lambda k: sum(x.get(k) or 0 for x in out_d)              # noqa: E731
     appr, ontime = s("approved"), sum(round((x["ontime_pct"] or 0) * x["approved"] / 100) for x in out_d)
-    return {"from": d1.isoformat(), "to": d2.isoformat(), "all": _see_all(user), "at": t.isoformat(timespec="minutes"),
+    return {"from": d1.isoformat(), "to": d2.isoformat(), "all": kpi_all(user), "at": t.isoformat(timespec="minutes"),
             "total": {"people": len(out_p), "kpi_avg": round(sum(kp) / len(kp), 1) if kp else None, "n_total": s("n_total"),
                       "n_done": s("n_done"), "n_doing": s("n_doing"), "overdue": s("overdue"), "not_accepted": s("not_accepted"),
                       "review": s("review"), "review_old": s("review_old"), "stars": s("stars"),
@@ -959,12 +964,13 @@ def kpi(dept: str = None, from_d: str = None, to_d: str = None, user=Depends(cur
         raise HTTPException(400, "Từ ngày phải trước đến ngày")
     autosync()
     dept = dept or user.get("dept") or (depts()[0]["code"] if depts() else "")
-    if _mgr_of(user, dept):
+    full = bool(_mgr_of(user, dept) or kpi_all(user))
+    if full:
         rows = kpi_rows(dept, d1, d2, t)
     else:
         rows = kpi_rows(dept, d1, d2, t, only=user["username"]) if user.get("dept") == dept else []
     return {"dept": dept, "from": d1.isoformat(), "to": d2.isoformat(), "days": workdays(d1, d2), "rows": rows,
-            "manager_view": _mgr_of(user, dept), "cfg": _cfg(dept)}
+            "manager_view": full, "cfg": _cfg(dept)}
 
 
 # ---------------------------------------------------------------------------

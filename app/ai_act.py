@@ -12,7 +12,7 @@ import httpx
 from fastapi import HTTPException
 
 from . import db, reports, work
-from .main_auth import COOKIE, team_names, task_key, is_admin
+from .main_auth import COOKIE, team_names, task_key, is_admin, sees_customers
 
 EXPIRE_MIN = 30
 
@@ -47,7 +47,7 @@ def _customer(user, q):
     names = team_names(user)
     s = None if names is None else (names[0] if len(names) == 1 else names)
     q = (q or "").strip()
-    found = reports.search_customers(q, s, 8)
+    found = reports.search_customers(q, s, 8, full=sees_customers(user))   # như ô tìm khách: không có trang về khách thì không tìm theo SĐT
     exact = [c for c in found if _fold(c["name"]) == _fold(q) or c["code"].lower() == q.lower()]
     if exact:
         return exact[0]

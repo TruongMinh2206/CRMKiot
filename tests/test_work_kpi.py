@@ -70,3 +70,75 @@ def test_dashboard_cong_viec_theo_quyen(admin, client):
     tp = login(client, "tp.hc").get("/api/work/overview?from_d=2026-12-07&to_d=2026-12-11").json()
     assert [x["code"] for x in tp["depts"]] == ["HCNS"] and all(p["dept"] == "HCNS" for p in tp["people"])
     assert login(client, "nv1").get("/api/work/overview").status_code == 403
+
+
+def test_truong_phong_hcns_xem_kpi_moi_phong_chi_xem(admin, client, monkeypatch):
+    """Quyền kpi_all (mặc định nhóm Trưởng phòng HCNS): xem KPI năng suất / KPI chỉ tiêu / tổng quan của mọi phòng,
+    không duyệt, không sửa, không thấy việc hay bảng Phân công của phòng khác. Trưởng phòng thường vẫn chỉ phòng mình."""
+    import json
+    from app import ai, main_auth
+    from conftest import login
+    _seed()                                                   # nv1 thuộc HCNS
+    R = {r["code"]: r for r in main_auth.roles_list()}
+    assert "kpi_all" in R["hcns_lead"]["perms"] and "task_all" not in R["hcns_lead"]["perms"]
+    assert "kpi_all" not in R["head"]["perms"] and "kpi_all" in main_auth.PERMS
+    add_user("tp.hcns", role="hcns_lead", dept="HCNS", display_name="TP HCNS")
+    add_user("tp.mkt", role="head", dept="MKT", display_name="TP MKT")
+    add_user("mkt1", role="mkt", dept="MKT", display_name="MKT 1")
+    work._people_cache[1] = None
+    with db.cursor() as con:
+        con.execute("""INSERT INTO work_items(code,dept,title,assigner,assignee,difficulty,hours,assigned_at,accepted_at,due_at,done_at,status)
+                       VALUES('M1','MKT','Việc MKT','tp.mkt','mkt1',2,2,'2026-12-07T08:00','2026-12-07T08:00','2026-12-12T17:00','2026-12-10T10:00','review')""")
+        mid = con.execute("SELECT id FROM work_items WHERE code='M1'").fetchone()["id"]
+        gid = con.execute("""INSERT INTO kpi_goals(name,target,unit,is_pct,weight,kind,pos,dept,ym,username,created,created_by)
+                             VALUES('Bài đăng',5,'bài',0,1,'kpi',0,'MKT','2026-12','mkt1','2026-12-01','tp.mkt')""").lastrowid
+    q = "from_d=2026-12-07&to_d=2026-12-11"
+    h = login(client, "tp.hcns")
+    me = h.get("/api/work/meta").json()["me"]
+    assert me["kpi_all"] is True and me["all"] is False
+    ov = h.get(f"/api/work/overview?{q}").json()
+    assert {"HCNS", "MKT"} <= {x["code"] for x in ov["depts"]} and ov["all"]
+    k = h.get(f"/api/work/kpi?dept=MKT&{q}").json()
+    assert {r["username"] for r in k["rows"]} == {"mkt1", "tp.mkt"} and k["manager_view"]     # cả phòng MKT, không chỉ mình
+    assert h.get(f"/api/work/kpi/detail?who=mkt1&dept=MKT&{q}").status_code == 200
+    assert h.get(f"/api/work/kpi/export?dept=MKT&{q}").status_code == 200
+    g = h.get("/api/wkgoal?dept=MKT&ym=2026-12").json()
+    assert g["can"]["manage"] is False and [p["can_edit"] for p in g["people"]] == [False]
+    assert h.get("/api/wkgoal/logs?dept=MKT&ym=2026-12").status_code == 200
+    assert h.get("/api/wkgoal/board?dept=MKT&ym=2026-12").status_code == 200
+    assert h.get("/api/wkgoal/assign?dept=MKT").status_code == 403         # Phân công không phải KPI
+    # chỉ xem: không duyệt việc, không đặt / điền chỉ tiêu, không thấy việc của phòng khác
+    assert h.post(f"/api/work/{mid}/act", json={"action": "approve"}).status_code == 403
+    assert h.post("/api/wkgoal/goal", json={"dept": "MKT", "ym": "2026-12", "username": "mkt1", "name": "X", "target": 1, "weight": 1}).status_code == 403
+    assert h.post("/api/wkgoal/val", json={"goal_id": gid, "week": 1, "value": 3}).status_code == 403
+    assert all(it["dept"] == "HCNS" for it in h.get("/api/work?view=team&state=all").json()["items"])
+    # phòng mình vẫn quản lý như trước
+    assert h.get("/api/wkgoal?dept=HCNS&ym=2026-12").json()["can"]["manage"] is True
+    # trợ lý: KPI giờ đọc được phòng khác (việc vẫn khoá theo phòng mình)
+    seen = []
+    monkeypatch.setattr(ai, "run_tool", lambda name, args: seen.append((name, args.get("dept"))) or "{}")
+    u = main_auth.resolve("tp.hcns")
+    ai._run_one(u, "", {"name": "work_kpi", "input": {"dept": "MKT"}}, [])
+    ai._run_one(u, "", {"name": "work_tasks", "input": {"dept": "MKT"}}, [])
+    assert seen == [("work_kpi", "MKT"), ("work_tasks", "HCNS")]
+    # trưởng phòng thường (không có kpi_all): chỉ phòng mình
+    m = login(client, "tp.mkt")
+    assert m.get("/api/work/meta").json()["me"]["kpi_all"] is False
+    assert [x["code"] for x in m.get(f"/api/work/overview?{q}").json()["depts"]] == ["MKT"]
+    assert m.get(f"/api/work/kpi?dept=HCNS&{q}").json()["rows"] == []
+    assert m.get(f"/api/work/kpi/detail?who=nv1&dept=HCNS&{q}").status_code == 403
+    assert m.get("/api/wkgoal?dept=HCNS&ym=2026-12").status_code == 403
+    # nâng cấp một lần: DB trước bản này được cấp; quản trị bỏ quyền ở Phân quyền thì khởi động lại không tự thêm lại
+    def perms():
+        return json.loads(db.one("SELECT perms FROM roles WHERE code='hcns_lead'")["perms"])
+    with db.cursor() as con:
+        con.execute("DELETE FROM meta WHERE key='kpi_all_v1'")
+        con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps([p for p in perms() if p != "kpi_all"]),))
+    main_auth.seed_roles()
+    assert "kpi_all" in perms()
+    with db.cursor() as con:
+        con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps([p for p in perms() if p != "kpi_all"]),))
+    main_auth.seed_roles()
+    assert "kpi_all" not in perms()
+    from app import backup
+    assert "kpi_all_v1" in backup.SETTING_KEYS

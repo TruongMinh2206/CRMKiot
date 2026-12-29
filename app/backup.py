@@ -27,7 +27,7 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "ls_shares", "ls_to_event", "ls_useful", "ls_told", "ls_trash",
           "rq_groups", "rq_requests", "rq_log", "rq_files", "rq_versions", "rq_drafts", "rq_rounds", "rq_changes",
           "zl_accounts", "zl_turns", "zl_daily", "zl_posts",          # Zalo sale: ghép nick (tay), lượt khách (miễn tay, KPI Trả lời KH), số ngày, lượt đăng nhóm
-          "zl_group_pick",                                            # Zalo sale: nhóm quản lý chọn cho từng nick (Nick Zalo › Chọn nhóm)
+          "zl_group_pick", "zl_owner_alias",                          # Zalo sale: sửa tay nhóm tính trả lời từng nick, tên viết tắt của sale ghép tay
           "vat_files", "vat_rows", "vat_map", "kv_stock_daily",       # Đối chiếu VAT: file MISA / KiotViet tải lên, ghép mã tay, tồn KiotViet từng ngày (không lấy lại được)
           "zl_todo_groups", "zl_group_days",                        # tab "Nhóm to-do" cũ (đã bỏ 28/12/2026): giữ dữ liệu ghép tay cũ, CRM không dùng nữa
           "lead_data",                                                # Data khách mới: data khách các bộ phận nhập, chia team / sale, chăm sóc
@@ -40,8 +40,8 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
                 "training_page_v1", "dangbai_page_v1", "fbp_cfg", "fbp_app", "fbp_user_token", "fbp_planned_day",
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
                 "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "wf_access_old", "wf_gop_v1", "rq_roles", "rq_accounts",
-                "zl_base_url", "zl_read_key", "zl_send_key", "zl_cfg", "zalo_page_v1", "todo_auto2_v1", "todo_auto3_v1",
-                "newdata_page_v1", "vat_cfg", "vat_page_v1", "todo_lead_cfg"]
+                "zl_base_url", "zl_read_key", "zl_send_key", "zl_cfg", "zalo_page_v1", "todo_auto2_v1", "todo_auto3_v1", "todo_auto4_v1",
+                "newdata_page_v1", "vat_cfg", "vat_page_v1", "kpi_all_v1", "todo_lead_cfg"]
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.

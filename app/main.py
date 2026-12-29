@@ -17,7 +17,7 @@ app = FastAPI(title="KiotViet CRM", docs_url=None, redoc_url=None)
 STATIC = Path(__file__).parent / "static"
 from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, can, team_names, col_in, task_cond,  # noqa
                         PAGES, PERMS, LEVELS, LEVEL_KEEP, LEVEL_PERMS, level_of, set_levels, SCOPES, ROLE_DEPT, wf_strict, hash_pw, check_pw, resolve, session_cookie, seed_roles,
-                        roles_list, slug, pages_for, cash_scope)
+                        roles_list, slug, pages_for, cash_scope, sees_customers)
 from . import extras, campaign, event_frames, event_ideas, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, kpi_total, prices, notify, push
 from . import gift_rules, gifts  # noqa: E402
 from . import vat  # noqa: E402
@@ -616,10 +616,12 @@ def r_birthdays(days: int = 30, sale: str = None, user=Depends(current_user)):
 
 @app.get("/api/customers/search")
 def c_search(q: str = "", sale: str = None, user=Depends(current_user)):
-    return reports.search_customers(q, sale_scope(user, sale))
+    """Ô tìm khách — chặn theo trang ở pages_for: có trang về khách thì đủ cột; chỉ có trang chọn khách (Chiến dịch banner, Giá riêng,
+    Công việc — vd Marketing) thì dòng rút gọn mã số / mã / tên / sale, không tìm theo SĐT; luôn trong phạm vi sale của người hỏi."""
+    return reports.search_customers(q, sale_scope(user, sale), full=sees_customers(user))
 
 
-@app.get("/api/customers/{cid}")
+@app.get("/api/customers/{cid:int}")                 # :int = chỉ chữ số (1001.0, +1001, 1_001 → 404)
 def c_detail(cid: int, user=Depends(current_user)):
     d = reports.customer_detail(cid)
     if not d:
@@ -629,7 +631,7 @@ def c_detail(cid: int, user=Depends(current_user)):
     return d
 
 
-@app.post("/api/customers/{cid}/sale")
+@app.post("/api/customers/{cid:int}/sale")
 async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     if not is_mgr(user):
         raise HTTPException(403)
@@ -646,8 +648,13 @@ async def c_assign(cid: int, request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
-@app.post("/api/customers/{cid}/notes")
+@app.post("/api/customers/{cid:int}/notes")
 async def c_note(cid: int, request: Request, user=Depends(current_user)):
+    c = db.one(f"SELECT {reports.sale_expr()} sale FROM customers c WHERE c.id=?", (cid,))
+    if not c:
+        raise HTTPException(404)
+    if not allowed(user, c["sale"]):                # như mở hồ sơ (c_detail): chỉ ghi chú cho khách trong phạm vi sale của mình
+        raise HTTPException(403)
     body = await request.json()
     with db.cursor() as con:
         con.execute("INSERT INTO notes(customer_id,created,author,content) VALUES(?,?,?,?)",
@@ -1188,7 +1195,7 @@ def startup():
 @app.middleware("http")
 async def page_guard(request: Request, call_next):
     """Chặn API của những trang mà nhóm quyền của người dùng không được xem."""
-    need = pages_for(request.url.path)
+    need = pages_for(request.scope["path"])     # đúng đường bộ định tuyến khớp (url.path dựng lại từ Host nên lệch được khi gọi thẳng cổng 8000)
     if need:
         try:
             user = current_user(request)

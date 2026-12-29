@@ -909,9 +909,15 @@ def customer_detail(cid):
     return {"customer": c, "invoices": invs, "items": items, "monthly": monthly[::-1], "notes": notes}
 
 
-def search_customers(q, sale=None, limit=50):
+def search_customers(q, sale=None, limit=50, full=True):
+    """Tìm khách đang hoạt động theo tên / mã / SĐT trong phạm vi sale. full=False (người chỉ có trang chọn khách — main.c_search):
+    dòng rút gọn mã số, mã, tên, sale; không SĐT, doanh số, công nợ, nhóm; không tìm theo SĐT; xếp theo tên (không lộ thứ hạng doanh số)."""
     sf, sp = _sale_filter(sale)
     like = f"%{q}%"
+    if not full:
+        return db.rows(f"""SELECT c.id, c.code, c.name, {sale_expr()} sale FROM customers c
+            WHERE c.is_active=1 AND (c.name LIKE ? OR c.code LIKE ?) {sf} ORDER BY c.name COLLATE NOCASE, c.code LIMIT ?""",
+                       (like, like) + sp + (limit,))
     return db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, {sale_expr()} sale, c.total_revenue, c.debt, c.groups
         FROM customers c WHERE c.is_active=1 AND (c.name LIKE ? OR c.code LIKE ? OR c.contact_number LIKE ?) {sf} ORDER BY c.total_revenue DESC LIMIT ?""",
                    (like, like, like) + sp + (limit,))

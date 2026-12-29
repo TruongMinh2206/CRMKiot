@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from . import db, reports, config, work                  # work.now() gọi qua module (bài kiểm tra vá work.now)
-from .main_auth import current_user, scope, allowed, col_in, is_mgr, can, team_names, task_names, task_cond, task_key
+from .main_auth import current_user, scope, allowed, col_in, is_mgr, can, team_names, task_names, task_cond, task_key, sees_customers, is_admin
 
 router = APIRouter(prefix="/api")
 
@@ -432,6 +432,15 @@ def kpi_suggest_get(ym: str = None, growth: float = 10, cap: float = 50, user=De
 # ===========================================================================
 # Công việc & nhắc việc
 # ===========================================================================
+def _no_phone(user, rows):
+    """Việc gắn khách / lead: người không có trang về khách (vd chỉ có Công việc, hay quyền "xem việc mọi người") chỉ thấy tên / mã như ô chọn
+    khách rút gọn, không thấy SĐT."""
+    if not sees_customers(user):
+        for r in rows:
+            r["contact_number"] = r["lead_phone"] = None
+    return rows
+
+
 @router.get("/tasks")
 def tasks_list(status: str = "open", sale: str = None, days: int = 7, user=Depends(current_user)):
     cond, p = task_cond(user, "t.assigned_to", sale)
@@ -444,11 +453,47 @@ def tasks_list(status: str = "open", sale: str = None, days: int = 7, user=Depen
             FROM tasks t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN leads l ON l.id=t.lead_id
             WHERE t.status<>'open' {cond} ORDER BY t.done_at DESC LIMIT 300""", p)
     today = date.today().isoformat()
+    _no_phone(user, rows)
     for r in rows:
         r["overdue"] = r["status"] == "open" and r["due_date"] and r["due_date"] < today
         r["today"] = r["due_date"] == today
         r["type_label"] = TASK_TYPES.get(r["type"], r["type"])
     return rows
+
+
+def _can_pick(user):
+    """Được chọn khách KiotViet cho việc: có trang về khách, hoặc trang Công việc (ô chọn khách ở ＋ Thêm việc, chỉ thấy mã / tên / sale)."""
+    return sees_customers(user) or "tasks" in (user.get("pages") or [])
+
+
+def _task_target(user, customer_ids=(), lead_ids=()):
+    """Việc gắn khách KiotViet / khách tiềm năng: người tạo phải được chọn khách (_can_pick) và khách trong phạm vi sale của mình (như mở
+    hồ sơ); gắn lead cần trang Khách tiềm năng và lead trong phạm vi sale (như danh sách lead). Trước đây gắn được mã số bất kỳ rồi đọc tên /
+    SĐT ở danh sách việc."""
+    try:
+        ids = sorted({int(x) for x in customer_ids if x})
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Mã khách không hợp lệ")
+    if ids:
+        if not _can_pick(user):
+            raise HTTPException(403, "Tài khoản chưa được cấp quyền gắn khách vào việc")
+        got = {r["id"]: r["sale"] for r in db.rows(f"SELECT c.id, {reports.sale_expr()} sale FROM customers c WHERE c.id IN ({','.join('?' * len(ids))})", tuple(ids))}
+        if len(got) < len(ids):
+            raise HTTPException(404, "Không có khách này")
+        if not all(allowed(user, v) for v in got.values()):
+            raise HTTPException(403, "Khách ngoài phạm vi của bạn")
+    try:
+        lids = sorted({int(x) for x in lead_ids if x})
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Mã khách tiềm năng không hợp lệ")
+    if lids:
+        if not (is_admin(user) or "leads" in (user.get("pages") or [])):
+            raise HTTPException(403, "Tài khoản chưa được cấp quyền gắn khách tiềm năng vào việc")
+        got = {r["id"]: r["sale"] for r in db.rows(f"SELECT id, COALESCE(sale,'') sale FROM leads WHERE id IN ({','.join('?' * len(lids))})", tuple(lids))}
+        if len(got) < len(lids):
+            raise HTTPException(404, "Không có khách tiềm năng này")
+        if not all(allowed(user, v) for v in got.values()):
+            raise HTTPException(403, "Khách tiềm năng ngoài phạm vi của bạn")
 
 
 @router.post("/tasks")
@@ -474,6 +519,7 @@ async def tasks_save(request: Request, user=Depends(current_user)):
                             (b.get("title"), b.get("type", "call"), b.get("due_date"), b.get("assigned_to"), int(b.get("priority") or 0), b["id"]))
             return {"ok": True, "id": b["id"]}
         assigned = b.get("assigned_to") or task_key(user)
+        _task_target(user, [b.get("customer_id")], [b.get("lead_id")])
         # kế toán / quản lý dữ liệu nhắc việc cho sale (nhắc công nợ ở trang Công nợ, hoặc "Nhắc việc" ở trang Công việc)
         mgr_ok = _is_mgr(user)
         if names is not None and assigned not in names and not mgr_ok:
@@ -498,6 +544,7 @@ async def tasks_bulk(request: Request, user=Depends(current_user)):
     b = await request.json()
     n = 0
     names = task_names(user)
+    _task_target(user, [t.get("customer_id") for t in b.get("items", [])])
     with db.cursor() as con:
         for t in b.get("items", []):
             who = t.get("assigned_to") or task_key(user)
@@ -556,6 +603,7 @@ def inbox(user):
     rows = db.rows(f"""SELECT t.*, c.name customer_name, c.contact_number, c.code customer_code, l.name lead_name, l.phone lead_phone
         FROM tasks t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN leads l ON l.id=t.lead_id
         WHERE t.status='open' AND t.assigned_to IN ({','.join('?' * len(mine))}) ORDER BY t.due_date, t.priority DESC, t.id""", tuple(mine))
+    _no_phone(user, rows)
     for r in rows:
         r["overdue"] = bool(r["due_date"] and r["due_date"] < t)
         r["today"] = r["due_date"] == t
@@ -581,7 +629,7 @@ def inbox(user):
         for b in reports.birthdays(BD_AHEAD, sale):
             key = f"bd:{b['id']}:{b['next_birthday']}"
             if not {key, f"bd:{b['id']}:{today.year}", f"bd:{b['id']}:{b['next_birthday'][:4]}"} & wished:
-                bds.append({"id": b["id"], "code": b["code"], "name": b["name"], "phone": b["contact_number"], "days": b["days_until"],
+                bds.append({"id": b["id"], "code": b["code"], "name": b["name"], "phone": b["contact_number"] if sees_customers(user) else None, "days": b["days_until"],
                             "age": b["age"], "key": key, "last": b["last_purchase"]})
         names = {_fold(sale), _fold(user.get("display_name"))} - {""}
         soon = (today + timedelta(days=POS_SOON)).isoformat()
@@ -622,6 +670,8 @@ async def tasks_auto_done(request: Request, user=Depends(current_user)):
     if not re.fullmatch(r"bd:\d+:\d{4}-\d{2}-\d{2}", key):
         raise HTTPException(400, "Khoá việc không hợp lệ")
     cid = int(key.split(":")[1])
+    if not _can_pick(user):                 # như tạo việc gắn khách: trước Marketing / HCNS (phạm vi tất cả) gắn được mọi khách rồi đọc SĐT
+        raise HTTPException(403, "Tài khoản chưa được cấp quyền gắn khách vào việc")
     c = db.one(f"SELECT {reports.sale_expr()} sale FROM customers c WHERE c.id=?", (cid,))
     if not c or not allowed(user, c["sale"]):
         raise HTTPException(403, "Không phải khách của bạn")
@@ -636,7 +686,11 @@ async def tasks_auto_done(request: Request, user=Depends(current_user)):
 @router.get("/tasks/suggest")
 def tasks_suggest(sale: str = None, user=Depends(current_user)):
     """Gợi ý việc tự động: sinh nhật, ngừng mua, đến kỳ mua lại — chỉ cho những người mà tài khoản này được xem việc."""
+    if not sees_customers(user):            # gợi ý có SĐT, sale, doanh số, công nợ: chỉ người có trang về khách (vd quyền "xem việc mọi người" thôi thì không)
+        return []
     names = task_names(user)
+    if names is None:                       # quyền "xem việc mọi người": gợi ý vẫn chỉ khách trong phạm vi xem (phạm vi Tất cả: mọi khách)
+        names = team_names(user)
     s = (sale or None) if names is None else (names[0] if len(names) == 1 else names)
     sf, sp = reports._sale_filter(s)
     today = date.today()
@@ -789,6 +843,8 @@ def lead_detail(lid: int, user=Depends(current_user)):
     l = db.one("SELECT * FROM leads WHERE id=?", (lid,))
     if not l:
         raise HTTPException(404)
+    if not allowed(user, l.get("sale") or ""):      # như danh sách lead (lọc theo sale của lead): trước mở được lead của sale khác theo mã số
+        raise HTTPException(403)
     match = None
     if l.get("phone"):
         digits = "".join(ch for ch in l["phone"] if ch.isdigit())[-9:]
@@ -910,6 +966,8 @@ async def catmap_save(request: Request, user=Depends(current_user)):
 
 @router.get("/boss")
 def boss_list(user=Depends(current_user)):
+    if not _is_mgr(user):                   # như POST /boss; danh sách có SĐT + doanh số 12 tháng của mọi khách sếp
+        raise HTTPException(403)
     rows = db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, COALESCE(c.boss_no_kpi,0) boss_no_kpi,
         COALESCE((SELECT SUM(i.total) FROM invoices i WHERE i.customer_id=c.id AND i.status=1
                   AND i.purchase_date >= date('now','-365 days')),0) rev

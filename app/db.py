@@ -577,6 +577,11 @@ CREATE TABLE IF NOT EXISTS product_stock (
 -- Tồn KiotViet cuối ngày (tổng mọi kho, chỉ mã tồn khác 0): ghi lại ở mỗi lượt đồng bộ hàng hoá trong ngày, lượt cuối ngày là tồn cuối ngày.
 -- Dùng cho Đối chiếu VAT (app/vat.py) khi so tồn MISA cuối kỳ với tồn KiotViet cùng ngày — KiotViet không cho đọc tồn của ngày đã qua.
 CREATE TABLE IF NOT EXISTS kv_stock_daily (d TEXT, product_id INTEGER, code TEXT, on_hand REAL, PRIMARY KEY (d, product_id));
+-- Phiếu nhập hàng (kind nhap, status 3 = đã nhập) / trả hàng nhập (tra_nhap, status 1 = đã trả) KiotViet, từng dòng hàng: Đối chiếu VAT tính ngược
+-- tồn của ngày đã qua (vat.sync_moves lấy lại được từ KiotViet nên không sao lưu)
+CREATE TABLE IF NOT EXISTS kv_moves (kind TEXT, doc_id INTEGER, line INTEGER, doc_code TEXT, at TEXT, status INTEGER, branch_id INTEGER,
+  product_id INTEGER, code TEXT, qty REAL, PRIMARY KEY (kind, doc_id, line));
+CREATE INDEX IF NOT EXISTS idx_kv_moves_at ON kv_moves(at);
 -- Đối chiếu VAT (app/vat.py): file "Tổng hợp tồn kho" MISA / "Xuất nhập tồn" KiotViet kế toán tải lên theo kỳ (src misa | kiot),
 -- các dòng của file, và ghép tay mã MISA → mã KiotViet (quy đổi 1 đơn vị KiotViet = factor đơn vị MISA; skip = không phải hàng bán)
 CREATE TABLE IF NOT EXISTS vat_files (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, d1 TEXT, d2 TEXT, name TEXT, n INTEGER,
@@ -740,11 +745,18 @@ CREATE TABLE IF NOT EXISTS zl_group_days (d TEXT, account_id TEXT, group_id TEXT
 -- tab Tin nhắn; theo ⚙ quyết định nhóm khách theo dõi trả lời, nhóm cộng đồng (to-do) và hội thoại nội bộ không tính (zl_turns.skip_label)
 CREATE TABLE IF NOT EXISTS zl_labels (account_id TEXT, label_id TEXT, name TEXT DEFAULT '', color TEXT DEFAULT '', emoji TEXT DEFAULT '',
   threads TEXT DEFAULT '[]', groups TEXT DEFAULT '[]', n INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, at TEXT, PRIMARY KEY(account_id, label_id));
--- zl_group_pick: nhóm Zalo quản lý chọn cho từng nick = nhóm khách TÍNH CHO SALE của nick đó (Zalo sale › Nick Zalo › Chọn nhóm; nhập tay,
--- dùng chung cho mọi người xem). Nick có chọn thì CHỈ các nhóm này là nhóm khách theo dõi trả lời (đọc đủ tin thành viên) và chỉ các nhóm này
--- hiện ở tab Tin nhắn; nick chưa chọn nhóm nào thì theo thẻ nhóm khách, trừ nhóm đã chọn cho nick khác. group_id = groupId máy Zalo
--- (= externalThreadId của hội thoại nhóm)
+-- zl_group_pick: NGOẠI LỆ quản lý sửa tay cho từng nick ở Zalo sale › Nick Zalo › Chọn nhóm (nhập tay, dùng chung cho mọi người xem) — phần
+-- TRẢ LỜI KHÁCH: mode include = nhóm tính trả lời cho sale của nick này (nick khác chỉ tính tự động thì thôi tính nhóm đó), exclude = không tính
+-- cho nick này. Không có dòng = tự động: nhóm của ai theo tên nhóm («… – <tên viết tắt> LyByn»), không theo quy ước thì theo thẻ nhóm khách.
+-- Dòng của bản trước (chưa có cột mode) = include. group_id = groupId máy Zalo (= externalThreadId của hội thoại nhóm)
 CREATE TABLE IF NOT EXISTS zl_group_pick (account_id TEXT, group_id TEXT, name TEXT DEFAULT '', picked_by TEXT DEFAULT '', picked_at TEXT DEFAULT '',
+  PRIMARY KEY(account_id, group_id));
+-- zl_owner_alias: tên viết tắt của sale trong tên nhóm khách (đã làm gọn: chữ thường bỏ dấu) → tên sale CRM, quản lý ghép một lần ở Chọn nhóm
+-- khi CRM chưa nhận ra (sale '' = không phải tên sale: nhóm đó theo thẻ). Nhập tay — có sao lưu
+CREATE TABLE IF NOT EXISTS zl_owner_alias (short TEXT PRIMARY KEY, name TEXT DEFAULT '', sale TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '');
+-- zl_groups: danh sách nhóm của từng nick (GET /groups của máy Zalo: tên, số thành viên) — bộ nhớ đệm đọc lại được (không sao lưu): nhóm của ai
+-- theo tên nhóm (trả lời khách), nhóm tư liệu (to-do Nhóm tư liệu ảnh), Chọn nhóm khi máy Zalo không trả lời
+CREATE TABLE IF NOT EXISTS zl_groups (account_id TEXT, group_id TEXT, name TEXT DEFAULT '', members INTEGER DEFAULT 0, at TEXT,
   PRIMARY KEY(account_id, group_id));
 """
 
@@ -798,6 +810,8 @@ def init():
             con.execute("DELETE FROM meta WHERE key='trade_mark_filled'")
         if "images" not in pcols:
             con.execute("ALTER TABLE products ADD COLUMN images TEXT")         # link ảnh sản phẩm KiotViet (JSON) – trang Đăng bài
+        if "kind" not in pcols:
+            con.execute("ALTER TABLE products ADD COLUMN kind INTEGER")        # loại KiotViet: 2 hàng hoá, 3 dịch vụ (không có tồn) – Đối chiếu VAT
         ccols = [r[1] for r in con.execute("PRAGMA table_info(customers)")]
         if "is_boss" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN is_boss INTEGER DEFAULT 0")
@@ -849,6 +863,13 @@ def init():
                         ("zl_msgs", ("sender_uid TEXT DEFAULT ''",)),
                         # groups: id nhóm trong threads của thẻ (máy Zalo từ 3.3.4-lb.5) — chỉ id nhóm khách vào fullGroupIds, không UID khách 1-1
                         ("zl_labels", ("groups TEXT DEFAULT '[]'",)),
+                        # mode: include (tính trả lời cho nick này — mọi dòng của bản trước) | exclude (không tính cho nick này)
+                        ("zl_group_pick", ("mode TEXT DEFAULT 'include'",)),
+                        # groups_at: lần CRM đọc danh sách nhóm của nick (bộ nhớ đệm zl_groups)
+                        ("zl_accounts", ("groups_at TEXT DEFAULT ''",)),
+                        # photos: số bài sale đăng vào nhóm tư liệu (tên nhóm có chữ TƯ LIỆU) trong ngày; photo_ok: nick ở trong nhóm tư liệu nào đó
+                        # (không thì to-do Nhóm tư liệu ảnh sale báo tay)
+                        ("zl_daily", ("photos INTEGER DEFAULT 0", "photo_ok INTEGER DEFAULT 0")),
                         # nơi đăng "Nhóm Zalo" của bài: nick, các nhóm [{id, name}], trạng thái ('' không có | wait chờ giờ | sending | done |
                         # part một số nhóm lỗi | failed | blocked bản thử / quản trị tắt), kết quả từng nhóm, lúc gửi, lỗi — app/zalo.py
                         # zl_ref: mã chống đăng trùng gửi kèm lệnh (externalRef) — giữ lại khi không rõ máy Zalo đã đăng chưa (hết giờ chờ) để gửi lại

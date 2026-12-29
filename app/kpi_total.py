@@ -492,12 +492,12 @@ def _money(v):
 
 def _zl_cfg():
     """Cách tính Trả lời KH theo Zalo lúc chốt (ngưỡng phút, giờ làm, nghỉ trưa, tháng bắt đầu, thẻ Zalo: nội bộ không tính, nhóm khách theo dõi
-    trả lời — None = thẻ có chữ KHÁCH, nhóm cộng đồng — None = thẻ có chữ CỘNG ĐỒNG; group_pick = số nhóm quản lý đã chọn của từng nick ở Nick
-    Zalo › Chọn nhóm — nick có chọn thì chỉ các nhóm đó là nhóm khách) — ghi vào bản chốt để đối chiếu."""
+    trả lời — None = thẻ có chữ KHÁCH, nhóm cộng đồng — None = thẻ có chữ CỘNG ĐỒNG; owner_by_name = nhận nhóm khách của ai theo tên nhóm;
+    group_pick = số nhóm quản lý sửa tay (thêm / bỏ tính trả lời) của từng nick ở Nick Zalo › Chọn nhóm) — ghi vào bản chốt để đối chiếu."""
     from . import zalo
     c = zalo.cfg()
     return {**{k: c[k] for k in ("threshold", "lunch", "hours_src", "hours", "workdays", "skip_types", "kpi_from", "todo_from", "offline_max",
-                                 "skip_labels", "cust_labels", "comm_labels")},
+                                 "skip_labels", "cust_labels", "comm_labels", "owner_by_name")},
             "group_pick": {a: len(v) for a, v in sorted(zalo._picks().items())}}
 
 

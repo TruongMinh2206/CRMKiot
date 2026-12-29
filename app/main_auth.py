@@ -22,6 +22,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "task_all": "Xem việc của mọi người (không tích: chỉ thấy việc của mình, trưởng nhóm thấy cả team)",
          "work_assign": "Giao việc nội bộ cho người khác (trong phòng mình; có quyền xem việc mọi người thì giao cho mọi phòng)",
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
+         "kpi_all": "Xem KPI mọi phòng ban: KPI năng suất, KPI chỉ tiêu, tổng quan công việc toàn công ty (chỉ xem, không duyệt / sửa việc phòng khác)",
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
          "rq_manage": "Quản lý đề xuất: xem mọi đề xuất, rút lại hộ, cài nhóm đề xuất (ô nhập, người duyệt)",
@@ -70,7 +71,7 @@ DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tá
     ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow", "training", "newdata"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
-# API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (khách, sale, trạng thái) không chặn.
+# API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (sale, trạng thái) không chặn; API khách xem pages_for.
 API_PAGES = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/overview", "overview"), ("/api/alerts", "overview"), ("/api/dash", "overview"), ("/api/report/sales", "overview sales"), ("/api/report/handover", "sales"),
              ("/api/report/trend", "trend"), ("/api/report/customers", "customers"),
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
@@ -82,6 +83,9 @@ EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "cust
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
                 "campaign_detail": "campaign"}
 CUSTOMER_PAGES = ("overview", "sales", "customers", "debts", "leads", "birthdays", "board", "campaign", "pos", "trend", "journey", "kpi")
+# Trang không về khách nhưng có ô chọn khách (Chiến dịch banner, Giá riêng: thêm khách giá riêng, Công việc: ＋ Thêm việc): được gọi ô tìm khách
+# /api/customers/search, chỉ nhận dòng rút gọn để chọn khách (main.c_search, sees_customers). Khớp CUST_PICK ở giao diện
+CUSTOMER_FIND_PAGES = ("banner", "prices", "tasks")
 PBKDF2_ROUNDS = 120_000
 
 
@@ -288,6 +292,23 @@ def seed_roles():
                 if hit:
                     con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_auto3_v1','1')")
+        # Một lần (28/12/2026): "Nhóm tư liệu ảnh SP đẹp" tự đếm lại — số bài sale đăng vào nhóm Zalo có chữ TƯ LIỆU trong tên (không cần ghép
+        # nhóm; nick không ở nhóm tư liệu nào thì sale báo tay). Chỉ bật cho việc grp_photo chưa có ⚡; việc quản lý đã đặt riêng giữ nguyên
+        if not con.execute("SELECT 1 FROM meta WHERE key='todo_auto4_v1'").fetchone():
+            r = con.execute("SELECT value FROM meta WHERE key='todo_items'").fetchone()
+            try:
+                its = json.loads(r["value"]) if r and r["value"] else None
+            except ValueError:
+                its = None
+            if isinstance(its, list):
+                hit = False
+                for i in its:
+                    if isinstance(i, dict) and i.get("k") == "grp_photo" and not i.get("auto"):
+                        i["auto"], i["zsrc"] = "zalo", "photo"
+                        hit = True
+                if hit:
+                    con.execute("UPDATE meta SET value=? WHERE key='todo_items'", (json.dumps(its, ensure_ascii=False),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('todo_auto4_v1','1')")
         # Một lần: sale Mai vào team Linh Bé (trưởng nhóm Linh Bé xem được khách và doanh số của Mai)
         if not con.execute("SELECT 1 FROM meta WHERE key='team_mai_v1'").fetchone():
             con.execute("INSERT OR REPLACE INTO teams(sale,team) VALUES('Mai','Linh Bé')")
@@ -303,6 +324,15 @@ def seed_roles():
                 if r["code"] in ("bgd", "accountant") and "data_assign" not in pm:
                     con.execute("UPDATE roles SET perms=? WHERE code=?", (json.dumps(pm + ["data_assign"]), r["code"]))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('newdata_page_v1','1')")
+        # Một lần (28/12/2026): Trưởng phòng HCNS xem KPI mọi phòng ban ở trang Giao việc & KPI (chỉ xem — duyệt / sửa việc vẫn chỉ phòng mình).
+        # Đặt sau work_roles_v1 (tạo nhóm hcns_lead). Quản trị bỏ quyền ở Phân quyền thì không tự thêm lại (dấu kpi_all_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='kpi_all_v1'").fetchone():
+            r = con.execute("SELECT perms FROM roles WHERE code='hcns_lead'").fetchone()
+            if r:
+                cur = json.loads(r["perms"] or "[]")
+                if "kpi_all" not in cur:
+                    con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps(cur + ["kpi_all"]),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('kpi_all_v1','1')")
 
 
 def roles_list():
@@ -415,8 +445,10 @@ def pages_for(path):
         return None                     # việc cá nhân: ai cũng có; mỗi người chỉ thấy việc của mình (xem task_names, request.can_see)
     if path == "/api/wf/lessons" or path.startswith("/api/wf/lessons/") and not path.startswith("/api/wf/lessons/tickets/"):
         return None                     # Bài Học: ai cũng gửi được và xem được bài của mình, không cần ô Quy trình; quyền xem / xét / tạo đợt kiểm ở lessons*.py
-    if re.fullmatch(r"/api/customers/\d+(/.*)?", path):     # hồ sơ khách (có doanh số, công nợ): chỉ người có trang về khách / bán hàng
-        return set(CUSTOMER_PAGES)
+    if path == "/api/customers/search":     # ô tìm khách: trang về khách (đủ cột) hoặc trang có ô chọn khách (dòng rút gọn, main.c_search)
+        return set(CUSTOMER_PAGES) | set(CUSTOMER_FIND_PAGES)
+    if path.startswith("/api/customers/"):     # hồ sơ khách (có doanh số, công nợ) và mọi đường con: chỉ người có trang về khách / bán hàng
+        return set(CUSTOMER_PAGES)              # chặn cả tiền tố — trước chỉ chặn /\d+ nên 1001.0, +1001, 1_001 (FastAPI vẫn đọc ra số) lọt qua
     for prefix, pages in API_PAGES:
         if path == prefix or path.startswith(prefix + "/"):
             return set(pages.split())
@@ -440,6 +472,12 @@ def can(user, perm):
 def is_mgr(user):
     """Quyền quản lý dữ liệu (trước đây: quản trị + kế toán)."""
     return can(user, "manage")
+
+
+def sees_customers(user):
+    """Có trang về khách / bán hàng (CUSTOMER_PAGES): mở được hồ sơ khách, ô tìm khách trả đủ cột (SĐT, doanh số, công nợ, nhóm).
+    Người chỉ có trang chọn khách (CUSTOMER_FIND_PAGES, vd Marketing có Chiến dịch banner) nhận dòng rút gọn."""
+    return is_admin(user) or bool(set(user.get("pages") or []) & set(CUSTOMER_PAGES))
 
 
 def cash_scope(user):
