@@ -1175,6 +1175,35 @@ tr.bnpick td{background:color-mix(in srgb,var(--brand) 9%,var(--surface))}.bnhin
 .hodev th{white-space:normal;vertical-align:bottom;min-width:64px}.hodev td.hoh{white-space:normal;min-width:150px}.hodev .tag{white-space:nowrap;display:inline-block;margin:1px 0}
 .hoevi{padding:6px 8px;margin:0 -8px;border-radius:var(--r-sm)}.hoevi:hover{background:var(--hover,rgba(127,127,127,.08))}
 @media(max-width:760px){.hoev{grid-template-columns:1fr}}
+/* Chia khách: biểu đồ tròn theo phạm vi (Toàn công ty → team → từng người), danh sách lọc theo lát, bảng số thu gọn — tô phẳng, không sọc */
+.hoscp{margin:0 0 8px}.hoscp .chip{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:14px}.hoscp .chip small{font-size:12px;opacity:.72;font-weight:500}
+.hoscp2{padding-left:10px;border-left:2px solid var(--border);margin-bottom:12px}
+.hohead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin:10px 0 10px}.hohead h2{margin:0;font-size:19px}
+.hostat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.hostat>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:10px 14px;min-width:0}
+.hostat .l{font-size:13.5px;color:var(--muted)}.hostat .v{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:1px 0}
+.hostat .v>b{font:800 22px/1.25 "Plus Jakarta Sans",sans-serif;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.hostat .delta{font-size:12.5px;white-space:nowrap}
+.hogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.hogrid>.card{margin:0}
+.hocard{display:flex;flex-direction:column;min-width:0}.hocard h3{margin:0 0 2px}.hocard .hosb{margin:0 0 4px}
+.hopie{position:relative;height:230px}
+.hoctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;line-height:1.2}
+.hoctr b{font:800 22px/1.2 "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums;color:var(--text)}.hoctr small{font-size:12px;color:var(--muted);max-width:110px}
+.hocard .mxli b{margin-left:auto}.hocard .mxli .hopc{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+.mxli.on{background:var(--surface-2);box-shadow:inset 0 0 0 1.5px var(--text-2)}.mxli.on .mxn{color:var(--text);font-weight:600}.mxli:disabled{cursor:default;opacity:.5}.mxli:disabled:hover{background:none}
+.howhy{margin:0;padding-left:18px;display:grid;gap:3px}
+#hoList{margin-top:14px}.holh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.holh h3{margin:0;flex:1;min-width:200px}.holsub{margin:2px 0 6px}
+#hoList .hoev{margin-top:8px}.hoev.one{grid-template-columns:minmax(0,1fr)}
+.horank{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:1px}
+.horow{appearance:none;background:none;border:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(90px,2fr) 88px 44px;gap:12px;align-items:center;padding:7px 8px;border-radius:8px}
+.horow:hover{background:var(--surface-2)}.horow:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.hon{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hobar{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;background:var(--surface-2)}.hobar i{display:block;height:100%;flex:0 1 auto;min-width:2px}
+.hov{text-align:right;font-variant-numeric:tabular-nums}.hopc{text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.hodet{margin-top:16px}.hodsec+.hodsec{margin-top:18px}.hodsec h3{margin:4px 0 8px}.hodsec h3 .x{font-weight:400;font-size:13.5px;color:var(--muted);margin-left:6px}
+@media(max-width:1100px){.hostat{grid-template-columns:repeat(2,minmax(0,1fr))}.hostat>div:last-child:nth-child(odd){grid-column:1/-1}}
+@media(max-width:760px){.hoscp{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:1px 0}.hoscp::-webkit-scrollbar{display:none}.hoscp .chip{flex:none;white-space:nowrap}
+  .hogrid{grid-template-columns:minmax(0,1fr)}.hostat{gap:8px}.hostat>div{padding:8px 12px}.hostat .v>b{font-size:19px}
+  .horow{grid-template-columns:minmax(0,1fr) auto 40px;grid-template-areas:"n v p" "b b b";gap:4px 10px}.horow .hon{grid-area:n}.horow .hobar{grid-area:b}.horow .hov{grid-area:v}.horow .hopc{grid-area:p}}
 .tfbar label{display:flex;gap:5px;align-items:center}
 .tfco td,.tfco th{padding:6px 8px;font-size:13.5px;white-space:nowrap}
 .ddt .ddcust td{font-size:14px}
@@ -2029,24 +2058,133 @@ async function sales(){
 }
 
 // ---- Chia khách: khách của từng sale nằm ở đâu; khách được chia trong kỳ — sale bán có bằng người cũ không ----
-const HO_ST={up:['Tăng','good','--s3'],keep:['Giữ mức','info','--s1'],down:['Giảm','warn','--s4'],shared:['Người khác vẫn bán chính','warn','--s5'],stop:['Ngừng mua','bad','--s8'],new:['Mới nhận (dưới 30 ngày)','','--border']};
-const HO_G=[['own','Tự phát triển','--s3'],['handed','Được chia','--s7'],['other','Người khác bán','--s4'],['never','Chưa mua lần nào','--border']];
+// Mỗi tab mở đầu bằng biểu đồ tròn của phạm vi đang chọn (Toàn công ty → team → từng người, chọn bằng nút ở trên, thứ tự team như Cài đặt); bấm lát
+// hoặc dòng chú thích = lọc danh sách ngay dưới (bấm lại = bỏ lọc). Bảng số đầy đủ như trước nằm trong "Xem bảng số chi tiết", thu gọn sẵn (nhớ mở / đóng).
+// Màu tô phẳng, đã kiểm validate_palette.js (skill dataviz) trên nền thẻ #ffffff / #111a2b cho các lát đứng cạnh nhau: 4 nhóm khách --s3 / --s1 / --s4
+// ("được chia" không dùng --s7: cạnh --s3 chỉ cách ΔE 13); kết quả khách được chia --s3 / --s1 / --s4 / --s7 / --s8 ("người khác vẫn bán chính" không
+// dùng hồng --s5: cạnh đỏ --s8 chỉ cách ΔE 8 ở nền tối). Xám --muted = chưa có gì (chưa mua, mới nhận), không phải một màu nhóm.
+const HO_ST={up:['Tăng','good','--s3'],keep:['Giữ mức','info','--s1'],down:['Giảm','warn','--s4'],shared:['Người khác vẫn bán chính','warn','--s7'],stop:['Ngừng mua','bad','--s8'],new:['Mới nhận (dưới 30 ngày)','','--muted']};
+const HO_G=[['own','Tự phát triển','--s3'],['handed','Được chia','--s1'],['other','Người khác bán','--s4'],['never','Chưa mua lần nào','--muted']];
+const HO_B=[['buy_own','Tự phát triển','--s3'],['buy_handed','Được chia','--s1'],['buy_other','Người khác bán','--s4'],['buy_never','Chỉ nhận đơn 0 đồng (quà tặng)','--muted',1]];   // [3] = 1: ẩn dòng chú thích khi bằng 0
+const HO_RV=[['rev_s','Sale tự bán','--s3'],['rev_o','Người khác bán','--s4']];
+const HO_AF=[['af_s','Sale tự bán','--s3'],['af_o','Người khác vẫn bán','--s4']];
 function hoWho(n){return n==='(Chưa gán)'?'Người bán cũ (tên đã bỏ)':n==='(Không rõ)'?'Không rõ người bán':n}
 function hoPc(v){return v==null?'<span class="muted">–</span>':`<span style="color:${v>=0.1?'var(--good)':v<=-0.1?'var(--bad)':'inherit'}">${v>0?'+':''}${String(Math.round(v*1000)/10).replace('.',',')}%</span>`}
 const HO_EV={grow:['Phát triển','good','--good'],stable:['Ổn định','info','--s1'],warn:['Cần chú ý','bad','--bad']};
-const HO_SUM=['total','own','handed','other','never','buyers','buyers_p','rev_s','rev_s_p','rev_o','rev_o_p','rev_x','own_new','own_new_p','n','eval','before_m','after_m','up','keep','down','stop','new','shared','pending','own_active'];
+const HO_EVD=Object.entries(HO_EV).map(([k,x])=>[k,x[0],x[2]]),HO_STD=Object.entries(HO_ST).map(([k,x])=>[k,x[0],x[2]]);
+const HO_PK={dev:[...Object.keys(HO_EV),...HO_B.map(x=>x[0])],where:[...HO_G,...HO_RV].map(x=>x[0]),handed:[...Object.keys(HO_ST),...HO_AF.map(x=>x[0]),'pending']};
+const HO_SUM=['total','own','handed','other','never','buyers','buyers_p','rev_s','rev_s_p','rev_o','rev_o_p','rev_x','own_new','own_new_p','n','eval','before_m','after_m','up','keep','down','stop','new','shared','pending','own_active','buy_own','buy_handed','buy_other','buy_never'];
 function hoDl(a,b,pt){if(pt){if(a==null||b==null)return '<span class="delta flat">–</span>';const v=Math.round((a-b)*1000)/10;return `<span class="delta ${v===0?'flat':v>0?'up':'down'}">${v>0?'+':''}${String(v).replace('.',',')} điểm</span>`}
   if(!b)return a?'<span class="delta up">mới có</span>':'<span class="delta flat">–</span>';const v=(a-b)/Math.abs(b)*100;return `<span class="delta ${Math.abs(v)<0.05?'flat':v>0?'up':'down'}">${v>0?'+':''}${v.toFixed(1).replace('.',',')}%</span>`}
 function hoIsSale(r){return !!(r.is_sale||r.team)}
+const hoKey=r=>r.team?'t:'+r.team:r.is_sale?'none':'other';
+const hoP=v=>v>0&&v<1?'<1%':Math.round(v)+'%';
+const hoPk=H=>{const p=(H.pick||{})[H.tab]||'';return (HO_PK[H.tab]||[]).includes(p)?p:''};
+// Cộng các dòng (team / phạm vi đang xem) như dòng tổng của máy chủ; ev = số sale Phát triển / Ổn định / Cần chú ý
+function hoSum(L){const S={ev:{grow:0,stable:0,warn:0}},sh=(a,b)=>a+b>0.5?a/(a+b):null;
+  HO_SUM.forEach(f=>S[f]=L.reduce((x,r)=>x+(r[f]||0),0));S.share=sh(S.rev_s,S.rev_o);S.share_p=sh(S.rev_s_p,S.rev_o_p);
+  L.filter(hoIsSale).forEach(r=>{if(S.ev[r.status]!=null)S.ev[r.status]++});return S}
 // nhóm theo team (thứ tự như Cài đặt) → Chưa xếp team → tài khoản không phải sale (người đã nghỉ, quản lý… còn đứng tên khách)
-function hoGroups(d){const G={};d.rows.forEach(r=>{const k=r.team?'t:'+r.team:r.is_sale?'none':'other';(G[k]=G[k]||[]).push(r)});
+function hoGroups(d){const G={};d.rows.forEach(r=>{const k=hoKey(r);(G[k]=G[k]||[]).push(r)});
   const ks=[...new Set([...(d.team_order||[]).map(t=>'t:'+t),...Object.keys(G).filter(k=>k.startsWith('t:')).sort(),'none','other'])];
-  const sh=(a,b)=>a+b>0.5?a/(a+b):null;
-  return ks.filter(k=>G[k]).map(k=>{const L=G[k].sort((a,b)=>(b.lead-a.lead)||(b.rev_s-a.rev_s)||(b.total-a.total)),S={ev:{grow:0,stable:0,warn:0}};
-    HO_SUM.forEach(f=>S[f]=L.reduce((x,r)=>x+(r[f]||0),0));S.share=sh(S.rev_s,S.rev_o);S.share_p=sh(S.rev_s_p,S.rev_o_p);L.filter(hoIsSale).forEach(r=>S.ev[r.status]++);
-    const t=k.slice(2);return {key:k,other:k==='other',rows:L,sum:S,name:k==='none'?'Chưa xếp team':k==='other'?'Tài khoản khác (không phải sale)':(t.toLowerCase().startsWith('team')?'':'Team ')+t}})}
+  return ks.filter(k=>G[k]).map(k=>{const L=G[k].sort((a,b)=>(b.lead-a.lead)||(b.rev_s-a.rev_s)||(b.total-a.total)),t=k.slice(2);
+    return {key:k,other:k==='other',rows:L,sum:hoSum(L),name:k==='none'?'Chưa xếp team':k==='other'?'Tài khoản khác (không phải sale)':(t.toLowerCase().startsWith('team')?'':'Team ')+t}})}
+// Phạm vi đang xem: H.team = khoá nhóm của hoGroups, H.sale = tên sale (không còn trong số liệu thì về cả nhóm / cả công ty). Chỉ có một nhóm thì vào
+// thẳng nhóm đó, nhóm chỉ một người thì vào thẳng người đó (sale chỉ xem khách của mình: luôn là chính mình)
+function hoScope(d,H){const GR=hoGroups(d),G=GR.find(g=>g.key===H.team)||(GR.length===1?GR[0]:null);
+  const r=G?G.rows.find(x=>x.sale===H.sale)||(G.rows.length===1?G.rows[0]:null):null,rows=r?[r]:G?G.rows:d.rows;
+  return {GR,G,r,rows,S:hoSum(rows),lvl:r?'sale':G?'team':'all',name:r?r.sale:G?G.name:'Toàn công ty'}}
+// Đổi phạm vi: chỉ vẽ lại phần thân trang Chia khách từ số đã có (không gọi lại máy chủ)
+function hoGo(t,s){const H=state.ho;if(!H)return;H.team=t||'';H.sale=s||'';H.more=0;hoRender()}
+function hoChips(sc){const {GR,G,r}=sc,b=(on,t,s,l)=>`<button type="button" class="chip${on?' on':''}" data-t="${esc(t)}" data-s="${esc(s)}" aria-pressed="${on}" onclick="hoGo(this.dataset.t,this.dataset.s)">${l}</button>`;
+  return (GR.length>1?`<div class="chips hoscp" role="group" aria-label="Xem theo team">${b(!G,'','','Toàn công ty')}${GR.map(g=>b(G===g,g.key,'',`${esc(g.name)} <small>${g.rows.length}</small>`)).join('')}</div>`:'')
+    +(G&&G.rows.length>1?`<div class="chips hoscp hoscp2" role="group" aria-label="Xem từng người trong ${esc(G.name)}">${b(!r,G.key,'',`Cả nhóm <small>${G.rows.length}</small>`)}${G.rows.map(x=>b(r===x,G.key,x.sale,esc(x.sale)+(x.lead?' <small>leader</small>':''))).join('')}</div>`:'')}
+// Ô số chính, có ▲▼ so kỳ trước: [nhãn, số, ▲▼, dòng phụ]
+const hoStats=L=>`<div class="hostat">${L.map(([l,v,dl,sub])=>`<div><div class="l">${l}</div><div class="v"><b>${v}</b>${dl||''}</div>${sub?`<div class="small muted">${sub}</div>`:''}</div>`).join('')}</div>`;
+// Thẻ biểu đồ tròn: tổng ở giữa, chú thích số · % (bấm = lọc danh sách dưới); lát 0 không vẽ, dòng chú thích 0 mờ đi (hoặc ẩn nếu đánh dấu)
+function hoDonut(id,title,defs,S,o){const p=o.pick,fv=o.fv||fmt,L=defs.map(([k,l,c,h])=>({k,l,c,h,v:Math.max(0,S[k]||0)})),tot=L.reduce((a,x)=>a+x.v,0);
+  const li=L.filter(x=>x.v||!x.h).map(x=>`<li><button type="button" class="mxli${p===x.k?' on':''}" data-hk="${x.k}" aria-pressed="${p===x.k}" onclick="hoPick(this.dataset.hk,1)"${x.v?'':' disabled'}><i class="mxdot" style="background:var(${x.c})"></i><span class="mxn w">${esc(x.l)}</span><b>${fv(x.v)}</b><span class="muted hopc">${tot?hoP(x.v/tot*100):'–'}</span></button></li>`).join('');
+  return `<section class="card hocard"><h3>${title}</h3>${o.sub?`<p class="small muted hosb">${o.sub}</p>`:''}
+    ${tot>0?`<div class="hopie"><canvas id="${id}" role="img" aria-label="${esc(title+': '+L.filter(x=>x.v).map(x=>`${x.l} ${fv(x.v)} (${hoP(x.v/tot*100)})`).join(', '))}"></canvas><div class="hoctr" aria-hidden="true"><b>${o.mid||fv(tot)}</b><small>${o.unit||''}</small></div></div><ul class="mxleg">${li}</ul>`:`<p class="small muted">${o.empty||'Không có số trong kỳ này.'}</p>`}</section>`}
+function hoPie(id,defs,S,fv){fv=fv||fmt;const L=defs.map(([k,l,c])=>({k,l,c,v:Math.max(0,S[k]||0)})).filter(x=>x.v>0),tot=L.reduce((a,x)=>a+x.v,0);
+  if(!tot||!document.getElementById(id))return;
+  chart(id,{type:'doughnut',data:{labels:L.map(x=>x.l),datasets:[{data:L.map(x=>x.v),backgroundColor:L.map(x=>css(x.c)),borderColor:css('--surface'),borderWidth:2,hoverBorderColor:css('--surface'),hoverOffset:6}]},
+    options:{cutout:'62%',layout:{padding:8},interaction:{mode:'nearest',intersect:true},animation:{duration:350},
+      plugins:{tooltip:{displayColors:false,callbacks:{label:c=>`${c.label}: ${fv(c.raw)} · ${hoP(c.raw/tot*100)}`}}},
+      onHover:(e,a)=>{const t=e.native&&e.native.target;if(t)t.style.cursor=a.length?'pointer':'default'},
+      onClick:(e,a)=>{if(a.length)setTimeout(()=>hoPick(L[a[0].index].k,1),0)}},plugins:[MX_PCT]});   // chờ Chart.js xử lý xong cú bấm rồi mới đổi màu
+  const ch=state.charts[id];if(ch)ch.$ho={keys:L.map(x=>x.k),cols:L.map(x=>css(x.c))}}
+// Đánh dấu lát / dòng chú thích đang lọc: các lát khác nhạt đi (pha màu nền), không vẽ lại biểu đồ
+function hoMark(p){document.querySelectorAll('#hoBody .mxli[data-hk]').forEach(b=>{const on=b.dataset.hk===p;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  const sf=css('--surface');['hoC1','hoC2'].forEach(id=>{const ch=state.charts[id];if(!ch||!ch.$ho||!ch.canvas||!ch.canvas.isConnected)return;const {keys,cols}=ch.$ho,has=keys.includes(p);
+    ch.data.datasets[0].backgroundColor=cols.map((c,i)=>!has||keys[i]===p?c:mxMix(c,sf,.62));ch.update('none')})}
+// Bấm lát / dòng chú thích: lọc danh sách dưới (bấm lại = bỏ lọc); chỉ vẽ lại danh sách, danh sách đang khuất thì cuộn tới
+function hoPick(k,go){const H=state.ho;if(!H)return;const P=H.pick||(H.pick={});P[H.tab]=P[H.tab]===k?'':String(k||'');H.more=0;hoMark(hoPk(H));hoList();
+  const b=$('#hoList');if(go&&b&&b.getBoundingClientRect().top>innerHeight-90)b.scrollIntoView({block:'start',behavior:'smooth'})}
+function hoMore(){const H=state.ho;if(!H)return;H.more=(H.more||0)+30;hoList()}
+const hoMoreBtn=(n,lim)=>n>lim?`<p style="margin:8px 0 0"><button type="button" class="btn small" onclick="hoMore()">Hiện thêm (còn ${fmt(n-lim)})</button></p>`:'';
+const hoSaleBtn=s=>`<p style="margin:10px 0 0"><button type="button" class="btn small" data-s="${esc(s)}" onclick="hoSale(this.dataset.s)">Xem từng khách của ${esc(s)} ›</button></p>`;
+const hoNm=x=>`<a href="#" onclick="openCustomer(${+x.id});return false"><b>${esc(x.name)}</b></a> <span class="small muted">${esc(x.code||'')}</span>`;
+// Từng team (cả công ty) / từng người (trong nhóm) dưới biểu đồ: chưa chọn lát thì thanh tỉ lệ các phần, giữ thứ tự team / người như bảng; đã chọn lát
+// thì xếp theo phần đó, thanh dài theo số lớn nhất, % = phần đó trong số của chính team / người đó. Bấm dòng = xem team / người đó.
+function hoRank(sc,defs,base,fv,p){const pk=defs.find(x=>x[0]===p);
+  let L=sc.lvl==='all'?sc.GR.map(g=>({t:g.key,s:'',name:g.name,sub:g.rows.length+' người',S:g.sum})):sc.rows.map(r=>({t:sc.G.key,s:r.sale,name:r.sale,lead:r.lead,S:r}));
+  if(pk)L=L.filter(x=>(x.S[p]||0)>0).sort((a,b)=>b.S[p]-a.S[p]);
+  const mx=pk?Math.max(1,...L.map(x=>x.S[p])):1;
+  const li=L.map(x=>{const b=base(x.S)||0,v=pk?x.S[p]||0:b;
+    const bar=pk?`<i style="width:${v/mx*100}%;background:var(${pk[2]})"></i>`:b>0?defs.map(([k,l,c])=>x.S[k]>0?`<i style="width:${x.S[k]/b*100}%;background:var(${c})" title="${esc(l)}: ${fv(x.S[k])} (${hoP(x.S[k]/b*100)})"></i>`:'').join(''):'';
+    return `<li><button type="button" class="horow" data-t="${esc(x.t)}" data-s="${esc(x.s)}" onclick="hoGo(this.dataset.t,this.dataset.s)" title="Bấm để xem ${esc(x.name)}"><span class="hon"><b>${esc(x.name)}</b>${x.lead?' <span class="tag info">leader</span>':''}${x.sub?` <small class="muted">· ${x.sub}</small>`:''}</span><span class="hobar">${bar}</span><b class="hov">${fv(v)}</b><span class="muted hopc">${pk&&b?hoP(v/b*100):''}</span></button></li>`}).join('');
+  return li?`<ul class="horank">${li}</ul>`:'<p class="small muted">Không có</p>'}
+// Danh sách sale theo đánh giá (tab Tổng quan phát triển): chưa chọn lát thì 3 cột; bấm tên = xem sale đó
+function hoEvList(SL,p){const why=(r,k)=>(k==='stable'?r.why:r.why.filter(x=>x[0]===(k==='warn'?'▼':'▲'))).slice(0,2).map(esc).join(' · ');
+  const at=r=>`role="button" tabindex="0" data-t="${esc(hoKey(r))}" data-s="${esc(r.sale)}" onclick="hoGo(this.dataset.t,this.dataset.s)" onkeydown="if(event.key==='Enter')this.click()" title="${esc(r.why.join('\n'))}"`;
+  return `<div class="hoev${p?' one':''}">${(p?[p]:['grow','stable','warn']).map(k=>{const L=SL.filter(r=>r.status===k),[l,cl,c]=HO_EV[k];
+    return `<div class="card" style="border-top:3px solid var(${c})"><h3><span class="tag ${cl}">${l}</span> ${L.length} sale</h3>${!L.length?'<p class="small muted">Không có</p>':k==='stable'&&!p?`<div class="chips">${L.map(r=>`<span class="chip" ${at(r)}>${esc(r.sale)}</span>`).join('')}</div>`:L.map(r=>`<div class="hoevi ovclick" ${at(r)}><b>${esc(r.sale)}</b>${r.lead?' <span class="tag info">leader</span>':''}<div class="small muted">${why(r,k)}</div></div>`).join('')}</div>`}).join('')}</div>`}
+// Một sale: thay biểu đồ đánh giá bằng kết luận + lý do
+function hoEvCard(r){const e=HO_EV[r.status]||HO_EV.stable,ok=hoIsSale(r);
+  return `<section class="card hocard" style="border-top:3px solid var(${ok?e[2]:'--border'})"><h3>Đánh giá so với kỳ trước</h3>
+    <p style="margin:4px 0 8px">${ok?`<span class="tag ${e[1]}">${e[0]}</span>`:'<span class="tag">Không đánh giá (không phải tài khoản sale)</span>'}</p>
+    <ul class="small howhy">${(r.why||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${hoSaleBtn(r.sale)}</section>`}
+// Danh sách dưới biểu đồ theo lát đang chọn — bấm lát chỉ vẽ lại phần này
+function hoList(){const d=state.hoD,H=state.ho,box=$('#hoList');if(!d||!H||!box)return;const sc=hoScope(d,H),p=hoPk(H),lim=20+(H.more||0);
+  const hd=(t,sub)=>`<div class="holh"><h3>${t}</h3>${p?`<button type="button" class="btn small" data-hk="${p}" onclick="hoPick(this.dataset.hk)">✕ Bỏ lọc</button>`:''}</div>${sub?`<p class="small muted holsub">${sub}</p>`:''}`;
+  const lbl=(defs,k)=>((defs.find(x=>x[0]===k)||[])[1]||'').toLowerCase(),who=sc.lvl==='all'?'từng team':'từng người trong '+esc(sc.name);
+  const RK={};d.rows.forEach(r=>RK[r.sale]=hoKey(r));
+  const sl=s=>`<a href="#" data-t="${esc(RK[s]||'')}" data-s="${esc(s)}" onclick="hoGo(this.dataset.t,this.dataset.s);return false">${esc(s)}</a>`;
+  let h='',card=1;
+  if(H.tab==='dev'){
+    if(sc.lvl==='sale')h=hd('Từng khách của '+esc(sc.r.sale))+'<p class="small muted holsub">Khách được chia, khách mới tự phát triển, khách người khác bán và lý do đánh giá.</p>'+hoSaleBtn(sc.r.sale);
+    else if(HO_B.some(x=>x[0]===p))h=hd(`Khách có mua nguồn <b>${lbl(HO_B,p)}</b> theo ${who}`,'số khách · % trong khách có mua của team / người đó · bấm để xem')+hoRank(sc,HO_B,S=>S.buyers,fmt,p);
+    else{const SL=sc.rows.filter(hoIsSale);card=0;
+      h=hd(p?`Sale ${HO_EV[p][0].toLowerCase()}`:'Từng sale theo đánh giá','so với cùng số ngày ngay trước · bấm tên để xem sale đó')+(SL.length?hoEvList(SL,p):'<p class="small muted">Không có tài khoản sale trong nhóm này — không đánh giá.</p>')}
+  }else if(H.tab==='where'){const rv=HO_RV.some(x=>x[0]===p);
+    if(sc.lvl==='sale'){const s=sc.r.sale;
+      if(!p||p==='other'){const X=d.others.filter(x=>x.sale===s);
+        h=hd(`Khách của ${esc(s)} nhưng người khác bán (${fmt(X.length)})`,'có mua nhưng chưa đơn nào do sale bán · mua nhiều trong kỳ lên đầu')
+          +(X.length?`<div class="tablewrap"><table><thead><tr><th>Khách</th><th>Ai bán chính</th><th class="r">Mua trong kỳ</th><th>Mua gần nhất</th></tr></thead><tbody>${X.slice(0,lim).map(x=>`<tr><td>${hoNm(x)}</td><td>${esc(hoWho(x.main))}${x.main_lead?' <span class="tag info">leader</span>':''}</td><td class="r">${x.rev?fmtK(x.rev):'–'}</td><td>${dmy(x.last)}<div class="small muted">${esc(hoWho(x.last_by))}</div></td></tr>`).join('')}</tbody></table></div>${hoMoreBtn(X.length,lim)}`:'<p class="small muted">Không có</p>')+hoSaleBtn(s)}
+      else h=hd(`${esc((rv?HO_RV:HO_G).find(x=>x[0]===p)[1])} · ${esc(s)}`)+'<p class="small muted holsub">Danh sách từng khách (khách được chia trong kỳ, khách mới tự phát triển, khách người khác bán) mở ở nút dưới.</p>'+hoSaleBtn(s)}
+    else h=hd(p?`${rv?'Doanh số':'Khách'} <b>${lbl(rv?HO_RV:HO_G,p)}</b> theo ${who}`:`Khách đang phụ trách theo ${who}`,
+        (p?(rv?'doanh số · % trong doanh số khách của team / người đó':'số khách · % trong khách đang phụ trách của team / người đó'):'thanh màu = tỉ lệ 4 nhóm như biểu đồ · số = Tổng KH')+' · bấm để xem')
+      +hoRank(sc,rv?HO_RV:HO_G,rv?S=>S.rev_s+S.rev_o:S=>S.total,rv?fmtK:fmt,p);
+  }else{const set=new Set(sc.rows.map(r=>r.sale)),one=sc.lvl==='sale',ld=b=>b?' <span class="tag info">leader</span>':'';
+    if(p==='pending'){const P=d.pending.filter(x=>set.has(x.sale)).sort((a,b)=>b.before_m-a.before_m);
+      h=hd(`Nhận nhưng chưa bán được đơn nào (${fmt(P.length)})`,'CRM có ghi ngày đổi sale nhưng sale chưa bán đơn nào · khách mua nhiều trước khi nhận lên đầu')
+        +(P.length?`<div class="tablewrap"><table><thead><tr><th>Khách</th>${one?'':'<th>Sale nhận</th>'}<th>Từ</th><th>Ngày nhận</th><th class="r">DS/tháng trước khi nhận</th><th>Mua gần nhất</th></tr></thead><tbody>${P.slice(0,lim).map(x=>`<tr><td>${hoNm(x)}</td>${one?'':`<td>${sl(x.sale)}</td>`}<td>${esc(hoWho(x.from))}${ld(x.from_lead)}</td><td>${dmy(x.date)}<div class="small" style="color:var(--bad)">${x.days} ngày chưa bán</div></td><td class="r">${fmtK(x.before_m)}</td><td>${dmy(x.last)}<div class="small muted">${esc(hoWho(x.last_by))}</div></td></tr>`).join('')}</tbody></table></div>${hoMoreBtn(P.length,lim)}`:'<p class="small muted">Không có</p>')}
+    else{const oth=x=>Math.max(0,(x.after_all||0)-(x.after||0));let L=d.handed.filter(x=>set.has(x.sale));
+      if(HO_ST[p])L=L.filter(x=>x.status===p).sort((a,b)=>b.before_m-a.before_m);
+      else if(p==='af_s')L=L.filter(x=>x.after>0.5).sort((a,b)=>b.after-a.after);
+      else if(p==='af_o')L=L.filter(x=>oth(x)>0.5).sort((a,b)=>oth(b)-oth(a));
+      else L=L.slice().sort((a,b)=>b.before_m-a.before_m);
+      const t=HO_ST[p]?`Khách được chia: ${HO_ST[p][0].toLowerCase()}`:p==='af_s'?'Khách được chia sale đã tự bán':p==='af_o'?'Khách được chia người khác vẫn bán':'Khách được chia trong kỳ';
+      h=hd(`${t} (${fmt(L.length)})`,(p==='af_s'||p==='af_o'?'doanh số sau khi nhận lớn lên đầu':'khách mua nhiều trước khi nhận lên đầu')+' · DS TB/tháng: 3 tháng trước ngày nhận (người cũ bán) → phần sale tự bán sau khi nhận')
+        +(L.length?`<div class="tablewrap"><table><thead><tr><th>Khách</th>${one?'':'<th>Sale nhận</th>'}<th>Từ</th><th>Ngày nhận</th><th class="r">DS TB/tháng trước → sau</th>${p==='af_o'?'<th class="r">Người khác bán sau khi nhận</th>':''}<th>Kết quả</th></tr></thead><tbody>${L.slice(0,lim).map(x=>`<tr><td>${hoNm(x)}</td>${one?'':`<td>${sl(x.sale)}</td>`}<td>${esc(hoWho(x.from))}${ld(x.from_lead)}</td><td>${dmy(x.date)}</td><td class="r">${fmtK(x.before_m)} → <b>${fmtK(x.after_m)}</b> ${hoPc(x.change)}</td>${p==='af_o'?`<td class="r">${fmtK(oth(x))}</td>`:''}<td><span class="tag ${HO_ST[x.status][1]}">${HO_ST[x.status][0]}</span></td></tr>`).join('')}</tbody></table></div>${hoMoreBtn(L.length,lim)}`:'<p class="small muted">Không có</p>')+(one?hoSaleBtn(sc.r.sale):'')}
+  }
+  box.className=card?'card':'';box.innerHTML=h}
+function hoDetOpen(){try{return localStorage.getItem('crm-ho-bang')==='1'}catch(e){return false}}
+function hoDetT(el){try{localStorage.setItem('crm-ho-bang',el.open?'1':'0')}catch(e){}
+  if(el.open&&state.ho&&state.ho.tab==='handed'&&state.hoD)hoBars(hoScope(state.hoD,state.ho))}
 async function salesHandover(){
-  const H=state.ho||(state.ho={lead:0});H.tab=H.tab||'dev';
+  const H=state.ho||(state.ho={lead:0});H.tab=H.tab||'dev';H.pick=H.pick||{};
   const d=await api(`/report/handover?${qs({sale:state.user.scope==='own'?'':state.sale})}&lead=${H.lead}`);
   if(state.page!=='sales'||slSubAt()!=='handover')return;
   state.hoD=d;
@@ -2056,10 +2194,47 @@ async function salesHandover(){
   hoRender();
 }
 function hoRender(){const d=state.hoD,H=state.ho,box=$('#hoBody');if(!d||!H||!box)return;
-  const T=d.totals,R=d.rows,per=`${dmy(d.from)} → ${dmy(d.to)}`,pv=`${dmy(d.prev.from)} → ${dmy(d.prev.to)}`;
+  $('#hoTabs').innerHTML=[['dev','Tổng quan phát triển'],['where','Khách nằm ở đâu'],['handed','Khách được chia']].map(([k,l])=>`<span class="chip${H.tab===k?' on':''}" onclick="state.ho.tab='${k}';hoRender()">${l}</span>`).join('');
+  if(!d.rows.length){box.innerHTML='<div class="card"><p class="empty">Không có khách đang phụ trách trong phạm vi này</p></div>';return}
+  const sc=hoScope(d,H),S=sc.S,p=hoPk(H),per=`${dmy(d.from)} → ${dmy(d.to)}`,pv=`${dmy(d.prev.from)} → ${dmy(d.prev.to)}`;
+  const pcv=v=>v==null?'–':Math.round(v*100)+'%',kp=v=>'kỳ trước '+v,rv=S.rev_s+S.rev_o,rvp=S.rev_s_p+S.rev_o_p,pies=[];
+  const head=`<div class="hohead"><h2>${esc(sc.name)}</h2><span class="small muted">${sc.lvl==='sale'?(sc.r.lead?'leader · ':''):fmt(sc.rows.length)+' người · '}${per} · so với ${pv} (cùng số ngày ngay trước)</span></div>`;
+  let top='';
+  if(H.tab==='dev'){
+    top=hoStats([['Doanh số khách đang phụ trách',fmtK(rv),hoDl(rv,rvp),kp(fmtK(rvp))+' · ai bán cũng tính'],
+        ['Khách có mua',fmt(S.buyers),hoDl(S.buyers,S.buyers_p),kp(fmt(S.buyers_p))+` · trong ${fmt(S.total)} khách đang phụ trách`],
+        ['Khách mới tự phát triển',fmt(S.own_new),hoDl(S.own_new,S.own_new_p),kp(fmt(S.own_new_p))]])
+      +`<div class="hogrid">${sc.lvl==='sale'?hoEvCard(sc.r):hoDonut('hoC1','Đánh giá từng sale',HO_EVD,S.ev,{pick:p,unit:'sale được đánh giá',sub:'so với kỳ trước: mỗi chỉ số tốt lên +1, xấu đi −1',empty:'Không có tài khoản sale trong nhóm này — không đánh giá.'})}
+        ${hoDonut('hoC2','Khách có mua trong kỳ đến từ đâu',HO_B,S,{pick:p,unit:'khách có mua',sub:'nguồn của khách sale đang phụ trách'})}</div>`;
+    if(sc.lvl!=='sale')pies.push(['hoC1',HO_EVD,S.ev]);pies.push(['hoC2',HO_B,S]);
+  }else if(H.tab==='where'){
+    top=hoStats([['Khách đang phụ trách',fmt(S.total),'','khớp Tổng KH ở Khách theo sale'],
+        ['Doanh số khách trong kỳ',fmtK(rv),hoDl(rv,rvp),kp(fmtK(rvp))],
+        ['% do chính sale bán',pcv(S.share),hoDl(S.share,S.share_p,1),kp(pcv(S.share_p))+' · còn lại leader / người khác bán']])
+      +`<div class="hogrid">${hoDonut('hoC1','Khách đang phụ trách nằm ở đâu',HO_G,S,{pick:p,unit:'khách',sub:'4 nhóm cộng lại đúng Tổng KH · theo người bán trên hoá đơn'})}
+        ${hoDonut('hoC2','Doanh số khách trong kỳ: ai bán',HO_RV,S,{pick:p,fv:fmtK,unit:'doanh số khách',sub:'khách sale đang phụ trách, theo người bán trên hoá đơn'})}</div>`;
+    pies.push(['hoC1',HO_G,S],['hoC2',HO_RV,S,fmtK]);
+  }else{const set=new Set(sc.rows.map(r=>r.sale)),A={af_s:0,af_o:0};
+    d.handed.forEach(x=>{if(!set.has(x.sale))return;A.af_s+=x.after||0;A.af_o+=Math.max(0,(x.after_all||0)-(x.after||0))});
+    top=hoStats([['Khách được chia trong kỳ',fmt(S.n),'',S.n?`${fmt(S.up+S.keep)} giữ / tăng · ${fmt(S.down+S.stop+S.shared)} giảm / ngừng${S.new?` · ${fmt(S.new)} mới nhận`:''}`:'ngày nhận trong kỳ đang xem'],
+        ['DS TB/tháng sau khi nhận (sale tự bán)',S.eval?fmtK(S.after_m):'–',S.eval?hoDl(S.after_m,S.before_m):'',S.eval?`trước khi nhận ${fmtK(S.before_m)} (người cũ bán) · ${fmt(S.eval)} khách nhận từ 30 ngày`:'chưa có khách nhận đủ 30 ngày'],
+        ['Nhận nhưng chưa bán',fmt(S.pending),'',S.pending?`<a href="#" onclick="hoPick('pending',1);return false">xem danh sách ›</a>`:'không có']])
+      +`<div class="hogrid">${hoDonut('hoC1','Kết quả sau khi nhận khách',HO_STD,S,{pick:p,unit:'khách được chia',sub:`tăng / giảm: lệch từ 10% · ngừng mua: quá ${d.churn} ngày không mua · người khác vẫn bán chính: sale bán dưới một nửa`,empty:'Không có khách được chia trong kỳ này — chọn khoảng ngày dài hơn (Quý này, Năm nay…)'})}
+        ${hoDonut('hoC2','Sau khi nhận: ai bán cho khách được chia',HO_AF,A,{pick:p,fv:fmtK,unit:'doanh số',sub:'doanh số từ ngày nhận, tối đa 3 tháng đầu'+(d.cut?' · danh sách dài, chỉ tính phần đầu':''),empty:'Chưa có doanh số sau khi nhận.'})}</div>`;
+    pies.push(['hoC1',HO_STD,S],['hoC2',HO_AF,A,fmtK]);
+  }
+  const op=hoDetOpen(),sm={dev:'so sánh theo team, từng sale: doanh số khách, khách có mua, % sale tự bán, khách mới, khách được chia',where:'từng sale: 4 nhóm khách, ai đang bán khách đó, doanh số sale tự bán / người khác bán',handed:'biểu đồ trước / sau khi nhận, từng sale: tăng / giữ / giảm / ngừng mua, nhận chưa bán'}[H.tab];
+  box.innerHTML=hoChips(sc)+head+top+'<div id="hoList"></div>'
+    +`<details class="ovk-more hodet" id="hoDet"${op?' open':''} ontoggle="hoDetT(this)"><summary>Xem bảng số chi tiết <span class="small muted">${sm}</span></summary>${hoDetail(d,H,sc)}</details>`;
+  pies.forEach(a=>hoPie(...a));hoMark(p);hoList();
+  if(H.tab==='handed'&&op)hoBars(sc);
+}
+// Bảng số chi tiết (như trước), theo phạm vi đang xem; bấm dòng sale mở từng khách
+function hoDetail(d,H,sc){const per=`${dmy(d.from)} → ${dmy(d.to)}`,pv=`${dmy(d.prev.from)} → ${dmy(d.prev.to)}`;
+  const GR=sc.lvl==='all'?sc.GR:[Object.assign({},sc.G,{rows:sc.rows,sum:sc.S})];
   const z=v=>v?fmt(v):'<span class="muted">–</span>',pc=(a,b)=>b>0.5?Math.round(a/b*100)+'%':'–',pcv=v=>v==null?'–':Math.round(v*100)+'%';
   const names=(L,n=3)=>L.slice(0,n).map(f=>`${esc(hoWho(f.name))}${f.lead?' <span class="tag info">leader</span>':''} (${f.n})`).join(', ')+(L.length>n?` +${L.length-n} người`:'');
-  const GR=hoGroups(d),open=G=>!G.other||H.other,ld=r=>r.lead?' <span class="tag info">leader</span>':'';
+  const open=G=>!G.other||H.other,ld=r=>r.lead?' <span class="tag info">leader</span>':'';
   const tg=G=>G.other?` <a href="#" style="font-weight:400" onclick="state.ho.other=${H.other?0:1};hoRender();return false">${H.other?'Ẩn bớt':'Hiện'}</a>`:'';
   const grp=(G,cols,n,body)=>`<tbody><tr class="grp"><td colspan="${cols}" class="evphrow">${esc(G.name)} <span class="muted" style="font-weight:400">· ${n} người${body?' · '+body:''}</span>${tg(G)}</td></tr>`;
   const cmp=(v,a,b,p)=>`<b>${v}</b> ${hoDl(a,b)}<div class="small muted">kỳ trước ${p}</div>`;
@@ -2068,49 +2243,25 @@ function hoRender(){const d=state.hoD,H=state.ho,box=$('#hoBody');if(!d||!H||!bo
   const evt=r=>hoIsSale(r)?`<span class="tag ${HO_EV[r.status][1]}" title="${esc(r.why.join('\n'))}">${HO_EV[r.status][0]}</span>`:'<span class="muted">–</span>';
   const evc=e=>['grow','stable','warn'].filter(k=>e[k]).map(k=>`<span class="tag ${HO_EV[k][1]}">${e[k]} ${HO_EV[k][0].toLowerCase()}</span>`).join(' ')||'<span class="muted">–</span>';
   const row=(r,cells)=>`<tr class="ovclick" data-s="${esc(r.sale)}" onclick="hoSale(this.dataset.s)" title="Bấm để xem từng khách"><td><b>${esc(r.sale)}</b>${ld(r)}</td>${cells}</tr>`;
-  $('#hoTabs').innerHTML=[['dev','Tổng quan phát triển'],['where','Khách nằm ở đâu'],['handed','Khách được chia']].map(([k,l])=>`<span class="chip${H.tab===k?' on':''}" onclick="state.ho.tab='${k}';hoRender()">${l}</span>`).join('');
-  let h='';
-  if(H.tab==='dev'){
-    const SL=R.filter(hoIsSale),why=(r,k)=>r.why.filter(x=>x[0]===(k==='warn'?'▼':'▲')).slice(0,2).map(esc).join(' · ');
-    h=`<div class="grid g5">
-     <div class="card tile"><h3>Doanh số khách đang phụ trách</h3><div class="v">${fmtK(T.rev_s+T.rev_o)}</div><div class="d">${hoDl(T.rev_s+T.rev_o,T.rev_s_p+T.rev_o_p)} so kỳ trước (${fmtK(T.rev_s_p+T.rev_o_p)}) · ai bán cũng tính</div></div>
-     <div class="card tile"><h3>% do chính sale bán</h3><div class="v">${pcv(T.share)}</div><div class="d">${hoDl(T.share,T.share_p,1)} so kỳ trước (${pcv(T.share_p)}) · sale tự bán ${fmtK(T.rev_s)}, còn lại leader / người khác bán</div></div>
-     <div class="card tile"><h3>Khách có mua</h3><div class="v">${fmt(T.buyers)}</div><div class="d">${hoDl(T.buyers,T.buyers_p)} so kỳ trước (${fmt(T.buyers_p)}) · trong ${fmt(T.total)} khách đang phụ trách</div></div>
-     <div class="card tile"><h3>Khách mới tự phát triển</h3><div class="v" style="color:var(--good)">${fmt(T.own_new)}</div><div class="d">${hoDl(T.own_new,T.own_new_p)} so kỳ trước (${fmt(T.own_new_p)})</div></div>
-     <div class="card tile"><h3>Khách được chia trong kỳ</h3><div class="v">${fmt(T.n)}</div><div class="d">${T.n?`<b style="color:var(--good)">${fmt(T.up+T.keep)}</b> giữ / tăng · <b style="color:var(--bad)">${fmt(T.down+T.stop+T.shared)}</b> giảm / ngừng${T.new?` · ${fmt(T.new)} mới nhận`:''}`:'không có khách được chia trong kỳ'}</div></div></div>
-    <div class="hoev">${['grow','stable','warn'].map(k=>{const L=SL.filter(r=>r.status===k),[l,cl,c]=HO_EV[k];
-      return `<div class="card" style="border-top:3px solid var(${c})"><h3><span class="tag ${cl}">${l}</span> ${L.length} sale</h3>${!L.length?'<p class="small muted">Không có</p>':k==='stable'?`<div class="chips">${L.map(r=>`<span class="chip" data-s="${esc(r.sale)}" onclick="hoSale(this.dataset.s)" title="${esc(r.why.join('\n'))}">${esc(r.sale)}</span>`).join('')}</div>`:L.map(r=>`<div class="hoevi ovclick" data-s="${esc(r.sale)}" onclick="hoSale(this.dataset.s)" title="Bấm để xem chi tiết"><b>${esc(r.sale)}</b>${ld(r)}<div class="small muted">${why(r,k)}</div></div>`).join('')}</div>`}).join('')}</div>
-    <div class="card" style="margin-top:14px"><h3>So sánh theo team <span class="x">${per} so với ${pv} (cùng số ngày ngay trước)</span></h3><div class="tablewrap"><table class="hodev"><thead><tr><th>Team</th><th class="r">Số người</th><th class="r">Khách đang phụ trách</th><th class="r">KH có mua</th><th class="r" title="Doanh số của khách sale đang phụ trách, ai bán cũng tính">Doanh số khách</th><th class="r">% sale tự bán</th><th class="r">Khách mới tự phát triển</th><th>Khách được chia trong kỳ</th><th>Đánh giá</th></tr></thead><tbody>
-     ${GR.filter(G=>!G.other).map(G=>{const S=G.sum;return `<tr><td><b>${esc(G.name)}</b></td><td class="r">${G.rows.length}</td><td class="r">${fmt(S.total)}</td><td class="r">${cmp(fmt(S.buyers),S.buyers,S.buyers_p,fmt(S.buyers_p))}</td><td class="r">${cmp(fmtK(S.rev_s+S.rev_o),S.rev_s+S.rev_o,S.rev_s_p+S.rev_o_p,fmtK(S.rev_s_p+S.rev_o_p))}</td><td class="r">${shc(S)}</td><td class="r">${cmp(fmt(S.own_new),S.own_new,S.own_new_p,fmt(S.own_new_p))}</td><td class="hoh">${hdc(S)}</td><td class="hoh">${evc(S.ev)}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Không có dữ liệu</td></tr>'}</tbody></table></div></div>
-    <div class="card" style="margin-top:14px"><h3>Từng sale theo team <span class="x">bấm vào sale để xem từng khách và lý do đánh giá</span></h3><div class="tablewrap"><table class="hodev"><thead><tr><th>Sale</th><th class="r">Khách đang phụ trách</th><th class="r">KH có mua</th><th class="r" title="Doanh số của khách sale đang phụ trách, ai bán cũng tính">Doanh số khách</th><th class="r">% sale tự bán</th><th class="r">Khách mới tự phát triển</th><th>Khách được chia trong kỳ</th><th>Đánh giá</th></tr></thead>
+  if(H.tab==='dev')return `${sc.lvl==='all'?`<div class="hodsec"><h3>So sánh theo team <span class="x">${per} so với ${pv} (cùng số ngày ngay trước)</span></h3><div class="tablewrap"><table class="hodev"><thead><tr><th>Team</th><th class="r">Số người</th><th class="r">Khách đang phụ trách</th><th class="r">KH có mua</th><th class="r" title="Doanh số của khách sale đang phụ trách, ai bán cũng tính">Doanh số khách</th><th class="r">% sale tự bán</th><th class="r">Khách mới tự phát triển</th><th>Khách được chia trong kỳ</th><th>Đánh giá</th></tr></thead><tbody>
+     ${GR.filter(G=>!G.other).map(G=>{const S=G.sum;return `<tr><td><b>${esc(G.name)}</b></td><td class="r">${G.rows.length}</td><td class="r">${fmt(S.total)}</td><td class="r">${cmp(fmt(S.buyers),S.buyers,S.buyers_p,fmt(S.buyers_p))}</td><td class="r">${cmp(fmtK(S.rev_s+S.rev_o),S.rev_s+S.rev_o,S.rev_s_p+S.rev_o_p,fmtK(S.rev_s_p+S.rev_o_p))}</td><td class="r">${shc(S)}</td><td class="r">${cmp(fmt(S.own_new),S.own_new,S.own_new_p,fmt(S.own_new_p))}</td><td class="hoh">${hdc(S)}</td><td class="hoh">${evc(S.ev)}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Không có dữ liệu</td></tr>'}</tbody></table></div></div>`:''}
+    <div class="hodsec"><h3>Từng sale theo team <span class="x">bấm vào sale để xem từng khách và lý do đánh giá</span></h3><div class="tablewrap"><table class="hodev"><thead><tr><th>Sale</th><th class="r">Khách đang phụ trách</th><th class="r">KH có mua</th><th class="r" title="Doanh số của khách sale đang phụ trách, ai bán cũng tính">Doanh số khách</th><th class="r">% sale tự bán</th><th class="r">Khách mới tự phát triển</th><th>Khách được chia trong kỳ</th><th>Đánh giá</th></tr></thead>
      ${GR.map(G=>grp(G,8,G.rows.length,`doanh số khách ${fmtK(G.sum.rev_s+G.sum.rev_o)} ${hoDl(G.sum.rev_s+G.sum.rev_o,G.sum.rev_s_p+G.sum.rev_o_p)}`)+(open(G)?G.rows.map(r=>row(r,`<td class="r">${fmt(r.total)}<div class="small muted">${fmt(r.handed)} được chia</div></td><td class="r">${cmp(fmt(r.buyers),r.buyers,r.buyers_p,fmt(r.buyers_p))}</td><td class="r">${cmp(fmtK(r.rev_s+r.rev_o),r.rev_s+r.rev_o,r.rev_s_p+r.rev_o_p,fmtK(r.rev_s_p+r.rev_o_p))}</td><td class="r">${shc(r)}</td><td class="r">${cmp(fmt(r.own_new),r.own_new,r.own_new_p,fmt(r.own_new_p))}</td><td class="hoh">${hdc(r)}</td><td>${evt(r)}</td>`)).join(''):'')+'</tbody>').join('')||'<tbody><tr><td colspan="8" class="empty">Không có dữ liệu</td></tr></tbody>'}</table></div>
-     <p class="small muted"><b>So sánh</b>: kỳ đang xem ${per} với ${pv} (cùng số ngày ngay trước), trên cùng danh sách khách sale đang phụ trách. <b>Doanh số khách</b>: doanh số của khách sale đang phụ trách, ai bán cũng tính — khách còn mua như trước không. <b>% sale tự bán</b>: phần trong đó do chính sale bán (người bán trên hoá đơn KiotViet) — tăng là sale đã tự bán được khách, bớt nhờ leader / người khác. <b>Đánh giá</b> so với kỳ trước, mỗi chỉ số tốt lên +1, xấu đi −1: doanh số khách (lệch từ 5% và 1 triệu), khách có mua (lệch từ 5% và 2 khách), khách mới tự phát triển, khách được chia giữ / tăng nhiều hơn giảm / ngừng — từ +2 là <b>Phát triển</b>, từ −2 là <b>Cần chú ý</b>, còn lại <b>Ổn định</b>; doanh số khách giảm thì không xếp Phát triển, tăng thì không xếp Cần chú ý. % sale tự bán chỉ để xem, không chấm: sale vừa nhận khách thì số này luôn tăng vì trước đó leader bán. Tài khoản không phải sale (người đã nghỉ, quản lý… còn đứng tên khách) gom vào nhóm cuối, không đánh giá.</p></div>`;
-  }else if(H.tab==='where'){
-    h=`<section class="ovblk ov-sales"><div class="ovsec"><h2><span class="ovico">${ic('users')}</span>Khách đang phụ trách nằm ở đâu</h2><span class="small muted">khớp Tổng KH ở Khách theo sale · doanh số theo kỳ ${per}</span></div>
-   <div class="card"><div class="ddbar">${HO_G.map(([k,l,c])=>T[k]?`<i style="width:${T[k]/T.total*100}%;background:${css(c)}" title="${l}: ${fmt(T[k])} khách"></i>`:'').join('')}</div>
-    <div class="ddleg">${HO_G.map(([k,l,c])=>`<div><span><i style="background:${css(c)}"></i>${l}</span><b>${fmt(T[k])}</b><small class="muted">${pc(T[k],T.total)} khách đang phụ trách</small></div>`).join('')}</div></div>
-   <div class="card" style="margin-top:14px"><h3>Theo team <span class="x">bấm vào sale để xem từng khách</span></h3><div class="tablewrap"><table><thead><tr><th>Sale</th><th class="r">Tổng KH</th><th class="r">Tự phát triển</th><th class="r">Được chia</th><th class="r">Người khác bán</th><th>Ai đang bán khách đó</th><th class="r">Chưa mua lần nào</th><th class="r">KH có mua trong kỳ</th><th class="r" title="Doanh số khách của sale do chính sale bán">DS sale tự bán</th><th class="r" title="Doanh số khách của sale do người khác bán">DS người khác bán</th><th class="r">% sale tự bán</th><th class="r" title="Sale bán cho khách đang thuộc sale khác / chưa gán">DS bán cho khách sale khác</th></tr></thead>
+     <p class="small muted"><b>So sánh</b>: kỳ đang xem ${per} với ${pv} (cùng số ngày ngay trước), trên cùng danh sách khách sale đang phụ trách. <b>Doanh số khách</b>: doanh số của khách sale đang phụ trách, ai bán cũng tính — khách còn mua như trước không. <b>% sale tự bán</b>: phần trong đó do chính sale bán (người bán trên hoá đơn KiotViet) — tăng là sale đã tự bán được khách, bớt nhờ leader / người khác. <b>Đánh giá</b> so với kỳ trước, mỗi chỉ số tốt lên +1, xấu đi −1: doanh số khách (lệch từ 5% và 1 triệu), khách có mua (lệch từ 5% và 2 khách), khách mới tự phát triển, khách được chia giữ / tăng nhiều hơn giảm / ngừng — từ +2 là <b>Phát triển</b>, từ −2 là <b>Cần chú ý</b>, còn lại <b>Ổn định</b>; doanh số khách giảm thì không xếp Phát triển, tăng thì không xếp Cần chú ý. % sale tự bán chỉ để xem, không chấm: sale vừa nhận khách thì số này luôn tăng vì trước đó leader bán. <b>Khách có mua đến từ đâu</b>: khách có mua trong kỳ chia theo nhóm của khách (như tab Khách nằm ở đâu), cộng lại đúng KH có mua. Tài khoản không phải sale (người đã nghỉ, quản lý… còn đứng tên khách) gom vào nhóm cuối, không đánh giá.</p></div>`;
+  if(H.tab==='where')return `<div class="hodsec"><h3>Theo team <span class="x">bấm vào sale để xem từng khách · doanh số theo kỳ ${per}</span></h3><div class="tablewrap"><table><thead><tr><th>Sale</th><th class="r">Tổng KH</th><th class="r">Tự phát triển</th><th class="r">Được chia</th><th class="r">Người khác bán</th><th>Ai đang bán khách đó</th><th class="r">Chưa mua lần nào</th><th class="r">KH có mua trong kỳ</th><th class="r" title="Doanh số khách của sale do chính sale bán">DS sale tự bán</th><th class="r" title="Doanh số khách của sale do người khác bán">DS người khác bán</th><th class="r">% sale tự bán</th><th class="r" title="Sale bán cho khách đang thuộc sale khác / chưa gán">DS bán cho khách sale khác</th></tr></thead>
     ${GR.map(G=>grp(G,12,G.rows.length,`${fmt(G.sum.total)} khách · sale tự bán ${pc(G.sum.rev_s,G.sum.rev_s+G.sum.rev_o)} doanh số`)+(open(G)?G.rows.map(g=>row(g,`<td class="r"><b>${fmt(g.total)}</b></td><td class="r">${z(g.own)}</td><td class="r">${z(g.handed)}</td><td class="r"${g.other?' style="color:var(--warn-ink,var(--warn))"':''}>${z(g.other)}</td><td class="small">${g.sellers.length?names(g.sellers,2):'<span class="muted">–</span>'}</td><td class="r">${z(g.never)}</td><td class="r">${z(g.buyers)}</td><td class="r">${g.rev_s?fmtK(g.rev_s):'–'}</td><td class="r">${g.rev_o?fmtK(g.rev_o):'–'}</td><td class="r"><b>${pc(g.rev_s,g.rev_s+g.rev_o)}</b></td><td class="r">${g.rev_x?fmtK(g.rev_x):'–'}</td>`)).join(''):'')+'</tbody>').join('')||'<tbody><tr><td colspan="12" class="empty">Không có dữ liệu</td></tr></tbody>'}</table></div>
-    <p class="small muted">Khớp với <b>Khách theo sale</b> cùng khoảng ngày: Tổng KH = tự phát triển + được chia + người khác bán + chưa mua lần nào · doanh số <i>theo sale phụ trách khách</i> = DS sale tự bán + DS người khác bán · doanh số <i>theo người bán trên hoá đơn</i> = DS sale tự bán + DS bán cho khách sale khác.</p></div></section>`;
-  }else{
-    h=`<section class="ovblk ov-debt"><div class="ovsec"><h2><span class="ovico">${ic('handoff')}</span>Khách được chia trong kỳ</h2><span class="small muted">ngày nhận trong ${per} · so 3 tháng trước ngày nhận (người cũ bán) với phần sale tự bán sau khi nhận</span></div>
-   <div class="card"><h3>Kết quả sau khi nhận khách <span class="x">tăng / giảm: lệch từ 10% · ngừng mua: quá ${d.churn} ngày không mua · người khác vẫn bán chính: sale bán dưới một nửa</span></h3>
-    ${T.n?`<div class="ddbar">${Object.entries(HO_ST).map(([k,x])=>T[k]?`<i style="width:${T[k]/T.n*100}%;background:${css(x[2])}" title="${x[0]}: ${T[k]} khách"></i>`:'').join('')}</div>`:''}
-    <div class="ddleg" style="grid-template-columns:repeat(6,1fr)">${Object.entries(HO_ST).map(([k,x])=>`<div><span><i style="background:${css(x[2])}"></i>${x[0]}</span><b>${fmt(T[k])}</b><small class="muted">${T.n?Math.round(T[k]/T.n*100)+'%':'–'}</small></div>`).join('')}</div>
-    ${T.pending?`<p class="small" style="margin:10px 0 0"><span class="tag warn">${T.pending} khách</span> đã nhận nhưng sale chưa bán được đơn nào</p>`:''}</div>
-   <div class="grid g2" style="margin-top:14px">
-    <div class="card"><h3>DS TB/tháng trước và sau khi nhận <span class="x">sau = phần sale tự bán</span></h3><div class="legend"><span><i style="background:${css('--s4')}"></i>Trước khi nhận (người cũ bán)</span><span><i style="background:${css('--s1')}"></i>Sau khi nhận (sale tự bán)</span></div><div class="chart"><canvas id="cHo1"></canvas></div></div>
-    <div class="card"><h3>Khách được chia và khách tự phát triển mới <span class="x">trong kỳ</span></h3><div class="legend"><span><i style="background:${css('--s7')}"></i>Khách được chia</span><span><i style="background:${css('--s3')}"></i>Khách mới tự phát triển</span></div><div class="chart"><canvas id="cHo2"></canvas></div></div></div>
-   <div class="card" style="margin-top:14px"><h3>Theo team <span class="x">bấm vào sale để xem từng khách</span></h3><div class="tablewrap"><table><thead><tr><th>Sale nhận</th><th class="r">Khách được chia</th><th>Từ ai</th><th class="r">DS/tháng trước</th><th class="r">DS/tháng sau (sale bán)</th><th class="r">±</th><th class="r">Tăng</th><th class="r">Giữ</th><th class="r">Giảm</th><th class="r" title="Khách vẫn mua nhưng sale bán dưới một nửa">Người khác vẫn bán</th><th class="r">Ngừng mua</th><th class="r">Mới nhận</th><th class="r" title="CRM có ghi ngày đổi sale nhưng sale chưa bán đơn nào">Nhận chưa bán</th><th class="r">Tự phát triển mới</th></tr></thead>
+    <p class="small muted">Khớp với <b>Khách theo sale</b> cùng khoảng ngày: Tổng KH = tự phát triển + được chia + người khác bán + chưa mua lần nào · doanh số <i>theo sale phụ trách khách</i> = DS sale tự bán + DS người khác bán · doanh số <i>theo người bán trên hoá đơn</i> = DS sale tự bán + DS bán cho khách sale khác.</p></div>`;
+  return `<div class="grid g2 hodsec">
+    <div><h3>DS TB/tháng trước và sau khi nhận <span class="x">sau = phần sale tự bán</span></h3><div class="legend"><span><i style="background:${css('--s4')}"></i>Trước khi nhận (người cũ bán)</span><span><i style="background:${css('--s1')}"></i>Sau khi nhận (sale tự bán)</span></div><div class="chart"><canvas id="cHo1"></canvas></div></div>
+    <div><h3>Khách được chia và khách tự phát triển mới <span class="x">trong kỳ</span></h3><div class="legend"><span><i style="background:${css('--s1')}"></i>Khách được chia</span><span><i style="background:${css('--s3')}"></i>Khách mới tự phát triển</span></div><div class="chart"><canvas id="cHo2"></canvas></div></div></div>
+   <div class="hodsec"><h3>Theo team <span class="x">bấm vào sale để xem từng khách</span></h3><div class="tablewrap"><table><thead><tr><th>Sale nhận</th><th class="r">Khách được chia</th><th>Từ ai</th><th class="r">DS/tháng trước</th><th class="r">DS/tháng sau (sale bán)</th><th class="r">±</th><th class="r">Tăng</th><th class="r">Giữ</th><th class="r">Giảm</th><th class="r" title="Khách vẫn mua nhưng sale bán dưới một nửa">Người khác vẫn bán</th><th class="r">Ngừng mua</th><th class="r">Mới nhận</th><th class="r" title="CRM có ghi ngày đổi sale nhưng sale chưa bán đơn nào">Nhận chưa bán</th><th class="r">Tự phát triển mới</th></tr></thead>
     ${GR.map(G=>{const L=G.rows.filter(g=>g.n||g.pending||g.own_new);return L.length?grp(G,14,L.length,`${fmt(G.sum.n)} khách được chia · ${fmt(G.sum.own_new)} khách mới tự phát triển`)+(open(G)?L.map(g=>row(g,`<td class="r"><b>${z(g.n)}</b></td><td class="small">${g.n?names(g.from):'<span class="muted">–</span>'}</td><td class="r">${g.eval?fmtK(g.before_m):'–'}</td><td class="r">${g.eval?fmtK(g.after_m):'–'}</td><td class="r">${hoPc(g.change)}</td>${['up','keep','down','shared','stop','new'].map(k=>`<td class="r"${g[k]&&['down','stop','shared'].includes(k)?' style="color:var(--bad)"':g[k]&&k==='up'?' style="color:var(--good)"':''}>${z(g[k])}</td>`).join('')}<td class="r"${g.pending?' style="color:var(--bad)"':''}>${z(g.pending)}</td><td class="r">${z(g.own_new)}</td>`)).join(''):'')+'</tbody>':''}).join('')||'<tbody><tr><td colspan="14" class="empty">Không có khách được chia trong kỳ này — chọn khoảng ngày dài hơn (Quý này, Năm nay…)</td></tr></tbody>'}</table></div>
-    <p class="small muted"><b>Tự phát triển</b>: đơn đầu tiên của khách do chính sale bán. <b>Được chia</b>: các đơn đầu do người khác bán (thường là leader), sau đó sale bán. <b>Người khác bán</b>: khách có mua nhưng chưa đơn nào do sale bán. Theo người bán trên hoá đơn KiotViet${d.hist_from?'; CRM có hoá đơn từ '+dmy(d.hist_from)+' nên khách mua trước đó có thể bị tính là tự phát triển':''}. <b>Ngày nhận</b> = ${d.log_from?'ngày CRM ghi lại lúc đổi sale (có từ '+dmy(d.log_from)+'), không có thì ':''}ngày giữa đơn cuối của người cũ và đơn đầu của sale. <b>Trước</b> = khách mua TB/tháng trong 3 tháng ngay trước ngày nhận; <b>sau</b> = phần chính sale bán TB/tháng trong 3 tháng từ ngày nhận (nhận chưa đủ 3 tháng thì so cùng số ngày). Một người có 2 tên bán hàng trên KiotViet thì gộp tên ở Cài đặt.${d.cut?' Danh sách khách dài, chỉ hiện phần đầu.':''}</p></div></section>`;
-  }
-  box.innerHTML=h;
-  if(H.tab!=='handed')return;
-  const R2=R.filter(g=>g.n||g.pending||g.own_new),t1=R2.filter(g=>g.eval).slice(0,12),t2=R2.filter(g=>g.n||g.own_new).slice(0,12);
+    <p class="small muted"><b>Tự phát triển</b>: đơn đầu tiên của khách do chính sale bán. <b>Được chia</b>: các đơn đầu do người khác bán (thường là leader), sau đó sale bán. <b>Người khác bán</b>: khách có mua nhưng chưa đơn nào do sale bán. Theo người bán trên hoá đơn KiotViet${d.hist_from?'; CRM có hoá đơn từ '+dmy(d.hist_from)+' nên khách mua trước đó có thể bị tính là tự phát triển':''}. <b>Ngày nhận</b> = ${d.log_from?'ngày CRM ghi lại lúc đổi sale (có từ '+dmy(d.log_from)+'), không có thì ':''}ngày giữa đơn cuối của người cũ và đơn đầu của sale. <b>Trước</b> = khách mua TB/tháng trong 3 tháng ngay trước ngày nhận; <b>sau</b> = phần chính sale bán TB/tháng trong 3 tháng từ ngày nhận (nhận chưa đủ 3 tháng thì so cùng số ngày). Một người có 2 tên bán hàng trên KiotViet thì gộp tên ở Cài đặt.${d.cut?' Danh sách khách dài, chỉ hiện phần đầu.':''}</p></div>`}
+// Hai biểu đồ cột trong bảng chi tiết tab Khách được chia — chỉ vẽ khi bảng đang mở
+function hoBars(sc){const R2=sc.rows.filter(g=>g.n||g.pending||g.own_new),t1=R2.filter(g=>g.eval).slice(0,12),t2=R2.filter(g=>g.n||g.own_new).slice(0,12);
   chart('cHo1',{type:'bar',data:{labels:t1.map(g=>g.sale),datasets:[{label:'Trước khi nhận',data:t1.map(g=>g.before_m),backgroundColor:css('--s4'),borderRadius:4,borderSkipped:'bottom'},{label:'Sau khi nhận (sale tự bán)',data:t1.map(g=>g.after_m),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'}]},
     options:Object.assign(gridOpt(),{plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(Math.round(c.raw))+' đ/tháng',footer:it=>t1[it[0].dataIndex].eval+' khách đã nhận từ 30 ngày'}}}})});
-  chart('cHo2',{type:'bar',data:{labels:t2.map(g=>g.sale),datasets:[{label:'Khách được chia',data:t2.map(g=>g.n),backgroundColor:css('--s7'),borderRadius:4,borderSkipped:'bottom'},{label:'Khách mới tự phát triển',data:t2.map(g=>g.own_new),backgroundColor:css('--s3'),borderRadius:4,borderSkipped:'bottom'}]},options:(o=>{o.scales.y.ticks=Object.assign({},o.scales.y.ticks,{precision:0});return o})(gridOpt(false))});
+  chart('cHo2',{type:'bar',data:{labels:t2.map(g=>g.sale),datasets:[{label:'Khách được chia',data:t2.map(g=>g.n),backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom'},{label:'Khách mới tự phát triển',data:t2.map(g=>g.own_new),backgroundColor:css('--s3'),borderRadius:4,borderSkipped:'bottom'}]},options:(o=>{o.scales.y.ticks=Object.assign({},o.scales.y.ticks,{precision:0});return o})(gridOpt(false))});
 }
 function hoSale(s){const d=state.hoD;if(!d)return;const g=d.rows.find(r=>r.sale===s)||{};
   const H=d.handed.filter(x=>x.sale===s),P=d.pending.filter(x=>x.sale===s),O=d.own_new.filter(x=>x.sale===s),X=d.others.filter(x=>x.sale===s);
