@@ -420,8 +420,14 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   làm việc đã qua (`zl_daily.work_min` > 0, trước hôm nay).
 - **To-do ⚡ tự điền** (`zalo.todo_fill`, `zalo.auto_vals`): việc có `auto: zalo` / `dangbai` + `zsrc` (việc mặc định theo mã,
   `zalo.KEY_SRC`; bước nâng cấp `todo_auto2_v1` bật cho danh sách đã lưu) từ `zl_cfg.todo_from`, thứ 2 – thứ 7, không phải ngày lễ / ngày
-  nghỉ của sale, tháng chưa chốt KPI: ghi số + trạng thái "đã báo" (`todo_checks.auto_src = 'zalo'` / `'dangbai'`); ô đã chấm không đụng;
-  chấm như việc báo tay (người chấm / quy tắc 48 giờ). Chỉ số (`zalo.ZSRC`, định nghĩa hiện ở tên cột / ô / hộp báo cáo):
+  nghỉ của sale, tháng chưa chốt KPI: ghi số + trạng thái "đã báo" (`todo_checks.auto_src = 'zalo'` / `'dangbai'`); ô người đã chấm không
+  đụng. **CRM tự chấm** (từ 29/12/2026, người dùng chốt "phần nào chưa đếm được thì đếm tay như cũ"; `zalo._auto_grade`): hết ngày làm việc
+  (ngày đã qua / lúc chốt ngày 06:30) ô còn số tự đếm → số ≥ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT (`reviewed_by` = `zalo.AUTO_GRADER` "CRM tự
+  chấm (Zalo)" / "(Đăng bài)", `review_note` "Số tự đếm x / KPI y", `auto_grade` = nguồn); số đến muộn thì CRM chấm lại. Không tự chấm: việc
+  không có số KPI, ô số do người nhập (`auto_src` khác — kể cả ô 'nodata' ngày nick mất kết nối), ngày nick mất kết nối mà chưa đủ KPI, ô
+  người đã chấm / đã bỏ chấm kết quả CRM. Trưởng nhóm / kế toán sửa kết quả được (giữ `auto_grade`); sale nhập đè số (số tối thiểu) → bỏ kết
+  quả tự chấm, về "đã báo" chờ chấm tay. To-do leader: ô `auto_grade` (và ô ⚡ hôm nay chưa hết ngày) không tính vào "Chấm to-do của team
+  trong 48 giờ"; ngày chỉ có ô ⚡ → không tính (–). Chỉ số (`zalo.ZSRC`, định nghĩa hiện ở tên cột / ô / hộp báo cáo):
   - "khoá" — sale không sửa số (409), vẫn thêm ghi chú / ảnh; số do người chấm nhập thì không ghi đè; nick mất kết nối quá `offline_max`
     phút trong giờ làm mà chưa đủ KPI → không tự điền, sale báo tay (ô đánh dấu `auto_src = 'nodata'`, hiện ⚠): `greet` Zalo cá nhân = số
     khách 1-1 khác nhau sale tự nhắn (không tính tin tự động, cuộc gọi, hội thoại gắn thẻ nội bộ); `group` Nhóm cộng đồng Zalo = số **nhóm

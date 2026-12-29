@@ -227,6 +227,9 @@ async def report(request: Request, user=Depends(current_user)):
                 raise HTTPException(400, "Số đã làm không hợp lệ")
             if vals["value"] != r["value"]:
                 vals["auto_src"] = tag                   # người nhập số: CRM không tự điền đè nữa; việc ⚡ ngày nick mất kết nối → đánh dấu báo tay
+                from . import zalo
+                if zalo.crm_graded(r):                   # ô CRM đã tự chấm mà người nhập đè số: bỏ kết quả tự chấm, chờ trưởng nhóm chấm như cũ
+                    vals.update(status="sent", reviewed_by=None, reviewed_at=None, review_note="", auto_grade="")
         if "note" in b:
             vals["note"] = str(b.get("note") or "")[:2000]
         if not vals:

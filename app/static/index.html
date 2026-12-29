@@ -6209,7 +6209,7 @@ function tdoOpen(sale,k){const d=state.tdoD,me=d.me,it=d.items.find(i=>i.k===k),
    ${rv&&!c.auto?`<h3>Soát & chấm</h3><label class="lb">Đánh giá (không bắt buộc)<input class="f" id="tdR" value="${esc(c.review_note||'')}"></label>
      <div class="row" style="gap:6px"><button class="btn primary" onclick="evRun(this,()=>tdoRev('pass'))">✓ ĐẠT</button><button class="btn danger" onclick="evRun(this,()=>tdoRev('fail'))">✗ CHƯA ĐẠT</button>${c.status==='pass'||c.status==='fail'?`<button class="btn" onclick="evRun(this,()=>tdoRev(''))">Bỏ chấm</button>`:''}</div>`
      :c.review_note?`<h3>Đánh giá</h3><div class="small">${esc(c.review_note)}</div>`:''}
-   ${c.reviewed_by?`<div class="small muted" style="margin-top:6px">Chấm bởi ${esc(c.reviewed_by)} lúc ${dmy(c.reviewed_at)} ${(c.reviewed_at||'').slice(11,16)}</div>`:''}`)}
+   ${c.reviewed_by?`<div class="small muted" style="margin-top:6px">${c.auto_grade&&/^CRM tự chấm/.test(c.reviewed_by)?`⚡ ${esc(c.reviewed_by)} theo số tự đếm (sửa được bằng nút ĐẠT / CHƯA ĐẠT) ·`:`Chấm bởi ${esc(c.reviewed_by)}`} lúc ${dmy(c.reviewed_at)} ${(c.reviewed_at||'').slice(11,16)}</div>`:''}`)}
 async function tdoSave(body,close){const d=state.tdoD,{sale,k}=state.tdoCur;const r=await api('/todo/report',{method:'POST',body:Object.assign({d:d.d,sale,item:k},body),quiet:!close});
   (d.checks[sale]||(d.checks[sale]={}))[k]=r.check;if(close){closeModal();toast('Đã lưu báo cáo');tdoLoad()}else tdoKeep(()=>tdoOpen(sale,k))}
 // vẽ lại hộp báo cáo (thêm / bỏ ảnh) nhưng giữ nguyên số, ghi chú, đánh giá đang gõ dở
@@ -8185,7 +8185,7 @@ const TDO_ZS={greet:'số khách 1-1 khác nhau sale nhắn trên Zalo công ty'
 // việc ⚡ của To-do list → [nguồn, định nghĩa, chỉ số] (định nghĩa do máy chủ gửi: zalo.defs; chỉ số máy chủ không còn đếm → báo tay)
 function tdoZ(d,i){const k=i&&i.auto?i.zsrc||ZS_KEY[i.k]||'':'';return k&&(d.zmeta||{})[k]?[d.zmeta[k].from||'Zalo',(d.zdefs||{})[k]||'',k]:['','','']}
 function tdoZtxt(d,I){const Z=I.filter(i=>tdoZ(d,i)[2]);if(!Z.length)return '';
-  return ` <b>⚡ CRM tự đếm, sale không phải báo:</b> ${Z.map(i=>`${esc(i.cat)} › <b>${esc(i.name)}</b> = ${esc(TDO_ZS[tdoZ(d,i)[2]]||tdoZ(d,i)[1])}`).join(' · ')}. Các cột khác sale tự báo. Di chuột vào tên cột để xem cách đếm.`}
+  return ` <b>⚡ CRM tự đếm, sale không phải báo:</b> ${Z.map(i=>`${esc(i.cat)} › <b>${esc(i.name)}</b> = ${esc(TDO_ZS[tdoZ(d,i)[2]]||tdoZ(d,i)[1])}`).join(' · ')}. <b>Hết ngày CRM tự chấm</b> các ô này (đủ KPI = ĐẠT, thiếu = CHƯA ĐẠT; trưởng nhóm vẫn sửa được); ngày nick mất kết nối hoặc sale tự ghi số thì chấm tay như cũ. Các cột khác sale tự báo. Di chuột vào tên cột để xem cách đếm.`}
 function zsS(){return state.zs||(state.zs={tab:'',from:'',to:'',sale:'__all__',st:'late',hideEx:false,acc:'',conv:'',q:'',convs:[],msgs:[]})}
 const zsAdd=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return iso(x)};
 const zsHm=s=>s?String(s).slice(11,16):'';

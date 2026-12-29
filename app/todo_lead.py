@@ -325,10 +325,14 @@ class _Ctx:
         only, ex = set(extras.kpi_sales()), set(kpi_score.cfg()["exclude"])
         self.kpi_ok = lambda s: (not only or s in only) and s not in ex
         mem = sorted({m for x in L for m in x["members"]}) or ["__none__"]
-        self.checks = {}
-        for r in db.rows(f"""SELECT d, sale, item, status, value, updated, reviewed_at, reviewed_by, first_reviewed_at FROM todo_checks
-                             WHERE d BETWEEN ? AND ? AND sale IN ({','.join('?' * len(mem))}) AND status IN ('sent','pass','fail')
+        self.checks, self.crm = {}, {}
+        for r in db.rows(f"""SELECT d, sale, item, status, value, updated, reviewed_at, reviewed_by, first_reviewed_at, auto_src, auto_grade
+                             FROM todo_checks WHERE d BETWEEN ? AND ? AND sale IN ({','.join('?' * len(mem))}) AND status IN ('sent','pass','fail')
                              AND COALESCE(reviewed_by,'')<>'sheet'""", (first.isoformat(), hi, *mem)):
+            # ô ⚡ CRM tự chấm (hoặc sẽ tự chấm lúc hết ngày hôm nay): không bắt trưởng nhóm chấm, không tính trễ
+            if r["auto_grade"] or (r["status"] == "sent" and (r["auto_src"] or "") in ("zalo", "dangbai") and r["d"] >= self.today.isoformat()):
+                self.crm.setdefault(r["d"], []).append(r)
+                continue
             self.checks.setdefault(r["d"], []).append(r)
         users = sorted({u for x in L for u in x["users"]}) or ["__none__"]
         self.posts = {}
@@ -453,8 +457,11 @@ def _rule_grade(ctx, L, it, d, final):
         return {"status": fz["status"], "why": fz["why"] or "", "frozen": True}
     rows = [r for r in ctx.checks.get(d, []) if r["sale"] in set(L["members"])]
     if not rows:
-        return {"status": "todo", "why": "Chờ sale báo to-do"} if d >= ctx.today.isoformat() and not final \
-            else _na("Team không báo việc nào ngày này — không có gì để chấm")
+        if d >= ctx.today.isoformat() and not final:
+            return {"status": "todo", "why": "Chờ sale báo to-do"}
+        if any(r["sale"] in set(L["members"]) for r in ctx.crm.get(d, [])):
+            return _na("Chỉ có việc ⚡ CRM tự chấm (Zalo / Đăng bài) — không cần chấm")
+        return _na("Team không báo việc nào ngày này — không có gì để chấm")
     ok = pend = 0
     late, nxt, last = {}, None, ""
     for r in rows:
@@ -481,7 +488,8 @@ def _rule_grade(ctx, L, it, d, final):
     elif pend:
         return {"status": "wait", "why": f"Đã chấm {ok}/{n} việc — còn {pend} việc chờ chấm (hạn sớm nhất {nxt[11:16]} {_dmy(nxt)})"}
     else:
-        out = {"status": "pass", "why": f"Đã chấm đủ {n} việc trong {ctx.H} giờ"}
+        nc = sum(1 for r in ctx.crm.get(d, []) if r["sale"] in set(L["members"]))
+        out = {"status": "pass", "why": f"Đã chấm đủ {n} việc trong {ctx.H} giờ" + (f" (thêm {nc} việc ⚡ CRM tự chấm)" if nc else "")}
     shut = (date.fromisoformat(d) + timedelta(days=todo.EDIT_DAYS)).isoformat() + "T00:00"     # sale hết sửa báo cáo ngày d
     if ctx.now_iso > max(last, shut):
         ctx.freeze.append((L["sale"], it["k"], d, out["status"], out["why"]))

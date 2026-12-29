@@ -135,6 +135,9 @@ ZMODE = {"call": "min", "fanpage": "min", "photo": "min"}   # "min": số tự �
 ZMETA = {k: {"mode": ZMODE.get(k, "lock"), "from": "Đăng bài" if k == "fanpage" else "Zalo"} for k in ZSRC}
 NODATA_FREE = ("fanpage",)                       # số không phụ thuộc nick đang kết nối (bài fanpage): nick mất kết nối vẫn tự điền
 AUTO_TAGS = ("zalo", "dangbai")                  # todo_checks.auto_src: số do CRM tự điền
+# Hết ngày làm việc, CRM tự chấm ô ⚡ còn số tự đếm (số ≥ KPI của việc → ĐẠT, thiếu → CHƯA ĐẠT) — người dùng chốt 29/12/2026 "CRM tự chấm
+# luôn; phần nào chưa đếm được thì đếm tay như cũ". todo_checks.reviewed_by = tên dưới đây, auto_grade = nguồn số.
+AUTO_GRADER = {"zalo": "CRM tự chấm (Zalo)", "dangbai": "CRM tự chấm (Đăng bài)"}
 
 
 def rule_txt(names, word):
@@ -1829,17 +1832,85 @@ def auto_vals(d1, d2, sales=None, its=None):
     return out
 
 
+def crm_graded(r):
+    """Ô do CRM tự chấm mà chưa ai sửa kết quả (trưởng nhóm / kế toán chấm lại thì thôi là của CRM)."""
+    return bool(r) and r["status"] in ("pass", "fail") and (r["auto_grade"] or "") in AUTO_GRADER \
+        and r["reviewed_by"] == AUTO_GRADER[r["auto_grade"]]
+
+
 def _clear(con, r):
-    """Bỏ số tự điền của một ô (ô chỉ có số tự điền thì về "chưa báo"; có ghi chú / ảnh thì giữ trạng thái)."""
+    """Bỏ số tự điền của một ô (ô chỉ có số tự điền thì về "chưa báo"; có ghi chú / ảnh thì giữ trạng thái). Ô CRM đã tự chấm: bỏ luôn
+    kết quả tự chấm (không còn số tự đếm để chấm — sale báo tay, trưởng nhóm chấm như cũ)."""
+    if crm_graded(r):
+        con.execute("""UPDATE todo_checks SET value=NULL, auto_src='', auto_grade='', reviewed_by=NULL, reviewed_at=NULL, review_note='',
+                       status=CASE WHEN COALESCE(note,'')<>'' OR COALESCE(proof,'[]')<>'[]' THEN 'sent' ELSE '' END WHERE id=?""", (r["id"],))
+        return
     con.execute("""UPDATE todo_checks SET value=NULL, auto_src='',
                    status=CASE WHEN COALESCE(note,'')<>'' OR COALESCE(proof,'[]')<>'[]' THEN status ELSE '' END WHERE id=?""", (r["id"],))
+
+
+def _auto_grade(con, r, kpi, tag, nodata, t):
+    """Hết ngày làm việc: CRM tự chấm ô ⚡ còn số tự đếm — số ≥ KPI của việc → ĐẠT, thiếu → CHƯA ĐẠT (người chấm = AUTO_GRADER).
+    Không đụng: ô người đã chấm, ô số do người nhập (auto_src khác), ô người đã bỏ chấm sau khi CRM chấm, việc không có số KPI; ngày nick mất
+    kết nối mà chưa đủ KPI thì để sale báo tay. Ô CRM đã chấm: chấm lại khi số đổi. Trả 1 nếu đã ghi."""
+    if kpi in (None, "") or not r or (r["auto_src"] or "") != tag or r["value"] is None:
+        return 0
+    try:
+        k = float(kpi)
+    except (TypeError, ValueError):
+        return 0
+    mine = crm_graded(r)
+    if not mine and (r["status"] != "sent" or r["auto_grade"]):
+        return 0                                                   # người đã chấm / đã bỏ chấm kết quả của CRM: để người chấm
+    x = float(r["value"])
+    if nodata and x < k:
+        return 0
+    st, note = ("pass" if x >= k else "fail"), f"Số tự đếm {x:g} / KPI {k:g}"
+    if mine and r["status"] == st and r["review_note"] == note:
+        return 0
+    con.execute("UPDATE todo_checks SET status=?, review_note=?, reviewed_by=?, reviewed_at=?, auto_grade=? WHERE id=?",
+                (st, note, AUTO_GRADER[tag], t, tag, r["id"]))
+    return 1
+
+
+def _fill_one(con, r, key, src, kpi, tag, val, nodata, final, t):
+    """Ghi số tự đếm vào một ô to-do (xem todo_fill). Trả 1 nếu đã ghi."""
+    d, sale, k = key
+    mine = bool(r) and (r["auto_src"] or "") in AUTO_TAGS
+    if ZMODE.get(src) == "min":                        # số tối thiểu: người nhập số lớn hơn thì giữ
+        if mine and r["value"] == val:
+            return 0
+        if not mine and (val <= 0 or (r and r["value"] is not None and r["value"] >= val)):
+            return 0
+        if mine and val <= 0:
+            _clear(con, r)
+            return 1
+    elif r and r["value"] is not None and not mine:
+        return 0                                       # số do người nhập
+    elif nodata and src not in NODATA_FREE and kpi not in (None, "") and val < float(kpi):
+        if mine:                                       # nick mất kết nối: bỏ số tự điền, để sale báo tay
+            _clear(con, r)
+            return 1
+        return 0
+    elif not final and val <= 0 and not r:
+        return 0                                       # sáng sớm chưa làm gì: chưa tạo ô
+    elif mine and r["value"] == val and (r["status"] == "sent" or crm_graded(r)):
+        return 0
+    if r:                                              # ô CRM đã tự chấm: giữ kết quả, _auto_grade chấm lại theo số mới
+        con.execute("UPDATE todo_checks SET value=?, status=?, auto_src=?, updated=?, updated_by=? WHERE id=?",
+                    (val, r["status"] if crm_graded(r) else "sent", tag, t, tag, r["id"]))
+    else:
+        con.execute("""INSERT INTO todo_checks(d,sale,item,status,value,note,proof,updated,updated_by,auto_src)
+                       VALUES(?,?,?,'sent',?,'','[]',?,?,?)""", (d, sale, k, val, t, tag, tag))
+    return 1
 
 
 def todo_fill(now, days_from, final_days=()):
     """Ghi số việc ⚡ của các ngày chưa chốt (từ todo_from, thứ 2 – thứ 7, không phải ngày lễ / ngày nghỉ của sale, tháng chưa chốt KPI).
     Ô đã có người chấm (pass / fail) thì giữ nguyên. Việc "khoá" (chào hàng, nhóm cộng đồng, kết bạn): số do người nhập thì giữ nguyên;
     nick mất kết nối quá lâu mà chưa đủ KPI thì không tự điền. Việc "tối thiểu" (cuộc gọi Zalo, bài fanpage): chỉ nâng số lên bằng số tự
-    đếm, số người nhập lớn hơn thì giữ. Trả số ô đã ghi."""
+    đếm, số người nhập lớn hơn thì giữ. Hết ngày làm việc (ngày đã qua / ngày chốt): CRM tự chấm ô còn số tự đếm (_auto_grade); ô CRM đã
+    tự chấm vẫn nhận số đến muộn và chấm lại. Trả số ô đã ghi."""
     from . import kpi_score, todo
     c = cfg()
     items = {it["k"]: (zsrc(it), it.get("kpi")) for it in todo.items() if zsrc(it)}
@@ -1870,37 +1941,14 @@ def todo_fill(now, days_from, final_days=()):
             for k, val in v["vals"].items():
                 src, kpi = items[k]
                 tag, val = ("dangbai" if src == "fanpage" else "zalo"), float(val)
-                r = con.execute("SELECT * FROM todo_checks WHERE d=? AND sale=? AND item=?", (d, sale, k)).fetchone()
-                if r and r["status"] in ("pass", "fail"):
-                    continue                                       # đã chấm: không đụng
-                mine = bool(r) and (r["auto_src"] or "") in AUTO_TAGS
-                if ZMODE.get(src) == "min":                        # số tối thiểu: người nhập số lớn hơn thì giữ
-                    if mine and r["value"] == val:
-                        continue
-                    if not mine and (val <= 0 or (r and r["value"] is not None and r["value"] >= val)):
-                        continue
-                    if mine and val <= 0:
-                        _clear(con, r)
-                        n += 1
-                        continue
-                elif r and r["value"] is not None and not mine:
-                    continue                                       # số do người nhập
-                elif v["nodata"] and src not in NODATA_FREE and kpi not in (None, "") and val < float(kpi):
-                    if mine:                                       # nick mất kết nối: bỏ số tự điền, để sale báo tay
-                        _clear(con, r)
-                        n += 1
-                    continue
-                elif not final and val <= 0 and not r:
-                    continue                                       # sáng sớm chưa làm gì: chưa tạo ô
-                elif mine and r["value"] == val and r["status"] == "sent":
-                    continue
-                if r:
-                    con.execute("UPDATE todo_checks SET value=?, status='sent', auto_src=?, updated=?, updated_by=? WHERE id=?",
-                                (val, tag, t, tag, r["id"]))
-                else:
-                    con.execute("""INSERT INTO todo_checks(d,sale,item,status,value,note,proof,updated,updated_by,auto_src)
-                                   VALUES(?,?,?,'sent',?,'','[]',?,?,?)""", (d, sale, k, val, t, tag, tag))
-                n += 1
+                q = ("SELECT * FROM todo_checks WHERE d=? AND sale=? AND item=?", (d, sale, k))
+                r = con.execute(*q).fetchone()
+                if r and r["status"] in ("pass", "fail") and not crm_graded(r):
+                    continue                                       # người đã chấm: không đụng
+                w = _fill_one(con, r, (d, sale, k), src, kpi, tag, val, v["nodata"], final, t)
+                n += w
+                if final:                                          # hết ngày làm việc: CRM tự chấm
+                    n += _auto_grade(con, con.execute(*q).fetchone() if w else r, kpi, tag, v["nodata"] and src not in NODATA_FREE, t)
     return n
 
 

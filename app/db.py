@@ -846,6 +846,9 @@ def init():
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
                         # first_reviewed_at: lần chấm đầu tiên (chấm lại / bỏ chấm không đổi) — To-do leader tính "chấm trong 48 giờ" theo lần này
                         ("todo_checks", ("first_reviewed_at TEXT",)),
+                        # auto_grade = 'zalo' / 'dangbai': CRM đã tự chấm ô ⚡ lúc hết ngày theo số tự đếm (reviewed_by = zalo.AUTO_GRADER) — giữ khi
+                        # trưởng nhóm sửa kết quả (không tính vào "chấm trong 48 giờ" của To-do leader); sale nhập đè số thì về '' (chấm tay như cũ)
+                        ("todo_checks", ("auto_grade TEXT DEFAULT ''",)),
                         # calls: cuộc gọi Zalo đi; work_min: phút làm việc của ngày (0 = ngày nghỉ / lễ / CN — không tính vào trung bình)
                         ("zl_daily", ("calls INTEGER DEFAULT 0", "work_min INTEGER DEFAULT 0")),
                         # gone: lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn; labels_at: lần CRM đọc thẻ phân loại của nick (bộ nhớ đệm

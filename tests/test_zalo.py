@@ -2269,3 +2269,124 @@ console.log(JSON.stringify(R));"""
     assert r["why"] == ["thêm tay · tính cho sale này", "nội bộ · không tính (thẻ «Nội Bộ»)", "nhóm của Sale B", "theo thẻ nhóm khách", "không tính"]
     assert r["man"] == ["g0"] and r["other"] == 80 and r["none"] == 200 and r["q"] == ["g12"]
     assert r["count"].startswith("Đang tính <b>200</b> / 600 nhóm · 199 theo thẻ · 1 thêm tay") and r["toasts"] == 4
+
+
+# ---------------------------------------------------------------------------
+# CRM tự chấm ô ⚡ lúc hết ngày (người dùng chốt 29/12/2026: "CRM tự chấm luôn; phần nào chưa đếm được thì đếm tay như cũ")
+# ---------------------------------------------------------------------------
+def _fanpage_posts(n, by="sale.a", d="2027-01-05"):
+    with db.cursor() as con:
+        con.execute("INSERT OR IGNORE INTO fbp_pages(page_id,name) VALUES('pg1','Fanpage team T')")
+        for i in range(n):
+            con.execute("""INSERT INTO fbp_posts(kind,target,d,at,text,status,created,created_by,posted) VALUES('page','pg1',?,?,'Bài','posted','x',?,?)""",
+                        (d, f"{d}T09:0{i}", by, f"{d}T09:0{i}:00"))
+
+
+def test_todo_crm_tu_cham_het_ngay(eng, client, clock):
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    _today_msgs(eng)                                                                           # Sale A: 3 khách 1-1, 2 nhóm cộng đồng, 2 bạn mới
+    for i, g in enumerate(("g3", "g4", "g5")):
+        eng.msg(f"gx{i}", "acc-a", g, "self", f"2027-01-05T13:0{i}", thread="group")         # đủ 5 nhóm cộng đồng
+    eng.msg("call1", "acc-a", "c1", "self", "2027-01-05T14:00", ctype="call")                 # 1 khách gọi qua Zalo (KPI 5)
+    _fanpage_posts(2)                                                                          # 2 bài fanpage (KPI 2)
+    zalo.pull()
+    v = _checks("Sale A")
+    assert {k: v[k]["status"] for k in v} == {k: "sent" for k in ("zl_greet", "zl_group", "add_zl", "call_cust", "post_page")}   # trong ngày: chưa chấm
+    ad = login(client, "admin", "admin-test")
+    assert ad.post("/api/todo/review", json={"d": "2027-01-05", "sale": "Sale A", "item": "add_zl", "status": "pass"}).status_code == 200
+    clock.set(datetime(2027, 1, 6, 6, 30))
+    zalo.pull(close_days=[date(2027, 1, 5)])                                                   # chốt ngày hôm qua
+    v = _checks("Sale A")
+    got = {k: (v[k]["status"], v[k]["reviewed_by"], v[k]["auto_grade"]) for k in v}
+    assert got == {"zl_greet": ("fail", "CRM tự chấm (Zalo)", "zalo"), "zl_group": ("pass", "CRM tự chấm (Zalo)", "zalo"),
+                   "call_cust": ("fail", "CRM tự chấm (Zalo)", "zalo"), "post_page": ("pass", "CRM tự chấm (Đăng bài)", "dangbai"),
+                   "add_zl": ("pass", "admin", "")}                                            # ô người đã chấm: giữ nguyên
+    assert v["zl_greet"]["review_note"] == "Số tự đếm 3 / KPI 50" and v["zl_greet"]["first_reviewed_at"] is None
+    sa = login(client, "sale.a")
+    r = sa.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "call_cust", "value": 6})   # gọi thêm bằng điện thoại
+    assert r.status_code == 200
+    c = r.json()["check"]
+    assert (c["status"], c["reviewed_by"], c["auto_grade"], c["auto_src"]) == ("sent", None, "", "")             # số tay: trưởng nhóm chấm như cũ
+    assert sa.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "zl_greet", "note": "khách nghỉ Tết"}).status_code == 200
+    lt = login(client, "lead.t")
+    assert lt.post("/api/todo/review", json={"d": "2027-01-05", "sale": "Sale A", "item": "zl_group", "status": "fail",
+                                             "review_note": "nhắn sai nhóm"}).status_code == 200                # trưởng nhóm sửa kết quả của CRM
+    clock.set(datetime(2027, 1, 6, 9, 0))
+    zalo.pull()
+    v = _checks("Sale A")
+    assert (v["call_cust"]["status"], v["call_cust"]["value"]) == ("sent", 6.0)                # không chấm đè số sale nhập
+    assert (v["zl_greet"]["status"], v["zl_greet"]["note"]) == ("fail", "khách nghỉ Tết")       # ghi chú thêm: vẫn là kết quả CRM
+    assert (v["zl_group"]["status"], v["zl_group"]["reviewed_by"], v["zl_group"]["auto_grade"]) == ("fail", "lead.t", "zalo")   # giữ kết quả người sửa
+    assert lt.post("/api/todo/review", json={"d": "2027-01-05", "sale": "Sale A", "item": "zl_group", "status": ""}).status_code == 200
+    zalo.pull()
+    assert _checks("Sale A")["zl_group"]["status"] == "sent"                                    # người bỏ chấm: CRM không chấm lại
+    d = lt.get("/api/todo?d=2027-01-05").json()
+    assert d["checks"]["Sale A"]["zl_greet"]["auto_grade"] == "zalo"
+    assert "CRM tự chấm" in d["checks"]["Sale A"]["zl_greet"]["reviewed_by"]
+
+
+def test_todo_crm_khong_tu_cham_ngay_mat_ket_noi_ngay_le_va_viec_bao_tay(eng, client, clock):
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    eng.status = [s for s in eng.status if s["accountId"] != "acc-b"] + [
+        {"accountId": "acc-b", "status": "connected", "startedAt": U("2027-01-01T07:00"), "endedAt": U("2027-01-05T09:00"), "reason": ""},
+        {"accountId": "acc-b", "status": "disconnected", "startedAt": U("2027-01-05T09:00"), "endedAt": None, "reason": "đăng xuất"}]
+    eng.msg("b1", "acc-b", "cb", "self", "2027-01-05T08:30")
+    eng.msg("bk", "acc-b", "cb", "self", "2027-01-05T08:40", ctype="call")
+    zalo.pull()
+    sb = login(client, "sale.b")
+    assert sb.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale B", "item": "zl_greet", "value": 40}).status_code == 200
+    assert sb.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale B", "item": "fb_friend", "value": 5}).status_code == 200
+    clock.set(datetime(2027, 1, 6, 6, 30))
+    zalo.pull(close_days=[date(2027, 1, 5)])
+    v = _checks("Sale B")
+    assert (v["zl_greet"]["status"], v["zl_greet"]["auto_src"], v["zl_greet"]["reviewed_by"]) == ("sent", "nodata", None)   # nick mất kết nối: báo tay
+    assert (v["fb_friend"]["status"], v["fb_friend"]["reviewed_by"]) == ("sent", None)                                       # việc không có ⚡
+    assert (v["call_cust"]["status"], v["call_cust"]["reviewed_by"]) == ("sent", None)        # gọi Zalo 1 < KPI 5 ngày mất kết nối: để người chấm
+
+
+def test_todo_crm_khong_tu_cham_ngay_le_va_thang_da_chot(eng, client, clock):
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    _today_msgs(eng)
+    zalo.pull()
+    assert _checks("Sale A")["zl_greet"]["status"] == "sent"
+    with db.cursor() as con:
+        con.execute("INSERT INTO ts_holidays(d,name) VALUES('2027-01-05','Lễ giả định')")    # HCNS đặt ngày lễ sau khi CRM đã điền số
+    clock.set(datetime(2027, 1, 6, 6, 30))
+    zalo.pull(close_days=[date(2027, 1, 5)])
+    assert {r["status"] for r in _checks("Sale A").values()} == {"sent"}                     # ngày lễ: không tự chấm
+    with db.cursor() as con:
+        con.execute("DELETE FROM ts_holidays")
+        con.execute("INSERT INTO kpi_close(ym,data,closed_by,closed_at) VALUES('2027-01','{}','admin','2027-01-06T07:00')")
+    zalo.pull(close_days=[date(2027, 1, 5)])
+    assert {r["status"] for r in _checks("Sale A").values()} == {"sent"}                     # tháng đã chốt KPI: không đụng
+
+
+def test_todo_leader_khong_tinh_o_crm_tu_cham(eng, client, clock):
+    """To-do leader: ô ⚡ CRM đã tự chấm không tính vào "Chấm to-do của team trong 48 giờ"; ngày chỉ có ô ⚡ thì không bắt trưởng nhóm làm gì."""
+    db.set_meta("todo_lead_cfg", json.dumps({"from": "2027-01-01"}))
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    _today_msgs(eng)
+    zalo.pull()
+    clock.set(datetime(2027, 1, 6, 6, 30))
+    zalo.pull(close_days=[date(2027, 1, 5)])
+    assert {r["auto_grade"] for r in _checks("Sale A").values()} == {"zalo"}
+    clock.set(datetime(2027, 1, 9, 10, 0))                                                    # quá 48 giờ, không ai chấm tay
+    ad = login(client, "admin", "admin-test")
+    L = next(x for x in ad.get("/api/todolead?d=2027-01-05&_=1").json()["leaders"] if x["sale"] == "Leader T")
+    it = {i["k"]: i for i in L["items"]}["grade_todo"]
+    assert it["status"] == "na" and "CRM tự chấm" in it["why"]
+    clock.set(datetime(2027, 1, 6, 9, 0))                                                     # ngày khác: một việc báo tay + các ô ⚡
+    _today_msgs_day(eng, "2027-01-06")
+    zalo.pull()
+    sa = login(client, "sale.a")
+    assert sa.post("/api/todo/report", json={"d": "2027-01-06", "sale": "Sale A", "item": "fb_friend", "value": 5}).status_code == 200
+    lt = login(client, "lead.t")
+    assert lt.post("/api/todo/review", json={"d": "2027-01-06", "sale": "Sale A", "item": "fb_friend", "status": "pass"}).status_code == 200
+    L = next(x for x in lt.get("/api/todolead?d=2027-01-06&_=2").json()["leaders"] if x["sale"] == "Leader T")
+    it = {i["k"]: i for i in L["items"]}["grade_todo"]
+    assert it["status"] == "pass" and "Đã chấm đủ 1 việc" in it["why"] and "⚡ CRM tự chấm" in it["why"]   # chỉ việc báo tay tính
+
+
+def _today_msgs_day(eng, d):
+    for i, conv in enumerate(("d1", "d2")):
+        eng.msg(f"{d}-out{i}", "acc-a", conv, "self", f"{d}T08:1{i}")

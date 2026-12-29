@@ -523,8 +523,11 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   lượt đúng hạn / tổng lượt cả tháng (bỏ lượt miễn, chưa tới hạn, thiếu dữ liệu, không tính); tháng đã chốt giữ số chốt; tháng 12/2026 trở
   về trước không đổi. To-do ⚡ tự điền (chỉ các cột này): Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày (bỏ hội thoại nội
   bộ), Nhóm cộng đồng Zalo = số NHÓM cộng đồng khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nhóm gắn thẻ nhóm cộng đồng; nick chưa
-  có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ), Kết bạn Zalo = số bạn mới; sale không sửa các số đó, người chấm / quy tắc 48 giờ vẫn
-  như việc báo tay; nick mất kết nối quá lâu trong giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Gọi điện khách hàng = số khách
+  có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ), Kết bạn Zalo = số bạn mới; sale không sửa các số đó; nick mất kết nối quá lâu trong
+  giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Hết ngày làm việc CRM TỰ CHẤM các ô ⚡ còn số tự đếm (Zalo và Đăng bài
+  Fanpage): số ≥ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT, người chấm ghi "CRM tự chấm (Zalo)" / "CRM tự chấm (Đăng bài)"; trưởng nhóm / kế
+  toán vẫn sửa được kết quả. Ô chưa đếm được (việc không có ⚡, ngày nick mất kết nối, ô sale tự nhập đè số) thì sale báo tay + trưởng nhóm
+  chấm như cũ. Ô CRM tự chấm không tính vào việc "Chấm to-do của team trong 48 giờ" của To-do leader. Gọi điện khách hàng = số khách
   sale gọi qua Zalo và Đăng bài Fanpage = số bài fanpage đã đăng qua trang Đăng bài do chính sale tạo là số TỐI THIỂU (sale ghi số lớn
   hơn nếu gọi điện thoại / đăng ngoài CRM, không ghi nhỏ hơn được). Nhóm tư liệu ảnh SP đẹp = số bài sale đăng vào nhóm Zalo có chữ
   "TƯ LIỆU" trong tên nhóm (tin cách nhau ≤ 5 phút là một bài; số tối thiểu; nick không ở nhóm tư liệu nào thì sale báo tay). Các việc
