@@ -228,6 +228,7 @@ def start():
                 log.exception("nhắc việc sự kiện")
             try:
                 from . import todo_lead
+                todo_lead.settle()                    # To-do leader: chốt kết quả tự chấm vừa hết hạn (không đợi có người mở trang)
                 todo_lead.remind()                    # To-do leader: chỉ tiêu / kế hoạch tháng, kế hoạch tuần, check-in, bài học sắp tới hạn
             except Exception:
                 log.exception("nhắc To-do leader")

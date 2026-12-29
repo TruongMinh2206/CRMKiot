@@ -5,22 +5,28 @@
    kế toán sửa chỉ tiêu sau đó không làm đổi kết quả.
 2. Lên kế hoạch — kế hoạch tháng (hạn ngày 05: mục tiêu team, trọng tâm, phân việc từng sale) và kế hoạch tuần (thứ Hai) → BGĐ / quản lý duyệt.
 3. Bám sát & điều chỉnh — mỗi ngày làm việc: (a) to-do sale của team đã báo được chấm trong auto_hours giờ (⚙ KPI chấm điểm, mặc định 48;
-   tính từ lần báo / sửa cuối như kpi_score) → tự chấm; (b) xem báo cáo ngày của team (doanh số hôm qua so chỉ tiêu, tiến độ KPI, khách chờ
+   tính từ lần báo / sửa cuối như kpi_score, cộng một ngày cho mỗi ngày lễ / ngày trưởng nhóm nghỉ trong khoảng đó; theo lần chấm đầu —
+   todo_checks.first_reviewed_at — nên chấm lại / sửa kết quả sau đó không thành trễ) → tự chấm, chốt vào tdl_auto khi ngày đó xong (hết hạn
+   chấm và sale hết sửa báo cáo — đổi team sau đó không đổi kết quả); (b) xem báo cáo ngày của team (doanh số hôm qua so chỉ tiêu, tiến độ KPI, khách chờ
    trả lời chậm) và bấm "Đã xem" ngay trong ngày → tự chấm; thứ Sáu: check-in tuần (số tuần của team CRM điền sẵn, trưởng nhóm nhận xét +
    điều chỉnh) → BGĐ duyệt.
 4. Review & rút kinh nghiệm — mỗi tuần: buổi review 1-1 với từng thành viên và / hoặc họp team (CRM đếm số thành viên đã 1-1) → BGĐ duyệt;
    mỗi tháng: gửi ít nhất một bài ở Bài Học (ls_posts) → tự chấm.
 
 Ngày làm việc: thứ Hai – thứ Bảy, trừ ngày lễ và ngày trưởng nhóm nghỉ cả ngày (Bảng công) — như to-do / KPI sale (kpi_score.holidays,
-off_days). Việc hằng ngày không tính ngày nghỉ; hạn tuần / tháng rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong kỳ (không còn ngày
-nào thì không tính). Trạng thái: na (không tính) | todo (còn hạn) | wait (đã nộp chờ duyệt / tự chấm còn chờ) | pass | fail.
-BGĐ / quản lý chấm đè được mọi việc (cả việc tự chấm), CHƯA ĐẠT phải ghi lý do. Mẫu đã nộp mà chưa ai duyệt sau auto_hours giờ tính từ
+off_days). Việc hằng ngày không tính ngày nghỉ; hạn tuần / tháng rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong kỳ, hết kỳ thì về
+ngày làm việc gần nhất trước đó (review hạn thứ Bảy, nghỉ thứ Bảy → thứ Sáu; nghỉ cả kỳ thì không tính). Riêng đặt chỉ tiêu: hạn là ngày làm
+việc gần nhất tới ngày lead_day (không lùi sang sau — sau ngày đó KPI sale khoá trưởng nhóm), đặt tới hết ngày lead_day vẫn tính kịp.
+Trạng thái: na (không tính) | todo (còn hạn) | wait (đã nộp chờ duyệt / tự chấm còn chờ) | pass | fail.
+BGĐ / quản lý chấm đè được mọi việc (cả việc tự chấm; việc còn hạn chưa làm thì chưa chấm — chấm sớm sẽ khoá mẫu), CHƯA ĐẠT phải
+ghi lý do. Mẫu đã nộp mà chưa ai duyệt sau auto_hours giờ tính từ
 hạn (hoặc lúc nộp, nếu nộp sau hạn): nộp đúng hạn → tự ĐẠT, nộp trễ → CHƯA ĐẠT; review tuần cần 1-1 đủ thành viên hoặc có họp team.
 % To-do leader tháng = ĐẠT / (ĐẠT + CHƯA ĐẠT). KPI: từ kpi_close.LEAD_TODO_FROM (01/2027) ba phần to-do của trưởng nhóm sale trong KPI
-chấm điểm = % này (kpi_score); tháng trước đó giữ nguyên (to-do của trưởng nhóm tự ĐẠT). Danh sách việc ở meta todo_lead_cfg (quản lý sửa).
+chấm điểm = % này (kpi_score); tháng trước đó giữ nguyên (to-do của trưởng nhóm tự ĐẠT). Danh sách việc ở meta todo_lead_cfg (quản lý sửa;
+from = ngày bắt đầu tính chung, lead_from = ngày bắt đầu tính riêng của trưởng nhóm mới lên giữa tháng — việc có hạn trước đó không tính).
 Quyền: trưởng nhóm sale xem / làm việc của mình; BGĐ / quản lý (todo.full) xem mọi trưởng nhóm và chấm (không tự chấm mình); sale không xem.
 Nhắc (chuông + đẩy, không gửi Zalo; bản thử không nhắc): ngày 03 – 05 đặt chỉ tiêu và kế hoạch tháng, thứ Hai kế hoạch tuần, thứ Sáu check-in,
-3 ngày cuối tháng bài học.
+3 ngày cuối tháng bài học. Vòng nền (settle) chốt kết quả tự chấm vừa hết hạn mỗi 5 phút, không đợi có người mở trang.
 """
 import json
 import logging
@@ -172,7 +178,19 @@ def cfg():
         start = date.fromisoformat(str(v.get("from") or "")[:10]).isoformat()
     except ValueError:
         start = START
-    return {"items": out, "from": start}
+    return {"items": out, "from": start, "lead_from": _lead_from(v.get("lead_from"))}
+
+
+def _lead_from(v):
+    """{tên sale trưởng nhóm: ngày bắt đầu tính riêng} — trưởng nhóm mới lên giữa tháng: việc có hạn trước ngày đó không tính."""
+    out = {}
+    for s, d in (v.items() if isinstance(v, dict) else ()):
+        try:
+            if str(s).strip():
+                out[str(s).strip()[:80]] = date.fromisoformat(str(d or "")[:10]).isoformat()
+        except ValueError:
+            continue
+    return out
 
 
 def due_text(it):
@@ -270,7 +288,7 @@ class _Ctx:
         self.now = now or work.now()
         self.now_iso, self.today = work._iso(self.now), self.now.date()
         c = cfg()
-        self.items, self.start = [i for i in c["items"] if i["on"]], c["from"]
+        self.items, self.start, self.lead_from = [i for i in c["items"] if i["on"]], c["from"], c["lead_from"]
         self.H = kpi_score.cfg()["auto_hours"]
         self.freeze = []
         months = sorted(set(months))
@@ -301,7 +319,7 @@ class _Ctx:
         self.kpi_ok = lambda s: (not only or s in only) and s not in ex
         mem = sorted({m for x in L for m in x["members"]}) or ["__none__"]
         self.checks = {}
-        for r in db.rows(f"""SELECT d, sale, item, status, value, updated, reviewed_at, reviewed_by FROM todo_checks
+        for r in db.rows(f"""SELECT d, sale, item, status, value, updated, reviewed_at, reviewed_by, first_reviewed_at FROM todo_checks
                              WHERE d BETWEEN ? AND ? AND sale IN ({','.join('?' * len(mem))}) AND status IN ('sent','pass','fail')
                              AND COALESCE(reviewed_by,'')<>'sheet'""", (first.isoformat(), hi, *mem)):
             self.checks.setdefault(r["d"], []).append(r)
@@ -316,7 +334,10 @@ class _Ctx:
 
 
 def _due_week(ctx, sale, mon, wd):
-    for i in range(wd or 0, 6):
+    """Hạn của việc tuần: thứ wd của tuần; ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong tuần, hết tuần thì về ngày làm việc gần
+    nhất trước đó (review hạn thứ Bảy mà nghỉ thứ Bảy → thứ Sáu); nghỉ cả tuần → None (không tính)."""
+    wd = wd or 0
+    for i in list(range(wd, 6)) + list(range(wd - 1, -1, -1)):
         x = mon + timedelta(days=i)
         if ctx.workday(sale, x):
             return x
@@ -333,11 +354,21 @@ def _due_month(ctx, sale, ym, due):
     return next((x for x in seq if ctx.workday(sale, x)), None)
 
 
+def _due_targets(ctx, sale, ym, due):
+    """Hạn đặt chỉ tiêu: ngày làm việc gần nhất tới ngày lead_day — không lùi sang sau, vì sau ngày đó KPI sale không cho trưởng nhóm đặt
+    chỉ tiêu tháng này nữa (kpi_close.target_lock). Nghỉ cả ngày 01 – lead_day → None (không tính)."""
+    first, last = _month(ym)
+    nom = first.replace(day=min(due or 5, last.day))
+    return next((nom - timedelta(days=i) for i in range(nom.day) if ctx.workday(sale, nom - timedelta(days=i))), None)
+
+
 def due_of(ctx, L, it, period):
     if it["freq"] == "day":
         return date.fromisoformat(period)
     if it["freq"] == "week":
         return _due_week(ctx, L["sale"], date.fromisoformat(period), it["due"])
+    if it.get("rule") == "targets":
+        return _due_targets(ctx, L["sale"], period, it["due"])
     return _due_month(ctx, L["sale"], period, it["due"])
 
 
@@ -357,7 +388,7 @@ def instances(ctx, L, ym):
                     out.append((it, m.isoformat(), due))
                 m += timedelta(days=7)
         else:
-            out.append((it, ym, _due_month(ctx, L["sale"], ym, it["due"])))
+            out.append((it, ym, due_of(ctx, L, it, ym)))
     return out
 
 
@@ -373,7 +404,8 @@ def _rule_targets(ctx, L, it, ym, due, final):
     fz = ctx.frozen.get((s, it["k"], ym))
     if fz:
         return {"status": fz["status"], "why": (fz["why"] or "") + " — kết quả chốt lúc hết hạn", "frozen": True}
-    due_end = f"{due.isoformat()}T23:59"
+    lock = _month(ym)[0].replace(day=min(it["due"] or 5, _month(ym)[1].day))
+    due_end = f"{max(due, lock).isoformat()}T23:59"            # hạn hiển thị là ngày làm việc; đặt tới hết ngày lead_day vẫn kịp
     T = ctx.targets.get(ym, {})
     miss, late = [], []
     for m in need:
@@ -396,16 +428,33 @@ def _rule_targets(ctx, L, it, ym, due, final):
     return out
 
 
+def _grade_dl(ctx, sale, at):
+    """Hạn chấm một việc to-do của team: lần báo / sửa cuối + auto_hours giờ, cộng thêm một ngày cho mỗi ngày lễ / ngày trưởng nhóm nghỉ cả
+    ngày (Bảng công) nằm trong khoảng đó — trưởng nhóm nghỉ phép không bị tính chấm trễ."""
+    end = at + timedelta(hours=ctx.H)
+    x = at.date()
+    while x <= end.date():
+        if x.isoformat() in ctx.hol or (sale, x.isoformat()) in ctx.off:
+            end += timedelta(days=1)
+        x += timedelta(days=1)
+    return work._iso(end)
+
+
 def _rule_grade(ctx, L, it, d, final):
+    fz = ctx.frozen.get((L["sale"], it["k"], d))
+    if fz:                                     # ngày đã xong (hết hạn chấm, sale không còn sửa báo cáo): đổi team / chấm lại sau đó không đổi kết quả
+        return {"status": fz["status"], "why": fz["why"] or "", "frozen": True}
     rows = [r for r in ctx.checks.get(d, []) if r["sale"] in set(L["members"])]
     if not rows:
         return {"status": "todo", "why": "Chờ sale báo to-do"} if d >= ctx.today.isoformat() and not final \
             else _na("Team không báo việc nào ngày này — không có gì để chấm")
     ok = pend = 0
-    late, nxt = {}, None
+    late, nxt, last = {}, None, ""
     for r in rows:
         at = kpi_score._sent_at(r)
-        dl = work._iso(at + timedelta(hours=ctx.H)) if at else f"{d}T23:59"
+        dl = _grade_dl(ctx, L["sale"], at) if at else f"{d}T23:59"
+        last = max(last, dl)
+        rv = str(r.get("first_reviewed_at") or r["reviewed_at"] or "")[:16]     # lần chấm đầu: chấm lại / sửa kết quả sau đó không tính là trễ
         if r["status"] == "sent":
             if ctx.now_iso > dl:
                 late[r["sale"]] = late.get(r["sale"], 0) + 1
@@ -414,17 +463,22 @@ def _rule_grade(ctx, L, it, d, final):
             else:
                 pend += 1
                 nxt = min(nxt or dl, dl)
-        elif r["reviewed_at"] and str(r["reviewed_at"])[:16] > dl:
+        elif rv and rv > dl:
             late[r["sale"]] = late.get(r["sale"], 0) + 1
         else:
             ok += 1
     n = len(rows)
     if late:
-        return {"status": "fail", "why": f"{sum(late.values())}/{n} việc chấm trễ hoặc quá {ctx.H} giờ chưa chấm: "
-                                         + ", ".join(f"{k} ({v})" for k, v in sorted(late.items()))}
-    if pend:
+        out = {"status": "fail", "why": f"{sum(late.values())}/{n} việc chấm trễ hoặc quá {ctx.H} giờ chưa chấm: "
+                                        + ", ".join(f"{k} ({v})" for k, v in sorted(late.items()))}
+    elif pend:
         return {"status": "wait", "why": f"Đã chấm {ok}/{n} việc — còn {pend} việc chờ chấm (hạn sớm nhất {nxt[11:16]} {_dmy(nxt)})"}
-    return {"status": "pass", "why": f"Đã chấm đủ {n} việc trong {ctx.H} giờ"}
+    else:
+        out = {"status": "pass", "why": f"Đã chấm đủ {n} việc trong {ctx.H} giờ"}
+    shut = (date.fromisoformat(d) + timedelta(days=todo.EDIT_DAYS)).isoformat() + "T00:00"     # sale hết sửa báo cáo ngày d
+    if ctx.now_iso > max(last, shut):
+        ctx.freeze.append((L["sale"], it["k"], d, out["status"], out["why"]))
+    return out
 
 
 def _rule_confirm(ctx, L, d, final):
@@ -447,8 +501,9 @@ def _rule_lesson(ctx, L, ym, due, final):
     return {"status": "fail", "why": f"Tháng {_mm(ym)} chưa gửi bài học nào"}
 
 
-def _review_cover(ctx, L, period):
-    E = ctx.reviews.get((L["sale"], period), [])
+def _review_cover(ctx, L, period, until=None):
+    """(buổi, thành viên đã 1-1, số buổi họp team, đủ chưa). until: chỉ tính buổi ghi tới lúc đó (CRM tự chấm chỉ tính buổi ghi đúng hạn)."""
+    E = [e for e in ctx.reviews.get((L["sale"], period), []) if not until or str(e["created"] or "")[:16] <= until]
     mem = set(L["members"])
     met = {x for e in E if e["kind"] == "1-1" for x in json.loads(e["sales"] or "[]")} & mem
     meet = sum(1 for e in E if e["kind"] == "team")
@@ -461,7 +516,8 @@ def _form(ctx, L, it, period, due, final):
     out = {"form": f["status"] if f else None}
     rv = it["form"] == "review"
     if rv:
-        E, met, meet, cover = _review_cover(ctx, L, period)
+        E, met, meet, cover_all = _review_cover(ctx, L, period)
+        cover = _review_cover(ctx, L, period, due_end)[3]          # tự chấm: chỉ buổi ghi tới hạn (ghi sau hạn thì BGĐ xem và duyệt)
         out.update(n11=len(met), team_n=len(L["members"]), meet=meet, entries=len(E))
         sub = min((str(e["created"])[:16] for e in E), default=None)
         head = f"1-1: {len(met)}/{len(L['members'])} thành viên · họp team: {meet} buổi — "
@@ -469,14 +525,18 @@ def _form(ctx, L, it, period, due, final):
         sub = str(f["submitted_at"])[:16] if f and f["status"] == "sent" and f["submitted_at"] else None
         cover, head = True, ""
     verb = "ghi" if rv else "nộp"
-    if sub:
+    if rv and sub and not cover_all and not final and ctx.today <= due:      # còn trong tuần, chưa đủ: vẫn là việc phải làm (hiện còn ai)
+        miss = [m for m in L["members"] if m not in met]
+        out.update(status="todo", why=head + f"Còn 1-1 với {', '.join(miss)} (hoặc ghi một buổi họp team) — hạn {WD[due.weekday()]} "
+                                              f"{_dmy(due.isoformat())}")
+    elif sub:
         late = sub > due_end
         auto_at = _plus(max(sub, due_end), ctx.H)
         out.update(submitted_at=sub, late=late)
         if final or ctx.now_iso > auto_at:
             ok = not late and cover
             why = (f"{verb.capitalize()} trễ hạn ({sub[11:16]} {_dmy(sub)})" if late else
-                   "Chưa 1-1 đủ thành viên và không có buổi họp team" if not cover else
+                   "Tới hạn chưa 1-1 đủ thành viên và không có buổi họp team (buổi ghi sau hạn chỉ tính khi BGĐ duyệt)" if not cover else
                    f"{verb.capitalize()} đúng hạn — quá {ctx.H} giờ chưa ai duyệt nên tự ĐẠT")
             out.update(status="pass" if ok else "fail", auto=True, why=head + why)
         else:
@@ -493,7 +553,9 @@ def evaluate(ctx, L, it, period, due, final=False):
     """Kết quả một việc: {k, period, due, status, why, auto, …}. final=True (lúc chốt KPI tháng): việc chờ duyệt / chờ chấm tính luôn."""
     s = L["sale"]
     r = {"k": it["k"], "period": period, "due": due.isoformat() if due else None, "auto": it["mode"] == "auto"}
-    if it["freq"] == "day" and period in ctx.hol:
+    if it["freq"] == "day" and due and due.weekday() == 6:
+        x = _na("Chủ nhật")
+    elif it["freq"] == "day" and period in ctx.hol:
         x = _na("Ngày lễ")
     elif it["freq"] == "day" and (s, period) in ctx.off:
         x = _na("Ngày nghỉ (Bảng công)")
@@ -501,6 +563,9 @@ def evaluate(ctx, L, it, period, due, final=False):
         x = _na("Không còn ngày làm việc trong kỳ (lễ / nghỉ)")
     elif due.isoformat() < ctx.start:
         x = _na(f"Trước ngày bắt đầu tính To-do leader ({_dmy(ctx.start)}/{ctx.start[:4]})")
+    elif due.isoformat() < ctx.lead_from.get(s, ""):
+        st = ctx.lead_from[s]
+        x = _na(f"Trước ngày bắt đầu tính của trưởng nhóm này ({_dmy(st)}/{st[:4]} — ⚙ Danh sách việc)")
     elif it.get("team") and not L["members"]:
         x = _na("Team chưa có thành viên (Bảng doanh số › Xếp team)")
     elif it["mode"] == "form":
@@ -596,7 +661,8 @@ def day_view(d: str = None, user=Depends(current_user)):
     day = _day(d)
     mon = monday(day)
     L = leaders(see)
-    months = {day.strftime("%Y-%m"), mon.strftime("%Y-%m"), (mon + timedelta(days=5)).strftime("%Y-%m")}
+    back = (day - timedelta(days=4)).isoformat()          # hôm nay: kèm to-do team của mấy ngày trước còn chờ chấm (hạn chấm chưa qua)
+    months = {day.strftime("%Y-%m"), mon.strftime("%Y-%m"), (mon + timedelta(days=5)).strftime("%Y-%m"), back[:7]}
     ctx = _Ctx(L, months)
     out = []
     for x in L:
@@ -605,6 +671,10 @@ def day_view(d: str = None, user=Depends(current_user)):
             for it, p, due in instances(ctx, x, m):
                 if p == (day.isoformat() if it["freq"] == "day" else mon.isoformat() if it["freq"] == "week" else day.strftime("%Y-%m")):
                     R.append(evaluate(ctx, x, it, p, due))
+                elif day == ctx.today and it.get("rule") == "grade" and back <= p < day.isoformat():
+                    r = evaluate(ctx, x, it, p, due)
+                    if r["status"] == "wait":
+                        R.append(r)
         out.append({**x, "items": R, "sum": summary(R)})
     flush(ctx)
     c = cfg()
@@ -784,13 +854,15 @@ def week_numbers(L, mon, today=None):
         for r in db.rows(f"SELECT sale, revenue_target FROM kpi_targets WHERE ym=? AND sale IN ({','.join('?' * len(people))})", (ym, *people)):
             tg[r["sale"]] = tg.get(r["sale"], 0) + (r["revenue_target"] or 0) / nwd * n
     rv = _rev(mon.isoformat(), upto.isoformat()) if upto >= mon else {}
-    ds = [x.isoformat() for x in wds if x <= upto]
+    ds = [x.isoformat() for x in wds if x <= upto and x < today]          # to-do: như KPI, chưa tính hôm nay (sale còn báo, còn chấm)
     off = kpi_score.off_days(L["members"], ds)
-    need = sum(1 for m in L["members"] for d in ds if (m, d) not in off) * len(todo.items())
+    keys = [i["k"] for i in todo.items()]
+    need = sum(1 for m in L["members"] for d in ds if (m, d) not in off) * len(keys)
     passed = 0
     if ds and L["members"]:
         for r in db.rows(f"""SELECT sale, d FROM todo_checks WHERE status='pass' AND d IN ({','.join('?' * len(ds))})
-                             AND sale IN ({','.join('?' * len(L['members']))})""", (*ds, *L["members"])):
+                             AND sale IN ({','.join('?' * len(L['members']))}) AND item IN ({','.join('?' * len(keys))})""",
+                         (*ds, *L["members"], *keys)):
             passed += (r["sale"], r["d"]) not in off
     zt = _turns(people, mon.isoformat(), upto.isoformat())
     ok, slow = sum(v[0] for v in zt.values()), sum(v[1] for v in zt.values())
@@ -799,7 +871,7 @@ def week_numbers(L, mon, today=None):
              "z_pct": round(zt[s][0] / sum(zt[s]) * 100, 1) if s in zt and sum(zt[s]) else None} for s in people]
     rt, tt = sum(r["rev"] for r in rows), sum(r["target"] for r in rows)
     return {"week": mon.isoformat(), "to": upto.isoformat(), "rev": rt, "target": tt, "rev_pct": round(rt / tt * 100, 1) if tt else None,
-            "todo_pass": passed, "todo_need": need, "todo_pct": round(passed / need * 100, 1) if need else None,
+            "todo_pass": passed, "todo_need": need, "todo_pct": round(passed / need * 100, 1) if need else None, "todo_to": ds[-1] if ds else None,
             "z_ok": ok, "z_slow": slow, "z_pct": round(ok / (ok + slow) * 100, 1) if ok + slow else None, "rows": rows}
 
 
@@ -853,8 +925,9 @@ def form_get(leader: str, item: str, period: str, user=Depends(current_user)):
     g = ctx.grades.get((L["sale"], it["k"], period))
     return {"leader": L, "item": _defs([it])[0], "period": period, "inst": inst, "data": data, "pre": pre,
             "form": {"status": f["status"], "submitted_at": f["submitted_at"], "updated": f["updated"]} if f else None,
-            "grade": dict(g) if g else None, "editable": own and it["mode"] == "form" and inst["status"] != "na" and not g,
-            "can_grade": grader(user) and not own and inst["status"] != "na", "me": _meta(user)}
+            "grade": dict(g) if g else None,
+            "editable": own and it["mode"] == "form" and inst["status"] != "na" and not g and not inst.get("auto"),
+            "can_grade": grader(user) and not own and inst["status"] != "na" and (inst["status"] != "todo" or bool(g)), "me": _meta(user)}
 
 
 def _clean(it, data, L):
@@ -894,6 +967,8 @@ async def form_save(request: Request, user=Depends(current_user)):
         raise HTTPException(409, f"Việc này không tính ở kỳ này: {inst['why']}")
     if inst.get("graded"):
         raise HTTPException(409, "BGĐ / quản lý đã chấm việc này — không sửa được nữa")
+    if inst.get("auto"):
+        raise HTTPException(409, "Việc này đã có kết quả (quá hạn duyệt nên CRM tự tính) — không sửa được nữa")
     data = _clean(it, b.get("data"), L)
     submit = bool(b.get("submit"))
     if submit:
@@ -908,8 +983,8 @@ async def form_save(request: Request, user=Depends(current_user)):
     with db.cursor() as con:
         r = con.execute("SELECT * FROM tdl_forms WHERE leader=? AND item=? AND period=?", (L["sale"], it["k"], period)).fetchone()
         sent = bool(r) and r["status"] == "sent"
-        if sent and it["form"] == "checkin" and not submit:
-            data["nums"] = json.loads(r["data"] or "{}").get("nums")
+        if sent and it["form"] == "checkin":                 # đã nộp: sửa lời nhận xét vẫn giữ số tuần lúc nộp lần đầu (BGĐ duyệt theo số đó)
+            data["nums"] = json.loads(r["data"] or "{}").get("nums") or data.get("nums")
         status = "sent" if submit or sent else "draft"
         sub_at = (r["submitted_at"] if sent else None) or (now if submit else None)
         js = json.dumps(data, ensure_ascii=False)
@@ -932,6 +1007,8 @@ async def review_add(request: Request, user=Depends(current_user)):
     today = work.now().date()
     if d > today:
         raise HTTPException(400, "Ngày gặp không được sau hôm nay")
+    if monday(d) < monday(today) - timedelta(days=7):
+        raise HTTPException(400, "Chỉ ghi buổi review của tuần này hoặc tuần trước")
     week = monday(d).isoformat()
     kind = "team" if b.get("kind") == "team" else "1-1"
     sales = [str(x) for x in (b.get("sales") or []) if str(x) in L["members"]]
@@ -941,8 +1018,12 @@ async def review_add(request: Request, user=Depends(current_user)):
     if not content:
         raise HTTPException(400, "Ghi nội dung đã trao đổi")
     ctx, inst = _one(L, it, week)
+    if inst["status"] == "na":
+        raise HTTPException(409, f"Review tuần này không tính: {inst['why']}")
     if inst.get("graded"):
         raise HTTPException(409, "BGĐ / quản lý đã chấm review tuần này — không thêm được nữa")
+    if inst.get("auto"):
+        raise HTTPException(409, "Review tuần này đã có kết quả (quá hạn duyệt nên CRM tự tính) — không thêm được nữa")
     with db.cursor() as con:
         rid = con.execute("INSERT INTO tdl_reviews(leader,week,kind,sales,d,content,agreed,created,by) VALUES(?,?,?,?,?,?,?,?,?)",
                           (L["sale"], week, kind, json.dumps(sales, ensure_ascii=False), d.isoformat(), content, _txt(b.get("agreed")),
@@ -959,6 +1040,8 @@ async def review_del(request: Request, user=Depends(current_user)):
         raise HTTPException(404, "Không thấy buổi review")
     if db.one("SELECT 1 x FROM tdl_grades WHERE leader=? AND item='review' AND period=?", (L["sale"], r["week"])):
         raise HTTPException(409, "BGĐ / quản lý đã chấm review tuần này — không xoá được")
+    if _one(L, _item("review"), r["week"])[1].get("auto"):
+        raise HTTPException(409, "Review tuần này đã có kết quả — không xoá được")
     with db.cursor() as con:
         con.execute("DELETE FROM tdl_reviews WHERE id=?", (r["id"],))
     return {"ok": True}
@@ -1003,6 +1086,8 @@ async def grade(request: Request, user=Depends(current_user)):
     ctx, inst = _one(L, it, period)
     if inst["status"] == "na":
         raise HTTPException(409, f"Việc này không tính ở kỳ này: {inst['why']}")
+    if st and inst["status"] == "todo" and not inst.get("graded"):      # chấm sớm thì trưởng nhóm không nộp / sửa được nữa
+        raise HTTPException(409, f"Việc này còn hạn — chờ trưởng nhóm làm xong hoặc hết hạn rồi chấm ({inst['why']})")
     who = user.get("display_name") or user["username"]
     with db.cursor() as con:
         if not st:
@@ -1026,12 +1111,14 @@ def items_get(user=Depends(current_user)):
     if not grader(user):
         raise HTTPException(403, "Chỉ quản lý / BGĐ sửa danh sách việc của To-do leader")
     c = cfg()
-    return {"items": _defs(c["items"]), "from": c["from"]}
+    return {"items": _defs(c["items"]), "from": c["from"],
+            "leaders": [{"sale": x["sale"], "team": x["team"], "from": c["lead_from"].get(x["sale"], "")} for x in leaders()]}
 
 
 @router.post("/items")
 async def items_save(request: Request, user=Depends(current_user)):
-    """Quản lý / BGĐ sửa danh sách việc: {items: [{k, name, req, on, due, step, freq}], from: ngày bắt đầu tính}."""
+    """Quản lý / BGĐ sửa danh sách việc: {items: [{k, name, req, on, due, step, freq}], from: ngày bắt đầu tính,
+    lead_from: {trưởng nhóm: ngày bắt đầu tính riêng | ''} (trưởng nhóm mới lên giữa tháng)}."""
     if not grader(user):
         raise HTTPException(403, "Chỉ quản lý / BGĐ sửa danh sách việc của To-do leader")
     b = await request.json()
@@ -1070,6 +1157,12 @@ async def items_save(request: Request, user=Depends(current_user)):
             v["from"] = date.fromisoformat(str(b["from"])[:10]).isoformat()
         except ValueError:
             raise HTTPException(400, "Ngày bắt đầu tính không hợp lệ")
+    if isinstance(b.get("lead_from"), dict):
+        lf = {str(s).strip(): str(x or "").strip()[:10] for s, x in b["lead_from"].items() if str(s).strip()}
+        bad = [s for s, x in lf.items() if x and not _lead_from({s: x})]
+        if bad:
+            raise HTTPException(400, "Ngày bắt đầu tính của trưởng nhóm không hợp lệ: " + ", ".join(bad))
+        v["lead_from"] = _lead_from({s: x for s, x in lf.items() if x})
     db.set_meta("todo_lead_cfg", json.dumps(v, ensure_ascii=False))
     return {"ok": True, "cfg": cfg()}
 
@@ -1084,6 +1177,28 @@ def _remind_text(k, inst, it, ym):
             "plan_week": "To-do leader: hôm nay lên kế hoạch tuần (trọng tâm tuần, việc chính từng sale) cho team",
             "checkin": "To-do leader: chiều nay làm check-in tuần — xem số tuần của team, ghi nhận xét và điều chỉnh tuần tới",
             "lesson": f"To-do leader: tháng {_mm(ym)} bạn chưa gửi bài học nào — gửi ít nhất 1 bài ở Bài Học trước hết tháng"}.get(k, it["name"])
+
+
+def settle(now=None):
+    """Vòng nền (mỗi 5 phút): chốt ngay các kết quả tự chấm vừa hết hạn (đặt chỉ tiêu sau ngày 05, chấm to-do team khi hết hạn chấm) của
+    tháng này và tháng trước (tới ngày 07) vào tdl_auto — không phải đợi có người mở trang; sửa chỉ tiêu, đổi team sau đó không đổi kết quả.
+    Chỉ ghi DB nội bộ. Trả số dòng chờ chốt."""
+    now = now or work.now()
+    L = leaders()
+    if not L:
+        return 0
+    months = {now.strftime("%Y-%m")}
+    if now.day <= 7:
+        months.add((now.date().replace(day=1) - timedelta(days=1)).strftime("%Y-%m"))
+    ctx = _Ctx(L, months, now)
+    for x in L:
+        for m in sorted(months):
+            for it, p, due in instances(ctx, x, m):
+                if it["mode"] == "auto" and it["rule"] in ("targets", "grade") and due and due <= ctx.today:
+                    evaluate(ctx, x, it, p, due)
+    n = len(ctx.freeze)
+    flush(ctx)
+    return n
 
 
 def remind(now=None):

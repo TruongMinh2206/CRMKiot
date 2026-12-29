@@ -120,6 +120,77 @@ def test_cham_todo_team_trong_48_gio(client, clock):
     assert _items(c, LEAD1, "2027-01-04")["grade_todo"]["status"] == "fail"
 
 
+def test_cham_lai_sau_han_khong_thanh_tre_nghi_phep_cong_ngay_va_chot_ngay_da_xong(client, clock):
+    _seed()
+    pid = add_person(LEAD1, username="lead.1", dept="SALE")
+    _check("Sale A", "2027-01-04", "zl_greet", "sent", "2027-01-04T17:00")
+    clock.set(datetime(2027, 1, 5, 9, 0))
+    c = login(client, "lead.1")
+    assert c.post("/api/todo/review", json={"d": "2027-01-04", "sale": "Sale A", "item": "zl_greet", "status": "pass"}).status_code == 200
+    clock.set(datetime(2027, 1, 6, 18, 0))
+    a = login(client, "admin", "admin-test")                                  # kế toán / quản lý sửa kết quả sau 48 giờ: vẫn là chấm đúng hạn
+    assert a.post("/api/todo/review", json={"d": "2027-01-04", "sale": "Sale A", "item": "zl_greet", "status": "fail"}).status_code == 200
+    clock.set(datetime(2027, 1, 7, 10, 0))
+    r = db.one("SELECT reviewed_at, first_reviewed_at FROM todo_checks WHERE sale='Sale A' AND d='2027-01-04'")
+    assert (r["first_reviewed_at"], r["reviewed_at"]) == ("2027-01-05T09:00", "2027-01-06T18:00")
+    assert _items(c, LEAD1, "2027-01-04")["grade_todo"]["status"] == "pass"
+    # ngày đã xong (hết hạn chấm, sale hết sửa báo cáo): chốt — Sale A chuyển team sau đó không đổi kết quả của Trưởng Một
+    assert db.one("SELECT status FROM tdl_auto WHERE leader=? AND item='grade_todo' AND period='2027-01-04'", (LEAD1,))["status"] == "pass"
+    with db.cursor() as con:
+        con.execute("UPDATE teams SET team='Team Hai' WHERE sale='Sale A'")
+    assert _items(c, LEAD1, "2027-01-04")["grade_todo"]["status"] == "pass"
+    with db.cursor() as con:
+        con.execute("UPDATE teams SET team='Team Một' WHERE sale='Sale A'")
+    # trưởng nhóm nghỉ phép 12 – 13/01: việc Sale B báo 11/01 17:00 có hạn chấm 15/01 17:00 (48 giờ + 2 ngày nghỉ)
+    with db.cursor() as con:
+        for d in ("2027-01-12", "2027-01-13"):
+            con.execute("INSERT INTO ts_days(person_id,d,kind) VALUES(?,?,'P')", (pid, d))
+    _check("Sale B", "2027-01-11", "fb_friend", "sent", "2027-01-11T17:00")
+    clock.set(datetime(2027, 1, 14, 10, 0))
+    it = _items(c, LEAD1, "2027-01-11")["grade_todo"]
+    assert it["status"] == "wait" and "17:00 15/01" in it["why"]
+    assert _items(c, LEAD1, "2027-01-12")["grade_todo"]["status"] == "na"     # ngày nghỉ của trưởng nhóm: không tính
+    clock.set(datetime(2027, 1, 15, 18, 0))
+    assert _items(c, LEAD1, "2027-01-11")["grade_todo"]["status"] == "fail"
+
+
+def test_han_dat_chi_tieu_khong_lui_qua_ngay_05_review_nghi_thu_bay_ve_thu_sau(client, clock):
+    _seed()
+    pid = add_person(LEAD1, username="lead.1", dept="SALE")
+    with db.cursor() as con:
+        con.execute("INSERT INTO ts_days(person_id,d,kind) VALUES(?,'2027-01-05','P')", (pid,))   # nghỉ đúng ngày 05
+        con.execute("INSERT INTO ts_days(person_id,d,kind) VALUES(?,'2027-01-09','P')", (pid,))   # nghỉ thứ Bảy
+    _target("Sale A", "2027-01", "2027-01-03T10:00")
+    _target("Sale B", "2027-01", "2027-01-05T20:00")                          # đặt trong ngày 05 (KPI sale còn cho đặt): vẫn kịp
+    clock.set(datetime(2027, 1, 4, 9, 0))
+    g = login(client, "bgd.1")
+    I = _items(g, LEAD1, "2027-01-04")
+    assert I["targets"]["due"] == "2027-01-04" and I["plan_month"]["due"] == "2027-01-06"   # chỉ tiêu: không lùi sang 06 (KPI sale đã khoá)
+    clock.set(datetime(2027, 1, 6, 9, 0))
+    assert _items(g, LEAD1, "2027-01-06")["targets"]["status"] == "pass"
+    I = _items(g, LEAD1, "2027-01-08")
+    assert I["review"]["due"] == "2027-01-08" and I["review"]["status"] != "na"   # nghỉ thứ Bảy: review hạn thứ Sáu, không bỏ cả tuần
+    assert _items(g, LEAD2, "2027-01-08")["review"]["due"] == "2027-01-09"
+    # chỉ ghi buổi review của tuần này / tuần trước
+    clock.set(datetime(2027, 1, 20, 9, 0))
+    c = login(client, "lead.1")
+    r = c.post("/api/todolead/review", json={"d": "2027-01-06", "kind": "team", "content": "Họp bù"})
+    assert r.status_code == 400 and "tuần trước" in r.json()["detail"]
+    assert c.post("/api/todolead/review", json={"d": "2027-01-12", "kind": "team", "content": "Họp team"}).status_code == 200
+
+
+def test_vong_nen_chot_ket_qua_khong_doi_mo_trang(client, clock):
+    _seed()
+    _target("Sale A", "2027-01", "2027-01-03T10:00")
+    _target("Sale B", "2027-01", "2027-01-04T10:00")
+    now = datetime(2027, 1, 6, 0, 10)
+    clock.set(now)
+    assert todo_lead.settle(now) >= 1                                          # chưa ai mở trang: vòng nền tự chốt
+    assert db.one("SELECT status FROM tdl_auto WHERE leader=? AND item='targets' AND period='2027-01'", (LEAD1,))["status"] == "pass"
+    _target("Sale B", "2027-01", "2027-01-06T08:00", v=0, by="kt.x")         # kế toán xoá chỉ tiêu sau hạn: kết quả đã chốt
+    assert _items(login(client, "bgd.1"), LEAD1, "2027-01-06")["targets"]["status"] == "pass"
+
+
 def test_xem_bao_cao_ngay_dung_ngay(client, clock):
     _seed()
     _target("Sale A", "2027-01", "2027-01-02T10:00", v=26e6)
@@ -174,6 +245,11 @@ def test_mau_ke_hoach_check_in_review_va_bgd_duyet(client, clock):
     assert c.post("/api/todolead/form", json={"item": "plan_week", "period": "2027-01-06", "data": {"tasks": "A gọi khách cũ"}}).json()["status"] == "draft"
     it = _items(c, LEAD1, "2027-01-04")["plan_week"]
     assert it["status"] == "todo" and "có bản nháp" in it["why"] and it["period"] == "2027-01-04"
+    g0 = login(client, "bgd.1")                                              # còn hạn, chưa nộp: BGĐ chưa chấm được (chấm sớm sẽ khoá mẫu)
+    r = g0.post("/api/todolead/grade", json={"leader": LEAD1, "item": "plan_week", "period": "2027-01-04", "status": "pass"})
+    assert r.status_code == 409 and "còn hạn" in r.json()["detail"]
+    assert not g0.get(f"/api/todolead/form?leader={LEAD1}&item=plan_week&period=2027-01-04").json()["can_grade"]
+    c = login(client, "lead.1")
     r = c.post("/api/todolead/form", json={"item": "plan_week", "period": "2027-01-04", "data": {"tasks": "x"}, "submit": True})
     assert r.status_code == 400 and "Trọng tâm tuần" in r.json()["detail"]
     assert c.post("/api/todolead/form", json={"item": "plan_week", "period": "2027-01-04", "submit": True,
@@ -222,19 +298,25 @@ def test_mau_ke_hoach_check_in_review_va_bgd_duyet(client, clock):
     assert c.post("/api/todolead/form", json={"item": "checkin", "period": "2027-01-04", "submit": True,
                                               "data": {"comment": "Doanh số tuần đạt 80%", "adjust": "Tăng gọi khách cũ"}}).status_code == 200
     assert json.loads(db.one("SELECT data FROM tdl_forms WHERE item='checkin'")["data"])["nums"]["week"] == "2027-01-04"
-    # review 1-1: mới 1-1 với Sale A → hết hạn tự tính CHƯA ĐẠT; thêm buổi họp team → ĐẠT
+    # review 1-1: mới 1-1 với Sale A → hết hạn tự tính CHƯA ĐẠT, có kết quả rồi thì không ghi / xoá thêm; tuần sau có họp team → ĐẠT
     assert c.post("/api/todolead/review", json={"d": "2027-01-07", "kind": "1-1", "sales": ["Sale A", "Sale B"], "content": "x"}).status_code == 400
     assert c.post("/api/todolead/review", json={"d": "2027-01-09", "kind": "1-1", "sales": ["Sale A"], "content": "x"}).status_code == 400  # sau hôm nay
     rid = c.post("/api/todolead/review", json={"d": "2027-01-07", "kind": "1-1", "sales": ["Sale A"], "content": "Xem lại khách ngừng mua",
                                               "agreed": "Gọi 10 khách"}).json()["id"]
     it = _items(c, LEAD1, "2027-01-08")["review"]
-    assert it["status"] == "wait" and (it["n11"], it["team_n"], it["meet"]) == (1, 2, 0)
+    assert it["status"] == "todo" and (it["n11"], it["team_n"], it["meet"]) == (1, 2, 0) and "Còn 1-1 với Sale B" in it["why"]   # còn trong tuần, chưa đủ
+    clock.set(datetime(2027, 1, 11, 9, 0))                                   # ghi sau hạn (thứ Bảy 09/01): BGĐ xem, CRM tự chấm không tính
+    assert _items(c, LEAD1, "2027-01-09")["review"]["status"] == "wait"      # quá hạn: chờ BGĐ duyệt
+    assert c.post("/api/todolead/review", json={"d": "2027-01-08", "kind": "team", "content": "Họp team (ghi muộn)"}).status_code == 200
     clock.set(datetime(2027, 1, 12, 9, 0))
-    assert _items(c, LEAD1, "2027-01-09")["review"]["status"] == "fail"
-    assert c.post("/api/todolead/review", json={"d": "2027-01-08", "kind": "team", "content": "Họp team tuần"}).status_code == 200
-    assert _items(c, LEAD1, "2027-01-09")["review"]["status"] == "pass"
-    assert c.post("/api/todolead/review/del", json={"id": rid}).status_code == 200
-    assert login(client, "lead.2").post("/api/todolead/review/del", json={"id": 2}).status_code == 404
+    it = _items(c, LEAD1, "2027-01-09")["review"]
+    assert it["status"] == "fail" and it["meet"] == 1 and "ghi sau hạn" in it["why"]
+    assert c.post("/api/todolead/review", json={"d": "2027-01-08", "kind": "team", "content": "Họp team tuần"}).status_code == 409
+    assert c.post("/api/todolead/review/del", json={"id": rid}).status_code == 409
+    rid2 = c.post("/api/todolead/review", json={"d": "2027-01-12", "kind": "team", "content": "Họp team đầu tuần"}).json()["id"]
+    clock.set(datetime(2027, 1, 19, 9, 0))
+    assert _items(c, LEAD1, "2027-01-16")["review"]["status"] == "pass"
+    assert login(client, "lead.2").post("/api/todolead/review/del", json={"id": rid2}).status_code == 404
 
 
 def test_ngay_le_ngay_nghi_va_truoc_ngay_bat_dau(client, clock):
@@ -388,6 +470,11 @@ def test_tab_giao_dien_va_luoi_todo_sale(client, clock):
     assert "todolead:'#tasks?tab=tdl'" in SRC and "todolead:['tasks'" in SRC
     assert "d.lead_from" in SRC                                                 # lưới to-do sale: dòng trưởng nhóm từ 01/2027 → liên kết
     assert "LT=L.filter(s=>!tdoLd(d,s.sale,S.d))" in SRC                        # … và không đếm vào ô tổng của ngày
+    assert "return tdlCan()?` <button type=\"button\" class=\"tag info tdlgo\"" in SRC   # sale (không mở được To-do leader): chỉ chữ, không nút
+    assert "if(it.rule==='grade'&&hasPg('tasks'))" in SRC                     # BGĐ chưa có trang Công việc: không có nút sang To-do list sale
+    assert "if(['open','td','tdl','cn'].includes(hq))" in SRC                   # #tasks?tab=… chỉ nhận tab có thật
+    assert "class=\"f tdllf\"" in SRC and "lead_from:Object.fromEntries(" in SRC   # ⚙ ngày bắt đầu tính riêng của trưởng nhóm mới
+    assert "<details class=\"tdlrpd\"${innerWidth>640?' open':''}>" in SRC   # điện thoại: bảng từng người thu gọn, nút Đã xem ngay dưới số team
     # trợ lý ảo, sổ tay, sao lưu
     assert ai_view.VIEWS["todo_leader"][0] == "/api/todolead" and ai_view.VIEWS["todo_leader_thang"][2] == ["ym"]
     assert ai_view.VIEWS["todo_leader_bao_cao_ngay"][2] == ["leader", "d"] and "To-do leader" in ai_view.SO_TAY
@@ -395,3 +482,62 @@ def test_tab_giao_dien_va_luoi_todo_sale(client, clock):
     assert "todo_lead_cfg" in backup.SETTING_KEYS
     from app import live, main_auth
     assert main_auth.pages_for("/api/todolead/month") == {"tasks", "kpi"} and live.area_of("/api/todolead/grade") == "todolead"
+
+
+def test_check_in_sua_sau_khi_nop_giu_so_luc_nop_va_chu_nhat_khong_tinh(client, clock):
+    _seed()
+    clock.set(datetime(2027, 1, 8, 15, 0))
+    c = login(client, "lead.1")
+    body = {"item": "checkin", "period": "2027-01-04", "submit": True, "data": {"comment": "Tuần ổn", "adjust": "Gọi khách cũ"}}
+    assert c.post("/api/todolead/form", json=body).status_code == 200
+    n0 = json.loads(db.one("SELECT data FROM tdl_forms WHERE item='checkin'")["data"])["nums"]
+    _target("Sale A", "2027-01", "2027-01-02T10:00", v=60e6)                   # số tuần đổi sau khi nộp
+    clock.set(datetime(2027, 1, 8, 16, 0))
+    assert c.post("/api/todolead/form", json={**body, "data": {"comment": "Tuần ổn, sửa lời", "adjust": "Gọi khách cũ"}}).status_code == 200
+    d = json.loads(db.one("SELECT data FROM tdl_forms WHERE item='checkin'")["data"])
+    assert d["comment"] == "Tuần ổn, sửa lời" and d["nums"] == n0                # BGĐ duyệt theo số lúc nộp lần đầu
+    assert c.get(f"/api/todolead/form?leader={LEAD1}&item=checkin&period=2027-01-04").json()["pre"]["nums"] == n0
+    # Chủ nhật không có việc hằng ngày (kể cả gọi thẳng theo đường dẫn)
+    g = login(client, "bgd.1")
+    f = g.get(f"/api/todolead/form?leader={LEAD1}&item=daily_report&period=2027-01-10").json()
+    assert f["inst"]["status"] == "na" and f["inst"]["why"] == "Chủ nhật" and not f["can_grade"]
+    assert g.post("/api/todolead/grade", json={"leader": LEAD1, "item": "daily_report", "period": "2027-01-10", "status": "fail",
+                                               "note": "x"}).status_code == 409
+
+
+def test_truong_nhom_moi_tinh_tu_ngay_rieng(client, clock):
+    _seed()
+    clock.set(datetime(2027, 1, 20, 9, 0))
+    g = login(client, "bgd.1")
+    assert {x["sale"]: x["from"] for x in g.get("/api/todolead/items").json()["leaders"]} == {LEAD1: "", LEAD2: ""}
+    assert g.post("/api/todolead/items", json={"items": [], "lead_from": {LEAD2: "15/01/2027"}}).status_code == 400
+    r = g.post("/api/todolead/items", json={"items": [], "lead_from": {LEAD2: "2027-01-15", LEAD1: ""}})
+    assert r.status_code == 200 and r.json()["cfg"]["lead_from"] == {LEAD2: "2027-01-15"} and r.json()["cfg"]["from"] == "2026-12-01"
+    I = _items(g, LEAD2, "2027-01-14")                                          # trước ngày lên trưởng nhóm: không tính, không CHƯA ĐẠT
+    assert I["daily_report"]["status"] == "na" and "bắt đầu tính của trưởng nhóm này" in I["daily_report"]["why"]
+    assert I["targets"]["status"] == I["plan_month"]["status"] == I["plan_week"]["status"] == "na"     # hạn 05/01, thứ Hai 11/01
+    assert I["checkin"]["due"] == "2027-01-15" and I["checkin"]["status"] == "fail"           # check-in thứ Sáu 15/01: đã là trưởng nhóm
+    assert _items(g, LEAD2, "2027-01-15")["daily_report"]["status"] == "fail"   # từ ngày đó tính như thường
+    assert _items(g, LEAD1, "2027-01-14")["daily_report"]["status"] == "fail"   # trưởng nhóm khác: theo ngày chung
+    m = {x["sale"]: x["sum"] for x in g.get("/api/todolead/month?ym=2027-01").json()["leaders"]}
+    assert m[LEAD2]["fail"] < m[LEAD1]["fail"]
+    assert g.post("/api/todolead/items", json={"items": [], "lead_from": {LEAD2: ""}}).json()["cfg"]["lead_from"] == {}
+
+
+def test_su_kien_tuc_thi_khong_toi_sale_va_truong_nhom_khac(client, clock):
+    """Lời BGĐ chấm / nhắc việc To-do leader đi qua luồng cập nhật tức thì: chỉ người được báo và BGĐ / quản lý nhận, sale không."""
+    from app import live
+    from app.main_auth import resolve
+    _seed()
+    clock.set(datetime(2027, 1, 5, 9, 0))
+    ev = {"area": "todolead", "text": "Sếp Một chấm To-do leader: CHƯA ĐẠT — lý do", "notify": ["lead.1"], "target": None}
+    assert live._visible(ev, resolve("lead.1")) and live._visible(ev, resolve("bgd.1")) and live._visible(ev, {"username": "x", "role": "admin"})
+    assert not live._visible(ev, resolve("sale.a")) and not live._visible(ev, resolve("lead.2"))
+    assert live._visible({**ev, "area": "todo"}, resolve("sale.a"))             # khu vực khác giữ như cũ
+    seq = {u: login(client, u).get("/api/live/poll").json()["seq"] for u in ("sale.a", "lead.1")}
+    g = login(client, "bgd.1")
+    assert g.post("/api/todolead/grade", json={"leader": LEAD1, "item": "daily_report", "period": "2027-01-04", "status": "fail",
+                                               "note": "Không xem báo cáo"}).status_code == 200
+    got = {u: [e for e in login(client, u).get(f"/api/live/poll?since={seq[u]}").json()["events"] if e["area"] == "todolead"]
+           for u in seq}
+    assert got["sale.a"] == [] and any("Không xem báo cáo" in (e["text"] or "") for e in got["lead.1"])

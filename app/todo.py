@@ -259,8 +259,9 @@ async def review(request: Request, user=Depends(current_user)):
             r = _check(con, day, sale, it)
             new = st or ("sent" if (r["value"] is not None or json.loads(r["proof"] or "[]") or r["note"]) else "")
             note = str(b.get("review_note") or "")[:1000] if "review_note" in b else r["review_note"]
-            con.execute("UPDATE todo_checks SET status=?, review_note=?, reviewed_by=?, reviewed_at=? WHERE id=?",
-                        (new, note, user["username"] if st else None, now if st else None, r["id"]))
+            con.execute("""UPDATE todo_checks SET status=?, review_note=?, reviewed_by=?, reviewed_at=?,
+                           first_reviewed_at=COALESCE(first_reviewed_at, ?) WHERE id=?""",     # lần chấm đầu (To-do leader: chấm trong 48 giờ)
+                        (new, note, user["username"] if st else None, now if st else None, now if st else None, r["id"]))
     _emit(user["username"])
     return {"ok": True, "n": len(targets)}
 

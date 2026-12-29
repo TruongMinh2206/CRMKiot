@@ -464,26 +464,28 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   giá trị sale nhập tay. Báo cáo như tab BÁO CÁO của sheet: đã phân bổ = đã có sale nhận; % ra đơn / tổng = đã lấy hàng ÷ tổng data; % ra
   đơn / đã phân = đã lấy hàng ÷ đã phân bổ; chưa cập nhật = tổng − đã lấy − chưa lấy; % nhận data của sale = data sale nhận ÷ tổng đã phân bổ.
   Việc cần làm: kế toán thấy data chưa chia (quá 4 giờ đỏ), trưởng nhóm data của team chưa giao sale, sale data chưa liên hệ (quá 24 giờ đỏ).
-- Công việc: 3 tab — Việc cần làm (việc chăm sóc khách của sale, việc được giao / nhắc, to-do chưa báo, sinh nhật khách, lịch Hỗ trợ khách hôm nay /
+- Công việc: 4 tab — Việc cần làm (việc chăm sóc khách của sale, việc được giao / nhắc, to-do chưa báo, sinh nhật khách, lịch Hỗ trợ khách hôm nay /
   sắp hết hạn chưa đạt, đề xuất chờ duyệt / bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale,
   To-do leader (chỉ trưởng nhóm sale và BGĐ / quản lý thấy), Cảm nghĩ video.
-- To-do leader (todo_leader, todo_leader_tuan, todo_leader_thang): việc riêng của trưởng nhóm sale theo 4 bước, ngày làm việc thứ Hai – thứ Bảy
-  trừ ngày lễ và ngày trưởng nhóm nghỉ (Bảng công); hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp. 1. Thiết lập mục tiêu: mọi sale trong
-  team (không gồm trưởng nhóm) có chỉ tiêu tháng ở KPI sale trước hết ngày 05 → CRM tự chấm, chốt kết quả lúc hết hạn. 2. Lên kế hoạch: kế hoạch
-  tháng (mục tiêu team, trọng tâm, phân việc từng sale; hạn ngày 05) và kế hoạch tuần (thứ Hai) → BGĐ / quản lý duyệt. 3. Bám sát & điều chỉnh:
-  mỗi ngày to-do sale của team đã báo được chấm trong 48 giờ (tự chấm) và bấm "Đã xem" báo cáo ngày của team ngay trong ngày (tự chấm); thứ Sáu
-  check-in tuần (CRM điền sẵn doanh số tuần so chỉ tiêu, % to-do ĐẠT, % trả lời Zalo đúng hạn; trưởng nhóm ghi nhận xét + điều chỉnh) → BGĐ duyệt.
-  4. Review & rút kinh nghiệm: mỗi tuần review 1-1 đủ thành viên hoặc có buổi họp team (hạn thứ Bảy) → BGĐ duyệt; mỗi tháng ít nhất 1 bài ở Bài
-  Học → tự chấm. Mẫu đã nộp mà quá 48 giờ (tính từ hạn hoặc lúc nộp nếu nộp trễ) chưa ai duyệt: đúng hạn = ĐẠT, trễ = CHƯA ĐẠT; BGĐ chấm đè được
-  mọi việc, CHƯA ĐẠT phải ghi lý do. % To-do leader tháng = ĐẠT ÷ (ĐẠT + CHƯA ĐẠT). Từ KPI tháng 01/2027 ba phần to-do của trưởng nhóm sale trong
-  KPI chấm điểm = % này (12/2026: to-do trưởng nhóm tự ĐẠT, không chấm). Nhắc bằng chuông + thông báo đẩy (không Zalo): ngày 03 – 05 chỉ tiêu và
-  kế hoạch tháng, thứ Hai kế hoạch tuần, thứ Sáu check-in, 3 ngày cuối tháng bài học.
   Hỗ trợ khách và Chiến dịch banner không còn là tab của Công việc: nằm ở trang Sự kiện → tab Lặp lại.
   Nhắc công nợ: CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn (sau mỗi lần đồng bộ KiotViet);
   khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở trang Công nợ (chưa chọn thì chưa tạo).
   Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển
   sale thì việc tự chuyển sang người nhận mới. Bắt đầu từ ngày đặt ở trang Công nợ (mặc định 25/12/2026); kế toán / quản lý bật tắt ở khối
   "Nhắc công nợ tự động" (crm_view nhac_cong_no).
+- To-do leader (todo_leader, todo_leader_tuan, todo_leader_thang, báo cáo ngày của team todo_leader_bao_cao_ngay): việc riêng của trưởng nhóm sale theo 4 bước, ngày làm việc thứ Hai – thứ Bảy
+  trừ ngày lễ và ngày trưởng nhóm nghỉ (Bảng công); hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong kỳ (hết kỳ thì về ngày làm
+  việc trước đó; hạn đặt chỉ tiêu về ngày làm việc trước ngày 05 vì sau ngày 05 trưởng nhóm không đặt được nữa). 1. Thiết lập mục tiêu: mọi sale trong
+  team (không gồm trưởng nhóm) có chỉ tiêu tháng ở KPI sale trước hết ngày 05 → CRM tự chấm, chốt kết quả lúc hết hạn. 2. Lên kế hoạch: kế hoạch
+  tháng (mục tiêu team, trọng tâm, phân việc từng sale; hạn ngày 05) và kế hoạch tuần (thứ Hai) → BGĐ / quản lý duyệt. 3. Bám sát & điều chỉnh:
+  mỗi ngày to-do sale của team đã báo được chấm trong 48 giờ (tính lần chấm đầu; ngày lễ / ngày trưởng nhóm nghỉ cộng thêm; tự chấm, ngày đã xong
+  thì giữ nguyên kết quả) và bấm "Đã xem" báo cáo ngày của team ngay trong ngày (tự chấm); thứ Sáu
+  check-in tuần (CRM điền sẵn doanh số tuần so chỉ tiêu, % to-do ĐẠT, % trả lời Zalo đúng hạn; trưởng nhóm ghi nhận xét + điều chỉnh) → BGĐ duyệt.
+  4. Review & rút kinh nghiệm: mỗi tuần review 1-1 đủ thành viên hoặc có buổi họp team (hạn thứ Bảy) → BGĐ duyệt; mỗi tháng ít nhất 1 bài ở Bài
+  Học → tự chấm. Mẫu đã nộp mà quá 48 giờ (tính từ hạn hoặc lúc nộp nếu nộp trễ) chưa ai duyệt: đúng hạn = ĐẠT, trễ = CHƯA ĐẠT; BGĐ chấm đè được
+  mọi việc (việc còn hạn chưa làm thì chưa chấm), CHƯA ĐẠT phải ghi lý do. % To-do leader tháng = ĐẠT ÷ (ĐẠT + CHƯA ĐẠT). Từ KPI tháng 01/2027 ba phần to-do của trưởng nhóm sale trong
+  KPI chấm điểm = % này (12/2026: to-do trưởng nhóm tự ĐẠT, không chấm). Nhắc bằng chuông + thông báo đẩy (không Zalo): ngày 03 – 05 chỉ tiêu và
+  kế hoạch tháng, thứ Hai kế hoạch tuần, thứ Sáu check-in, 3 ngày cuối tháng bài học. Trưởng nhóm mới lên giữa tháng: BGĐ / quản lý đặt ngày bắt đầu tính riêng ở ⚙ Danh sách việc.
 - Giao việc & KPI: việc nội bộ các phòng (mới giao → đang làm → chờ duyệt → đã duyệt; cần sửa, tạm dừng, dừng). KPI năng suất theo giờ: giờ khoán
   8h thứ 2–6, 4h thứ 7; hệ số hạn đúng hạn 1, trễ ≤ 1 ngày 0,8, trễ hơn 0,6; mỗi lần phải sửa trừ 10%; quản lý được cộng 20% giờ việc đã giao
   (mỗi phòng chỉnh được). KPI chỉ tiêu theo tuần: tuần thứ 2–thứ 7, tuần vắt tháng thuộc tháng chứa thứ 5; % hoàn thành tối đa 130%;

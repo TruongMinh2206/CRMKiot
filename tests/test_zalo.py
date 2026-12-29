@@ -1028,9 +1028,9 @@ def test_bao_mat_ket_noi_nick_va_danh_dau_so_bao_tay(eng, client, clock):
         {"accountId": "acc-b", "status": "connected", "startedAt": U("2027-01-01T07:00"), "endedAt": U("2027-01-05T09:00"), "reason": ""},
         {"accountId": "acc-b", "status": "disconnected", "startedAt": U("2027-01-05T09:00"), "endedAt": None, "reason": "đăng xuất"}]
     next(a for a in eng.accounts if a["id"] == "acc-b")["status"] = "disconnected"
-    n0 = len(live._events)
+    n0 = live._seq[0]                         # theo số thứ tự: hàng đợi sự kiện giữ tối đa 300 (đầy khi chạy cả bộ)
     r = zalo.pull()
-    ev = [e for e in list(live._events)[n0:] if e["area"] == "zalo" and e.get("text")]
+    ev = [e for e in [x for x in live._events if x["seq"] > n0] if e["area"] == "zalo" and e.get("text")]
     assert r["offline_alerts"] == 1 and len(ev) == 1 and "Zalo B" in ev[0]["text"] and {"sale.b", "lead.t"} <= set(ev[0]["notify"])
     clock.set(datetime(2027, 1, 5, 15, 5))
     assert zalo.pull()["offline_alerts"] == 0                                                   # một lần / nick / ngày
@@ -1051,19 +1051,19 @@ def test_bao_mat_ket_noi_nick_va_danh_dau_so_bao_tay(eng, client, clock):
 def test_bao_so_todo_moi_toi_da_30_phut(eng, client, clock):
     from app import live
     clock.set(datetime(2027, 1, 5, 9, 0))
-    n0 = len(live._events)
+    n0 = live._seq[0]                         # theo số thứ tự: hàng đợi sự kiện giữ tối đa 300 (đầy khi chạy cả bộ)
     for i, at in enumerate(("09:05", "09:20", "09:35")):
         eng.msg(f"o{i}", "acc-a", f"c{i}", "self", f"2027-01-05T{at}")
         clock.set(datetime(2027, 1, 5, 9, 6) + timedelta(minutes=15 * i))
         zalo.pull()
-    todo_ev = [e for e in list(live._events)[n0:] if e["area"] == "todo"]
+    todo_ev = [e for e in [x for x in live._events if x["seq"] > n0] if e["area"] == "todo"]
     assert len(todo_ev) == 2                                                                    # 09:06 báo, 09:21 không (chưa đủ 30′), 09:36 báo
     zalo.pull(by="admin")
-    assert len([e for e in list(live._events)[n0:] if e["area"] == "todo"]) == 2                # số không đổi: không báo
+    assert len([e for e in [x for x in live._events if x["seq"] > n0] if e["area"] == "todo"]) == 2                # số không đổi: không báo
     eng.msg("o9", "acc-a", "c9", "self", "2027-01-05T09:40")
     clock.set(datetime(2027, 1, 5, 9, 41))
     zalo.pull(by="admin")
-    assert len([e for e in list(live._events)[n0:] if e["area"] == "todo"]) == 3                # người bấm Lấy số ngay: báo ngay
+    assert len([e for e in [x for x in live._events if x["seq"] > n0] if e["area"] == "todo"]) == 3                # người bấm Lấy số ngay: báo ngay
 
 
 def test_theo_sale_trung_binh_ngay_lam_viec(eng, client, clock):
