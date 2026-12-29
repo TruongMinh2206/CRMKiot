@@ -521,10 +521,13 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Tin nhắn lọc theo loại hội thoại (khách chat riêng — mặc định, nhóm — nhóm khách lên trước, tất cả) và thẻ Zalo của nick (chỉ xem / ẩn
   thẻ, VD ẩn NHÓM CỘNG ĐỒNG CHÀO HÀNG), bộ lọc nhớ theo người xem. Từ 01/2027 (⚙ tháng bắt đầu) KPI "Trả lời KH" của sale có nick = tổng
   lượt đúng hạn / tổng lượt cả tháng (bỏ lượt miễn, chưa tới hạn, thiếu dữ liệu, không tính); tháng đã chốt giữ số chốt; tháng 12/2026 trở
-  về trước không đổi. To-do ⚡ tự điền (chỉ các cột này): Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày (bỏ hội thoại nội
+  về trước không đổi. To-do ⚡ tự điền BẮT ĐẦU TỪ 01/01/2027 (⚙ Zalo sale "ngày bắt đầu tự điền to-do", zl_cfg.todo_from — trước ngày
+  đó, kể cả cả tháng 12/2026, sale báo tay như cũ và trưởng nhóm chấm; ô ⚡ trống những ngày đó là bình thường, không phải lỗi ghép nick).
+  Chỉ các cột này: Zalo cá nhân = số khách 1-1 khác nhau sale tự nhắn trong ngày (bỏ hội thoại nội
   bộ), Nhóm cộng đồng Zalo = số NHÓM cộng đồng khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nhóm gắn thẻ nhóm cộng đồng; nick chưa
-  có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ), Kết bạn Zalo = số bạn mới; sale không sửa các số đó; nick mất kết nối quá lâu trong
-  giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Hết ngày làm việc CRM TỰ CHẤM các ô ⚡ còn số tự đếm (Zalo và Đăng bài
+  có thẻ đó thì mọi nhóm trừ nhóm khách / nội bộ) — sale không sửa hai số đó; Kết bạn Zalo = số người ĐÃ ĐỒNG Ý kết bạn với nick là số
+  TỐI THIỂU (sale gửi lời mời nhiều hơn thì ghi số lời mời đã gửi, lớn hơn — ô đó thành báo tay, trưởng nhóm chấm); nick mất kết nối quá
+  lâu trong giờ làm mà chưa đủ KPI thì không tự điền (sale báo tay). Hết ngày làm việc CRM TỰ CHẤM các ô ⚡ còn số tự đếm (Zalo và Đăng bài
   Fanpage): số ≥ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT, người chấm ghi "CRM tự chấm (Zalo)" / "CRM tự chấm (Đăng bài)"; trưởng nhóm / kế
   toán vẫn sửa được kết quả. Ô chưa đếm được (việc không có ⚡, ngày nick mất kết nối, ô sale tự nhập đè số) thì sale báo tay + trưởng nhóm
   chấm như cũ. Ô CRM tự chấm không tính vào việc "Chấm to-do của team trong 48 giờ" của To-do leader. Gọi điện khách hàng = số khách

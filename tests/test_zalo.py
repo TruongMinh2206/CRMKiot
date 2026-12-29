@@ -468,7 +468,8 @@ def test_todo_tu_dien_so_zalo(eng, client, clock, monkeypatch):
             return date(2027, 1, 5)
     monkeypatch.setattr(extras, "date", _D)                                                    # Việc cần làm dùng ngày thật của máy
     today = sa.get("/api/tasks/today").json()["todo"]
-    assert "Zalo cá nhân" not in today["names"] and today["total"] == len(todo.items()) - 3       # việc ⚡ không nhắc "chưa báo"
+    assert "Zalo cá nhân" not in today["names"] and today["total"] == len(todo.items()) - 2       # việc ⚡ "khoá" không nhắc "chưa báo"
+    # (Kết bạn Zalo là số tối thiểu — sale ghi số lời mời đã gửi: vẫn nhắc như Gọi điện)
     ad = login(client, "admin", "admin-test")
     assert ad.post("/api/todo/review", json={"d": "2027-01-05", "sale": "Sale A", "item": "zl_greet", "status": "fail"}).status_code == 200
     assert ad.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "zl_group", "value": 5}).status_code == 200   # người chấm sửa số
@@ -2390,3 +2391,35 @@ def test_todo_leader_khong_tinh_o_crm_tu_cham(eng, client, clock):
 def _today_msgs_day(eng, d):
     for i, conv in enumerate(("d1", "d2")):
         eng.msg(f"{d}-out{i}", "acc-a", conv, "self", f"{d}T08:1{i}")
+
+
+def test_ket_ban_zalo_la_so_toi_thieu_va_cau_truoc_ngay_bat_dau(eng, client, clock):
+    """Kết bạn Zalo (29/12/2026): CRM điền số người ĐÃ ĐỒNG Ý kết bạn, là số tối thiểu — sale ghi số lời mời đã gửi (lớn hơn) thì ô thành
+    báo tay, trưởng nhóm chấm (CRM không tự chấm); sale không ghi thì hết ngày CRM tự chấm. Trước ngày bắt đầu: câu chữ nói đúng lý do."""
+    clock.set(datetime(2027, 1, 5, 15, 0))
+    _today_msgs(eng)                                                                          # Sale A: 2 người đồng ý kết bạn
+    eng.msg("b1", "acc-b", "cb", "self", "2027-01-05T09:00")
+    eng.friends.append({"accountId": "acc-b", "contactId": "fb1", "contactName": "Bạn B", "becameFriendAt": U("2027-01-05T10:00")})
+    zalo.pull()
+    assert (_checks("Sale A")["add_zl"]["value"], _checks("Sale A")["add_zl"]["auto_src"]) == (2.0, "zalo")
+    sa = login(client, "sale.a")
+    r = sa.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "add_zl", "value": 1})
+    assert r.status_code == 409 and "lời mời" in r.json()["detail"]                           # không ghi nhỏ hơn số người đã đồng ý
+    r = sa.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "add_zl", "value": 12})   # đã gửi 12 lời mời
+    assert r.status_code == 200 and (r.json()["check"]["value"], r.json()["check"]["auto_src"]) == (12.0, "")
+    d = sa.get("/api/todo?d=2027-01-05").json()
+    assert d["zmeta"]["friend"]["mode"] == "min" and "đồng ý kết bạn" in d["zdefs"]["friend"]
+    assert d["ztodo"]["from"] == "2027-01-01" and "Sale A" in d["ztodo"]["nicks"] and "Sale B" in d["ztodo"]["nicks"]
+    clock.set(datetime(2027, 1, 6, 6, 30))
+    zalo.pull(close_days=[date(2027, 1, 5)])
+    assert (_checks("Sale A")["add_zl"]["status"], _checks("Sale A")["add_zl"]["reviewed_by"]) == ("sent", None)        # số tay: trưởng nhóm chấm
+    b = _checks("Sale B")["add_zl"]
+    assert (b["value"], b["status"], b["reviewed_by"]) == (1.0, "fail", "CRM tự chấm (Zalo)")                         # không ghi: CRM tự chấm
+    d = sa.get("/api/todo?d=2026-12-29").json()                                             # trước ngày bắt đầu tự đếm
+    assert d["zalo"] == {} and d["ztodo"]["from"] == "2027-01-01"
+    with db.cursor() as con:
+        con.execute("UPDATE zl_accounts SET username='' WHERE account_id='acc-c'")             # Sale C chưa ghép nick
+    assert "Sale C" not in sa.get("/api/todo?d=2027-01-05").json()["ztodo"]["nicks"]
+    src = (Path(__file__).resolve().parent.parent / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "trước ngày đó sale báo tay như cũ" in src and "chưa có nick Zalo công ty ghép trong CRM" in src
+    assert "BẮT ĐẦU TỪ 01/01/2027" in ai_view.SO_TAY and "Kết bạn Zalo = số người ĐÃ ĐỒNG Ý" in ai_view.SO_TAY

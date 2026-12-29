@@ -432,10 +432,12 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
     phút trong giờ làm mà chưa đủ KPI → không tự điền, sale báo tay (ô đánh dấu `auto_src = 'nodata'`, hiện ⚠): `greet` Zalo cá nhân = số
     khách 1-1 khác nhau sale tự nhắn (không tính tin tự động, cuộc gọi, hội thoại gắn thẻ nội bộ); `group` Nhóm cộng đồng Zalo = số **nhóm
     cộng đồng khác nhau** sale nhắn / đăng ít nhất 1 tin trong ngày (`zl_daily.cgroups`; nick có thẻ nhóm cộng đồng → chỉ nhóm gắn thẻ đó,
-    chưa có → mọi nhóm trừ nhóm khách theo thẻ / nhóm tư liệu / nội bộ; tin đăng qua Đăng bài cũng tính); `friend` Kết bạn Zalo = bạn mới.
-    Tab "Nhóm to-do" (ghép nhóm cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh) đã bỏ 28/12/2026 (`todo_auto3_v1`; `zl_todo_groups`,
+    chưa có → mọi nhóm trừ nhóm khách theo thẻ / nhóm tư liệu / nội bộ; tin đăng qua Đăng bài cũng tính). (`friend` Kết bạn Zalo chuyển
+    sang "tối thiểu" 29/12/2026.) Tab "Nhóm to-do" (ghép nhóm cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh) đã bỏ 28/12/2026 (`todo_auto3_v1`; `zl_todo_groups`,
     `zl_group_days` giữ dữ liệu cũ, không dùng nữa).
-  - "tối thiểu" — số tự đếm là sàn: sale ghi số nhỏ hơn bị từ chối, số lớn hơn thì giữ; số tự đếm tăng quá số đã ghi thì nâng lên:
+  - "tối thiểu" — số tự đếm là sàn: sale ghi số nhỏ hơn bị từ chối, số lớn hơn thì giữ (ô thành báo tay, trưởng nhóm chấm — CRM không tự
+    chấm); số tự đếm tăng quá số đã ghi thì nâng lên: `friend` Kết bạn Zalo = số người đã đồng ý kết bạn với nick (`zl_friends`, ngày theo
+    lúc thành bạn; sale gửi lời mời nhiều hơn thì ghi số lời mời đã gửi);
     `call` Gọi điện khách hàng = số khách khác nhau sale gọi qua Zalo (tin `contentType` call do nick gửi, kể cả khách không nghe máy;
     gọi điện thoại thì sale cộng thêm); `fanpage` Đăng bài Fanpage = số bài fanpage `posted` qua trang Đăng bài do chính sale tạo
     (`fbp_posts.created_by`, ngày theo giờ đăng; không cần nick Zalo); `photo` Nhóm tư liệu ảnh SP đẹp = số bài sale đăng vào nhóm Zalo có
