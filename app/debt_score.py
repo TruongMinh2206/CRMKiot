@@ -378,9 +378,9 @@ def fine_rule(late, over, actual, c):
     for t in c["tiers"]:
         if late <= t["to"]:
             pct = t["pct"]
-            return f"p{pct}", pct, _fine_pct(over, pct, late), f"{str(pct).replace('.', ',')}% ({lo}–{t['to']} ngày) × {late}/30"
+            return f"p{pct}", pct, _fine_pct(over, pct, late), f"{str(pct).replace('.', ',')}% · {lo}–{t['to']} ngày"
         lo = t["to"] + 1
-    return "f62", None, _fixed(c["f62"], actual), f"Mục 6.2 (từ {lo} ngày): cố định theo nợ thực tế"
+    return "f62", None, _fixed(c["f62"], actual), f"Mục 6.2 · từ {lo} ngày"
 
 
 def _build(rid, c):
@@ -493,10 +493,10 @@ def _finish(b, e, c, teams):
     elif e.get("exempt"):
         st, fine = "exempt", 0
     elif e.get("fine_set") is not None:
-        fine, tier, tier_txt = int(e["fine_set"]), "set", "Kế toán sửa tiền phạt"
+        fine, tier, tier_txt = int(e["fine_set"]), "set", "Kế toán sửa"
         st = "fined" if fine > 0 else st
     elif e.get("s61") and over > 0:
-        fine, tier, rate, tier_txt = _fixed(c["f61"], over), "f61", None, "Mục 6.1: cố định theo số tiền quá hạn"
+        fine, tier, rate, tier_txt = _fixed(c["f61"], over), "f61", None, "Mục 6.1 · kế toán áp"
         st = "fined"
     r.update(sale=sale, team=teams.get(sale) or NO_TEAM, adjust=adj, actual=actual, over_amount=over, tier=tier, rate=rate,
              tier_label=tier_txt, fine_auto=auto, fine=fine, status=st, exempt=e.get("exempt") or "",
@@ -1176,7 +1176,8 @@ def terms_diff(parsed):
     """So với hạn đang có → {rows (dòng sẽ đổi), counts…}."""
     codes = {(r["code"] or "").strip().upper(): r for r in db.rows("SELECT id, code, name FROM customers WHERE COALESCE(code,'')<>''")}
     terms = {r["customer_id"]: r for r in db.rows("SELECT customer_id, pen_days, limit_amount FROM debt_terms")}
-    seen, res = {}, {"new": [], "changed": [], "same": [], "missing": [], "errors": [], "empty": [], "dup": [], "big": []}
+    seen, res = {}, {"new": [], "changed": [], "same": [], "missing": [], "errors": [], "empty": [], "dup": [], "big": [], "no_days": [],
+                     "no_limit": []}
     for x in parsed:
         if x["code"] in seen:
             res["dup"].append(x["code"])
@@ -1200,6 +1201,10 @@ def terms_diff(parsed):
                 "old_days": od, "new_days": nd, "old_limit": ol, "new_limit": nl}
         if nl and nl > BIG_LIMIT:
             res["big"].append(code)
+        if nd is None:                                 # sau khi lưu vẫn chưa có số ngày → tính 0 ngày (danh sách kiểm)
+            res["no_days"].append(code)
+        if not nl:
+            res["no_limit"].append(code)
         if od is None and not ol:
             res["new"].append(item)
         elif od != nd or (ol or 0) != (nl or 0):
@@ -1230,7 +1235,8 @@ def _preview_out(res, parsed, unit):
     return {"lines": len(parsed), "unit": unit, "n_new": len(res["new"]), "n_changed": len(res["changed"]), "n_same": len(res["same"]),
             "n_missing": len(res["missing"]), "n_errors": len(res["errors"]), "n_empty": len(res["empty"]),
             "new": cut(res["new"]), "changed": cut(res["changed"]), "missing": res["missing"][:200], "errors": res["errors"][:100],
-            "empty": res["empty"][:100], "dup": sorted(set(res["dup"]))[:100], "big": res["big"][:50]}
+            "empty": res["empty"][:100], "dup": sorted(set(res["dup"]))[:100], "big": res["big"][:50],
+            "no_days": res["no_days"][:200], "no_limit": res["no_limit"][:200]}
 
 
 def save_terms(res, src, user):

@@ -417,25 +417,28 @@ def test_nhap_han_no_file_cong_ty_xem_truoc_roi_luu(client, day):
     data = _xlsx([("KH1", "Khách giả 1", "NVKD A", 3, 50000), ("KH2", "Khách giả 2", "NVKD A", "NT", "1T2"),
                   ("KH3", "Khách giả 3", "NVKD A", "N7", "50TR"), ("KH4", "Khách giả 4", "NVKD A", "N15", "900TR"),
                   ("KH999", "Không có", "NVKD A", 7, 10000), ("KH5", "Khách giả 5", "NVKD A", "abc", 1000),
-                  ("KH7", "Khách giả 7", "NVKD B", 30, 1000), ("KH8", "Khách giả 8", "NVKD B", None, None), (None, None, None, None, None)])
+                  ("KH7", "Khách giả 7", "NVKD B", 30, 1000), ("KH8", "Khách giả 8", "NVKD B", None, None), (None, None, None, None, None),
+                  ("KH12", "Khách giả 12", "NVKD A", None, 20000)])
     p = kt.post("/api/debts/score/terms/preview", json={"data": data})
     assert p.status_code == 200, p.text
     p = p.json()
-    assert (p["n_new"], p["n_changed"], p["n_same"], p["n_missing"], p["n_errors"], p["n_empty"]) == (1, 3, 1, 1, 1, 1)
-    assert p["missing"] == ["KH999"] and p["errors"][0]["code"] == "KH5" and p["new"][0]["code"] == "KH3"   # KH3 chưa có hạn: mới
+    assert (p["n_new"], p["n_changed"], p["n_same"], p["n_missing"], p["n_errors"], p["n_empty"]) == (2, 3, 1, 1, 1, 1)
+    assert p["missing"] == ["KH999"] and p["errors"][0]["code"] == "KH5" and [x["code"] for x in p["new"]] == ["KH3", "KH12"]
+    assert p["no_days"] == ["KH12"] and p["no_limit"] == []          # ô ngày trống, khách chưa có số ngày: báo trước sẽ tính 0 ngày
     ch = {x["code"]: x for x in p["changed"] + p["new"]}
     assert (ch["KH1"]["new_days"], ch["KH1"]["new_limit"]) == (3, 50_000_000) and (ch["KH2"]["new_days"], ch["KH2"]["new_limit"]) == (30, 1.2e9)
     assert (ch["KH3"]["new_days"], ch["KH3"]["new_limit"]) == (7, 50_000_000) and ch["KH4"]["new_limit"] == 9e8
     assert db.one("SELECT pen_days FROM debt_terms WHERE customer_id=1")["pen_days"] == 7      # xem trước chưa ghi gì
     s = kt.post("/api/debts/score/terms/save", json={"data": data}).json()
-    assert s["saved"] == 4
+    assert s["saved"] == 5
     t = {r["customer_id"]: r for r in db.rows("SELECT * FROM debt_terms")}
     assert (t[1]["pen_days"], t[1]["limit_amount"], t[1]["days"]) == (3, 50_000_000, 60)       # days (trang Công nợ) giữ nguyên
     assert (t[3]["pen_days"], t[3]["limit_amount"]) == (7, 50_000_000)
     lg = db.rows("SELECT field, old, new, src FROM debt_terms_log WHERE customer_id=1 ORDER BY id")
     assert ("pen_days", 7.0, 3.0, "file") in [(x["field"], x["old"], x["new"], x["src"]) for x in lg]
     again = kt.post("/api/debts/score/terms/preview", json={"data": data}).json()
-    assert again["n_changed"] == 0 and again["n_same"] == 5
+    assert again["n_changed"] == 0 and again["n_same"] == 6
+    assert db.one("SELECT pen_days, limit_amount FROM debt_terms WHERE customer_id=12") == {"pen_days": None, "limit_amount": 20_000_000}
     # dán từ Excel (có dòng tiêu đề), hạn mức tính bằng đồng
     txt = "Mã kh\tTên khách hàng\tNgười phụ trách\tNGÀY NỢ SẾP DUYỆT\tGIỚI HẠN TIỀN ĐƯỢC NỢ\nKH8\tKhách giả 8\tNVKD B\tN3\t2000000"
     p2 = kt.post("/api/debts/score/terms/preview", json={"text": txt, "unit": 1}).json()

@@ -1527,6 +1527,19 @@ td.ovk-why{white-space:normal;min-width:180px}
   .wkcaldh .n{display:none}.wkcald.sel{box-shadow:inset 0 0 0 2px var(--brand)}
   .wkcalwk{display:block}.wkcalwd{min-height:0;border-right:0;border-bottom:1px solid var(--border)}.wkcalwd:last-child{border-bottom:0}
 }
+/* Chấm công nợ (tab trong trang Công nợ): màu trạng thái theo chú thích file đăng ký hạn nợ — tô phẳng nhạt + viền trái, không tô sọc */
+:root{--dsc-fined:#d1352b;--dsc-over:#1e9e4a;--dsc-late:#8e4ec6;--dsc-ok:#1f4fa8;--dsc-paid:#8b95a5;--dsc-exempt:#6b6d72;--dsc-cod:#e8770f;--dsc-un:#c98500}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--dsc-fined:#f0786f;--dsc-over:#4cc777;--dsc-late:#b48ae6;--dsc-ok:#7aa5f2;--dsc-paid:#8a96a8;--dsc-exempt:#a0a5ad;--dsc-cod:#f5a25a;--dsc-un:#e0a53a}}
+:root[data-theme="dark"]{--dsc-fined:#f0786f;--dsc-over:#4cc777;--dsc-late:#b48ae6;--dsc-ok:#7aa5f2;--dsc-paid:#8a96a8;--dsc-exempt:#a0a5ad;--dsc-cod:#f5a25a;--dsc-un:#e0a53a}
+.dsc-fined{--dsc:var(--dsc-fined)}.dsc-over{--dsc:var(--dsc-over)}.dsc-late{--dsc:var(--dsc-late)}.dsc-ok{--dsc:var(--dsc-ok)}.dsc-paid{--dsc:var(--dsc-paid)}.dsc-exempt{--dsc:var(--dsc-exempt)}.dsc-cod{--dsc:var(--dsc-cod)}.dsc-un{--dsc:var(--dsc-un)}
+tr.dsc-row td{background:color-mix(in srgb,var(--dsc) 9%,var(--surface))}tr.dsc-row td:first-child{box-shadow:inset 4px 0 0 var(--dsc)}
+.dsc-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--text-2)}.dsc-leg span{display:inline-flex;align-items:center;gap:5px}
+.dsc-leg i{display:inline-block;width:16px;height:14px;border-radius:3px;background:color-mix(in srgb,var(--dsc) 18%,var(--surface));box-shadow:inset 4px 0 0 var(--dsc)}
+.dsc-chk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.dsc-chk li{display:flex;gap:8px;align-items:flex-start;line-height:1.45}.dsc-chk .ic{flex:none;width:18px;height:18px;margin-top:2px}
+.dsc-l-ok .ic{color:var(--good)}.dsc-l-warn .ic{color:var(--warn)}.dsc-l-info .ic{color:var(--muted)}
+.dsc-ed{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.dsc-ed .dsc-wide{grid-column:1/-1}.dsc-sl{display:inline-flex;gap:4px;align-items:center;margin:2px 12px 2px 0}
+#dscT td,#dscT th{white-space:nowrap}#dscT td.small{white-space:normal;min-width:200px}#dscT td.name{white-space:normal;min-width:180px}
+@media (max-width:760px){.dsc-ed{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1765,8 +1778,8 @@ async function refreshSync(){try{const s=await api('/status?lite=1');const el=$(
 const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overview';   // #trang?tham-so (VD #workflow?t=12 mở thẳng một phiếu) · #workflow/trang-con (wfRoute)
 window.addEventListener('hashchange',()=>{if(LIVE.newVer&&hashPage()!==state.page&&appCanReload(true))return appReload();state._keepY=0;pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
 // Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) và Data khách mới (bộ lọc, dòng đã chọn, bản nháp dán Excel
-// có dữ liệu khách, kết quả xem trước) để không lẫn sang người sau
-async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;state.ndPopA=state.ndEd=state.nd=state.ndD=state.ndR=state.ndImp=null;state.ldTab=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),state.user&&wfFull()?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
+// có dữ liệu khách, kết quả xem trước), Chấm công nợ (tiền phạt từng khách) để không lẫn sang người sau
+async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.debtSc=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;state.ndPopA=state.ndEd=state.nd=state.ndD=state.ndR=state.ndImp=null;state.ldTab=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),state.user&&wfFull()?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
 
 // ============================================================================
 // Pages
@@ -7275,12 +7288,12 @@ function bdForm(id){const r=window._bd.rows.find(x=>x.id===id);if(!r)return;cons
   fBoxBind('bgPhoto');fBoxBind('bgInv');
   $('#bgSave').onclick=async()=>{if(fBusy('bgPhoto')||fBusy('bgInv')){toast('Đợi tải file lên xong rồi lưu');return}await api('/report/birthdays/gift',{method:'POST',body:bdBody(r,{gift:$('#bgGift').checked?1:0,gift_name:$('#bgName').value,budget:+$('#bgBudget').value||0,spent:+$('#bgSpent').value||0,vat:$('#bgVat').checked?1:0,photo:fVal('bgPhoto'),invoice_link:fVal('bgInv'),note:$('#bgNote').value})});closeModal();toast('Đã lưu');bdRefresh()}}
 
-async function debts(){
+async function debts(){const S=debtScParse();debtScUrl();if(S.tab==='cham')return debtScLoad();   // tab Chấm công nợ
   const d=await api('/debts?sale='+encodeURIComponent(state.user.scope==='own'?'':state.sale)+(state.debtYm?'&ym='+state.debtYm:''));const m=$('#main');const B=d.buckets,M=d.month;window._debts=d.rows;window._debtYm=d.ym;
   const BK=[['b0','0–30 ngày','--s3'],['b1','31–60 ngày','--s4'],['b2','61–90 ngày','--s2'],['b3','Trên 90 ngày','--s8']];
   const share=v=>d.total?Math.round(v/d.total*100)+'%':'–';const z=v=>v?fmt(v):'<span class="muted">–</span>';const mm=d.ym.slice(5)+'/'+d.ym.slice(0,4);
   const endLab=d.is_current?'Còn nợ hiện tại':'Còn nợ cuối tháng';
-  m.innerHTML=topbar('Công nợ',{dates:false,exportKey:'debts',extra:`<input class="f" id="fQ" placeholder="Tìm tên / mã / SĐT"><select class="f" id="fYm" title="Tháng xem biến động công nợ">${d.months.map(x=>`<option value="${x}" ${x===d.ym?'selected':''}>Tháng ${x.slice(5)}/${x.slice(0,4)}</option>`).join('')}</select><select class="f" id="fKind"><option value="">Tất cả (${d.rows.length})</option><option value="owe">Đang còn nợ (${d.owing})</option><option value="over">Có nợ quá hạn (${d.overdue_customers})</option><option value="lim">Nợ vượt hạn mức (${d.rows.filter(r=>r.limit&&r.debt>r.limit+0.5).length})</option><option value="risk">Nợ quá hạn, đã ngừng mua (${d.risk_customers})</option><option value="b3">Có nợ trên 90 ngày</option><option value="paid">Có thanh toán trong tháng (${M.payers})</option><option value="clear">Đã trả hết nợ</option></select>${isMgr()?`<select class="f" id="fTerm" title="Hạn nợ chung: cho nợ bao nhiêu ngày thì tính là quá hạn. Khách có hạn riêng thì theo hạn riêng.">${[30,60,90].map(x=>`<option value="${x}" ${x===d.term?'selected':''}>Hạn nợ chung ${x} ngày</option>`).join('')}</select><button class="btn" onclick="debtTermsImport()">Nhập hạn nợ từ sheet</button>`:''}${can('export')?'<button class="btn" id="bDebtGs">⬇ Google Sheet</button>':''}`})+
+  m.innerHTML=topbar('Công nợ',{dates:false,exportKey:'debts',extra:`<input class="f" id="fQ" placeholder="Tìm tên / mã / SĐT"><select class="f" id="fYm" title="Tháng xem biến động công nợ">${d.months.map(x=>`<option value="${x}" ${x===d.ym?'selected':''}>Tháng ${x.slice(5)}/${x.slice(0,4)}</option>`).join('')}</select><select class="f" id="fKind"><option value="">Tất cả (${d.rows.length})</option><option value="owe">Đang còn nợ (${d.owing})</option><option value="over">Có nợ quá hạn (${d.overdue_customers})</option><option value="lim">Nợ vượt hạn mức (${d.rows.filter(r=>r.limit&&r.debt>r.limit+0.5).length})</option><option value="risk">Nợ quá hạn, đã ngừng mua (${d.risk_customers})</option><option value="b3">Có nợ trên 90 ngày</option><option value="paid">Có thanh toán trong tháng (${M.payers})</option><option value="clear">Đã trả hết nợ</option></select>${isMgr()?`<select class="f" id="fTerm" title="Hạn nợ chung: cho nợ bao nhiêu ngày thì tính là quá hạn. Khách có hạn riêng thì theo hạn riêng.">${[30,60,90].map(x=>`<option value="${x}" ${x===d.term?'selected':''}>Hạn nợ chung ${x} ngày</option>`).join('')}</select><button class="btn" onclick="debtTermsImport()">Nhập hạn nợ từ sheet</button>`:''}${can('export')?'<button class="btn" id="bDebtGs">⬇ Google Sheet</button>':''}`})+debtScTabBar()+
   `${d.has_payments?'':'<div class="card" style="margin-bottom:14px;border-color:var(--warn)">CRM chưa tải phiếu thu công nợ từ KiotViet nên cột “Đã thanh toán” và “Nợ đầu tháng” chưa đúng. Phiếu thu được tải ở lần đồng bộ kế tiếp (tự chạy định kỳ, hoặc bấm Đồng bộ).</div>'}
   <div class="grid g4"><div class="card tile"><h3>Nợ đầu tháng ${mm}</h3><div class="v">${fmtK(M.opening)}</div><div class="d">số nợ chuyển từ tháng trước sang</div></div>
    <div class="card tile"><h3>Mua trong tháng</h3><div class="v">${fmtK(M.bought)}</div><div class="d">${M.returned?'trả hàng '+fmtK(M.returned):'không có hàng trả'}</div></div>
@@ -7309,6 +7322,208 @@ async function debts(){
     options:{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false}},x:{stacked:true,beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}}},plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}}});
   debtDash('dRatio',{ym:d.ym});debtRm();
 }
+// ---- Công nợ: 2 tab — Công nợ (#debts) · Chấm công nợ (#debts?tab=cham&rid=YYYY-MM-1|2 — app/debt_score.py: phạt sale theo nợ quá hạn,
+// Lần 1 mốc ngày 15, Lần 2 mốc cuối tháng). Tab / đợt / bộ lọc ở state.debtSc, ghi vào địa chỉ bằng history.replaceState như Tổng quan (không sinh
+// 'hashchange', không vẽ lại cả khung). Có số mới (đồng bộ, người khác sửa): chỉ hiện nút nhỏ (liveChip), không tự vẽ lại
+const DEBT_SC_TABS=[['no','Công nợ','card'],['cham','Chấm công nợ','stamp']];
+// trạng thái dòng (CRM tự gán) — màu theo chú thích file đăng ký hạn nợ: tô phẳng nhạt + viền trái (lớp dsc-…), không tô sọc
+const DEBT_SC_ST=[['fined','Bị phạt','fined'],['over','Chưa quá ngày được nợ (vượt hạn mức)','over'],['late','Quá ngày, còn trong hạn mức','late'],['ok','Chưa đến hạn','ok'],
+  ['paid','Đã trả trong ân hạn / hết nợ','paid'],['exempt','Miễn + lý do','exempt'],['unassigned','Chưa gán sale — chưa tính','un']];
+const DEBT_SC_LAB={fined:'Bị phạt',over:'Vượt hạn mức, chưa quá hạn',late:'Quá hạn, trong hạn mức',ok:'Chưa đến hạn',paid:'Đã trả / hết nợ',exempt:'Miễn',unassigned:'Chưa gán sale'};
+const DEBT_SC_EK={adjust:'Điều chỉnh',adjust_note:'Ghi chú điều chỉnh',exempt:'Miễn',exempt_note:'Lý do miễn',s61:'Mục 6.1',s61_note:'Lý do 6.1',fine_set:'Sửa tiền phạt',
+  fine_note:'Lý do sửa tiền phạt',sale_set:'Sale chịu phạt',sale_note:'Lý do đổi sale',note:'Ghi chú'};
+function debtScParse(){const S=state.debtSc||(state.debtSc={tab:'no',rid:'',st:'',q:'',sale:'',ids:null,idsLab:''});
+  if(S._h!==location.hash){S._h=location.hash;const p=new URLSearchParams(location.hash.split('?')[1]||'');const t=p.get('tab'),r=p.get('rid');
+    if(t)S.tab=t==='cham'?'cham':'no';if(r&&/^\d{4}-\d{2}-[12]$/.test(r)){S.rid=r;S.ids=null}}
+  return S}
+function debtScUrl(){const S=state.debtSc,h=S.tab==='cham'?'#debts?tab=cham'+(S.rid?'&rid='+S.rid:''):'#debts';
+  if(state.page==='debts'&&location.hash!==h&&(S.tab!=='no'||/[?&]tab=/.test(location.hash)))history.replaceState(null,'',h);S._h=location.hash}
+function debtScTab(k){const S=state.debtSc;if(S.tab===k)return;S.tab=k;debtScUrl();loadPage()}
+function debtScTabBar(){const on=state.debtSc.tab;return `<div class="tktabs" role="tablist" aria-label="Công nợ">${DEBT_SC_TABS.map(([k,l,i])=>`<button role="tab" aria-selected="${on===k}" class="${on===k?'on':''}" onclick="debtScTab('${k}')">${ic(i)}${l}</button>`).join('')}</div>`}
+const debtScM=v=>v>=1e9?String(+(v/1e9).toFixed(2)).replace('.',',')+' tỷ':v>=1e6?String(+(v/1e6).toFixed(1)).replace('.',',')+' triệu':fmt(v)+'đ';
+function debtScDv(a,b){if(a==null||b==null)return '<span class="small muted">–</span>';const x=a-b;
+  return x===0?'<span class="small muted">không đổi</span>':`<span class="small" style="color:${x>0?'var(--bad)':'var(--good)'}">${x>0?'▲':'▼'} ${fmt(Math.abs(x))}</span>`}
+async function debtScLoad(){const S=state.debtSc,m=$('#main'),own=state.user.scope==='own';
+  const d=await api('/debts/score?'+new URLSearchParams({rid:S.rid||'',sale:own?'':state.sale}));S.d=d;
+  if(S.rid!==d.rid){S.rid=d.rid;S.ids=null}debtScUrl();
+  const R=d.rounds.some(r=>r.rid===d.rid)?d.rounds:d.rounds.concat([{rid:d.rid,label:d.label,trial:d.trial,status:d.status,due:d.due}]);
+  const opt=r=>`<option value="${r.rid}" ${r.rid===d.rid?'selected':''}>${esc(r.label)}${r.trial?' (thử)':''} — ${r.status==='closed'?'ĐÃ CHỐT':r.status==='draft'?'NHÁP':r.due?'chưa tính':'đang ân hạn'}</option>`;
+  m.innerHTML=topbar('Công nợ',{dates:false,extra:`<select class="f" id="dscRid" title="Đợt chấm: Lần 1 mốc ngày 15, Lần 2 mốc ngày cuối tháng">${R.slice().sort((a,b)=>a.rid<b.rid?1:-1).map(opt).join('')}</select>${d.can_export&&d.exists?'<button class="btn" id="dscXls">⬇ Excel</button>':''}`})+debtScTabBar()+'<div id="dscBody"></div>';
+  bindTopbar();
+  $('#dscRid').onchange=e=>{S.rid=e.target.value;S.ids=null;debtScUrl();loadPage()};
+  const x=$('#dscXls');if(x)x.onclick=()=>{window.location='/api/debts/score/export?'+new URLSearchParams({rid:d.rid,sale:own?'':state.sale})};
+  debtScDraw()}
+async function debtScRefresh(){const y=scrollY;try{state._soft=true;await debtScLoad()}finally{state._soft=false}requestAnimationFrame(()=>scrollTo(0,y))}
+function debtScHead(d){const t=s=>s?dmy(s)+' '+String(s).slice(11,16):'';
+  const tag=d.status==='closed'?'<span class="tag good">ĐÃ CHỐT</span>':(d.trial?'<span class="tag info">THỬ</span> ':'')+(d.status==='draft'?'<span class="tag warn">NHÁP</span>':'');
+  const st=d.status==='closed'?`Đã chốt ${t(d.closed_at)}${d.closed_by_name?' · '+esc(d.closed_by_name):''} — số đã khoá (KiotViet đổi sau đó cũng không đổi số đợt này).`
+    :d.status==='draft'?`${d.trial?'Đợt tính thử (trước đợt chính thức đầu tiên — '+esc(d.start_label)+'): chỉ để so, không chốt, không vào tổng chính thức. ':'Bản NHÁP — số còn thay đổi tới khi kế toán chốt. '}Tính lúc ${t(d.computed_at)}${d.sync_at?' · số KiotViet đồng bộ lúc '+t(d.sync_at):''}.`
+    :!d.reached?'Chưa tới mốc.':!d.due?`Đang trong ân hạn (tới hết ${dmy(d.grace_end)}) — CRM tự tính bản nháp ngày ${dmy(d.auto_from)}, sau một lượt đồng bộ KiotViet.`
+    :d.trial?`Đợt trước đợt chính thức đầu tiên (${esc(d.start_label)}): bấm “Tính thử ngay” để so, không vào tổng chính thức.`:'CRM chưa tính đợt này — sẽ tự tính sau lượt đồng bộ KiotViet tới.';
+  const B=[];
+  if(d.can_compute)B.push(`<button class="btn${d.exists?'':' primary'}" onclick="debtScCompute(this)">${d.exists?'Tính lại':d.trial?'Tính thử ngay':'Tính đợt ngay'}</button>`);
+  if(d.can_close)B.push('<button class="btn primary" onclick="debtScClose(this)">Chốt đợt</button>');
+  else if(d.can_edit&&d.status==='draft'&&d.close_why)B.push(`<span class="small muted">Chưa chốt được: ${esc(d.close_why)}</span>`);
+  if(d.can_reopen)B.push('<button class="btn" onclick="debtScReopen()">Mở lại</button>');
+  if(d.can_edit)B.push(`<button class="btn" onclick="debtScImport()">${ic('upload')} Nhập hạn nợ</button><button class="btn" onclick="debtScCfg()">${ic('settings')} Quy tắc</button>`);
+  if(d.can_edit&&d.exists)B.push('<button class="btn" onclick="debtScLog()">Nhật ký</button>');
+  return `<div class="card" style="margin-bottom:14px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;flex:1;min-width:220px">${esc(d.label)} ${tag}</h2>${B.join('')}</div>
+   <p class="small muted" style="margin:6px 0 0">Mốc ${dmy(d.mark)} 23:59 · ân hạn ${d.grace_days} ngày, tới hết ${dmy(d.grace_end)} · ${st}${d.status==='draft'&&!d.can_edit?' Sale xem trước số của mình; số chính thức là số kế toán chốt.':''}</p></div>`}
+function debtScRules(c){const pc=x=>String(x).replace('.',',');let lo=1;const T=c.tiers.map(t=>{const s=`${lo}–${t.to} ngày ${pc(t.pct)}%`;lo=t.to+1;return s}).join(' · '),a=c.f62,b=c.f61;
+  return `Nợ thực tế = nợ tại mốc (23:59 ngày mốc, tính như “Còn nợ cuối tháng” của tab Công nợ) − thanh toán trong ân hạn ${c.grace_days} ngày (phiếu thu + phiếu trả hàng không huỷ; hoá đơn mới sau mốc không cộng) − điều chỉnh tay của kế toán. Hạn trả = ngày hoá đơn có tiền gần nhất tới mốc (hoá đơn 0đ không tính) + số ngày được nợ đã đăng ký; số tiền quá hạn = nợ thực tế − hạn mức. Chỉ phạt khi vừa quá hạn trả vừa vượt hạn mức: ${T} × số tiền quá hạn ÷ 30 × số ngày quá hạn (làm tròn tới đồng từng dòng); từ ${lo} ngày (mục 6.2) phạt cố định mỗi đợt theo nợ thực tế: tới ${debtScM(a[0].le)} ${fmt(a[0].fine)}đ · tới ${debtScM(a[1].le)} ${fmt(a[1].fine)}đ · trên đó ${fmt(a[2].fine)}đ. Mục 6.1 (kế toán áp tay, có lý do) theo số tiền quá hạn: dưới ${debtScM(b[0].lt)} ${fmt(b[0].fine)}đ · tới ${debtScM(b[1].le)} ${fmt(b[1].fine)}đ · trên đó ${fmt(b[2].fine)}đ. Khách chưa đăng ký số ngày tính 0 ngày, chưa có hạn mức tính hạn mức 0 (vào danh sách kiểm).`}
+function debtScLegend(){return `<div class="dsc-leg">${DEBT_SC_ST.map(x=>`<span><i class="dsc-${x[2]}"></i>${x[1]}</span>`).join('')}<span><i class="dsc-cod"></i>Miễn vì thu COD / ship</span></div>`}
+function debtScChk(d){const L=d.checklist,w=L.filter(x=>x.level==='warn').length;
+  return `<div class="card" style="margin-top:14px"><h3>${d.status==='closed'?'Danh sách kiểm (đợt đã chốt — chỉ để xem)':'Danh sách kiểm trước khi chốt'} <span class="x">${w?w+' mục cần xem · bấm một mục để lọc bảng':'không có mục cần xem'}</span></h3><ul class="dsc-chk">${L.map((x,i)=>`<li class="dsc-l-${x.level}">${ic(x.level==='ok'?'check':x.level==='warn'?'alert':'note')}<span>${x.ids.length?`<a href="#" onclick="debtScPick(${i});return false">${esc(x.label)}</a>`:esc(x.label)}${x.n?` <b>${x.n}</b>`:''}${x.names&&x.names.length?`<br><span class="small muted">${x.names.map(esc).join(' · ')}</span>`:''}</span></li>`).join('')}</ul></div>`}
+function debtScPick(i){const S=state.debtSc,x=S.d.checklist[i];if(!x)return;S.ids=new Set(x.ids);S.idsLab=x.label;S.sale='';const s=$('#dscSale');if(s)s.value='';debtScTable();const c=$('#dscTblCard');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})}
+function debtScSale(s){const S=state.debtSc;S.sale=s;S.ids=null;const el=$('#dscSale');if(el)el.value=s;debtScTable();const c=$('#dscTblCard');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})}
+function debtScSales(d){if(!d.sales.length)return '';const pv=d.prev.exists,many=d.teams.length>1;
+  const tr=(g,team)=>`<tr${team?' class="grp"':''}><td>${team?'<b>'+esc(g.team)+'</b>':`<span${many?' style="padding-left:14px;display:inline-block"':''}><a href="#" data-dsc-sale="${esc(g.sale)}">${esc(g.sale)}</a></span>`}</td><td class="r">${fmt(g.n)}</td><td class="r">${team?'<b>'+fmt(g.fine)+'</b>':fmt(g.fine)}</td>${pv?`<td class="r">${g.prev_fine==null?'<span class="muted">–</span>':fmt(g.prev_fine)} ${debtScDv(g.fine,g.prev_fine)}</td>`:''}<td class="r">${fmt(g.month_fine)}</td></tr>`;
+  const body=d.teams.map(t=>(many?tr(t,true):'')+d.sales.filter(g=>g.team===t.team).map(g=>tr(g,false)).join('')).join('');
+  return `<div class="card" style="margin-top:14px"><h3>Theo team → sale <span class="x">${pv?'so '+esc(d.prev.label)+(d.prev.trial?' (thử)':''):'chưa có đợt trước để so'} · bấm tên sale để lọc bảng</span></h3><div class="tablewrap"><table><thead><tr><th>Team / sale</th><th class="r">Khách bị phạt</th><th class="r">Tiền phạt</th>${pv?'<th class="r">Đợt trước</th>':''}<th class="r">Tổng tháng (Lần 1 + Lần 2)</th></tr></thead><tbody>${body}</tbody></table></div></div>`}
+function debtScDraw(){const S=state.debtSc,d=S.d,b=$('#dscBody');if(!b||!d)return;let h=debtScHead(d);
+  if(!d.exists){b.innerHTML=h+`<div class="card"><h3>Cách tính</h3><p class="small">${debtScRules(d.cfg)}</p>${debtScLegend()}</div>`;return}
+  const T=d.total,pv=d.prev,mo=d.month.filter(x=>x.exists).map(x=>x.label.split(' · ')[0]).join(' + ');
+  h+=`<div class="grid g4"><div class="card tile"><h3>Tiền phạt đợt này</h3><div class="v" style="color:${T.fine?'var(--bad)':'inherit'}">${fmt(T.fine)} đ</div><div class="d">${pv.exists?debtScDv(T.fine,T.prev_fine)+' so '+esc(pv.label)+(pv.trial?' (thử)':''):'chưa có đợt trước để so'}</div></div>
+    <div class="card tile"><h3>Khách bị phạt</h3><div class="v">${fmt(T.n)}</div><div class="d">trên ${fmt(T.rows)} khách nợ tại mốc${pv.exists&&T.prev_n!=null?' · đợt trước '+fmt(T.prev_n):''}</div></div>
+    <div class="card tile"><h3>Tổng tháng ${d.ym.slice(5)}/${d.ym.slice(0,4)}</h3><div class="v">${fmt(T.month_fine)} đ</div><div class="d">${esc(mo||'Lần '+d.part)}${d.trial?' · tính thử':''}</div></div>
+    <div class="card tile"><h3>Số tiền quá hạn</h3><div class="v">${fmtK(T.over)}</div><div class="d">nợ tại mốc ${fmtK(T.debt)} · nợ thực tế ${fmtK(T.actual)}</div></div></div>`;
+  if(d.checklist)h+=debtScChk(d);
+  h+=debtScSales(d);
+  const ST=[['','Bị phạt + cần xem'],['all','Tất cả']].concat(DEBT_SC_ST.map(x=>[x[0],x[1]]));
+  h+=`<div class="card" style="margin-top:14px" id="dscTblCard"><h3>Chi tiết từng khách <span class="x">bấm tên khách để xem cách tính${d.can_edit&&d.status==='draft'?' và sửa tay':''}</span></h3>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input class="f" id="dscQ" placeholder="Tìm tên / mã khách" value="${esc(S.q)}"><select class="f" id="dscSt" title="“Cần xem”: khách sếp, thiếu hạn, chưa gán sale, gợi ý COD, đã sửa tay…">${ST.map(([k,l])=>`<option value="${k}" ${S.st===k?'selected':''}>${l}</option>`).join('')}</select>
+    <select class="f" id="dscSale"><option value="">Tất cả sale</option>${[...new Set(d.rows.map(r=>r.sale))].map(s=>`<option ${S.sale===s?'selected':''}>${esc(s)}</option>`).join('')}</select><span id="dscIds"></span></div>
+    ${debtScLegend()}<div class="tablewrap" style="margin-top:8px"><table id="dscT"><thead><tr><th>Mã KH</th><th>Tên KH</th><th>Sale</th><th>Ngày HĐ gần nhất</th><th class="r">Nợ tại mốc</th><th class="r" title="Phiếu thu + phiếu trả hàng không huỷ trong ân hạn">Thanh toán trong ân hạn</th><th class="r">Điều chỉnh</th><th class="r">Nợ thực tế</th><th class="r">Số ngày được nợ</th><th class="r">Hạn mức tiền</th><th>Hạn trả</th><th class="r">Số ngày quá hạn</th><th class="r">Số tiền quá hạn</th><th>Mức</th><th class="r">Tiền phạt</th><th>Trạng thái / lý do</th><th>Ghi chú</th><th title="Hoá đơn cũ nhất còn nợ (tiền trả tính cho hoá đơn cũ trước) — ngày HĐ gần nhất có thể làm mới hạn trả trong khi HĐ cũ vẫn chưa trả">Cảnh báo</th></tr></thead></table></div><p class="small muted" id="dscN"></p>
+    <details style="margin-top:8px"><summary class="small">Cách tính</summary><p class="small">${debtScRules(d.cfg)}</p></details></div>`;
+  b.innerHTML=h;
+  b.querySelectorAll('[data-dsc-sale]').forEach(a=>a.onclick=e=>{e.preventDefault();debtScSale(a.dataset.dscSale)});
+  $('#dscQ').oninput=e=>{S.q=e.target.value;debtScTable()};$('#dscSt').onchange=e=>{S.st=e.target.value;S.ids=null;debtScTable()};$('#dscSale').onchange=e=>{S.sale=e.target.value;debtScTable()};
+  debtScTable()}
+function debtScFilter(){const S=state.debtSc,d=S.d,q=(S.q||'').trim().toLowerCase();if(S.sale&&!d.rows.some(r=>r.sale===S.sale))S.sale='';
+  return d.rows.filter(r=>(!S.ids||S.ids.has(r.customer_id))&&(!S.sale||r.sale===S.sale)&&(!q||(r.name||'').toLowerCase().includes(q)||(r.code||'').toLowerCase().includes(q))
+    &&(S.ids||S.st==='all'||(S.st?r.status===S.st:(r.status==='fined'||r.review))))}
+function debtScCell(r){const e=r.edit||{},M=v=>fmt(v),z='<span class="muted">–</span>';
+  const cls='dsc-row dsc-'+(r.status==='exempt'&&r.exempt==='cod'?'cod':r.status==='unassigned'?'un':r.status);
+  const tags=(r.is_boss?' <span class="tag">Khách sếp</span>':'')+(r.manual?' <span class="tag info" title="Kế toán đã sửa tay dòng này">sửa tay</span>':'')+(r.cod_hint&&r.status!=='exempt'?` <span class="tag warn" title="${esc(r.cod_hint)}">gợi ý COD</span>`:'');
+  const st=`<b>${esc(DEBT_SC_LAB[r.status]||r.status)}</b>${r.exempt_label?': '+esc(r.exempt_label)+(e.exempt_note?' — '+esc(e.exempt_note):''):''}${e.sale_set?`<br><span class="muted">đổi sale chịu phạt (tại mốc: ${esc(r.sale_auto)}): ${esc(e.sale_note||'')}</span>`:''}${e.s61?`<br><span class="muted">6.1: ${esc(e.s61_note||'')}</span>`:''}${e.fine_set!=null?`<br><span class="muted">sửa tiền phạt: ${esc(e.fine_note||'')}</span>`:''}`;
+  const warn=[r.inv_old?'không có HĐ trong dữ liệu CRM':r.older?'một phần nợ có từ trước dữ liệu CRM':'',r.oldest_d&&r.oldest_d!==r.last_inv&&r.oldest_days>(r.pen_days||0)?`HĐ cũ nhất còn nợ: ${r.oldest_days} ngày (từ ${dmy(r.oldest_d)})`:'',r.ret_cancel?'có phiếu trả hàng đã huỷ sau mốc':''].filter(Boolean).join(' · ');
+  return `<tr class="${cls}"><td class="muted">${esc(r.code)}</td><td class="name"><a href="#" onclick="debtScRow(${r.customer_id});return false"><b>${esc(r.name)}</b></a>${tags}</td><td>${esc(r.sale)}</td>
+   <td>${r.last_inv?dmy(r.last_inv):'<span class="muted">'+(r.hist_start?'trước '+dmy(r.hist_start):'không có')+'</span>'}</td><td class="r">${M(r.debt_mark)}</td><td class="r">${r.grace_paid?M(r.grace_paid):z}</td><td class="r">${r.adjust?M(r.adjust):z}</td><td class="r"><b>${M(r.actual)}</b></td>
+   <td class="r">${r.days_missing?'<span class="tag warn" title="Chưa đăng ký số ngày được nợ: tính 0 ngày">0 · chưa có</span>':r.pen_days+' ngày'}</td><td class="r">${r.limit_missing?'<span class="tag warn" title="Chưa có hạn mức: tính 0 — cả nợ thực tế bị tính">0 · chưa có</span>':M(r.limit_amount)}</td>
+   <td>${r.due_d?dmy(r.due_d):z}</td><td class="r">${r.late_days!=null&&r.late_days>0?'<b>'+r.late_days+'</b>':'<span class="muted">'+(r.late_days==null?'–':'chưa')+'</span>'}</td><td class="r">${r.over_amount?M(r.over_amount):z}</td>
+   <td>${esc(r.tier_label||'')}</td><td class="r">${r.fine?'<b>'+fmt(r.fine)+'</b>':'<span class="muted">0</span>'}${r.fine!==r.fine_auto?`<br><span class="small muted">CRM tính ${fmt(r.fine_auto)}</span>`:''}</td>
+   <td class="small">${st}</td><td class="small">${esc(r.note||'')}${e.adjust_note?`${r.note?'<br>':''}<span class="muted">điều chỉnh: ${esc(e.adjust_note)}</span>`:''}</td><td class="small">${esc(warn)}</td></tr>`}
+function debtScTable(){const S=state.debtSc,d=S.d,t=$('#dscT');if(!t)return;const L=debtScFilter(),mx=800,G=new Map();let n=0,h='';
+  for(const r of L){if(!G.has(r.sale))G.set(r.sale,[]);G.get(r.sale).push(r)}
+  [...t.tBodies].forEach(x=>x.remove());
+  for(const [s,R] of G){if(n>=mx)break;const fine=R.reduce((a,r)=>a+r.fine,0),k=R.filter(r=>r.fine>0).length;
+    h+=`<tbody><tr class="grp"><td colspan="18"><b>${esc(s)}</b> <span class="small muted">${esc(R[0].team)} · ${R.length} khách đang hiện · ${k} bị phạt · ${fmt(fine)} đ</span></td></tr>${R.slice(0,mx-n).map(debtScCell).join('')}</tbody>`;n+=R.length}
+  t.insertAdjacentHTML('beforeend',h||'<tbody><tr><td colspan="18" class="empty">Không có dòng nào theo bộ lọc này</td></tr></tbody>');
+  $('#dscN').textContent=`Đang hiện ${Math.min(L.length,mx)} / ${d.rows.length} khách${L.length>mx?' — lọc thêm để xem hết':''}${!S.ids&&!S.st?' · mặc định chỉ dòng bị phạt và dòng cần xem (chọn “Tất cả” để xem hết)':''}`;
+  const ib=$('#dscIds');if(ib)ib.innerHTML=S.ids?`<span class="tag info">Đang lọc: ${esc(S.idsLab)} <a href="#" onclick="state.debtSc.ids=null;debtScTable();return false" aria-label="Bỏ lọc">✕</a></span>`:'';
+  sortable('#dscT')}
+function debtScCompute(btn){const d=state.debtSc.d;return evRun(btn,async()=>{const r=await api('/debts/score/compute',{method:'POST',body:{rid:d.rid},busy:'Đang tính '+d.label+'…'});
+  toast(r.created?'Đã tính '+d.label+(d.trial?' (thử)':' (bản nháp)'):r.changed?'Đã tính lại — số có thay đổi':'Đã tính lại — số không đổi','ok');await debtScRefresh()})}
+function debtScClose(btn){const d=state.debtSc.d,W=(d.checklist||[]).filter(x=>x.level==='warn');
+  if(!confirm(`Chốt ${d.label}?\nSau khi chốt, số của đợt được khoá (đồng bộ / sửa sau đó không đổi). Cần sửa thì phải Mở lại và ghi lý do.`+(W.length?`\n\nCòn ${W.length} mục cần xem:\n- `+W.map(x=>x.label+(x.n?' ('+x.n+')':'')).join('\n- '):'')))return;
+  return evRun(btn,async()=>{try{await api('/debts/score/close',{method:'POST',body:{rid:d.rid,hash:d.hash},done:'Đã chốt '+d.label})}finally{await debtScRefresh()}})}
+function debtScReopen(){const d=state.debtSc.d;
+  evModal(`<h2>Mở lại ${esc(d.label)}</h2><p class="small muted">Bản đã chốt được lưu vào nhật ký. Mở lại thì đợt về NHÁP: CRM tính lại theo số KiotViet mới (giữ phần sửa tay) và tự tính lại sau mỗi lượt đồng bộ cho tới khi chốt lại.</p>
+   <label class="lb">Lý do mở lại (bắt buộc)<textarea class="f" id="dscWhy" rows="3"></textarea></label><div class="row" style="gap:8px"><span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="dscWhyOk">Mở lại</button></div>`);
+  $('#dscWhyOk').onclick=()=>evRun($('#dscWhyOk'),async()=>{const why=$('#dscWhy').value.trim();if(why.length<3){toast('Ghi lý do mở lại','err');return}
+    await api('/debts/score/reopen',{method:'POST',body:{rid:d.rid,reason:why},done:'Đã mở lại '+d.label});closeModal();await debtScRefresh()})}
+function debtScRow(cid){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_id===cid);if(!r)return;const e=r.edit||{},can=d.can_edit&&d.status==='draft',M=v=>fmt(v)+' đ',kv=(k,v)=>`<b>${k}</b><span>${v}</span>`;
+  const why=[r.inv_old?'Không có hoá đơn nào trong dữ liệu CRM'+(r.hist_start?` (CRM có lịch sử từ ${dmy(r.hist_start)}) — số ngày quá hạn là số tối thiểu`:''):'',r.older?'Một phần nợ có từ trước dữ liệu CRM':'',
+    r.oldest_d&&r.oldest_d!==r.last_inv?`Hoá đơn cũ nhất còn nợ: ${dmy(r.oldest_d)} (${r.oldest_days} ngày tới mốc) — tiền trả tính cho hoá đơn cũ trước`:'',r.cod_hint?'Gợi ý COD / ship — '+r.cod_hint:'',r.ret_cancel?'Có phiếu trả hàng đã huỷ sau mốc: nợ tại mốc có thể cao hơn thực tế':''].filter(Boolean);
+  const reasons=d.reasons.map(([k,l])=>`<option value="${k}" ${e.exempt===k?'selected':''}>${esc(l)}</option>`).join('');
+  const sales=(d.scope_sales||[]).map(s=>`<option ${(e.sale_set||r.sale_auto)===s?'selected':''}>${esc(s)}</option>`).join('');
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">${esc(r.name)} <span class="tag">${esc(r.code)}</span>${r.is_boss?' <span class="tag">Khách sếp</span>':''}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <p class="small muted">${esc(d.label)} · sale chịu phạt ${esc(r.sale)}${r.sale!==r.sale_auto?' (sale tại mốc: '+esc(r.sale_auto)+')':''} · ${esc(r.team)} · <b>${esc(DEBT_SC_LAB[r.status]||r.status)}</b>${r.exempt_label?': '+esc(r.exempt_label):''}</p>
+   <div class="grid g2" style="margin-top:8px"><div class="kv">${kv('Nợ tại mốc',M(r.debt_mark))}${kv('Thanh toán trong ân hạn',M(r.grace_paid)+(r.grace_paid?` <span class="small muted">(phiếu thu ${fmt(r.grace_pay)} · trả hàng ${fmt(r.grace_ret)})</span>`:''))}${kv('Điều chỉnh tay',r.adjust?M(r.adjust):'–')}${kv('Nợ thực tế','<b>'+M(r.actual)+'</b>')}${kv('Hạn mức tiền',r.limit_missing?'0 (chưa có)':M(r.limit_amount))}${kv('Số tiền quá hạn',M(r.over_amount))}</div>
+    <div class="kv">${kv('Ngày HĐ gần nhất',r.last_inv?dmy(r.last_inv):'không có')}${kv('Số ngày được nợ',r.days_missing?'0 (chưa có)':r.pen_days+' ngày')}${kv('Hạn trả',r.due_d?dmy(r.due_d):'–')}${kv('Số ngày quá hạn',r.late_days==null?'–':r.late_days>0?r.late_days+' ngày':'chưa quá hạn')}${kv('Mức',esc(r.tier_label||'–'))}${kv('Tiền phạt','<b>'+M(r.fine)+'</b>'+(r.fine!==r.fine_auto?` <span class="small muted">(CRM tính ${fmt(r.fine_auto)})</span>`:''))}</div></div>
+   ${why.length?`<ul class="small" style="margin:8px 0">${why.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`:''}${e.by_name?`<p class="small muted">Sửa tay lần cuối: ${esc(e.by_name)} · ${dmy(e.at)} ${String(e.at||'').slice(11,16)}</p>`:''}
+   ${can?`<h3 style="margin-top:12px">Sửa tay (kế toán) <span class="x">mỗi phần cần lý do · để trống = bỏ phần đó · vẫn giữ số CRM tính để so</span></h3>
+   <div class="dsc-ed"><label class="lb">Điều chỉnh tay (đồng)<input class="f" id="deAdj" inputmode="numeric" value="${e.adjust?fmt(e.adjust):''}" placeholder="tiền đã nhận chưa lên KiotViet, vd 2.000.000"></label><label class="lb">Ghi chú điều chỉnh<input class="f" id="deAdjN" value="${esc(e.adjust_note||'')}"></label>
+    <label class="lb">Miễn phạt<select class="f" id="deEx"><option value="">Không miễn</option>${reasons}</select></label><label class="lb">Ghi chú miễn<input class="f" id="deExN" value="${esc(e.exempt_note||'')}" placeholder="bắt buộc khi chọn Khác"></label>
+    <label class="lb"><span><input type="checkbox" id="de61" ${e.s61?'checked':''}> Áp mục 6.1 <span class="small muted">(cố định theo số tiền quá hạn)</span></span></label><label class="lb">Lý do áp 6.1<input class="f" id="de61N" value="${esc(e.s61_note||'')}"></label>
+    <label class="lb">Sửa tiền phạt (đồng)<input class="f" id="deFine" inputmode="numeric" value="${e.fine_set!=null?fmt(e.fine_set):''}" placeholder="trống = theo quy tắc"></label><label class="lb">Lý do sửa tiền phạt<input class="f" id="deFineN" value="${esc(e.fine_note||'')}"></label>
+    <label class="lb">Sale chịu phạt<select class="f" id="deSale">${r.sale_auto==='(Chưa gán)'?'<option value="">(Chưa gán) — chưa tính</option>':''}${sales}</select></label><label class="lb">Lý do đổi sale<input class="f" id="deSaleN" value="${esc(e.sale_note||'')}"></label>
+    <label class="lb dsc-wide">Ghi chú<input class="f" id="deNote" value="${esc(e.note||'')}"></label></div>
+   <div class="row" style="gap:8px"><span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="deSave">Lưu sửa tay</button></div>
+   <h3 style="margin-top:14px">Hạn chấm phạt của khách <span class="x">áp cho mọi đợt nháp; đợt đã chốt giữ số cũ</span></h3>
+   <div class="row" style="gap:8px;flex-wrap:wrap"><input class="f" id="deTD" style="width:120px" value="${r.days_missing?'':r.pen_days}" placeholder="số ngày / N7" aria-label="Số ngày được nợ"><input class="f" id="deTL" style="width:170px" value="${r.limit_missing?'':fmt(r.limit_amount)}" placeholder="hạn mức, vd 50TR" aria-label="Hạn mức tiền"><button class="btn" id="deTSave">Lưu hạn</button></div>`:''}`);
+  $('#modalBody').style.width='min(900px,100%)';
+  if(can){$('#deSave').onclick=()=>evRun($('#deSave'),()=>debtScSave(cid));$('#deTSave').onclick=()=>evRun($('#deTSave'),()=>debtScTerm(cid))}}
+async function debtScSave(cid){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_id===cid),v=id=>($(id).value||'').trim(),sale=v('#deSale');
+  await api('/debts/score/edit',{method:'POST',done:'Đã lưu sửa tay',body:{rid:d.rid,customer_id:cid,adjust:v('#deAdj'),adjust_note:v('#deAdjN'),exempt:v('#deEx'),exempt_note:v('#deExN'),
+    s61:$('#de61').checked?1:0,s61_note:v('#de61N'),fine_set:v('#deFine'),fine_note:v('#deFineN'),sale_set:sale===r.sale_auto?'':sale,sale_note:v('#deSaleN'),note:v('#deNote')}});
+  closeModal();await debtScRefresh()}
+async function debtScTerm(cid){const v=id=>($(id).value||'').trim();
+  await api('/debts/score/term',{method:'POST',body:{customer_id:cid,pen_days:v('#deTD'),limit:v('#deTL')},done:'Đã lưu hạn của khách, các đợt nháp đã tính lại'});closeModal();await debtScRefresh()}
+async function debtScCfg(){const g=await api('/debts/score/cfg?_='+Date.now()),c=g.cfg,D=g.default;
+  const tiers=c.tiers.map((t,i)=>`<div class="row" style="gap:6px;align-items:center;margin:3px 0">Tới <input class="f" id="dcT${i}" type="number" min="1" max="365" value="${t.to}" style="width:76px"> ngày quá hạn: <input class="f" id="dcP${i}" inputmode="decimal" value="${String(t.pct).replace('.',',')}" style="width:64px"> % × số tiền quá hạn ÷ 30 × số ngày</div>`).join('');
+  const fx=(k,L,lab)=>L.map((t,i)=>`<div class="row" style="gap:6px;align-items:center;margin:3px 0">${i<L.length-1?`${lab[i]} <input class="f" id="dc${k}L${i}" inputmode="numeric" value="${fmt(t.lt??t.le)}" style="width:140px"> đ`:'Trên mức đó'} → phạt <input class="f" id="dc${k}F${i}" inputmode="numeric" value="${fmt(t.fine)}" style="width:110px"> đ</div>`).join('');
+  const sales=g.sales.map(s=>`<label class="small dsc-sl"><input type="checkbox" value="${esc(s.sale)}" ${s.on?'checked':''}> ${esc(s.sale)} <span class="muted">${esc(s.team)}</span></label>`).join('');
+  const [sy,sm,sp]=c.start.split('-');
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">Quy tắc chấm công nợ</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <p class="small muted">Đổi quy tắc thì các đợt NHÁP tính lại ngay; đợt đã chốt giữ quy tắc lúc chốt.</p>
+   <label class="lb">Ân hạn sau mốc (ngày) — phiếu thu, trả hàng trong những ngày này được trừ<input class="f" id="dcG" type="number" min="0" max="60" value="${c.grace_days}" style="width:90px"></label>
+   <h3>Bậc % theo số ngày quá hạn</h3>${tiers}<p class="small muted">Quá bậc cuối → mục 6.2.</p>
+   <h3>Mục 6.2 — cố định mỗi đợt theo nợ thực tế</h3>${fx('62',c.f62,['Nợ thực tế tới','Tới'])}
+   <h3>Mục 6.1 — kế toán áp tay, cố định theo số tiền quá hạn</h3>${fx('61',c.f61,['Số tiền quá hạn dưới','Tới'])}
+   <h3>Sale thuộc diện chấm</h3><div class="row" style="gap:14px"><label class="small"><input type="radio" name="dcA" value="1" ${g.auto_sales?'checked':''}> Theo Xếp team (trừ team Kế toán / Khác)</label><label class="small"><input type="radio" name="dcA" value="0" ${g.auto_sales?'':'checked'}> Chọn sale</label></div><div id="dcSL" style="margin-top:6px">${sales||'<span class="small muted">Chưa có sale nào ở Xếp team</span>'}</div>
+   <h3>Tính chính thức từ đợt</h3><div class="row" style="gap:6px"><input class="f" id="dcSM" type="month" value="${sy}-${sm}"><select class="f" id="dcSP"><option value="1" ${sp==='1'?'selected':''}>Lần 1 (mốc ngày 15)</option><option value="2" ${sp==='2'?'selected':''}>Lần 2 (mốc cuối tháng)</option></select></div><p class="small muted">Đợt trước đó chỉ tính thử để so.</p>
+   <div class="row" style="gap:8px;margin-top:12px">${g.can_edit?'<button class="btn" id="dcDef">Về mặc định</button>':''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button>${g.can_edit?'<button class="btn primary" id="dcSave">Lưu quy tắc</button>':''}</div>`);
+  const sync=()=>{const auto=(document.querySelector('input[name=dcA]:checked')||{}).value==='1';$('#dcSL').querySelectorAll('input').forEach(x=>x.disabled=auto)};
+  document.querySelectorAll('input[name=dcA]').forEach(x=>x.onchange=sync);sync();if(!g.can_edit)return;
+  $('#dcDef').onclick=()=>{$('#dcG').value=D.grace_days;D.tiers.forEach((t,i)=>{if($('#dcT'+i)){$('#dcT'+i).value=t.to;$('#dcP'+i).value=String(t.pct).replace('.',',')}});
+    [['62',D.f62],['61',D.f61]].forEach(([k,L])=>L.forEach((t,i)=>{const a=$(`#dc${k}L${i}`),b=$(`#dc${k}F${i}`);if(a)a.value=fmt(t.lt??t.le);if(b)b.value=fmt(t.fine)}));
+    document.querySelector('input[name=dcA][value="1"]').checked=true;sync();const [y,m,p]=D.start.split('-');$('#dcSM').value=y+'-'+m;$('#dcSP').value=p};
+  $('#dcSave').onclick=()=>evRun($('#dcSave'),async()=>{const n=id=>String($(id).value||'').replace(/[^\d]/g,''),fl=(k,L,first)=>L.map((t,i)=>i<L.length-1?{[i===0?first:'le']:n(`#dc${k}L${i}`),fine:n(`#dc${k}F${i}`)}:{fine:n(`#dc${k}F${i}`)});
+    if(!$('#dcSM').value){toast('Chọn tháng bắt đầu tính chính thức','err');return}
+    const body={grace_days:+$('#dcG').value,tiers:c.tiers.map((t,i)=>({to:+$('#dcT'+i).value,pct:String($('#dcP'+i).value).replace(',','.')})),f62:fl('62',c.f62,'le'),f61:fl('61',c.f61,'lt'),
+      sales:document.querySelector('input[name=dcA]:checked').value==='1'?null:[...$('#dcSL').querySelectorAll('input:checked')].map(x=>x.value),start:$('#dcSM').value+'-'+$('#dcSP').value};
+    await api('/debts/score/cfg',{method:'POST',body,done:'Đã lưu quy tắc, các đợt nháp đã tính lại'});closeModal();await debtScRefresh()})}
+function debtScPrev(p){const dd=v=>v==null?'<span class="muted">–</span>':v+' ngày',mm=v=>v==null||v===0?'<span class="muted">–</span>':fmt(v);
+  const tb=(L,title)=>L.length?`<h3 style="margin-top:10px">${title} <span class="x">${L.length}</span></h3><div class="tablewrap" style="max-height:260px"><table><thead><tr><th>Mã</th><th>Khách (tên trên CRM)</th><th>Người phụ trách (file)</th><th class="r">Số ngày được nợ</th><th class="r">Hạn mức</th></tr></thead><tbody>${L.map(x=>`<tr><td class="muted">${esc(x.code)}</td><td>${esc(x.name)}</td><td class="small">${esc(x.owner||'')}</td><td class="r">${x.old_days!=null&&x.old_days!==x.new_days?'<span class="muted"><s>'+x.old_days+'</s></span> → ':''}${dd(x.new_days)}</td><td class="r">${x.old_limit&&(x.old_limit||0)!==(x.new_limit||0)?'<span class="muted"><s>'+fmt(x.old_limit)+'</s></span> → ':''}${mm(x.new_limit)}</td></tr>`).join('')}</tbody></table></div>`:'';
+  return `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><span class="tag">${p.lines} dòng có mã</span><span class="tag good">${p.n_new} khách mới có hạn</span><span class="tag info">${p.n_changed} đổi</span><span class="tag">${p.n_same} giống</span>${p.n_missing?`<span class="tag warn">${p.n_missing} mã không có trên CRM</span>`:''}${p.n_errors?`<span class="tag bad">${p.n_errors} dòng lỗi</span>`:''}${p.n_empty?`<span class="tag">${p.n_empty} dòng để trống hạn</span>`:''}</div>
+    ${p.big.length?`<p class="small" style="color:var(--bad)">Hạn mức trên 10 tỷ: ${p.big.map(esc).join(', ')} — kiểm tra lại đơn vị (nghìn đồng / đồng).</p>`:''}
+    ${p.errors.length?`<p class="small" style="color:var(--bad)">${p.errors.slice(0,20).map(x=>`Dòng ${x.line} (${esc(x.code)}): ${esc(x.msg)}`).join('<br>')}</p>`:''}
+    ${p.missing.length?`<p class="small muted">Mã không có trên CRM: ${p.missing.slice(0,60).map(esc).join(', ')}${p.missing.length>60?'…':''}</p>`:''}
+    ${p.dup.length?`<p class="small muted">Mã lặp trong file (lấy dòng sau cùng): ${p.dup.map(esc).join(', ')}</p>`:''}
+    ${p.no_days.length?`<p class="small" style="color:var(--warn-ink)">${p.no_days.length} khách vẫn chưa có số ngày được nợ sau khi lưu (ô ngày trống) — sẽ tính 0 ngày, vào danh sách kiểm: ${p.no_days.slice(0,40).map(esc).join(', ')}${p.no_days.length>40?'…':''}</p>`:''}
+    ${p.no_limit.length?`<p class="small" style="color:var(--warn-ink)">${p.no_limit.length} khách chưa có hạn mức sau khi lưu — tính hạn mức 0: ${p.no_limit.slice(0,40).map(esc).join(', ')}${p.no_limit.length>40?'…':''}</p>`:''}${tb(p.new,'Khách mới có hạn')}${tb(p.changed,'Khách đổi hạn')}`}
+function debtScImport(){const st={data:null};
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">Nhập hạn nợ chấm phạt</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <p class="small muted">File <b>Đăng ký thời hạn thu công nợ khách hàng</b> (.xlsx): cột <b>Mã kh</b> · Tên khách hàng · Người phụ trách · <b>NGÀY NỢ SẾP DUYỆT</b> (3 / 7 / 15 / 30 hoặc N3 / N7 / N15 / NT = 30 ngày) · <b>GIỚI HẠN TIỀN ĐƯỢC NỢ</b> (số nghìn đồng như file: 50000 = 50 triệu; hoặc chữ 50TR / 1T / 1T2 / 900TR). Ô trống giữ nguyên số đang có. Số ngày ở đây chỉ dùng để chấm phạt — không đổi hạn nợ của tab Công nợ / nhắc công nợ; hạn mức dùng chung với KPI công nợ. Xem trước rồi mới lưu, mọi thay đổi có nhật ký.</p>
+   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="btn">${ic('upload')} Chọn file .xlsx<input type="file" id="diF" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label><span id="diFN" class="small muted">chưa chọn file</span>
+    <select class="f" id="diU" title="Số trơn ở cột hạn mức"><option value="1000">Số hạn mức là nghìn đồng (như file công ty)</option><option value="1">Số hạn mức là đồng</option></select></div>
+   <label class="lb" style="margin-top:8px">Hoặc dán từ Excel (copy cả dòng tiêu đề)<textarea class="f" id="diT" rows="5" placeholder="Mã kh	Tên khách hàng	Người phụ trách	NGÀY NỢ SẾP DUYỆT	GIỚI HẠN TIỀN ĐƯỢC NỢ"></textarea></label>
+   <div class="row" style="gap:8px"><a href="#" class="small" id="diLog">Nhật ký đổi hạn nợ</a><span style="flex:1"></span><button class="btn" id="diPre">Xem trước</button><button class="btn primary" id="diSave" disabled>Lưu</button></div><div id="diOut"></div>`);
+  $('#modalBody').style.width='min(900px,100%)';
+  const body=()=>({data:st.data,text:st.data?'':$('#diT').value,unit:+$('#diU').value}),off=()=>{const s=$('#diSave');s.disabled=true;s.textContent='Lưu';$('#diOut').innerHTML=''};
+  $('#diF').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>5*1024*1024){toast('File lớn hơn 5 MB','err');return}
+    st.data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(f)});$('#diFN').textContent=f.name;off()};
+  $('#diT').oninput=()=>{if(st.data){st.data=null;$('#diFN').textContent='chưa chọn file';$('#diF').value=''}off()};$('#diU').onchange=off;
+  $('#diPre').onclick=()=>evRun($('#diPre'),async()=>{const p=await api('/debts/score/terms/preview',{method:'POST',body:body(),busy:'Đang đọc…',done:'Đã đọc xong — xem lại rồi bấm Lưu'});
+    $('#diOut').innerHTML=debtScPrev(p);const n=p.n_new+p.n_changed,s=$('#diSave');s.disabled=!n;s.textContent=n?`Lưu ${n} khách`:'Không có gì để lưu'});
+  $('#diSave').onclick=()=>evRun($('#diSave'),async()=>{const r=await api('/debts/score/terms/save',{method:'POST',body:body(),busy:'Đang lưu hạn nợ…',quiet:true});
+    toast(`Đã lưu hạn cho ${r.saved} khách`+(r.recomputed.length?' · đã tính lại '+r.recomputed.length+' đợt nháp':''),'ok');closeModal();if(state.page==='debts'&&state.debtSc&&state.debtSc.tab==='cham')await debtScRefresh()});
+  $('#diLog').onclick=e=>{e.preventDefault();debtScTermLog()}}
+async function debtScTermLog(){const r=await api('/debts/score/terms/log?_='+Date.now()),F={pen_days:'Số ngày chấm phạt',limit_amount:'Hạn mức',days:'Hạn nợ tab Công nợ'},SRC={file:'file',paste:'dán Excel',tay:'sửa từng khách',sheet:'dán ở tab Công nợ'};
+  const v=(f,x)=>x==null?'–':f==='limit_amount'?fmt(x):x;
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">Nhật ký đổi hạn nợ</h2><button class="btn" onclick="debtScImport()">← Nhập hạn nợ</button><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <div class="tablewrap" style="max-height:60vh"><table><thead><tr><th>Lúc</th><th>Người đổi</th><th>Khách</th><th>Mục</th><th class="r">Cũ</th><th class="r">Mới</th><th>Nguồn</th></tr></thead><tbody>${r.rows.map(x=>`<tr><td class="small">${dmy(x.at)} ${String(x.at||'').slice(11,16)}</td><td>${esc(x.by_name||'')}</td><td>${esc(x.code||'')} ${esc(x.name||'')}</td><td>${F[x.field]||esc(x.field)}</td><td class="r">${v(x.field,x.old)}</td><td class="r">${v(x.field,x.new)}</td><td class="small">${SRC[x.src]||esc(x.src||'')}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Chưa có thay đổi</td></tr>'}</tbody></table></div>`);
+  $('#modalBody').style.width='min(900px,100%)'}
+async function debtScLog(){const d=state.debtSc.d,r=await api('/debts/score/log?rid='+d.rid+'&_='+Date.now()),A={create:'Tạo nháp',recompute:'Tính lại',edit:'Sửa tay',close:'Chốt',reopen:'Mở lại'};
+  const RS=Object.fromEntries(d.reasons||[]),val=(k,x)=>x==null||x===''?'–':k==='exempt'?(RS[x]||String(x)):typeof x==='number'?fmt(x):String(x);
+  const det=x=>{const a=x.data||{};if(x.snapshot)return `bản đã chốt: ${x.snapshot.rows} khách, ${fmt(x.snapshot.fine)} đ`;
+    if(x.action==='edit'){const b=a.before||{},c=a.after||{};const K=Object.keys(Object.assign({},b,c)).filter(k=>JSON.stringify(b[k])!==JSON.stringify(c[k]));
+      return K.map(k=>`${esc(DEBT_SC_EK[k]||k)}: ${esc(val(k,b[k]))} → ${esc(val(k,c[k]))}`).join(' · ')+(a.fine_after!=null?` · tiền phạt ${fmt(a.fine_before)} → ${fmt(a.fine_after)}`:'')}
+    return a.rows!=null?`${a.rows} khách · ${a.n||0} bị phạt · ${fmt(a.fine||0)} đ${a.changed===false?' · số không đổi':''}`:''};
+  evModal(`<div class="row"><h2 style="margin:0;flex:1">Nhật ký · ${esc(d.label)}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+   <div class="tablewrap" style="max-height:62vh"><table><thead><tr><th>Lúc</th><th>Người</th><th>Việc</th><th>Khách</th><th>Lý do / chi tiết</th></tr></thead><tbody>${r.rows.map(x=>`<tr><td class="small">${dmy(x.at)} ${String(x.at||'').slice(11,16)}</td><td>${esc(x.by_name||'')}</td><td>${A[x.action]||esc(x.action)}</td><td class="small">${esc((x.code||'')+' '+(x.name||''))}</td><td class="small" style="white-space:normal;min-width:280px">${x.note?'<b>'+esc(x.note)+'</b><br>':''}${det(x)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Chưa có</td></tr>'}</tbody></table></div>`);
+  $('#modalBody').style.width='min(960px,100%)'}
 // Công nợ / doanh số (Tổng quan và trang Công nợ): nợ cuối tháng ÷ doanh số trong tháng, nợ chia trong hạn / quá hạn,
 // 6 tháng gần nhất, theo team / sale; bấm sale để mở từng khách, bấm khách để xem từng lần mua – trả
 const DD={};
@@ -10036,7 +10251,7 @@ async function kpsCfgSave(btn){const w={},h=$('#kpsAh');document.querySelectorAl
   await evRun(btn,async()=>{await api('/kpiscore/settings',{method:'POST',body:b});closeModal();kpsLoad()})}
 // ô hạn mức tiền được nợ: đỏ ⚠ khi số đang nợ vượt hạn mức
 const debtLimCell=(r,cur)=>!r.limit?'<td class="r muted">–</td>':cur>r.limit+0.5?`<td class="r" style="color:var(--bad)" title="Đang nợ vượt hạn mức ${fmt(cur-r.limit)} đ"><b>${fmt(r.limit)}</b> ⚠</td>`:`<td class="r">${fmt(r.limit)}</td>`;
-function debtTermsImport(){evModal(`<h2>Nhập hạn nợ & hạn mức từ sheet</h2><p class="small muted">Dán các dòng từ sheet công nợ, mỗi dòng: <b>Mã KH</b> · <b>số ngày được nợ</b> · <b>hạn mức tiền</b> (cách nhau bằng Tab như khi copy từ Google Sheet, hoặc dấu | ;). Thiếu cột nào thì giữ nguyên giá trị cũ. Hạn mức dùng để tính khách quá hạn trong KPI công nợ.</p>
+function debtTermsImport(){evModal(`<h2>Nhập hạn nợ & hạn mức từ sheet</h2><p class="small muted">Dán các dòng từ sheet công nợ, mỗi dòng: <b>Mã KH</b> · <b>số ngày được nợ</b> (30, hoặc mã N3 / N7 / N15 / NT = 30) · <b>hạn mức tiền</b> (số đồng như 50.000.000, hoặc chữ 50TR / 1T2 / 900TR) — cách nhau bằng Tab như khi copy từ Google Sheet, hoặc dấu | ;. Thiếu cột nào thì giữ nguyên giá trị cũ. Số ngày ở đây là hạn nợ của tab Công nợ (tuổi nợ, nhắc công nợ, KPI); hạn mức dùng cho KPI công nợ và chấm công nợ. Hạn dùng để <b>chấm phạt</b> (file Đăng ký thời hạn thu công nợ) nhập ở tab <a href="#" onclick="closeModal();debtScTab('cham');return false">Chấm công nợ</a> (nút Nhập hạn nợ).</p>
   <textarea class="f" id="dtiT" rows="10" style="width:100%" placeholder="KH002346	30	3000000"></textarea><div class="row"><button class="btn primary" onclick="evRun(this,async()=>{const r=await api('/debts/terms/import',{method:'POST',body:{text:$('#dtiT').value},quiet:true});toast('Đã cập nhật '+r.updated+' khách'+(r.missing.length?' · không thấy mã: '+r.missing.slice(0,6).join(', '):''),r.missing.length?'':'ok');if(!r.missing.length)closeModal();loadPage()})">Nhập</button></div>`)}
 // KPI sale chia theo team: mỗi team một khối (dòng tổng team + xếp hạng trong team); chọn một team thì chỉ hiện team đó
 function kpiGroups(d,R,TM){if(!d.teams.length)return [[null,R]];const G=(TM?[TM]:d.teams).map(t=>[t,R.filter(r=>r.team===t)]);const rest=TM?[]:R.filter(r=>!d.teams.includes(r.team));return rest.length?G.concat([['Chưa xếp team',rest]]):G}
