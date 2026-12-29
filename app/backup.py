@@ -41,7 +41,7 @@ SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_bas
                 "ts_reg_lock", "ts_reg_lock_w", "ts_reg_auto", "ts_reg_tail", "campaign_auto",
                 "brief_on", "brief_users", "brief_hour", "brief_zalo", "brief_zalo_sent", "ai_web", "ls_ai_on", "wf_access", "wf_access_old", "wf_gop_v1", "rq_roles", "rq_accounts",
                 "zl_base_url", "zl_read_key", "zl_send_key", "zl_cfg", "zalo_page_v1", "todo_auto2_v1", "todo_auto3_v1", "todo_auto4_v1",
-                "newdata_page_v1", "newdata_sheet_by_v1", "vat_cfg", "vat_page_v1", "kpi_all_v1", "todo_lead_cfg"]
+                "newdata_page_v1", "newdata_sheet_by_v1", "vat_cfg", "vat_page_v1", "kpi_all_v1", "kpi_goal_all_v1", "todo_lead_cfg"]
 # Mọi dữ liệu gửi sang Postgres (ngoài Render) đều tính vào băng thông của Render (gói miễn phí 5 GB / tháng — vượt là bị
 # tạm dừng dịch vụ). Vì vậy: bản chụp toàn bộ DB tối đa 1 lần / ngày; sao lưu bảng nhập tay chỉ gửi bảng có thay đổi,
 # và gom các lần lưu sát nhau thành một lần gửi.

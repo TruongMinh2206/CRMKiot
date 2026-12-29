@@ -114,7 +114,13 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   `task_all` (xem việc mọi người — BGĐ), `work_assign`, `work_manage` (quản lý giao việc của phòng), `kpi_all` (xem KPI mọi phòng
   ở Giao việc & KPI — tab Toàn công ty, KPI năng suất kèm chi tiết / Excel, KPI chỉ tiêu kèm nhật ký / điểm danh đăng bài; chỉ xem, duyệt / sửa
   vẫn theo `work._mgr_of`; Phân công, việc của phòng khác không mở; trợ lý đọc `work_kpi` mọi phòng. Kiểm ở `work.kpi_all`, `wkgoal._dept(kpi=True)`.
-  Bước nâng cấp một lần `kpi_all_v1` (dấu có trong `backup.SETTING_KEYS`) cấp cho nhóm Trưởng phòng HCNS `hcns_lead`), `cashbook_all`,
+  Bước nâng cấp một lần `kpi_all_v1` (dấu có trong `backup.SETTING_KEYS`) cấp cho nhóm Trưởng phòng HCNS `hcns_lead`), `kpi_goal_all`
+  (đặt chỉ tiêu KPI mọi phòng ở tab KPI chỉ tiêu, kèm xem tab đó của mọi phòng: thêm / sửa / xoá chỉ tiêu — chỉ cho nhân sự đang ở phòng
+  đó, phòng đang bật Giao việc —, chép chỉ tiêu từ tháng khác sang tháng trống, KPI trưởng phòng: tên / trọng số / thêm bớt tiêu chí, người tính
+  bình quân, kết quả tiêu chí điền tay giữ số trưởng phòng đã điền theo vị trí dòng `i`. Không điền kết quả tuần, ghi chú, minh chứng / lỗi trừ
+  điểm thay, không khoá / mở tháng, không nạp cả tháng `/import` (thay cả kết quả), điểm danh đăng bài, Phân công; tháng đã khoá trả 409 — nhờ
+  trưởng phòng mở khoá. Kiểm ở `work.kpi_goal_all`, `wkgoal._goal_editor` / `_need_goal`; `/api/work/meta` trả `me.kpi_goal_all`, `/api/wkgoal`
+  trả `can.goal`, `can.goal_locked`. Bước nâng cấp một lần `kpi_goal_all_v1` (dấu có trong `backup.SETTING_KEYS`) cấp cho `hcns_lead`), `cashbook_all`,
   `wf_manage`, `export`, `sync`, `training_manage` (Đào tạo: tạo khoá học, đăng / sửa / xoá tài liệu — mặc định BGĐ, quản trị).
 - **Trang Đào tạo** (`training`): mọi nhóm quyền có sẵn (kể cả nhóm tự tạo, bước nâng cấp `training_page_v1` — dấu có trong
   `backup.SETTING_KEYS`); quản trị bỏ tích ở Phân quyền thì khởi động lại không tự thêm lại.
