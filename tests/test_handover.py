@@ -60,6 +60,22 @@ def test_khach_cua_sale_o_dau(admin):
     assert b["sellers"] == [{"name": "Leader A", "n": 1, "lead": True}]          # khách người khác bán: ai bán chính
 
 
+def test_khach_co_mua_theo_nhom(admin):
+    """Biểu đồ tròn "Khách có mua trong kỳ đến từ đâu": KH có mua tách theo 4 nhóm, cộng lại đúng KH có mua (cả dòng tổng)."""
+    _seed()
+    d = admin.get(f"/api/report/handover?{KY6}").json()
+    b = {r["sale"]: r for r in d["rows"]}["Sale B"]
+    assert (b["buy_own"], b["buy_handed"], b["buy_other"], b["buy_never"]) == (1, 6, 1, 1)   # KH12 chỉ có đơn 0đ: nhóm chưa mua
+    T = d["totals"]
+    for g in d["rows"] + [T]:
+        assert g["buy_own"] + g["buy_handed"] + g["buy_other"] + g["buy_never"] == g["buyers"]
+        assert g["buy_own"] <= g["own"] and g["buy_handed"] <= g["handed"] and g["buy_other"] <= g["other"]
+    assert T["buy_handed"] == sum(r["buy_handed"] for r in d["rows"])
+    k = admin.get("/api/report/handover?from=2026-12-11&to=2026-12-23").json()                 # kỳ ngắn: ít khách mua hơn
+    kb = {r["sale"]: r for r in k["rows"]}["Sale B"]
+    assert (kb["buy_own"], kb["buy_handed"], kb["buy_other"], kb["buy_never"]) == (0, 1, 0, 0) == (0, kb["buyers"], 0, 0)   # chỉ KH5 (15/12)
+
+
 def test_khop_voi_khach_theo_sale(admin):
     """Cùng khoảng ngày: Tổng KH, KH có mua và doanh số (theo sale phụ trách / theo người bán) khớp trang Khách theo sale."""
     _seed()

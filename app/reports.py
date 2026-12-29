@@ -1745,6 +1745,8 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     * Khách đang phụ trách (khớp "Tổng KH" ở Khách theo sale: khách đang mở, theo sale phụ trách) chia 4 nhóm theo người bán trên
       hoá đơn KiotViet (đã gộp / bỏ tên như Cài đặt): tự phát triển (đơn đầu tiên do chính sale bán) · được chia (các đơn đầu do
       người khác bán, sau đó sale bán) · người khác bán (có mua nhưng chưa đơn nào do sale bán) · chưa mua lần nào.
+      KH có mua trong kỳ cũng tách theo 4 nhóm đó (buy_own / buy_handed / buy_other / buy_never — buy_never: chỉ có đơn 0 đồng),
+      cộng lại đúng `buyers` (biểu đồ tròn "Khách có mua trong kỳ đến từ đâu").
     * Trong kỳ (from – to): doanh số khách của sale chia phần sale tự bán / người khác bán; khách được chia có ngày nhận trong kỳ;
       khách tự phát triển có đơn đầu trong kỳ.
     * Ngày nhận = ngày đổi sale CRM ghi lại (cust_sale_log) nếu có, không thì giữa đơn cuối của người cũ và đơn đầu của sale
@@ -1799,7 +1801,8 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
                                   "up": 0, "keep": 0, "down": 0, "stop": 0, "new": 0, "shared": 0,
                                   "pending": 0, "own_new": 0, "own_active": 0, "sellers": {},
                                   "is_sale": s in sales, "buyers_p": 0, "rev_s_p": 0, "rev_o_p": 0,           # kỳ trước cùng độ dài
-                                  "rev_x_p": rev_x_p.get(s, 0), "own_new_p": 0})
+                                  "rev_x_p": rev_x_p.get(s, 0), "own_new_p": 0,
+                                  "buy_own": 0, "buy_handed": 0, "buy_other": 0, "buy_never": 0})   # KH có mua trong kỳ theo 4 nhóm trên
 
     for cid, c in custs.items():
         S = c["sale"]
@@ -1817,14 +1820,17 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
         for r in L:
             if pf <= r["d"] <= pt:
                 g["rev_s_p" if r["s"] == S else "rev_o_p"] += r["v"]
+        b1 = 1 if cid in buy else 0
         if not L:
             g["never"] += 1
+            g["buy_never"] += b1                     # chỉ có đơn 0 đồng (quà tặng) trong kỳ
             continue
         idx = next((i for i, r in enumerate(L) if r["s"] == S), None)
         lg = [x for x in logs.get(cid, ()) if x["new_sale"] == S]
         log_d = lg[-1]["d"] if lg else None
         if idx == 0:                                 # đơn đầu tiên đã do chính sale này bán
             g["own"] += 1
+            g["buy_own"] += b1
             g["own_active"] += 1 if (today - D(L[-1]["d"])).days <= churn else 0
             g["own_new_p"] += 1 if pf <= L[0]["d"] <= pt else 0
             if f <= L[0]["d"] <= t:
@@ -1835,6 +1841,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
             continue
         if idx is None:                              # có mua nhưng chưa đơn nào do sale này bán
             g["other"] += 1
+            g["buy_other"] += b1
             by = {}
             for r in L:
                 by[r["s"]] = by.get(r["s"], 0) + r["v"]
@@ -1854,6 +1861,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
                                     "last": L[-1]["d"], "last_by": L[-1]["s"]})
             continue
         g["handed"] += 1                             # khách được chia (mọi lúc)
+        g["buy_handed"] += b1
         prior, d1 = L[:idx], L[idx]["d"]
         p_old = prior[-1]["d"]                       # đơn cuối của người cũ
         if log_d and p_old <= log_d <= d1:           # CRM có ghi ngày đổi sale
@@ -1917,7 +1925,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     rows.sort(key=lambda g: (-g["total"], g["sale"]))
     keys = ("total", "own", "handed", "other", "never", "buyers", "rev_s", "rev_o", "rev_x", "n", "eval", "before_m", "after_m",
             "up", "keep", "down", "stop", "new", "shared", "pending", "own_new", "own_active",
-            "buyers_p", "rev_s_p", "rev_o_p", "rev_x_p", "own_new_p")
+            "buyers_p", "rev_s_p", "rev_o_p", "rev_x_p", "own_new_p", "buy_own", "buy_handed", "buy_other", "buy_never")
     tot = {k: sum(g[k] for g in rows) for k in keys}
     tot["change"] = round((tot["after_m"] - tot["before_m"]) / tot["before_m"], 4) if tot["before_m"] > 0.5 else None
     tot["sales"] = sum(1 for g in rows if g["n"])
