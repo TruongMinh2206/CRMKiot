@@ -363,15 +363,6 @@ def _fixed(tiers, amount):
     return tiers[-1]["fine"]
 
 
-def _money_txt(v):
-    v = int(v)
-    if v >= 1_000_000_000 and v % 100_000_000 == 0:
-        return f"{v / 1e9:g}".replace(".", ",") + " tỷ"
-    if v >= 1_000_000 and v % 100_000 == 0:
-        return f"{v / 1e6:g}".replace(".", ",") + " triệu"
-    return f"{v:,}".replace(",", ".") + "đ"
-
-
 def fine_rule(late, over, actual, c):
     """(mã mức, %, tiền phạt, chữ mức) khi đã quá hạn và vượt hạn mức."""
     lo = 1
@@ -848,7 +839,7 @@ def view(user, rid=None, sale=None):
         if not r:
             continue
         for s, g in (_agg_sum(r, names, pick) if x != rid else {}).items():
-            m = month.setdefault(s, {"fine": 0, "n": 0})
+            m = month.setdefault(s, {"fine": 0, "n": 0, "team": g.get("team")})
             m["fine"] += g["fine"]
             m["n"] += g["n"]
     sales = {}
@@ -859,14 +850,13 @@ def view(user, rid=None, sale=None):
         g["rows"] += 1
         g["debt"] += r["debt_mark"]
         g["over"] += r["over_amount"]
-    for s, g in prev.items():                         # sale đợt trước có, đợt này không
+    for s, g in list(prev.items()) + list(month.items()):   # sale chỉ có ở đợt trước / đợt kia của tháng: vẫn hiện (▲▼, tổng tháng)
         if s not in sales:
             sales[s] = {"sale": s, "team": team.get(s) or g.get("team") or NO_TEAM, "fine": 0, "n": 0, "rows": 0, "debt": 0, "over": 0}
     for s, g in sales.items():
         p = prev.get(s)
         g["prev_fine"], g["prev_n"] = (p["fine"], p["n"]) if p else (None, None)
-        m = month.get(s, {"fine": 0, "n": 0})
-        g["month_fine"] = g["fine"] + m["fine"]
+        g["month_fine"] = g["fine"] + month.get(s, {}).get("fine", 0)
     S = sorted(sales.values(), key=lambda g: (t_ord.get(g["team"], 999), g["team"], s_ord.get(g["sale"], 9999), g["sale"]))
     teams = {}
     for g in S:
