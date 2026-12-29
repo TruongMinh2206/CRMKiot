@@ -1,6 +1,7 @@
 """Đối chiếu VAT — app/vat.py: đọc file "Tổng hợp tồn kho" MISA / "Xuất nhập tồn" KiotViet, ghép mã (trùng mã, bỏ đuôi, ghép tay), quy đổi
 đơn vị (đoán từ tên "(10M/Set)" / đặt tay), tách bán / tồn có VAT – không VAT, nhóm mã, nhãn tên (VAT) / XVAT, nguồn tồn KiotViet cuối kỳ
-(file > bản CRM tự lưu > tồn hiện tại), quyền trang / quyền sửa, Excel, lưu tồn KiotViet mỗi ngày khi đồng bộ. Mã, tên hàng đều là giả."""
+(file > bản CRM tự lưu > tồn hiện tại > ước tính tính ngược bằng phiếu nhập KiotViet), phần phải có VAT theo nhãn tên, quyền trang / quyền sửa,
+Excel, lưu tồn KiotViet mỗi ngày khi đồng bộ. Mã, tên hàng đều là giả."""
 import base64
 import io
 import json
@@ -8,7 +9,7 @@ import json
 import openpyxl
 import pytest
 
-from app import backup, db, sync, vat
+from app import backup, config, db, sync, vat
 from conftest import add_user, login
 
 D1, D2 = "2026-12-01", "2026-12-05"
@@ -141,6 +142,9 @@ def test_tach_ban_va_ton_co_vat_khong_vat(ready):
     assert (t["stock"], t["t_vat"], t["t_novat"], t["t_extra"], t["codes_stock"], t["codes_vat"]) == (90, 28, 62, 17, 6, 3)
     assert t["s_vat_pct"] == round(11 / 24 * 100, 1) and t["t_vat_pct"] == round(28 / 90 * 100, 1) and t["unmatched"] == 1
     assert t["flags"]["xvat_novat"] == 1 and t["flags"]["xvat_none"] == 1 and t["flags"]["vat_none"] == 1
+    # theo nhãn tên: XVAT (SP101 bán 10, SP106) + (VAT) (SP102 bán 5, SP104 bán 2) = phải có VAT; chưa xuất VAT: SP101 4 + SP102 2
+    assert (t["s_must"], t["s_must_novat"], t["s_must_pct"], t["s_must_novat_pct"]) == (17, 6, round(17 / 24 * 100, 1), 25.0)
+    assert (t["t_must"], t["t_must_pct"]) == (47, round(47 / 90 * 100, 1))       # tồn: SP101 30 + SP102 5 + SP104 8 + SP106 4
     assert d["excluded"] == {"n": 1, "k1": 1000, "ks": 0}
     g = {k: v["n"] for k, v in d["groups"].items()}
     assert g == {"both": 3, "kiot_novat": 1, "kiot_only": 2, "misa_only": 1, "none": 0, "nostock": 0, "unmatched": 1}
@@ -149,6 +153,8 @@ def test_tach_ban_va_ton_co_vat_khong_vat(ready):
     C = [x["text"] for x in d["concl"]]
     assert any("Tồn KiotViet cuối kỳ 90" in x for x in C) and any("1 mã MISA chưa ghép" in x for x in C)
     assert "Hàng XVAT (bắt buộc xuất VAT): bán không VAT 4 (1 mã, KiotViet bán nhiều hơn MISA xuất); 1 mã còn hàng mà MISA hết VAT." in C
+    assert ("Theo nhãn tên KiotViet, hàng phải có VAT (XVAT + (VAT)) chiếm 71% bán; theo MISA đã xuất VAT 46%. "
+            "Hàng phải có VAT mà chưa xuất VAT: 6 (25,0% bán).") in C
 
 
 def test_nguon_ton_kiotviet_cuoi_ky(ready):
@@ -288,3 +294,83 @@ def test_dong_bo_luu_ton_cuoi_ngay(client, monkeypatch):
     assert db.rows("SELECT d, product_id, code, on_hand FROM kv_stock_daily") == [{"d": today, "product_id": 1, "code": "SP1", "on_hand": 12}]
     assert sync.sync_all()["ok"]                                  # lượt sau trong ngày ghi đè, không nhân đôi
     assert db.one("SELECT COUNT(*) n FROM kv_stock_daily")["n"] == 1
+
+
+class FakeMoves:
+    """KiotViet giả cho phiếu nhập / trả hàng nhập: ghi lại tham số lọc của từng lần gọi."""
+    def __init__(self, po, pr):
+        self.po, self.pr, self.calls = po, pr, []
+
+    def iter_pages(self, path, params=None):
+        self.calls.append((path, dict(params or {})))
+        return list(self.po if path == "purchaseorders" else self.pr)
+
+
+def po(i, when, status, lines):
+    return {"id": i, "code": f"PN{i}", "purchaseDate": when, "status": status, "branchId": 1,
+            "purchaseOrderDetails": [{"productId": 0, "productCode": c, "quantity": q} for c, q in lines]}
+
+
+def test_uoc_tinh_ton_ngay_da_qua(ready, monkeypatch):
+    c, fid = ready                                   # kỳ 01–05/12, hôm nay 11/12, chưa có file / bản lưu ngày 05/12
+    started = []
+    monkeypatch.setattr(config, "KIOT_CLIENT_ID", "x")
+    monkeypatch.setattr(vat, "moves_async", lambda: started.append(1) or True)
+    d = c.get(f"/api/vat/report?file={fid}").json()
+    assert d["stock"] is None and d["stock_wait"] == "wait" and started              # chưa lấy phiếu nhập → lấy ngay ở luồng nền
+    assert any("Đang lấy phiếu nhập hàng KiotViet" in x["text"] for x in d["concl"])
+    with db.cursor() as con:
+        con.execute("INSERT INTO products(id,code,name,on_hand,is_active,kind) VALUES(50,'SV1','Dịch vụ gói',0,1,3)")
+        for iid, code, q, when in ((20, "SP103", 3, "2026-12-11 10:00:00"), (21, "SV1", 2, "2026-12-07 10:00:00")):   # sau mốc tồn / dịch vụ
+            con.execute("INSERT INTO invoices(id,code,purchase_date,status,total) VALUES(?,?,?,1,0)", (iid, f"HD{iid}", when))
+            con.execute("INSERT INTO invoice_details(invoice_id,line,product_code,quantity,price,sub_total) VALUES(?,0,?,?,0,0)", (iid, code, q))
+        con.execute("INSERT INTO returns(id,code,return_date,status) VALUES(2,'TH2','2026-12-08 11:00:00',1)")
+        con.execute("INSERT INTO return_details(return_id,line,product_code,quantity) VALUES(2,0,'SP103',1)")
+    db.set_meta("stock_at", "2026-12-11T09:00:00")
+    k = FakeMoves([po(1, "2026-12-07T09:00:00.0000000", 3, [("SP103", 25)]), po(2, "2026-12-08T09:00:00", 4, [("SP103", 999)]),   # PN2 huỷ
+                   po(3, "2026-12-03T09:00:00", 3, [("SP101", 100)]), po(4, "2026-12-07T10:00:00", 3, [("sp106", 10)])],          # PN3 trước mốc
+                  [{"id": 7, "code": "TH7", "returnDate": "2026-12-09T08:00:00", "status": 1,
+                    "purchaseReturnDetails": [{"productCode": "SP104", "quantity": 2}]}])
+    r = vat.sync_moves(k)
+    assert r["whole"] and r["docs"] == 5
+    assert ("purchaseorders", {"includePurchaseOrderDetail": "true", "fromPurchaseDate": "2026-12-06"}) in k.calls     # từ ngày sau cuối kỳ sớm nhất
+    assert ("purchasereturns", {"fromReturnDate": "2026-12-06"}) in k.calls
+    d = c.get(f"/api/vat/report?file={fid}").json()
+    e = d["stock"]["est"]
+    assert d["stock"]["src"] == "est" and d["totals"]["has_stock"] and d["stock_wait"] is None
+    assert e == {"ref": "live", "ref_at": "2026-12-11T09:00:00", "from": "2026-12-06", "docs_nhap": 2, "docs_tra_nhap": 1, "neg": 1, "neg_q": 6}
+    R = rows_by(d)
+    # tồn hiện tại + bán sau mốc − khách trả − nhập + trả hàng nhập: SP101 30 + 50 · SP103 40 − 25 − 1 (HĐ 11/12 10:00 sau mốc không tính)
+    # SP104 8 + 2 · SP106 4 − 10 < 0 → 0 · dịch vụ SV1 không có tồn
+    assert (R["SP101"]["k1"], R["SP102"]["k1"], R["SP103"]["k1"], R["SP104"]["k1"]) == (80, 5, 14, 10)
+    assert "SP106" not in R and "SV1" not in R                                         # tồn 0, không bán trong kỳ, không có trên MISA: không có dòng
+    assert any("là ước tính" in x["text"] and "2 phiếu nhập" in x["text"] and "chưa tính kiểm kho / xuất huỷ" in x["text"]
+               and "1 mã tính ra âm lấy 0" in x["text"] for x in d["concl"])
+    assert c.get("/api/vat/report").json()["trend"][0]["stock_src"] == "est"
+    # có bản CRM tự lưu sau ngày cuối kỳ: tính ngược từ bản gần nhất (08/12), chỉ cộng / trừ phiếu tới hết ngày 08/12
+    snap("2026-12-08", {"SP101": 70, "SP103": 30})
+    d = c.get(f"/api/vat/report?file={fid}").json()
+    R = rows_by(d)
+    assert d["stock"]["est"]["ref"] == "snap" and d["stock"]["est"]["ref_at"] == "2026-12-08" and d["stock"]["est"]["docs_tra_nhap"] == 0
+    assert (R["SP101"]["k1"], R["SP103"]["k1"], R["SP104"]["k1"]) == (120, 4, 8)
+    # bản tự lưu đúng ngày cuối kỳ / file KiotViet được ưu tiên hơn ước tính
+    snap()
+    assert c.get(f"/api/vat/report?file={fid}").json()["stock"]["src"] == "snap"
+    c.post("/api/vat/upload", json={"src": "kiot", "name": "XNT.xlsx", "data": b64(kiot_xlsx({"SP101": 25}))})
+    assert c.get(f"/api/vat/report?file={fid}").json()["stock"]["src"] == "file"
+
+
+def test_lay_phieu_nhap_luot_sau_va_khi_chua_co_ky(ready, monkeypatch):
+    c, fid = ready
+    assert vat.sync_moves(FakeMoves([po(1, "2026-12-07T09:00:00", 3, [("SP103", 25)])], []))["whole"]
+    k2 = FakeMoves([po(1, "2026-12-07T09:00:00", 4, [("SP103", 25)])], [])            # cùng ngày: chỉ lấy phiếu gần đây + phiếu sửa
+    r = vat.sync_moves(k2)
+    assert not r["whole"] and ("purchaseorders", {"includePurchaseOrderDetail": "true", "fromPurchaseDate": "2026-12-08"}) in k2.calls
+    assert any(p.get("lastModifiedFrom") for _, p in k2.calls)
+    assert db.rows("SELECT doc_id, status, code, qty FROM kv_moves") == [{"doc_id": 1, "status": 4, "code": "SP103", "qty": 25}]   # phiếu huỷ thay bản cũ
+    monkeypatch.setattr(vat, "_today", lambda: "2026-12-12")
+    assert vat.sync_moves(FakeMoves([], []))["whole"]                                   # ngày mới: lấy lại toàn bộ
+    assert db.one("SELECT COUNT(*) n FROM kv_moves")["n"] == 0
+    with db.cursor() as con:
+        con.execute("DELETE FROM vat_files")
+    assert vat.sync_moves(FakeMoves([], [])) is None                                     # chưa có file MISA: không gọi KiotViet

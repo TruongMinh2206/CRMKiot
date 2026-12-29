@@ -562,6 +562,11 @@ CREATE TABLE IF NOT EXISTS product_stock (
 -- Tồn KiotViet cuối ngày (tổng mọi kho, chỉ mã tồn khác 0): ghi lại ở mỗi lượt đồng bộ hàng hoá trong ngày, lượt cuối ngày là tồn cuối ngày.
 -- Dùng cho Đối chiếu VAT (app/vat.py) khi so tồn MISA cuối kỳ với tồn KiotViet cùng ngày — KiotViet không cho đọc tồn của ngày đã qua.
 CREATE TABLE IF NOT EXISTS kv_stock_daily (d TEXT, product_id INTEGER, code TEXT, on_hand REAL, PRIMARY KEY (d, product_id));
+-- Phiếu nhập hàng (kind nhap, status 3 = đã nhập) / trả hàng nhập (tra_nhap, status 1 = đã trả) KiotViet, từng dòng hàng: Đối chiếu VAT tính ngược
+-- tồn của ngày đã qua (vat.sync_moves lấy lại được từ KiotViet nên không sao lưu)
+CREATE TABLE IF NOT EXISTS kv_moves (kind TEXT, doc_id INTEGER, line INTEGER, doc_code TEXT, at TEXT, status INTEGER, branch_id INTEGER,
+  product_id INTEGER, code TEXT, qty REAL, PRIMARY KEY (kind, doc_id, line));
+CREATE INDEX IF NOT EXISTS idx_kv_moves_at ON kv_moves(at);
 -- Đối chiếu VAT (app/vat.py): file "Tổng hợp tồn kho" MISA / "Xuất nhập tồn" KiotViet kế toán tải lên theo kỳ (src misa | kiot),
 -- các dòng của file, và ghép tay mã MISA → mã KiotViet (quy đổi 1 đơn vị KiotViet = factor đơn vị MISA; skip = không phải hàng bán)
 CREATE TABLE IF NOT EXISTS vat_files (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, d1 TEXT, d2 TEXT, name TEXT, n INTEGER,
@@ -790,6 +795,8 @@ def init():
             con.execute("DELETE FROM meta WHERE key='trade_mark_filled'")
         if "images" not in pcols:
             con.execute("ALTER TABLE products ADD COLUMN images TEXT")         # link ảnh sản phẩm KiotViet (JSON) – trang Đăng bài
+        if "kind" not in pcols:
+            con.execute("ALTER TABLE products ADD COLUMN kind INTEGER")        # loại KiotViet: 2 hàng hoá, 3 dịch vụ (không có tồn) – Đối chiếu VAT
         ccols = [r[1] for r in con.execute("PRAGMA table_info(customers)")]
         if "is_boss" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN is_boss INTEGER DEFAULT 0")

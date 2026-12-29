@@ -634,7 +634,9 @@ button.vtt{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
 #vtT td.name{white-space:normal;min-width:240px;max-width:380px;overflow-wrap:anywhere}.vtmc{font-size:12.5px;color:var(--muted);margin-top:2px}.vtfl{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
 .vtmb{all:unset;cursor:pointer;color:var(--brand)}.vtmb:hover{text-decoration:underline}.vtmb:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:3px}
 tr.vtk{cursor:pointer}tr.vtk:hover td{background:var(--surface-2)}tr.vtk.on td{background:var(--brand-2)}tr.vtk:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
-.vthd{gap:8px 12px;margin:0 0 10px;align-items:center}.vthd .mxseg{margin-left:auto;display:flex;gap:6px}
+.vthd{gap:8px 12px;margin:0 0 10px;align-items:center}.vt2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.vt2 h4{margin:8px 0 2px;font-size:13.5px;font-weight:600}
+.vtcmp{margin:10px 0 0;font-size:14px;line-height:1.5}.vtest{margin:8px 0 0}.vtest .tag{margin-right:4px}
+@media (max-width:1250px){.vtsum{grid-template-columns:minmax(0,1fr)}}@media (max-width:560px){.vt2{grid-template-columns:minmax(0,1fr)}}.vthd .mxseg{margin-left:auto;display:flex;gap:6px}
 .vtwg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}.vtwg h4{margin:0 0 4px;font-size:14px;font-weight:600}
 .vtrk{list-style:none;margin:0;padding:0;display:grid;gap:1px}.vtrk .mxli{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(60px,1fr) auto 48px;gap:8px}
 #vtWhere .vtrk .mxn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;min-width:0}.vtrkb{height:10px;background:var(--surface-2);border-radius:4px;overflow:hidden}.vtrkb i{display:block;height:100%;background:var(--s2);border-radius:4px}
@@ -6136,7 +6138,7 @@ const VT_G={both:['good','Còn cả hai','Còn tồn cả trên MISA (VAT) và K
   kiot_only:['','Không có trên MISA','KiotViet còn hàng, MISA không có mã này = hàng không VAT'],misa_only:['info','MISA còn, Kiot hết','MISA còn tồn VAT nhưng kho KiotViet đã hết'],
   none:['','Hết cả hai','Không còn tồn trên cả MISA và KiotViet'],nostock:['','Chưa có tồn Kiot','Kỳ này chưa có tồn KiotViet cuối kỳ'],unmatched:['bad','Mã MISA chưa ghép','Mã MISA chưa tìm được mã KiotViet tương ứng']};
 const VT_F={xvat_novat:['bad','XVAT bán không VAT'],xvat_none:['bad','XVAT, MISA hết VAT'],vat_none:['warn','Ghi (VAT), MISA hết VAT'],unit:['bad','Nghi lệch đơn vị'],guess:['info','Quy đổi CRM đoán'],neg:['bad','Tồn Kiot âm']};
-const VT_SRC={file:'file Xuất nhập tồn KiotViet',snap:'CRM tự lưu cuối ngày',live:'tồn hiện tại (kỳ chưa kết thúc)'};
+const VT_SRC={file:'file Xuất nhập tồn KiotViet',snap:'CRM tự lưu cuối ngày',live:'tồn hiện tại (kỳ chưa kết thúc)',est:'ước tính'};
 const VT_LBL={vat:['good','(VAT)'],xvat:['info','XVAT'],'':['','']};   // XVAT = bắt buộc xuất hoá đơn VAT
 function vtState(){return state.vt||(state.vt={file:null,f:'all',q:'',lim:300})}
 const vtN=v=>v==null?'<span class="muted">–</span>':fmt(v);
@@ -6159,11 +6161,11 @@ function vtDraw(){const B=$('#vtBox'),d=state.vtD,S=vtState();if(!B||!d)return;c
   if(d.empty){B.innerHTML=`<div class="card"><h3>Chưa có file MISA nào</h3><p>Kế toán mở MISA → <b>Báo cáo → Kho → Tổng hợp tồn kho</b>, chọn kỳ (vd một tuần), <b>Xuất khẩu → Excel</b>, rồi bấm <b>⬆ File MISA</b> ở trên.
     Các kỳ đã qua cần thêm file <b>Xuất nhập tồn</b> của KiotViet cùng kỳ để so tồn; từ nay CRM tự lưu tồn KiotViet mỗi ngày.</p>${ed?`<button class="btn primary" onclick="vtUpload('misa')">⬆ File MISA</button>`:'<p class="small muted">Chỉ kế toán / quản lý dữ liệu tải được file.</p>'}</div>`;return}
   const t=d.totals,f=d.file,st=d.stock,g=d.groups;
-  const src=st?`${VT_SRC[st.src]||st.src}${st.file?` (${esc(st.file.name||'')}, tải ${vtAt(st.file.at)})`:st.at&&st.src==='live'?` lúc ${vtAt(st.at)}`:''}`:'<b class="wkwarn">chưa có</b>';
+  const src=st?`${VT_SRC[st.src]||st.src}${st.file?` (${esc(st.file.name||'')}, tải ${vtAt(st.file.at)})`:st.at&&st.src==='live'?` lúc ${vtAt(st.at)}`:st.est?` — tính ngược từ ${st.est.ref==='snap'?'tồn CRM lưu ngày '+dmy(st.est.ref_at):'tồn hiện tại'}, chưa tính kiểm kho / xuất huỷ`:''}`:d.stock_wait==='wait'?'<b class="wkwarn">đang lấy phiếu nhập KiotViet để ước tính</b>':'<b class="wkwarn">chưa có</b>';
   const head=`<p class="ovk-head small muted">Kỳ MISA <b>${vtKy(f)}</b> · file ${esc(f.name||'')} (${fmt(f.n)} mã) tải ${vtAt(f.at)}${f.by_name?' bởi '+esc(f.by_name):''} · Tồn KiotViet ngày ${dmy(f.d2)}: ${src}</p>`+
     (d.warn&&d.warn.length?`<details class="small muted" style="margin:-4px 0 10px"><summary>${d.warn.length} lưu ý khi đọc file</summary><ul>${d.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:'');
   const tiles=t.has_stock?`<div class="grid g4" style="margin-top:14px">${['both','kiot_novat','kiot_only','misa_only'].map(k=>`<button type="button" class="card tile vtt${S.f===k?' on':''}" data-vtf="${k}" title="${esc(VT_G[k][2])}" style="--tc:var(${k==='both'?'--s1':k==='misa_only'?'--muted':'--s2'})"><h3>${VT_G[k][1]}</h3><div class="v">${fmt(g[k].n)} <span class="small muted">mã</span></div><div class="d">${k==='misa_only'?'MISA còn '+fmt(g[k].m1):'Kiot tồn '+fmt(g[k].k1)}${k==='both'?' · MISA '+fmt(g[k].m1):''}</div></button>`).join('')}</div>`:'';
-  B.innerHTML=head+ovkConcl(d.concl)+`<div class="row vthd"><b>Tổng KiotViet = 100%</b><span class="small muted">có VAT = phần khớp MISA cùng mã · không VAT = phần KiotViet vượt MISA</span>
+  B.innerHTML=head+ovkConcl(d.concl)+`<div class="row vthd"><b>Tổng KiotViet = 100%</b><span class="small muted">Vòng trái theo MISA: có VAT = phần khớp MISA đã xuất / còn tồn. Vòng phải theo nhãn tên: XVAT (bắt buộc xuất VAT) và (VAT) đều là hàng phải có VAT, không ghi nhãn = không VAT.</span>
     <span class="mxseg" role="group" aria-label="Tính tỉ lệ theo">${Object.entries(VT_MT).map(([k,l])=>`<button type="button" class="chip${(S.mt||'qty')===k?' on':''}" data-vtmt="${k}" aria-pressed="${(S.mt||'qty')===k}">${l}</button>`).join('')}</span></div>
     <div class="vtsum" id="vtPies"></div><section class="card" id="vtWhere" style="margin-top:14px" aria-label="Phần không VAT nằm ở đâu"></section>`+tiles+vtTrend()+vtLabels()+
     `<section class="card" style="margin-top:14px"><h3>Từng mã hàng <span class="x">số đã quy đổi về đơn vị KiotViet</span></h3><div class="subtabs" id="vtChips"></div>
@@ -6195,23 +6197,39 @@ function vtDonut(id,labels,vals,cols,mt,onPick){const tot=vals.reduce((a,v)=>a+v
       onHover:(e,a)=>{const t=e.native&&e.native.target;if(t)t.style.cursor=a.length&&onPick?'pointer':'default'},
       onClick:(e,a)=>{if(a.length&&onPick)setTimeout(()=>onPick(a[0].index),0)}},plugins:[MX_PCT]})}   // chờ Chart.js xử lý xong cú bấm rồi mới vẽ lại
 const vtLi=(col,label,v,tot,mt,attr)=>`<li><button type="button" class="mxli" ${attr}><i class="mxdot" style="background:var(${col})"></i><span class="mxn w">${esc(label)}</span><b>${vtFm(v,mt)}</b><span class="muted">${vtP(tot?v/tot*100:0)}</span></button></li>`;
+// Mỗi thẻ (bán / tồn, cùng 100% = tổng KiotViet, cùng nút Số lượng / Giá trị) có hai vòng: theo MISA (đã xuất VAT / còn tồn VAT) và theo nhãn tên
+// KiotViet (XVAT + (VAT) = phải có VAT, màu xanh dương / xanh lá; không ghi = không VAT, màu cam như phần không VAT của vòng MISA).
+const VT_LBLC={xvat:'--s1',vat:'--s3','':'--s2'};
+const VT_LBLP=[['xvat','XVAT · bắt buộc xuất VAT'],['vat','(VAT) · có VAT'],['','Không ghi nhãn · không VAT']];
+const vtLiP=(col,label,v,tot,mt)=>`<li><div class="mxli"><i class="mxdot" style="background:var(${col})"></i><span class="mxn w">${esc(label)}</span><b>${vtFm(v,mt)}</b><span class="muted">${vtP(tot?v/tot*100:0)}</span></div></li>`;
+function vtLab(ms,mt){const L={xvat:0,vat:0,'':0},N={xvat:0,vat:0,'':0};
+  (state.vtD.rows||[]).forEach(r=>{if(r.grp==='unmatched')return;const k=r.label in L?r.label:'',n=vtVal(r,ms,'novat',mt);L[k]+=vtVal(r,ms,'vat',mt)+n;N[k]+=n});return {L,N}}
+function vtEstNote(e,f,ed){return `<p class="small muted vtest"><span class="tag warn">Ước tính</span> CRM tính ngược từ ${e.ref==='snap'?'tồn CRM lưu ngày '+dmy(e.ref_at):'tồn hiện tại ('+vtAt(e.ref_at)+')'}: cộng hàng bán, trừ khách trả, trừ ${fmt(e.docs_nhap)} phiếu nhập hàng, cộng ${fmt(e.docs_tra_nhap)} phiếu trả hàng nhập KiotViet.
+  Chưa tính kiểm kho / xuất huỷ (KiotViet không cho đọc)${e.neg?`, ${fmt(e.neg)} mã tính ra âm lấy 0`:''}. Cần số chính xác thì tải file Xuất nhập tồn KiotViet ngày ${dmy(f.d2)}${ed?` <button class="btn small" onclick="vtUpload('kiot')">⬆ File KiotViet</button>`:''}.</p>`}
 function vtPies(){const d=state.vtD,S=vtState(),P=$('#vtPies');if(!P||!d||!d.totals)return;const t=d.totals,f=d.file,mt=S.mt||'qty',ed=!!d.can_edit;
-  const card=ms=>{const A=vtAgg(ms,mt),tot=A.vat+A.nov,tt=ms==='s'?'Bán trong kỳ':'Tồn kho cuối kỳ '+dmy(f.d2);
-    if(ms==='t'&&!t.has_stock)return `<section class="card" style="border-color:var(--warn)"><h3>${tt}</h3><p>CRM chưa có tồn KiotViet ngày ${dmy(f.d2)}. Xuất file <b>Xuất nhập tồn</b> trên KiotViet (Báo cáo → Hàng hoá → Xuất nhập tồn, tất cả chi nhánh, đúng kỳ ${vtKy(f)}) rồi tải lên để xem tồn có / không VAT. Phần bán vẫn tính bình thường.</p>${ed?`<button class="btn" onclick="vtUpload('kiot')">⬆ File KiotViet kỳ này</button>`:''}</section>`;
+  const card=ms=>{const A=vtAgg(ms,mt),tot=A.vat+A.nov,tt=ms==='s'?'Bán trong kỳ':'Tồn kho cuối kỳ '+dmy(f.d2),e=ms==='t'&&d.stock&&d.stock.est;
+    if(ms==='t'&&!t.has_stock)return d.stock_wait==='wait'?`<section class="card" style="border-color:var(--warn)"><h3>${tt}</h3><p>CRM đang lấy phiếu nhập hàng KiotViet để ước tính tồn ngày ${dmy(f.d2)} — mở lại trang sau vài phút. Phần bán vẫn tính bình thường.</p></section>`
+      :`<section class="card" style="border-color:var(--warn)"><h3>${tt}</h3><p>CRM chưa có tồn KiotViet ngày ${dmy(f.d2)}. Xuất file <b>Xuất nhập tồn</b> trên KiotViet (Báo cáo → Hàng hoá → Xuất nhập tồn, tất cả chi nhánh, đúng kỳ ${vtKy(f)}) rồi tải lên để xem tồn có / không VAT. Phần bán vẫn tính bình thường.</p>${ed?`<button class="btn" onclick="vtUpload('kiot')">⬆ File KiotViet kỳ này</button>`:''}</section>`;
+    const B=vtLab(ms,mt),must=B.L.xvat+B.L.vat,mustNo=B.N.xvat+B.N.vat;
     const note=ms==='s'?`MISA xuất nhiều hơn KiotViet bán: <b>${fmt(t.s_extra)}</b> (không tính vào 100%)`:`MISA dư: <b>${fmt(t.t_extra)}</b> hàng VAT trên sổ MISA mà kho không có (không tính vào 100%)${A.nocost?` · ${fmt(A.nocost)} mã chưa có giá vốn (tính 0)`:''}`;
-    return `<section class="card"><h3>${tt} <span class="x">${mt==='val'?(ms==='s'?'doanh thu':'giá vốn'):'đơn vị KiotViet'}</span></h3><div class="vtbig">${vtFm(tot,mt)}</div>
-      ${tot>0?`<div class="mxpie"><canvas id="vtPc${ms}" role="img" aria-label="${esc(`${tt}: có VAT ${vtP(A.vat/tot*100)}, không VAT ${vtP(A.nov/tot*100)}`)}"></canvas></div>
-      <ul class="mxleg">${vtLi('--s1','Có VAT',A.vat,tot,mt,'data-vtw=""')}${vtLi('--s2','Không VAT — xem nằm ở đâu ›',A.nov,tot,mt,`data-vtw="${ms}"`)}</ul>`:'<p class="muted">Không có số trong kỳ.</p>'}
-      <p class="small muted" style="margin:8px 0 0">${note}</p></section>`};
+    return `<section class="card"><h3>${tt}${e?' <span class="tag warn">ước tính</span>':''} <span class="x">${mt==='val'?(ms==='s'?'doanh thu':'giá vốn'):'đơn vị KiotViet'}</span></h3><div class="vtbig">${vtFm(tot,mt)}</div>
+      ${tot>0?`<div class="vt2"><div><h4>Theo MISA · ${ms==='s'?'đã xuất VAT':'còn tồn VAT'}</h4><div class="mxpie"><canvas id="vtPc${ms}" role="img" aria-label="${esc(`${tt} theo MISA: có VAT ${vtP(A.vat/tot*100)}, không VAT ${vtP(A.nov/tot*100)}`)}"></canvas></div>
+        <ul class="mxleg">${vtLi('--s1','Có VAT',A.vat,tot,mt,'data-vtw=""')}${vtLi('--s2','Không VAT — xem nằm ở đâu ›',A.nov,tot,mt,`data-vtw="${ms}"`)}</ul></div>
+        <div><h4>Theo nhãn tên KiotViet · phải có VAT</h4><div class="mxpie"><canvas id="vtPl${ms}" role="img" aria-label="${esc(`${tt} theo nhãn tên: phải có VAT ${vtP(must/tot*100)}, không ghi nhãn ${vtP(B.L['']/tot*100)}`)}"></canvas></div>
+        <ul class="mxleg">${VT_LBLP.map(([k,l])=>vtLiP(VT_LBLC[k],l,B.L[k],tot,mt)).join('')}</ul></div></div>
+      <p class="vtcmp">Phải có VAT theo nhãn (XVAT + (VAT)): <b>${vtP(must/tot*100)}</b> · ${ms==='s'?'đã xuất VAT theo MISA':'còn tồn VAT trên MISA'}: <b>${vtP(A.vat/tot*100)}</b>${mustNo>0?`<br><span class="wkwarn">Hàng phải có VAT mà ${ms==='s'?'chưa xuất VAT':'MISA không còn tồn VAT'}: ${vtFm(mustNo,mt)} (${vtP(mustNo/tot*100)} tổng)</span>`:''}</p>`:'<p class="muted">Không có số trong kỳ.</p>'}
+      ${e?vtEstNote(e,f,ed):''}<p class="small muted" style="margin:8px 0 0">${note}</p></section>`};
   P.innerHTML=card('s')+card('t');
-  ['s','t'].forEach(ms=>{if(ms==='t'&&!t.has_stock)return;const A=vtAgg(ms,mt);vtDonut('vtPc'+ms,['Có VAT','Không VAT'],[A.vat,A.nov],['--s1','--s2'],mt,i=>{if(i===1)vtWhereGo(ms)})});
+  ['s','t'].forEach(ms=>{if(ms==='t'&&!t.has_stock)return;const A=vtAgg(ms,mt),B=vtLab(ms,mt),K=VT_LBLP.filter(([k])=>B.L[k]>0);
+    vtDonut('vtPc'+ms,['Có VAT','Không VAT'],[A.vat,A.nov],['--s1','--s2'],mt,i=>{if(i===1)vtWhereGo(ms)});
+    vtDonut('vtPl'+ms,K.map(x=>x[1]),K.map(([k])=>B.L[k]),K.map(([k])=>VT_LBLC[k]),mt,null)});
   vtWhere()}
 function vtWhereGo(ms){vtState().wm=ms;vtWhere();const w=$('#vtWhere');if(w)w.scrollIntoView({block:'start',behavior:'smooth'})}
 function vtWhere(){const d=state.vtD,S=vtState(),W=$('#vtWhere');if(!W||!d||!d.totals)return;const t=d.totals,mt=S.mt||'qty';let ms=S.wm||'s';if(ms==='t'&&!t.has_stock)ms='s';
   const A=vtAgg(ms,mt),N=A.nov,tot=A.vat+N,nm=ms==='s'?'Bán':'Tồn';
   const seg=`<span class="mxseg" role="group" aria-label="Xem phần không VAT của">${[['s','Bán trong kỳ'],['t','Tồn cuối kỳ']].map(([k,l])=>`<button type="button" class="chip${ms===k?' on':''}" data-vtwm="${k}" aria-pressed="${ms===k}"${k==='t'&&!t.has_stock?' disabled title="Chưa có tồn KiotViet cuối kỳ"':''}>${l}</button>`).join('')}</span>`;
   if(!(N>0)){W.innerHTML=`<div class="row vthd"><h3 style="margin:0">Phần không VAT nằm ở đâu</h3>${seg}</div><p class="muted">${nm} trong kỳ không có phần không VAT.</p>`;return}
-  const pc=v=>vtP(v/N*100),why=VT_WHY[ms].map(([k,l],i)=>({k,l,v:A.why[k]||0,c:VT_WC[i]})),lb=VT_LBLW.map(([k,l],i)=>({k,l,v:A.lbl[k]||0,c:VT_WC[i]}));
+  const pc=v=>vtP(v/N*100),why=VT_WHY[ms].map(([k,l],i)=>({k,l,v:A.why[k]||0,c:VT_WC[i]})),lb=VT_LBLW.map(([k,l])=>({k,l,v:A.lbl[k]||0,c:VT_LBLC[k]}));
   const cats=Object.entries(A.cat).sort((a,b)=>b[1]-a[1]),C=cats.slice(0,8),oc=cats.slice(8).reduce((a,x)=>a+x[1],0),K=A.code.slice(0,10);
   const top=why.slice().sort((a,b)=>b.v-a.v)[0],xv=lb[0];
   const sum=`${nm} không VAT <b>${vtFm(N,mt)}</b> = <b>${vtP(N/tot*100)}</b> tổng ${ms==='s'?'bán':'tồn'} KiotViet. Nhiều nhất: <b>${esc(top.l)}</b> (${pc(top.v)})`+
@@ -6233,10 +6251,10 @@ const vtPickOk=(r,P)=>vtVal(r,P.ms,'novat','qty')>1e-9&&(P.k==='why'?vtWhyKey(r,
 function vtPickLabel(P){const L=P.k==='why'?(VT_WHY[P.ms].find(x=>x[0]===P.v)||[])[1]:P.k==='lbl'?(VT_LBLW.find(x=>x[0]===P.v)||[])[1]:P.k==='cat'?'nhóm '+P.v:'mã '+P.v;
   return `Phần không VAT · ${P.ms==='s'?'bán trong kỳ':'tồn cuối kỳ'} · ${L||P.v}`}
 function vtTrend(){const d=state.vtD,T=d.trend||[];if(T.length<2)return '';const pv=(i,k)=>i>0&&T[i][k]!=null&&T[i-1][k]!=null?T[i][k]-T[i-1][k]:null;
-  return `<section class="card" style="margin-top:14px"><h3>Tỉ lệ có VAT qua các kỳ <span class="x">bấm một kỳ để xem</span></h3><div class="tablewrap" style="max-height:none"><table><thead><tr><th>Kỳ MISA</th><th class="r">Bán KiotViet</th><th class="r">Bán có VAT</th><th>So kỳ trước</th><th class="r">Tồn KiotViet</th><th class="r">Tồn có VAT</th><th>So kỳ trước</th><th class="r">MISA dư</th><th class="r">Mã chưa ghép</th></tr></thead><tbody>
-    ${T.map((p,i)=>`<tr class="vtk${p.id===d.file.id?' on':''}" data-vtk="${p.id}" tabindex="0"><td><b>${vtKy(p)}</b></td><td class="r">${fmt(p.sold)}</td><td class="r"><b>${vtP(p.s_vat_pct)}</b></td><td>${vtPts(pv(i,'s_vat_pct'))}</td>
-      <td class="r">${p.has_stock?fmt(p.stock):'<span class="muted">chưa có</span>'}</td><td class="r"><b>${p.has_stock?vtP(p.t_vat_pct):'–'}</b></td><td>${vtPts(pv(i,'t_vat_pct'))}</td><td class="r">${p.has_stock?fmt(p.t_extra):'–'}</td><td class="r">${p.unmatched||'–'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="small muted">Kỳ dài (vd cả năm tới hết T11) và kỳ tuần đều so theo tỉ lệ %, không so số lượng.</p></section>`}
+  return `<section class="card" style="margin-top:14px"><h3>Tỉ lệ có VAT qua các kỳ <span class="x">bấm một kỳ để xem</span></h3><div class="tablewrap" style="max-height:none"><table><thead><tr><th>Kỳ MISA</th><th class="r">Bán KiotViet</th><th class="r">Bán có VAT</th><th>So kỳ trước</th><th class="r" title="XVAT + (VAT) theo nhãn tên KiotViet">Phải có VAT (nhãn)</th><th class="r">Tồn KiotViet</th><th class="r">Tồn có VAT</th><th>So kỳ trước</th><th class="r">MISA dư</th><th class="r">Mã chưa ghép</th></tr></thead><tbody>
+    ${T.map((p,i)=>`<tr class="vtk${p.id===d.file.id?' on':''}" data-vtk="${p.id}" tabindex="0"><td><b>${vtKy(p)}</b></td><td class="r">${fmt(p.sold)}</td><td class="r"><b>${vtP(p.s_vat_pct)}</b></td><td>${vtPts(pv(i,'s_vat_pct'))}</td><td class="r">${vtP(p.s_must_pct)}</td>
+      <td class="r">${p.has_stock?fmt(p.stock)+(p.stock_src==='est'?' <span class="small muted">ước tính</span>':''):'<span class="muted">chưa có</span>'}</td><td class="r"><b>${p.has_stock?vtP(p.t_vat_pct):'–'}</b></td><td>${vtPts(pv(i,'t_vat_pct'))}</td><td class="r">${p.has_stock?fmt(p.t_extra):'–'}</td><td class="r">${p.unmatched||'–'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted">Kỳ dài (vd cả năm tới hết T11) và kỳ tuần đều so theo tỉ lệ %, không so số lượng. Tồn "ước tính" = CRM tính ngược bằng hoá đơn, trả hàng và phiếu nhập KiotViet (chưa tính kiểm kho / xuất huỷ).</p></section>`}
 function vtLabels(){const d=state.vtD,t=d.totals,L=d.labels||[];
   return `<section class="card" style="margin-top:14px"><h3>Nhãn trên tên hàng KiotViet so với thực tế MISA <span class="x">XVAT = bắt buộc xuất VAT · (VAT) = có VAT</span></h3><div class="tablewrap" style="max-height:none"><table><thead><tr><th>Nhãn tên</th>${t.has_stock?'<th class="r">Mã còn tồn</th><th class="r">Thực tế còn VAT trên MISA</th><th class="r">Tồn có VAT</th>':''}<th class="r">Bán KiotViet</th><th class="r">Bán có VAT</th></tr></thead><tbody>
     ${L.map(x=>`<tr><td>${x.key?`<span class="tag ${VT_LBL[x.key][0]}">${VT_LBL[x.key][1]}</span>`:'<span class="muted">Không ghi</span>'}</td>${t.has_stock?`<td class="r">${fmt(x.codes)}</td><td class="r"><b>${fmt(x.codes_vat)}</b> mã · ${vtP(x.codes_vat_pct)}</td><td class="r">${vtP(x.t_vat_pct)}</td>`:''}<td class="r">${fmt(x.sold)}</td><td class="r"><b>${vtP(x.s_vat_pct)}</b></td></tr>`).join('')}</tbody></table></div>
@@ -6317,7 +6335,7 @@ async function vtFiles(){const F=await api('/vat/files'),ed=!!F.can_edit,c=F.cfg
   evModal(`<div class="row"><h2 style="flex:1;margin:0;font-size:16px">Các file đã tải</h2><button class="btn" onclick="closeModal()">${ic('x')} Đóng</button></div>
     <div class="tablewrap" style="margin-top:12px;max-height:50vh"><table><thead><tr><th>Nguồn</th><th>Kỳ</th><th>File</th><th class="r">Số mã</th><th>Tải lúc</th>${ed?'<th></th>':''}</tr></thead><tbody>
     ${F.files.map(x=>`<tr><td><span class="tag ${x.src==='misa'?'info':''}">${x.src==='misa'?'MISA':'KiotViet'}</span></td><td>${vtKy(x)}</td><td class="name">${esc(x.name||'')}${x.warn&&x.warn.length?`<div class="small muted">${esc(x.warn[0])}${x.warn.length>1?' …':''}</div>`:''}</td><td class="r">${fmt(x.n)}</td><td>${vtAt(x.at)}${x.by_name?'<div class="small muted">'+esc(x.by_name)+'</div>':''}</td>${ed?`<td><button class="btn small" onclick="vtDel(${x.id})">Xoá</button></td>`:''}</tr>`).join('')||`<tr><td colspan="6" class="muted">Chưa có file nào.</td></tr>`}</tbody></table></div>
-    <p class="small muted">Tồn KiotViet CRM tự lưu cuối ngày: ${F.snaps&&F.snaps.length?`${fmt(F.snaps.length)} ngày, gần nhất ${dmy(F.snaps[0])}, xa nhất ${dmy(F.snaps[F.snaps.length-1])}`:'chưa có ngày nào (bắt đầu lưu từ lượt đồng bộ hàng hoá kế tiếp)'}.</p>
+    <p class="small muted">Tồn KiotViet CRM tự lưu cuối ngày: ${F.snaps&&F.snaps.length?`${fmt(F.snaps.length)} ngày, gần nhất ${dmy(F.snaps[0])}, xa nhất ${dmy(F.snaps[F.snaps.length-1])}`:'chưa có ngày nào (bắt đầu lưu từ lượt đồng bộ hàng hoá kế tiếp)'}. Ngày chưa có bản lưu thì CRM ước tính bằng phiếu nhập hàng KiotViet${F.moves&&F.moves.from?` (đã lấy từ ngày ${dmy(F.moves.from)}, lần gần nhất ${vtAt(F.moves.at)})`:''}.</p>
     <h3 style="margin:14px 0 6px">Cài đặt</h3>
     <label class="lb">Nhóm hàng KiotViet không tính (cách nhau dấu phẩy) <input class="f" id="vcC" value="${esc((c.skip_cats||[]).join(', '))}"${ed?'':' disabled'}></label>
     <div class="small">Mã KiotViet không tính: ${(c.skip_codes||[]).length?c.skip_codes.map(k=>`<span class="tag">${esc(k)}${ed?` <button type="button" class="vtmb" onclick="vtUnskip('${esc(k)}')" aria-label="Tính lại mã ${esc(k)}">✕</button>`:''}</span>`).join(' '):'<span class="muted">chưa có (bấm "Không tính" ở dòng mã trong bảng)</span>'}</div>
