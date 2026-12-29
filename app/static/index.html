@@ -10798,9 +10798,10 @@ function ndPopOpen(a,html,lbl){ndPopRm();const p=document.createElement('div');p
 function ndPopPlace(p,a){const r=a.getBoundingClientRect(),h=p.offsetHeight,w=p.offsetWidth;p.style.top=Math.max(8,r.bottom+h+8>innerHeight&&r.top-h-4>8?r.top-h-4:Math.min(r.bottom+4,innerHeight-h-8))+'px';p.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px'}   // dưới ô (không đủ chỗ thì trên ô), trong màn hình
 function ndPopRm(){const p=document.getElementById('ndPop');if(p)p.remove();state.ndPopA=null;document.removeEventListener('pointerdown',ndPopOut,true);document.removeEventListener('keydown',ndPopKey,true);document.removeEventListener('scroll',ndPopScroll,true)}
 // đóng ô chọn: save = áp dụng ô chọn nhiều (quan tâm); focus = trả con trỏ về ô
-function ndPopClose(save,focus){if(!document.getElementById('ndPop'))return;const E=state.ndEd,a=state.ndPopA;ndPopRm();
+function ndPopClose(save,focus){if(!document.getElementById('ndPop'))return;const E=state.ndEd,a=state.ndPopA,rs=$('#ndPopRs'),rv=save&&rs&&!rs.readOnly?rs.value.trim():null;ndPopRm();
   if(E&&E.pop){state.ndEd=null;E.td.classList.remove('ndon');
-    if(save&&E.sel){const v=E.sel.join(', ');if(E.dr){ndDraft().interest=v;ndNewDraw()}else{const r=ndGet(E.id);if(r&&v!==ndToks(r.interest).join(', ')){ndPend(E.td,ndPendH('interest',v));ndSaveCell(E.id,'interest',v)}else ndRowDraw(E.id)}}
+    if(rv!==null&&!E.dr&&!E.sel){const r=ndGet(E.id);if(r&&rv!==(r.reason||'').trim())ndSaveCell(E.id,'reason',rv);else ndRowDraw(E.id)}   // lý do chưa lấy hàng gõ dở: bấm ra ngoài vẫn lưu
+    else if(save&&E.sel){const v=E.sel.join(', ');if(E.dr){ndDraft().interest=v;ndNewDraw()}else{const r=ndGet(E.id);if(r&&v!==ndToks(r.interest).join(', ')){ndPend(E.td,ndPendH('interest',v));ndSaveCell(E.id,'interest',v)}else ndRowDraw(E.id)}}
     else if(!E.dr)ndRowDraw(E.id)}
   if(focus&&a&&a.isConnected)a.focus();ndAfter()}
 function ndPopOut(e){const t=e.target;if(t.closest&&t.closest('#ndPop'))return;const a=state.ndPopA,S=ndState();if(a&&a.contains(t)){S.px=a;S.pxt=Date.now()}ndPopClose(1)}
@@ -10831,7 +10832,8 @@ function ndPopQ(i){const q=ndKey(i.value),p=$('#ndPop');if(!p)return;let ex=fals
   const nb=p.querySelector('.ndpnew');if(nb){const t=i.value.trim().replace(/\s+/g,' ');nb.hidden=!t||ex;nb.dataset.v=t;nb.querySelector('b').textContent=t}}
 function ndPopQKey(e,multi){const p=$('#ndPop');if(!p)return;if(e.key==='ArrowDown'){const b=p.querySelector('.ndpl .ndpo:not([hidden])');if(b){e.preventDefault();b.focus()}return}
   if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const nb=p.querySelector('.ndpnew:not([hidden])'),vis=[...p.querySelectorAll('.ndpl .ndpo:not([hidden])')];
-  if(multi){if(nb)ndMultiAdd(nb.dataset.v);else if(vis.length===1)vis[0].click();return}if(nb)nb.click();else if(vis.length)vis[0].click()}
+  if(multi){if(vis.length){const c=vis[0].querySelector('input');if(c&&!c.checked)c.click();const q=p.querySelector('.ndpq');if(q){q.value='';ndPopQ(q);q.focus()}}else if(nb)ndMultiAdd(nb.dataset.v);return}
+  if(vis.length)vis[0].click();else if(nb)nb.click()}   // gõ "hot" + Enter = Hotline (mục đang hiện), không thêm giá trị mới "hot"
 // chọn xong một giá trị: dòng mới (bản nháp) thì giữ ở bản nháp; dòng có sẵn thì hỏi khi bỏ chia / đổi team làm mất sale, rồi lưu ô
 function ndPopSet(v){const E=state.ndEd;if(!E)return;v=String(v||'').trim().replace(/\s+/g,' ');
   if(E.dr){ndDraft()[E.k]=v;ndPopClose(0,1);return ndNewDraw()}
@@ -10888,13 +10890,15 @@ function ndNewPick(b){const k=b.dataset.k,M=state.ndD.meta,D=ndDraft(),S=ndState
   ndPopOpen(b,ndPopHead(ndCol(k)[1])+h,ndCol(k)[1])}
 // rời dòng mới (bấm / Tab ra ngoài, không phải sang ô chọn của chính dòng) mà đã có tên / SĐT → thêm data như sheet
 function ndOut(e){const row=e.target.closest&&e.target.closest('.ndnewr');if(!row)return;const to=e.relatedTarget;if(to&&(row.contains(to)||(to.closest&&to.closest('#ndPop'))))return;
-  const D=ndState().dr;if(D&&!D._no&&(String(D.name).trim()||String(D.phone).trim()))ndCreate(0,'out')}
+  requestAnimationFrame(()=>{if(!document.hasFocus()||row.contains(document.activeElement)||document.getElementById('ndPop'))return;   // chờ một khung hình: chuyển cửa sổ / tab (chép SĐT từ Zalo…) thì giữ bản nháp, quay lại gõ tiếp
+    const D=ndState().dr;if(D&&!D._no&&(String(D.name).trim()||String(D.phone).trim()))ndCreate(0,'out')})}
 async function ndCreate(force,via){const S=ndState();if(S.mk||!state.ndD)return;const M=state.ndD.meta,D=ndDraft(),b=ndNewBody(D,M,force);if(!b){if(via!=='out')toast('Nhập tên hoặc SĐT khách','err');return}
   S.mk=1;let r;try{r=await api('/leaddata',{method:'POST',body:b,quiet:true})}catch(e){S.mk=0;D._no=1;return}   // lỗi (vd ngày nhận quá xa): giữ dòng, rời dòng không gửi lại tới khi sửa
   if(r.dup){const go=confirm(r.message+'\n\nVẫn thêm data này?');S.mk=0;if(go)return ndCreate(true,via);D._no=1;return}
   S.mk=0;S.dr={...ndDraftNew(M),source:D.source,src_from:D.src_from};S.seq++;   // dòng trống mới giữ nguồn / page vừa chọn (gõ nhiều khách cùng nguồn)
   toast('Đã thêm data'+(r.info?' · '+r.info:''),'ok');const d=state.ndD;
   if(r.row){d.rows.unshift({...r.row,no:d.rows.reduce((m,x)=>Math.max(m,x.no||0),0)+1});d.n++;d.total++;S.ed=r.row.id}
+  if(state.ndEd){S.pend=1;ndNewDraw();ndNewBtn();return}   // đang sửa một ô khác: không vẽ lại bảng lúc này (mất ô đang sửa), xong ô đó mới vẽ (ndAfter)
   ndDraw();document.querySelectorAll('#ndSheet .ndnewr .ndin').forEach(i=>{i.value=S.dr[i.dataset.k]||''});ndNewBtn();
   if(via!=='out'){const f=$('#ndFrame');if(f)f.scrollTop=f.scrollHeight;const n=$('#ndSheet .ndnewr .ndin[data-k="name"]');if(n)n.focus()}ndReload()}
 // ----- Báo cáo (nút Báo cáo, đóng sẵn): ô tổng + theo nguồn / team / sale như tab BÁO CÁO của sheet; bấm một dòng → lọc bảng -----
