@@ -4,7 +4,7 @@ của sale (Bảng công); trưởng nhóm sale / sale chưa xếp team không c
 Tháng 12/2026 tính như cũ. Tên giả, dữ liệu giả."""
 from datetime import datetime
 
-from app import db, kpi_score, kpi_total, todo
+from app import db, kpi_close, kpi_score, kpi_total, todo
 from conftest import add_person, add_user, login
 
 LIST = [i["k"] for i in todo.DEFAULT_ITEMS if (i.get("group") or "list") == "list"]          # 13 việc "List công việc"
@@ -152,7 +152,9 @@ def test_chua_bao_tinh_0_va_thieu_so_chot_cong_no_khong_tinh_0(client, clock):
     assert (R["Sale VB"]["list"], R["Sale VB"]["reply"], R["Sale VB"]["list_days"]) == (0.0, 0.0, 2)   # chưa báo ngày đã qua: 0
 
 
-def test_truong_nhom_khong_cham_todo_chia_lai_trong_so(client, clock):
+def test_truong_nhom_khong_cham_todo_chia_lai_trong_so(client, clock, monkeypatch):
+    # cách tính trước To-do leader (mốc kpi_close.LEAD_TODO_FROM dời ra xa); từ 01/2027 to-do trưởng nhóm = % To-do leader — tests/test_todo_lead.py
+    monkeypatch.setattr(kpi_close, "LEAD_TODO_FROM", "2099-01")
     clock.set(datetime(2027, 1, 9, 10, 0))
     _team(extra=[("sale.vz", "Sale VZ")])                                  # Sale VZ có tài khoản nhưng chưa xếp team
     _debt(["2027-01-04", "2027-01-05"], sales=("Leader V", "Sale VA", "Sale VB", "Sale VZ"))

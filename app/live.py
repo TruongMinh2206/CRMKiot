@@ -42,17 +42,20 @@ _hooks = []
 AREA_PAGES = {
     "training": {"training"}, "dangbai": {"dangbai"}, "zalo": {"zalo"},
     "rooms": None, "work": None, "ts": None, "tools": None, "settings": None, "kiot": None, "wf": {"workflow"}, "ls": {"workflow"}, "lsr": {"workflow"}, "lsp": {"workflow"}, "rq": None,
-    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"}, "todo": {"tasks", "overview"},
+    "tasks": {"tasks", "debts", "leads", "customers", "overview"}, "camnghi": {"tasks"}, "todo": {"tasks", "overview"}, "todolead": {"tasks", "kpi"},
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"}, "gifts": {"gifts"},
     "newdata": {"newdata"},
 }
-PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"),
+PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"), ("/api/todolead", "todolead"),
              ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
              ("/api/debts", "debts"), ("/api/kpi", "kpi"), ("/api/report/birthdays", "birthdays"), ("/api/birthday", "birthdays"),
              ("/api/tools", "tools"), ("/api/files", "tools"), ("/api/sync", "kiot"), ("/api/wf", "wf"), ("/api/rq", "rq"), ("/api/pos", "pos"), ("/api/gifts", "gifts"),
              ("/api/leaddata", "newdata"))
+# khu vực chỉ một nhóm người được nhận (ngoài người được báo trong notify / target), dù có trang: To-do leader — lời BGĐ chấm, nhắc việc
+# của trưởng nhóm không gửi tới sale / trưởng nhóm khác (sale cũng có trang Công việc, KPI sale), chỉ BGĐ / quản lý (todo.full)
+AREA_WHO = {"todolead": lambda u: u.get("role") == "admin" or bool({"manage", "task_all"} & set(u.get("perms") or []))}
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/notif", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export",
         "/api/push", "/api/leaddata/preview")         # Xem trước bảng dán Data khách mới: chỉ đọc
 
@@ -107,6 +110,9 @@ def emit(area, who=None, who_name=None, text=None, target=None, data=None, notif
 def _visible(ev, user):
     if ev.get("target") and ev["target"] == user.get("username") or user.get("username") in (ev.get("notify") or []):
         return True
+    who = AREA_WHO.get(ev["area"])
+    if who and not who(user):
+        return False
     need = AREA_PAGES.get(ev["area"])
     if need is None:
         return True

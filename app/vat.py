@@ -4,8 +4,9 @@
   "Tổng hợp tồn kho" (Mã hàng · Tên hàng · ĐVT · Đầu kỳ · Nhập kho · Xuất kho · Cuối kỳ, mỗi nhóm Số lượng + Giá trị) rồi tải lên.
   Kỳ đọc từ dòng "Từ ngày … đến ngày …" của file; tải lại cùng nguồn cùng kỳ thì thay file cũ.
 - Tồn KiotViet cuối kỳ, theo thứ tự: file "Xuất nhập tồn" KiotViet có cùng ngày cuối kỳ (kế toán tải lên) → bản CRM tự lưu đúng ngày đó
-  (bảng kv_stock_daily, ghi ở mỗi lượt đồng bộ hàng hoá, sync.py) → tồn hiện tại nếu kỳ kết thúc hôm nay hoặc sau hôm nay.
-  Không có thì phần tồn để trống (trang nhắc tải file KiotViet), phần bán vẫn tính.
+  (bảng kv_stock_daily, ghi ở mỗi lượt đồng bộ hàng hoá, sync.py) → tồn hiện tại nếu kỳ kết thúc hôm nay hoặc sau hôm nay → ước tính:
+  tính ngược từ bản tự lưu gần nhất sau ngày đó / tồn hiện tại bằng hoá đơn, trả hàng, phiếu nhập và trả hàng nhập KiotViet (kv_moves,
+  lấy ở lượt đồng bộ nặng — chỉ đọc); chưa tính kiểm kho / xuất huỷ vì API KiotViet không có (trang ghi "ước tính").
 - Bán KiotViet trong kỳ = số lượng trên hoá đơn hoàn thành − số lượng trả (trả chưa huỷ), gồm cả dòng 0 đồng vì MISA xuất kho cả hàng tặng.
 - Ghép mã MISA → KiotViet: kế toán ghép tay / bỏ qua (vat_map) → trùng mã KiotViet → bỏ đuôi MISA tự đặt ("_ vat cũ", "_cũ", ".1", "- …").
   Nhiều mã MISA về cùng một mã KiotViet thì cộng dồn. Quy đổi: 1 đơn vị KiotViet = factor đơn vị MISA (vd 1 set = 10 miếng); chưa đặt thì
@@ -46,6 +47,7 @@ FLAGS = {"xvat_novat": "XVAT (bắt buộc xuất VAT) nhưng có bán không VA
          "vat_none": "Tên ghi (VAT) nhưng MISA không còn VAT",
          "unit": "Nghi lệch đơn vị", "guess": "Quy đổi CRM đoán", "neg": "Tồn KiotViet âm"}
 LABELS = {"xvat": "XVAT (bắt buộc xuất VAT)", "vat": "Ghi (VAT)", "": "Không ghi"}
+MUST = ("xvat", "vat")                                   # nhãn tên = hàng phải có VAT
 _cache = {}
 _clock = threading.Lock()
 _rev = [0]
@@ -278,7 +280,8 @@ def _sold(d1, d2):
 
 
 def _kiot_stock(d2, today):
-    """Tồn KiotViet cuối ngày d2: {src: file | snap | live, q: {mã: SL}, names, file, at} hoặc None nếu CRM chưa có."""
+    """Tồn KiotViet cuối ngày d2: ({src: file | snap | live | est, q: {mã: SL}, names, file, at, est}, lý do chưa có).
+    Thứ tự: file kế toán tải > bản CRM tự lưu đúng ngày > tồn hiện tại (kỳ chưa kết thúc) > ước tính tính ngược."""
     f = db.one("SELECT id, d1, d2, name, at, by_name FROM vat_files WHERE src='kiot' AND d2=? ORDER BY id DESC LIMIT 1", (d2,))
     if f:
         q, names, v = {}, {}, {}
@@ -287,19 +290,155 @@ def _kiot_stock(d2, today):
             q[c] = q.get(c, 0) + (r["q1"] or 0)
             v[c] = v.get(c, 0) + (r["v1"] or 0)
             names.setdefault(c, r["name"])
-        return {"src": "file", "q": q, "names": names, "file": f, "cost": {c: v[c] / q[c] for c in q if q[c] > EPS and v[c] > 0}}
+        return {"src": "file", "q": q, "names": names, "file": f, "cost": {c: v[c] / q[c] for c in q if q[c] > EPS and v[c] > 0}}, None
     if d2 >= today:
         q = {}
         for r in db.rows("SELECT code, on_hand FROM products WHERE on_hand IS NOT NULL AND on_hand<>0"):
             q[_up(r["code"])] = q.get(_up(r["code"]), 0) + r["on_hand"]
-        return {"src": "live", "q": q, "names": {}, "at": db.get_meta("stock_at") or db.get_meta("last_sync")}
+        return {"src": "live", "q": q, "names": {}, "at": db.get_meta("stock_at") or db.get_meta("last_sync")}, None
     snap = db.rows("SELECT code, on_hand FROM kv_stock_daily WHERE d=?", (d2,))
     if snap:
         q = {}
         for r in snap:
             q[_up(r["code"])] = q.get(_up(r["code"]), 0) + (r["on_hand"] or 0)
-        return {"src": "snap", "q": q, "names": {}, "at": d2}
-    return None
+        return {"src": "snap", "q": q, "names": {}, "at": d2}, None
+    return _est_stock(d2, today)
+
+
+# ---------------------------------------------------------------------------
+# Tồn KiotViet của ngày đã qua: tính ngược (ước tính)
+# ---------------------------------------------------------------------------
+# KiotViet chỉ cho đọc tồn hiện tại. Ngày đã qua mà chưa có file / bản CRM tự lưu thì tính ngược từ bản tự lưu gần nhất sau ngày đó
+# (hoặc tồn hiện tại): + bán (hoá đơn hoàn thành) − khách trả − nhập hàng + trả hàng nhập. API KiotViet không có kiểm kho / xuất huỷ
+# (đã thử 29/12/2026: 404) nên chưa tính; chuyển kho giữa chi nhánh không đổi tổng tồn.
+MOVES = {"nhap": ("purchaseorders", "purchaseOrderDetails", "purchaseDate", "fromPurchaseDate", 3, {"includePurchaseOrderDetail": "true"}),
+         "tra_nhap": ("purchasereturns", "purchaseReturnDetails", "returnDate", "fromReturnDate", 1, {})}   # status: 3 đã nhập (4 huỷ) · 1 đã trả (2 huỷ)
+_mlock = threading.Lock()
+
+
+def _moves_state():
+    try:
+        return json.loads(db.get_meta("kv_moves") or "{}")
+    except ValueError:
+        return {}
+
+
+def _moves_need():
+    """Ngày đầu cần phiếu nhập: ngày sau ngày cuối kỳ sớm nhất của các file MISA (tối đa 400 ngày trước)."""
+    r = db.one("SELECT MIN(d2) d FROM vat_files WHERE src='misa'")
+    if not r or not r["d"]:
+        return None
+    return max(_next(r["d"]), (date.fromisoformat(_today()) - timedelta(days=400)).isoformat())
+
+
+def _sdt(s):
+    return str(s).replace("T", " ")[:19] if s else None
+
+
+def sync_moves(k=None, full=False):
+    """Lấy phiếu nhập hàng / trả hàng nhập KiotViet (chỉ đọc). Mỗi ngày lấy lại toàn bộ từ ngày cần (bắt kịp phiếu huỷ / sửa), các lượt khác
+    chỉ lấy phiếu 3 ngày gần đây và phiếu sửa từ lần trước. Tải xong rồi mới mở giao dịch ghi."""
+    need = _moves_need()
+    if not need or not _mlock.acquire(blocking=False):
+        return None
+    try:
+        if k is None:
+            from .kiot import KiotClient
+            k = KiotClient()
+        st, today = _moves_state(), _today()
+        whole = full or not st.get("from") or need < st["from"] or st.get("day") != today
+        recent = (date.fromisoformat(today) - timedelta(days=3)).isoformat()
+        docs = {}
+        for kind, (path, _det, _dk, fk, _ok, extra) in MOVES.items():
+            qs = [{fk: need}] if whole else [{fk: recent}] + ([{"lastModifiedFrom": st["at"][:10]}] if st.get("at") else [])
+            for q in qs:
+                for x in k.iter_pages(path, {**extra, **q}):
+                    docs[(kind, x["id"])] = x
+        lines = []
+        for (kind, did), x in docs.items():
+            _p, det, dk, *_ = MOVES[kind]
+            at = _sdt(x.get(dk) or x.get("createdDate"))
+            lines += [(kind, did, i, x.get("code"), at, x.get("status"), x.get("branchId"), ln.get("productId"), _up(ln.get("productCode")),
+                       ln.get("quantity") or 0) for i, ln in enumerate(x.get(det) or [])]
+        with db.cursor() as con:
+            if whole:
+                con.execute("DELETE FROM kv_moves WHERE at >= ? OR at IS NULL", (need,))
+            con.executemany("DELETE FROM kv_moves WHERE kind=? AND doc_id=?", list(docs))
+            con.executemany("INSERT OR REPLACE INTO kv_moves(kind,doc_id,line,doc_code,at,status,branch_id,product_id,code,qty) "
+                            "VALUES(?,?,?,?,?,?,?,?,?,?)", lines)
+        st["at"] = datetime.now(VN).isoformat(timespec="seconds")
+        if whole:
+            st.update({"from": need, "day": today})
+        db.set_meta("kv_moves", json.dumps(st))
+        _bump()
+        return {"docs": len(docs), "lines": len(lines), "whole": whole}
+    finally:
+        _mlock.release()
+
+
+def moves_async():
+    """Có file MISA kỳ cũ mà chưa lấy phiếu nhập tới ngày đó: lấy ngay ở luồng nền (không chờ lượt đồng bộ sau)."""
+    from . import config
+    need, st = _moves_need(), _moves_state()
+    if not need or (st.get("from") and st["from"] <= need) or not config.KIOT_CLIENT_ID or _mlock.locked():
+        return False
+
+    def run():
+        try:
+            sync_moves()
+        except Exception as e:                           # đồng bộ nặng 30 phút / lần sẽ thử lại
+            import logging
+            logging.getLogger("vat").warning("Phiếu nhập KiotViet: %s", e)
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def _est_stock(d2, today):
+    """Ước tính tồn KiotViet cuối ngày d2. None + lý do nếu chưa tính được (chưa lấy phiếu nhập tới ngày đó, chưa có tồn KiotViet)."""
+    from . import config
+    t0, st = _next(d2), _moves_state()
+    if not st.get("from") or st["from"] > t0:
+        return None, ("wait" if config.KIOT_CLIENT_ID else None)      # chưa lấy phiếu nhập tới ngày đó (không có KiotViet: nhắc tải file)
+    ref = db.one("SELECT MIN(d) d FROM kv_stock_daily WHERE d > ? AND d < ?", (d2, today))
+    q = {}
+    if ref and ref["d"]:
+        for r in db.rows("SELECT code, on_hand FROM kv_stock_daily WHERE d=?", (ref["d"],)):
+            q[_up(r["code"])] = q.get(_up(r["code"]), 0) + (r["on_hand"] or 0)
+        base, t1 = {"ref": "snap", "ref_at": ref["d"]}, _next(ref["d"])
+    else:
+        at = db.get_meta("stock_at")
+        if not at:
+            return None, "nostock"
+        for r in db.rows("SELECT code, on_hand FROM products WHERE on_hand IS NOT NULL AND on_hand<>0"):
+            q[_up(r["code"])] = q.get(_up(r["code"]), 0) + r["on_hand"]
+        base, t1 = {"ref": "live", "ref_at": at}, _sdt(at)
+    adj, nd = {}, {"nhap": 0, "tra_nhap": 0}
+
+    def add(sql, sign, args):
+        for r in db.rows(sql, args):
+            adj[r["c"]] = adj.get(r["c"], 0) + sign * (r["q"] or 0)
+    add("""SELECT UPPER(TRIM(d.product_code)) c, SUM(d.quantity) q FROM invoice_details d JOIN invoices i ON i.id=d.invoice_id
+           WHERE i.status=1 AND i.purchase_date >= ? AND i.purchase_date < ? GROUP BY 1""", 1, (t0, t1))
+    add("""SELECT UPPER(TRIM(d.product_code)) c, SUM(d.quantity) q FROM return_details d JOIN returns x ON x.id=d.return_id
+           WHERE COALESCE(x.status,0)<>2 AND x.return_date >= ? AND x.return_date < ? GROUP BY 1""", -1, (t0, t1))
+    for kind, sign in (("nhap", -1), ("tra_nhap", 1)):
+        ok = MOVES[kind][4]
+        add("SELECT code c, SUM(qty) q FROM kv_moves WHERE kind=? AND status=? AND at >= ? AND at < ? GROUP BY 1", sign, (kind, ok, t0, t1))
+        nd[kind] = (db.one("SELECT COUNT(DISTINCT doc_id) n FROM kv_moves WHERE kind=? AND status=? AND at >= ? AND at < ?",
+                           (kind, ok, t0, t1)) or {}).get("n") or 0
+    svc = {_up(r["code"]) for r in db.rows("SELECT code FROM products WHERE kind=3 AND code IS NOT NULL")}   # dịch vụ: không có tồn
+    out, neg, neg_q = {}, 0, 0.0
+    for c in set(q) | set(adj):
+        if c in svc:
+            continue
+        v = q.get(c, 0) + adj.get(c, 0)
+        if v < -EPS:                                     # âm: thường do kiểm kho / xuất huỷ chưa tính — lấy 0
+            neg, neg_q = neg + 1, neg_q - v
+            continue
+        if v > EPS:
+            out[c] = v
+    return {"src": "est", "q": out, "names": {}, "at": base["ref_at"],
+            "est": {**base, "from": t0, "docs_nhap": nd["nhap"], "docs_tra_nhap": nd["tra_nhap"], "neg": neg, "neg_q": round(neg_q, 2)}}, None
 
 
 def _products():
@@ -346,7 +485,7 @@ def _compute(fid):
     d1, d2, today = f["d1"], f["d2"], _today()
     P = _products()
     maps = {r["misa_code"]: r for r in db.rows("SELECT * FROM vat_map")}
-    st = _kiot_stock(d2, today)
+    st, wait = _kiot_stock(d2, today)
     kq, names = (st["q"], st["names"]) if st else ({}, {})
     sold, amt = _sold(d1, d2)
     fcost = (st or {}).get("cost") or {}
@@ -430,10 +569,10 @@ def _compute(fid):
                      "m_q0": m["q0"] or 0, "m_qi": m["qi"] or 0, "m_qo": m["qo"] or 0, "m_q1": m["q1"] or 0, "m_v1": m["v1"] or 0,
                      "k1": None, "ks": 0.0, "s_vat": 0.0, "s_novat": 0.0, "s_extra": 0.0, "t_vat": None, "t_novat": None, "t_extra": None,
                      "grp": "unmatched", "flags": [], "unit_hint": None, "amt": 0.0, "cost": None})
-    stock = {"src": st["src"], "at": st.get("at") or (st.get("file") or {}).get("at"),
+    stock = {"src": st["src"], "at": st.get("at") or (st.get("file") or {}).get("at"), "est": st.get("est"),
              "file": {k: st["file"][k] for k in ("id", "d1", "d2", "name", "at", "by_name")} if st.get("file") else None} if st else None
     return {"file": {k: f[k] for k in ("id", "d1", "d2", "name", "n", "at", "by_name")}, "warn": json.loads(f["warn"] or "[]"),
-            "stock": stock, "rows": rows, "ignored": ignored, "excluded": excluded, "totals": _totals(rows, st is not None),
+            "stock": stock, "stock_wait": wait, "rows": rows, "ignored": ignored, "excluded": excluded, "totals": _totals(rows, st is not None),
             "groups": _groups(rows), "labels": _labels(rows, st is not None), "today": today}
 
 
@@ -450,6 +589,9 @@ def _totals(rows, has_stock):
          "flags": {k: sum(1 for r in R if k in r["flags"]) for k in FLAGS}}
     t["s_vat_pct"] = _pc(t["s_vat"], t["sold"])
     t["s_novat_pct"] = _pc(t["s_novat"], t["sold"])
+    M = [r for r in R if r["label"] in MUST]                 # theo nhãn tên KiotViet: XVAT (bắt buộc xuất VAT) + (VAT) = hàng phải có VAT
+    t.update(s_must=sum(max(r["ks"], 0) for r in M), s_must_novat=sum(r["s_novat"] for r in M))
+    t["s_must_pct"], t["s_must_novat_pct"] = _pc(t["s_must"], t["sold"]), _pc(t["s_must_novat"], t["sold"])
     if has_stock:
         t.update(stock=sum(max(r["k1"], 0) for r in R), t_vat=sum(r["t_vat"] for r in R), t_novat=sum(r["t_novat"] for r in R),
                  t_extra=sum(r["t_extra"] for r in R), misa_stock=sum(max(r["m_q1"], 0) for r in R),
@@ -457,6 +599,8 @@ def _totals(rows, has_stock):
         t["t_vat_pct"] = _pc(t["t_vat"], t["stock"])
         t["t_novat_pct"] = _pc(t["t_novat"], t["stock"])
         t["codes_vat_pct"] = _pc(t["codes_vat"], t["codes_stock"])
+        t["t_must"] = sum(max(r["k1"], 0) for r in M)
+        t["t_must_pct"] = _pc(t["t_must"], t["stock"])
     return t
 
 
@@ -491,7 +635,9 @@ def periods():
     out = []
     for f in db.rows("SELECT id, d1, d2 FROM vat_files WHERE src='misa' ORDER BY d2, d1, id"):
         t = compute(f["id"])["totals"]
+        d = compute(f["id"])
         out.append({"id": f["id"], "d1": f["d1"], "d2": f["d2"], "sold": t["sold"], "s_vat_pct": t["s_vat_pct"], "has_stock": t["has_stock"],
+                    "stock_src": (d["stock"] or {}).get("src"), "s_must_pct": t["s_must_pct"],
                     "stock": t.get("stock"), "t_vat_pct": t.get("t_vat_pct"), "t_extra": t.get("t_extra"), "unmatched": t["unmatched"]})
     return out
 
@@ -515,12 +661,25 @@ def conclude(d, trend):
             s += (f" — {'tăng' if dd > 0 else 'giảm'} {abs(dd):.1f} điểm".replace(".", ",") + f" so kỳ {_dmy(prev['d1'])}–{_dmy(prev['d2'])}"
                   if abs(dd) >= 0.05 else " — như kỳ trước")
         L.append({"level": "info", "text": s + "."})
+        if t["s_must_pct"] is not None:
+            L.append({"level": "warn" if t["s_must_novat"] > EPS else "good",
+                      "text": f"Theo nhãn tên KiotViet, hàng phải có VAT (XVAT + (VAT)) chiếm {t['s_must_pct']:.0f}% bán; theo MISA đã xuất VAT "
+                              f"{t['s_vat_pct']:.0f}%. " + (f"Hàng phải có VAT mà chưa xuất VAT: {_f(t['s_must_novat'])} "
+                                                          f"({t['s_must_novat_pct']:.1f}".replace(".", ",") + "% bán)."
+                                                          if t["s_must_novat"] > EPS else "Hàng phải có VAT đều đã xuất VAT.")})
     else:
         L.append({"level": "info", "text": "KiotViet không có hàng bán trong kỳ này."})
+    e = (d["stock"] or {}).get("est")
     if not t["has_stock"]:
-        L.append({"level": "warn", "text": f"Chưa có tồn KiotViet ngày {_dmy(f['d2'])}: tải file Xuất nhập tồn KiotViet cùng kỳ để xem tồn có / không VAT "
-                  "(phần bán vẫn tính)."})
-    elif t["stock"] > EPS:
+        L.append({"level": "warn", "text": f"Đang lấy phiếu nhập hàng KiotViet để ước tính tồn ngày {_dmy(f['d2'])} — có sau vài phút (phần bán vẫn tính)."
+                  if d.get("stock_wait") == "wait" else
+                  f"Chưa có tồn KiotViet ngày {_dmy(f['d2'])}: tải file Xuất nhập tồn KiotViet cùng kỳ để xem tồn có / không VAT (phần bán vẫn tính)."})
+    elif e:
+        L.append({"level": "info", "text": f"Tồn KiotViet ngày {_dmy(f['d2'])} là ước tính: tính ngược từ "
+                  f"{'tồn CRM lưu ngày ' + _dmy(e['ref_at']) if e['ref'] == 'snap' else 'tồn hiện tại'} (+ bán − khách trả − {e['docs_nhap']} phiếu nhập "
+                  f"+ {e['docs_tra_nhap']} phiếu trả hàng nhập); chưa tính kiểm kho / xuất huỷ"
+                  + (f", {e['neg']} mã tính ra âm lấy 0" if e["neg"] else "") + ". Cần số chính xác thì tải file Xuất nhập tồn KiotViet cùng ngày."})
+    if t["has_stock"] and t["stock"] > EPS:
         L.append({"level": "info", "text": f"Tồn KiotViet cuối kỳ {_f(t['stock'])}: {t['t_vat_pct']:.0f}% có VAT, {t['t_novat_pct']:.0f}% không VAT; "
                   f"{t['codes_vat']}/{t['codes_stock']} mã còn tồn có VAT trên MISA."})
         if t["t_extra"] > EPS:
@@ -530,7 +689,8 @@ def conclude(d, trend):
     fl = t["flags"]
     xv = next((x for x in d["labels"] if x["key"] == "xvat"), {})
     if fl["xvat_novat"] or fl["xvat_none"]:
-        bits = ([f"bán không VAT {_f(xv.get('sold', 0) - xv.get('s_vat', 0))} ({fl['xvat_novat']} mã, KiotViet bán nhiều hơn MISA xuất)"] if fl["xvat_novat"] else []) +                ([f"{fl['xvat_none']} mã còn hàng mà MISA hết VAT"] if fl["xvat_none"] else [])
+        bits = ([f"bán không VAT {_f(xv.get('sold', 0) - xv.get('s_vat', 0))} ({fl['xvat_novat']} mã, KiotViet bán nhiều hơn MISA xuất)"] if fl["xvat_novat"] else []) + \
+                ([f"{fl['xvat_none']} mã còn hàng mà MISA hết VAT"] if fl["xvat_none"] else [])
         L.append({"level": "bad", "text": "Hàng XVAT (bắt buộc xuất VAT): " + "; ".join(bits) + "."})
     if fl["vat_none"]:
         L.append({"level": "warn", "text": f"{fl['vat_none']} mã ghi (VAT) còn hàng trên KiotViet nhưng MISA không còn tồn VAT."})
@@ -554,7 +714,7 @@ def files(user=Depends(current_user)):
     for x in F:
         x["warn"] = json.loads(x["warn"] or "[]")
     snap = db.rows("SELECT d, COUNT(*) n FROM kv_stock_daily GROUP BY d ORDER BY d DESC LIMIT 60")
-    return {"files": F, "cfg": cfg(), "can_edit": can(user, "manage"), "today": _today(), "snaps": [s["d"] for s in snap]}
+    return {"files": F, "cfg": cfg(), "can_edit": can(user, "manage"), "today": _today(), "snaps": [s["d"] for s in snap], "moves": _moves_state()}
 
 
 @router.post("/upload")
@@ -592,6 +752,8 @@ async def upload(request: Request, user=Depends(current_user)):
             note.append(f"{len(miss)} / {len(p['rows'])} mã không có trên KiotViet — kiểm tra đúng là file KiotViet chưa (vd {', '.join(miss[:3])})")
     p["warn"] = note + p["warn"]
     fid = save_file(src, b.get("name"), p, user)
+    if src == "misa":
+        moves_async()                                    # kỳ cũ: lấy phiếu nhập KiotViet để ước tính tồn cuối kỳ
     return {"id": fid, "src": src, "d1": p["d1"], "d2": p["d2"], "n": len(p["rows"]), "warn": p["warn"]}
 
 
@@ -620,6 +782,8 @@ def report(file: int = None, user=Depends(current_user)):
     if not fid:
         return {"empty": True, "can_edit": can(user, "manage"), "today": _today()}
     d = dict(compute(fid))
+    if d.get("stock_wait") == "wait":
+        moves_async()
     trend = periods()
     return {**d, "trend": trend, "concl": conclude(d, trend), "can_edit": can(user, "manage")}
 
@@ -711,7 +875,8 @@ def export(file: int = None, grp: str = "", flag: str = "", user=Depends(current
             ("t_novat", "Tồn không VAT", Q), ("t_extra", "MISA dư", Q), ("m_v1", "Giá trị tồn MISA", excel.MONEY), ("grp", "Nhóm"), ("flags", "Cần xem")]
     pc = lambda v: "" if v is None else f"{v:.1f}%"
     summ = [{"k": "Kỳ MISA", "v": f"{_dmy(f['d1'])} → {_dmy(f['d2'])}"},
-            {"k": "Tồn KiotViet cuối kỳ", "v": {"file": "file Xuất nhập tồn KiotViet", "snap": "CRM tự lưu ngày cuối kỳ", "live": "tồn hiện tại"}.get((d["stock"] or {}).get("src"), "chưa có")},
+            {"k": "Tồn KiotViet cuối kỳ", "v": {"file": "file Xuất nhập tồn KiotViet", "snap": "CRM tự lưu ngày cuối kỳ", "live": "tồn hiện tại",
+                                             "est": "ước tính (tính ngược, chưa tính kiểm kho / xuất huỷ)"}.get((d["stock"] or {}).get("src"), "chưa có")},
             {"k": "Bán KiotViet", "v": t["sold"]}, {"k": "Bán có VAT", "v": t["s_vat"], "p": pc(t["s_vat_pct"])},
             {"k": "Bán không VAT", "v": t["s_novat"], "p": pc(t["s_novat_pct"])}, {"k": "MISA xuất dư", "v": t["s_extra"]}]
     if t["has_stock"]:

@@ -21,6 +21,7 @@ from .main_auth import (COOKIE, current_user, scope, allowed, is_mgr, is_admin, 
 from . import extras, campaign, event_frames, event_ideas, events, tools, work, rooms, camnghi, ai, live, timesheet, care, wkgoal, wkpub, hrm, ai_brief, pos, kho, okr, okr_weekly, banner, todo, kpi_score, kpi_total, prices, notify, push
 from . import gift_rules, gifts  # noqa: E402
 from . import vat  # noqa: E402
+from . import todo_lead  # noqa: E402
 from . import dangbai  # noqa: E402
 from . import zalo  # noqa: E402
 from . import lead_data  # noqa: E402
@@ -91,6 +92,7 @@ app.include_router(okr.router)
 app.include_router(okr_weekly.router)
 app.include_router(banner.router)
 app.include_router(todo.router)
+app.include_router(todo_lead.router)          # To-do leader: việc của trưởng nhóm sale theo 4 bước (tab trong Công việc)
 app.include_router(kpi_score.router)
 app.include_router(kpi_total.router)
 app.include_router(push.router)

@@ -404,6 +404,21 @@ CREATE TABLE IF NOT EXISTS todo_checks (
   UNIQUE(d, sale, item)
 );
 
+-- To-do leader (app/todo_lead.py): việc của trưởng nhóm sale theo 4 bước. tdl_forms = mẫu kế hoạch tháng / tuần, check-in tuần, việc riêng
+-- (data JSON, status draft | sent, submitted_at = lần nộp đầu); tdl_grades = BGĐ / quản lý chấm (đè kết quả CRM); tdl_confirms = bấm "Đã xem"
+-- báo cáo ngày (snap = số lúc bấm); tdl_reviews = buổi review 1-1 / họp team (week = thứ Hai); tdl_auto = kết quả tự chấm chốt lúc hết hạn
+-- (đặt chỉ tiêu); tdl_remind = dấu đã nhắc (mỗi mốc một lần)
+CREATE TABLE IF NOT EXISTS tdl_forms (id INTEGER PRIMARY KEY AUTOINCREMENT, leader TEXT, item TEXT, period TEXT, data TEXT,
+  status TEXT DEFAULT 'draft', submitted_at TEXT, created TEXT, updated TEXT, by TEXT, UNIQUE(leader, item, period));
+CREATE TABLE IF NOT EXISTS tdl_grades (leader TEXT, item TEXT, period TEXT, status TEXT, note TEXT, by TEXT, by_name TEXT, at TEXT,
+  PRIMARY KEY(leader, item, period));
+CREATE TABLE IF NOT EXISTS tdl_confirms (leader TEXT, d TEXT, at TEXT, note TEXT, snap TEXT, by TEXT, PRIMARY KEY(leader, d));
+CREATE TABLE IF NOT EXISTS tdl_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, leader TEXT, week TEXT, kind TEXT, sales TEXT, d TEXT,
+  content TEXT, agreed TEXT, created TEXT, by TEXT);
+CREATE INDEX IF NOT EXISTS ix_tdl_reviews ON tdl_reviews(leader, week);
+CREATE TABLE IF NOT EXISTS tdl_auto (leader TEXT, item TEXT, period TEXT, status TEXT, why TEXT, at TEXT, PRIMARY KEY(leader, item, period));
+CREATE TABLE IF NOT EXISTS tdl_remind (slot TEXT PRIMARY KEY, at TEXT);
+
 -- KPI chấm điểm: số khách đang nợ / quá hạn của từng sale chốt mỗi ngày (app/kpi_score.py)
 CREATE TABLE IF NOT EXISTS kpi_debt_daily (d TEXT, sale TEXT, owing INTEGER, overdue INTEGER, detail TEXT, at TEXT, PRIMARY KEY(d, sale));
 -- % theo ngày nhập từ sheet KPI cũ (trả lời KH / làm việc nhóm / list công việc): có thì dùng thay cho số tính từ to-do list
@@ -562,6 +577,11 @@ CREATE TABLE IF NOT EXISTS product_stock (
 -- Tồn KiotViet cuối ngày (tổng mọi kho, chỉ mã tồn khác 0): ghi lại ở mỗi lượt đồng bộ hàng hoá trong ngày, lượt cuối ngày là tồn cuối ngày.
 -- Dùng cho Đối chiếu VAT (app/vat.py) khi so tồn MISA cuối kỳ với tồn KiotViet cùng ngày — KiotViet không cho đọc tồn của ngày đã qua.
 CREATE TABLE IF NOT EXISTS kv_stock_daily (d TEXT, product_id INTEGER, code TEXT, on_hand REAL, PRIMARY KEY (d, product_id));
+-- Phiếu nhập hàng (kind nhap, status 3 = đã nhập) / trả hàng nhập (tra_nhap, status 1 = đã trả) KiotViet, từng dòng hàng: Đối chiếu VAT tính ngược
+-- tồn của ngày đã qua (vat.sync_moves lấy lại được từ KiotViet nên không sao lưu)
+CREATE TABLE IF NOT EXISTS kv_moves (kind TEXT, doc_id INTEGER, line INTEGER, doc_code TEXT, at TEXT, status INTEGER, branch_id INTEGER,
+  product_id INTEGER, code TEXT, qty REAL, PRIMARY KEY (kind, doc_id, line));
+CREATE INDEX IF NOT EXISTS idx_kv_moves_at ON kv_moves(at);
 -- Đối chiếu VAT (app/vat.py): file "Tổng hợp tồn kho" MISA / "Xuất nhập tồn" KiotViet kế toán tải lên theo kỳ (src misa | kiot),
 -- các dòng của file, và ghép tay mã MISA → mã KiotViet (quy đổi 1 đơn vị KiotViet = factor đơn vị MISA; skip = không phải hàng bán)
 CREATE TABLE IF NOT EXISTS vat_files (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, d1 TEXT, d2 TEXT, name TEXT, n INTEGER,
@@ -790,6 +810,8 @@ def init():
             con.execute("DELETE FROM meta WHERE key='trade_mark_filled'")
         if "images" not in pcols:
             con.execute("ALTER TABLE products ADD COLUMN images TEXT")         # link ảnh sản phẩm KiotViet (JSON) – trang Đăng bài
+        if "kind" not in pcols:
+            con.execute("ALTER TABLE products ADD COLUMN kind INTEGER")        # loại KiotViet: 2 hàng hoá, 3 dịch vụ (không có tồn) – Đối chiếu VAT
         ccols = [r[1] for r in con.execute("PRAGMA table_info(customers)")]
         if "is_boss" not in ccols:
             con.execute("ALTER TABLE customers ADD COLUMN is_boss INTEGER DEFAULT 0")
@@ -822,6 +844,8 @@ def init():
                         ("care_members", ("src TEXT",)),
                         # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
+                        # first_reviewed_at: lần chấm đầu tiên (chấm lại / bỏ chấm không đổi) — To-do leader tính "chấm trong 48 giờ" theo lần này
+                        ("todo_checks", ("first_reviewed_at TEXT",)),
                         # calls: cuộc gọi Zalo đi; work_min: phút làm việc của ngày (0 = ngày nghỉ / lễ / CN — không tính vào trung bình)
                         ("zl_daily", ("calls INTEGER DEFAULT 0", "work_min INTEGER DEFAULT 0")),
                         # gone: lúc nick biến mất khỏi máy Zalo (gỡ / lưu trữ) — '' = còn; labels_at: lần CRM đọc thẻ phân loại của nick (bộ nhớ đệm

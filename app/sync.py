@@ -285,11 +285,11 @@ def sync_all(full=False, light=False):
                 cost = _m(next((i.get("cost") for i in inv if i.get("cost")), None))
                 imgs = [x for x in (p.get("images") or []) if isinstance(x, str) and x.startswith("https://")][:6]   # ảnh cho trang Đăng bài
                 con.execute("""INSERT OR REPLACE INTO products(id,code,name,full_name,category_id,category_name,base_price,cost,
-                    on_hand,is_active,unit,created_date,modified_date,raw,trade_mark,images) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    on_hand,is_active,unit,created_date,modified_date,raw,trade_mark,images,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (p["id"], p.get("code"), p.get("name"), p.get("fullName"), p.get("categoryId"), p.get("categoryName"),
                              _m(p.get("basePrice")), cost, on_hand, 0 if p.get("isActive") is False else 1, p.get("unit"),
                              _d(p.get("createdDate")), _d(p.get("modifiedDate")), None, p.get("tradeMarkName"),
-                             json.dumps(imgs) if imgs else None))
+                             json.dumps(imgs) if imgs else None, p.get("type")))
                 stock += [(p["id"], i.get("branchId"), i.get("branchName"), i.get("onHand") or 0, i.get("reserved") or 0, _m(i.get("cost")))
                           for i in inv if i.get("branchId") is not None]
                 batches += [(b["id"], p["id"], b.get("batchName"), (_d(b.get("expireDate")) or "")[:10], b.get("onHand") or 0,
@@ -310,6 +310,12 @@ def sync_all(full=False, light=False):
             db.set_meta("stock_at", started.isoformat(timespec="seconds"))
 
         db.set_meta("trade_mark_filled", "1")
+        if heavy:                                        # Đối chiếu VAT: phiếu nhập / trả hàng nhập để tính ngược tồn ngày đã qua (chỉ đọc)
+            try:
+                from . import vat
+                vat.sync_moves(k)
+            except Exception as e:                       # lỗi phần này không làm hỏng lượt đồng bộ
+                log.warning("Phiếu nhập KiotViet (Đối chiếu VAT): %s", e)
 
         # Lần đầu có tính năng trả hàng: tải bù toàn bộ lịch sử
         if db.get_meta("returns_filled") != "1":
