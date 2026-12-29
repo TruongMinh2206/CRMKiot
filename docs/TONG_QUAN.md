@@ -287,7 +287,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   Trưởng nhóm sale có tên sale (`todo.auto_sales`); thành viên = sale cùng team ở Xếp team, trừ chính mình và trưởng nhóm khác.
   1. *Đặt chỉ tiêu tháng* — mọi thành viên (chấm KPI) có chỉ tiêu ở `kpi_targets` đặt trước hết hạn `lead_day` (mặc định 05) → tự chấm;
   kết quả chốt lúc hết hạn vào `tdl_auto` (sửa chỉ tiêu sau đó không đổi). 2. *Kế hoạch tháng* (hạn 05: mục tiêu team, trọng tâm, phân việc
-  từng sale, CRM hiện sẵn chỉ tiêu) và *kế hoạch tuần* (thứ Hai) → BGĐ / quản lý duyệt. 3. *Chấm to-do team trong 48 giờ* (⚙ `auto_hours`
+  từng sale, CRM hiện sẵn chỉ tiêu) và *kế hoạch tuần* (thứ Hai) → BGĐ duyệt. 3. *Chấm to-do team trong 48 giờ* (⚙ `auto_hours`
   của KPI chấm điểm; việc đã báo của thành viên, tính từ lần báo / sửa cuối tới lần chấm đầu `todo_checks.first_reviewed_at` — chấm lại
   không thành trễ; mỗi ngày lễ / ngày trưởng nhóm nghỉ trong khoảng đó cộng thêm một ngày) → tự chấm, chốt vào `tdl_auto` khi ngày đó xong
   (hết hạn chấm và sale hết sửa báo cáo — đổi team sau đó không đổi kết quả); *xem báo cáo ngày* (doanh số ngày làm việc trước so
@@ -300,7 +300,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   KPI sale khoá trưởng nhóm sau ngày đó, đặt tới hết ngày `lead_day` vẫn kịp); việc có hạn trước
   ngày bắt đầu tính (`todo_lead_cfg.from`, mặc định 28/12/2026; trưởng nhóm mới lên giữa tháng có ngày riêng `todo_lead_cfg.lead_from`,
   đặt ở ⚙ Danh sách việc) không tính. Mẫu đã nộp (`tdl_forms`, giữ giờ nộp đầu) chưa ai duyệt sau 48 giờ
-  kể từ hạn (hoặc lúc nộp nếu trễ): đúng hạn = ĐẠT, trễ = CHƯA ĐẠT. BGĐ / quản lý (`todo.full`) chấm đè mọi việc (`tdl_grades`, CHƯA ĐẠT phải
+  kể từ hạn (hoặc lúc nộp nếu trễ): đúng hạn = ĐẠT, trễ = CHƯA ĐẠT. Chỉ BGĐ (vai trò `bgd`) + quản trị (`todo_lead.grader`) duyệt / chấm đè mọi việc và sửa ⚙ Danh sách việc; quản lý khác (`todo.full`, vd kế toán) chỉ xem mọi trưởng nhóm. BGĐ chấm đè (`tdl_grades`, CHƯA ĐẠT phải
   ghi lý do, trưởng nhóm nhận thông báo; việc còn hạn chưa làm thì chưa chấm được — chấm sớm sẽ khoá mẫu), không tự chấm mình. % tháng = ĐẠT ÷ (ĐẠT + CHƯA ĐẠT); lúc chốt KPI tháng việc đang chờ tính luôn
   (danh sách kiểm tra chốt có dòng "To-do leader chờ duyệt"). Danh sách việc (đổi tên, yêu cầu, hạn, bật / tắt, thêm việc riêng một ô Nội dung)
   ở meta `todo_lead_cfg`. Vòng nền `push.start` mỗi 5 phút: `todo_lead.settle` chốt kết quả tự chấm vừa hết hạn (không đợi có người mở trang).

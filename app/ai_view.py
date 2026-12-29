@@ -480,7 +480,7 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   trừ ngày lễ và ngày trưởng nhóm nghỉ (Bảng công); hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong kỳ (hết kỳ thì về ngày làm
   việc trước đó; hạn đặt chỉ tiêu về ngày làm việc trước ngày 05 vì sau ngày 05 trưởng nhóm không đặt được nữa). 1. Thiết lập mục tiêu: mọi sale trong
   team (không gồm trưởng nhóm) có chỉ tiêu tháng ở KPI sale trước hết ngày 05 → CRM tự chấm, chốt kết quả lúc hết hạn. 2. Lên kế hoạch: kế hoạch
-  tháng (mục tiêu team, trọng tâm, phân việc từng sale; hạn ngày 05) và kế hoạch tuần (thứ Hai) → BGĐ / quản lý duyệt. 3. Bám sát & điều chỉnh:
+  tháng (mục tiêu team, trọng tâm, phân việc từng sale; hạn ngày 05) và kế hoạch tuần (thứ Hai) → BGĐ duyệt (kế toán / quản lý chỉ xem). 3. Bám sát & điều chỉnh:
   mỗi ngày to-do sale của team đã báo được chấm trong 48 giờ (tính lần chấm đầu; ngày lễ / ngày trưởng nhóm nghỉ cộng thêm; tự chấm, ngày đã xong
   thì giữ nguyên kết quả) và bấm "Đã xem" báo cáo ngày của team ngay trong ngày (tự chấm); thứ Sáu
   check-in tuần (CRM điền sẵn doanh số tuần so chỉ tiêu, % to-do ĐẠT, % trả lời Zalo đúng hạn; trưởng nhóm ghi nhận xét + điều chỉnh) → BGĐ duyệt.
@@ -488,7 +488,7 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Học → tự chấm. Mẫu đã nộp mà quá 48 giờ (tính từ hạn hoặc lúc nộp nếu nộp trễ) chưa ai duyệt: đúng hạn = ĐẠT, trễ = CHƯA ĐẠT; BGĐ chấm đè được
   mọi việc (việc còn hạn chưa làm thì chưa chấm), CHƯA ĐẠT phải ghi lý do. % To-do leader tháng = ĐẠT ÷ (ĐẠT + CHƯA ĐẠT). Từ KPI tháng 01/2027 ba phần to-do của trưởng nhóm sale trong
   KPI chấm điểm = % này (12/2026: to-do trưởng nhóm tự ĐẠT, không chấm). Nhắc bằng chuông + thông báo đẩy (không Zalo): ngày 03 – 05 chỉ tiêu và
-  kế hoạch tháng, thứ Hai kế hoạch tuần, thứ Sáu check-in, 3 ngày cuối tháng bài học. Trưởng nhóm mới lên giữa tháng: BGĐ / quản lý đặt ngày bắt đầu tính riêng ở ⚙ Danh sách việc.
+  kế hoạch tháng, thứ Hai kế hoạch tuần, thứ Sáu check-in, 3 ngày cuối tháng bài học. Trưởng nhóm mới lên giữa tháng: BGĐ đặt ngày bắt đầu tính riêng ở ⚙ Danh sách việc.
 - Giao việc & KPI: việc nội bộ các phòng (mới giao → đang làm → chờ duyệt → đã duyệt; cần sửa, tạm dừng, dừng). KPI năng suất theo giờ: giờ khoán
   8h thứ 2–6, 4h thứ 7; hệ số hạn đúng hạn 1, trễ ≤ 1 ngày 0,8, trễ hơn 0,6; mỗi lần phải sửa trừ 10%; quản lý được cộng 20% giờ việc đã giao
   (mỗi phòng chỉnh được). KPI chỉ tiêu theo tuần: tuần thứ 2–thứ 7, tuần vắt tháng thuộc tháng chứa thứ 5; % hoàn thành tối đa 130%;

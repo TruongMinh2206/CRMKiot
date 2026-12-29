@@ -541,3 +541,33 @@ def test_su_kien_tuc_thi_khong_toi_sale_va_truong_nhom_khac(client, clock):
     got = {u: [e for e in login(client, u).get(f"/api/live/poll?since={seq[u]}").json()["events"] if e["area"] == "todolead"]
            for u in seq}
     assert got["sale.a"] == [] and any("Không xem báo cáo" in (e["text"] or "") for e in got["lead.1"])
+
+
+def test_chi_bgd_duyet_ke_toan_chi_xem(client, clock):
+    """Người dùng chốt 29/12: "CRM tự chấm + BGĐ duyệt" — kế toán (quyền manage) xem mọi trưởng nhóm nhưng không duyệt / không sửa ⚙."""
+    _seed()
+    clock.set(datetime(2027, 1, 4, 8, 0))
+    c = login(client, "lead.1")
+    assert c.post("/api/todolead/form", json={"item": "plan_week", "period": "2027-01-04", "submit": True,
+                                              "data": {"focus": "Đẩy hàng mới", "tasks": "A: 20 khách cũ"}}).json()["status"] == "sent"
+    add_user("kt.1", role="accountant", dept="KT", display_name="Kế Toán Một")
+    k = login(client, "kt.1")
+    d = k.get("/api/todolead?d=2027-01-04").json()
+    assert [x["sale"] for x in d["leaders"]] == [LEAD1, LEAD2] and d["me"]["all"] and not d["me"]["grader"]
+    assert k.get(f"/api/todolead/report?leader={LEAD2}").status_code == 200
+    f = k.get(f"/api/todolead/form?leader={LEAD1}&item=plan_week&period=2027-01-04").json()
+    assert not f["can_grade"] and f["data"]["focus"] == "Đẩy hàng mới"
+    body = {"leader": LEAD1, "item": "plan_week", "period": "2027-01-04", "status": "pass"}
+    r = k.post("/api/todolead/grade", json=body)
+    assert r.status_code == 403 and "BGĐ" in r.json()["detail"]
+    assert k.get("/api/todolead/items").status_code == 403
+    assert k.post("/api/todolead/items", json={"items": []}).status_code == 403
+    g = login(client, "bgd.1")
+    d = g.get("/api/todolead?d=2027-01-04").json()
+    assert d["me"]["grader"] and d["me"]["all"]
+    assert g.get(f"/api/todolead/form?leader={LEAD1}&item=plan_week&period=2027-01-04").json()["can_grade"]
+    assert g.post("/api/todolead/grade", json=body).status_code == 200
+    assert g.get("/api/todolead/items").status_code == 200
+    a = login(client, "admin", "admin-test")
+    assert a.get("/api/todolead?d=2027-01-04").json()["me"]["grader"]
+    assert "me.all&&L.length>1" in SRC and "<h3>BGĐ duyệt</h3>" in SRC   # chip trưởng nhóm / báo cáo cho người xem; ô duyệt chỉ BGĐ

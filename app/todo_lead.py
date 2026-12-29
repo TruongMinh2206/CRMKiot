@@ -3,7 +3,7 @@
 1. Thiết lập mục tiêu — tháng, hạn ngày lead_day (mặc định 05, ⚙ KPI tổng hợp): mọi sale trong team (không gồm trưởng nhóm, trưởng nhóm khác,
    sale không chấm KPI) đã có chỉ tiêu tháng ở KPI sale (kpi_targets, đặt trước hạn) → CRM tự chấm. Kết quả chốt lúc hết hạn (bảng tdl_auto):
    kế toán sửa chỉ tiêu sau đó không làm đổi kết quả.
-2. Lên kế hoạch — kế hoạch tháng (hạn ngày 05: mục tiêu team, trọng tâm, phân việc từng sale) và kế hoạch tuần (thứ Hai) → BGĐ / quản lý duyệt.
+2. Lên kế hoạch — kế hoạch tháng (hạn ngày 05: mục tiêu team, trọng tâm, phân việc từng sale) và kế hoạch tuần (thứ Hai) → BGĐ duyệt.
 3. Bám sát & điều chỉnh — mỗi ngày làm việc: (a) to-do sale của team đã báo được chấm trong auto_hours giờ (⚙ KPI chấm điểm, mặc định 48;
    tính từ lần báo / sửa cuối như kpi_score, cộng một ngày cho mỗi ngày lễ / ngày trưởng nhóm nghỉ trong khoảng đó; theo lần chấm đầu —
    todo_checks.first_reviewed_at — nên chấm lại / sửa kết quả sau đó không thành trễ) → tự chấm, chốt vào tdl_auto khi ngày đó xong (hết hạn
@@ -18,13 +18,14 @@ off_days). Việc hằng ngày không tính ngày nghỉ; hạn tuần / tháng 
 ngày làm việc gần nhất trước đó (review hạn thứ Bảy, nghỉ thứ Bảy → thứ Sáu; nghỉ cả kỳ thì không tính). Riêng đặt chỉ tiêu: hạn là ngày làm
 việc gần nhất tới ngày lead_day (không lùi sang sau — sau ngày đó KPI sale khoá trưởng nhóm), đặt tới hết ngày lead_day vẫn tính kịp.
 Trạng thái: na (không tính) | todo (còn hạn) | wait (đã nộp chờ duyệt / tự chấm còn chờ) | pass | fail.
-BGĐ / quản lý chấm đè được mọi việc (cả việc tự chấm; việc còn hạn chưa làm thì chưa chấm — chấm sớm sẽ khoá mẫu), CHƯA ĐẠT phải
+BGĐ chấm đè được mọi việc (cả việc tự chấm; việc còn hạn chưa làm thì chưa chấm — chấm sớm sẽ khoá mẫu), CHƯA ĐẠT phải
 ghi lý do. Mẫu đã nộp mà chưa ai duyệt sau auto_hours giờ tính từ
 hạn (hoặc lúc nộp, nếu nộp sau hạn): nộp đúng hạn → tự ĐẠT, nộp trễ → CHƯA ĐẠT; review tuần cần 1-1 đủ thành viên hoặc có họp team.
 % To-do leader tháng = ĐẠT / (ĐẠT + CHƯA ĐẠT). KPI: từ kpi_close.LEAD_TODO_FROM (01/2027) ba phần to-do của trưởng nhóm sale trong KPI
 chấm điểm = % này (kpi_score); tháng trước đó giữ nguyên (to-do của trưởng nhóm tự ĐẠT). Danh sách việc ở meta todo_lead_cfg (quản lý sửa;
 from = ngày bắt đầu tính chung, lead_from = ngày bắt đầu tính riêng của trưởng nhóm mới lên giữa tháng — việc có hạn trước đó không tính).
-Quyền: trưởng nhóm sale xem / làm việc của mình; BGĐ / quản lý (todo.full) xem mọi trưởng nhóm và chấm (không tự chấm mình); sale không xem.
+Quyền: trưởng nhóm sale xem / làm việc của mình; quản lý (todo.full — cả kế toán) xem mọi trưởng nhóm; CHỈ BGĐ + quản trị duyệt / chấm và sửa
+danh sách việc (không tự chấm mình) — người dùng chốt 29/12 "CRM tự chấm + BGĐ duyệt", kế toán chỉ xem; sale không xem.
 Nhắc (chuông + đẩy, không gửi Zalo; bản thử không nhắc): ngày 03 – 05 đặt chỉ tiêu và kế hoạch tháng, thứ Hai kế hoạch tuần, thứ Sáu check-in,
 3 ngày cuối tháng bài học. Vòng nền (settle) chốt kết quả tự chấm vừa hết hạn mỗi 5 phút, không đợi có người mở trang.
 """
@@ -36,7 +37,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import config, db, kpi_score, todo, work
-from .main_auth import current_user
+from .main_auth import current_user, is_admin
 
 log = logging.getLogger("todo_lead")
 router = APIRouter(prefix="/api/todolead")
@@ -231,13 +232,19 @@ def _me(user):
     return me if me and user.get("role") == "lead" and me in todo.auto_sales() else None
 
 
-def grader(user):
+def viewer(user):
+    """Xem To-do leader của mọi trưởng nhóm: BGĐ, quản trị, quản lý (kế toán)."""
     return todo.full(user)
+
+
+def grader(user):
+    """Duyệt / chấm To-do leader, sửa danh sách việc: chỉ BGĐ (vai trò bgd) và quản trị — kế toán chỉ xem."""
+    return is_admin(user) or user.get("role") == "bgd"
 
 
 def _see(user):
     """Trưởng nhóm người này được xem: None = tất cả (BGĐ / quản lý), {tên} = chính mình. Sale / người khác: 403."""
-    if grader(user):
+    if viewer(user):
         return None
     me = _me(user)
     if not me:
@@ -540,7 +547,7 @@ def _form(ctx, L, it, period, due, final):
                    f"{verb.capitalize()} đúng hạn — quá {ctx.H} giờ chưa ai duyệt nên tự ĐẠT")
             out.update(status="pass" if ok else "fail", auto=True, why=head + why)
         else:
-            out.update(status="wait", why=head + f"Đã {verb} {sub[11:16]} {_dmy(sub)}{' (trễ hạn)' if late else ''} — chờ BGĐ / quản lý duyệt"
+            out.update(status="wait", why=head + f"Đã {verb} {sub[11:16]} {_dmy(sub)}{' (trễ hạn)' if late else ''} — chờ BGĐ duyệt"
                                              f" (chưa duyệt thì tự tính lúc {auto_at[11:16]} {_dmy(auto_at)})")
     elif not final and ctx.today <= due:
         out.update(status="todo", why=head + f"Hạn {WD[due.weekday()]} {_dmy(due.isoformat())}" + (" · có bản nháp" if f else ""))
@@ -647,7 +654,7 @@ def _defs(items):
 def _meta(user):
     me = _me(user)
     from . import kpi_close
-    return {"sale": me, "leader": bool(me), "grader": grader(user), "hours": kpi_score.cfg()["auto_hours"],
+    return {"sale": me, "leader": bool(me), "grader": grader(user), "all": viewer(user), "hours": kpi_score.cfg()["auto_hours"],
             "kpi_from": kpi_close.LEAD_TODO_FROM, "steps": [{"n": n, "name": x} for n, x in STEPS]}
 
 
@@ -952,7 +959,7 @@ def _period_open(it, period, today):
 @router.post("/form")
 async def form_save(request: Request, user=Depends(current_user)):
     """Trưởng nhóm lưu nháp / nộp mẫu: {item, period, data, submit}. Đã nộp thì giữ giờ nộp đầu tiên (đúng / trễ hạn tính theo lần đó);
-    BGĐ / quản lý đã chấm thì không sửa nữa."""
+    BGĐ đã chấm thì không sửa nữa."""
     L = _own(user)
     b = await request.json()
     it = _item(str(b.get("item") or ""))
@@ -966,7 +973,7 @@ async def form_save(request: Request, user=Depends(current_user)):
     if inst["status"] == "na":
         raise HTTPException(409, f"Việc này không tính ở kỳ này: {inst['why']}")
     if inst.get("graded"):
-        raise HTTPException(409, "BGĐ / quản lý đã chấm việc này — không sửa được nữa")
+        raise HTTPException(409, "BGĐ đã chấm việc này — không sửa được nữa")
     if inst.get("auto"):
         raise HTTPException(409, "Việc này đã có kết quả (quá hạn duyệt nên CRM tự tính) — không sửa được nữa")
     data = _clean(it, b.get("data"), L)
@@ -1021,7 +1028,7 @@ async def review_add(request: Request, user=Depends(current_user)):
     if inst["status"] == "na":
         raise HTTPException(409, f"Review tuần này không tính: {inst['why']}")
     if inst.get("graded"):
-        raise HTTPException(409, "BGĐ / quản lý đã chấm review tuần này — không thêm được nữa")
+        raise HTTPException(409, "BGĐ đã chấm review tuần này — không thêm được nữa")
     if inst.get("auto"):
         raise HTTPException(409, "Review tuần này đã có kết quả (quá hạn duyệt nên CRM tự tính) — không thêm được nữa")
     with db.cursor() as con:
@@ -1039,7 +1046,7 @@ async def review_del(request: Request, user=Depends(current_user)):
     if not r or r["leader"] != L["sale"]:
         raise HTTPException(404, "Không thấy buổi review")
     if db.one("SELECT 1 x FROM tdl_grades WHERE leader=? AND item='review' AND period=?", (L["sale"], r["week"])):
-        raise HTTPException(409, "BGĐ / quản lý đã chấm review tuần này — không xoá được")
+        raise HTTPException(409, "BGĐ đã chấm review tuần này — không xoá được")
     if _one(L, _item("review"), r["week"])[1].get("auto"):
         raise HTTPException(409, "Review tuần này đã có kết quả — không xoá được")
     with db.cursor() as con:
@@ -1067,10 +1074,10 @@ async def confirm(request: Request, user=Depends(current_user)):
 
 @router.post("/grade")
 async def grade(request: Request, user=Depends(current_user)):
-    """BGĐ / quản lý chấm một việc của trưởng nhóm: {leader, item, period, status: pass | fail | '' (bỏ chấm, về kết quả CRM), note}.
+    """BGĐ chấm một việc của trưởng nhóm: {leader, item, period, status: pass | fail | '' (bỏ chấm, về kết quả CRM), note}.
     CHƯA ĐẠT phải ghi lý do. Không tự chấm mình. Trưởng nhóm nhận thông báo."""
     if not grader(user):
-        raise HTTPException(403, "Chỉ BGĐ / quản lý chấm To-do leader")
+        raise HTTPException(403, "Chỉ BGĐ duyệt To-do leader (kế toán / quản lý chỉ xem)")
     b = await request.json()
     L = _leader(str(b.get("leader") or ""), None)
     if _me(user) == L["sale"]:
@@ -1109,7 +1116,7 @@ async def grade(request: Request, user=Depends(current_user)):
 def items_get(user=Depends(current_user)):
     """Danh sách việc đầy đủ (cả việc đang tắt) để quản lý sửa ở ⚙."""
     if not grader(user):
-        raise HTTPException(403, "Chỉ quản lý / BGĐ sửa danh sách việc của To-do leader")
+        raise HTTPException(403, "Chỉ BGĐ sửa danh sách việc của To-do leader")
     c = cfg()
     return {"items": _defs(c["items"]), "from": c["from"],
             "leaders": [{"sale": x["sale"], "team": x["team"], "from": c["lead_from"].get(x["sale"], "")} for x in leaders()]}
@@ -1120,7 +1127,7 @@ async def items_save(request: Request, user=Depends(current_user)):
     """Quản lý / BGĐ sửa danh sách việc: {items: [{k, name, req, on, due, step, freq}], from: ngày bắt đầu tính,
     lead_from: {trưởng nhóm: ngày bắt đầu tính riêng | ''} (trưởng nhóm mới lên giữa tháng)}."""
     if not grader(user):
-        raise HTTPException(403, "Chỉ quản lý / BGĐ sửa danh sách việc của To-do leader")
+        raise HTTPException(403, "Chỉ BGĐ sửa danh sách việc của To-do leader")
     b = await request.json()
     base = {d["k"]: d for d in DEFAULT_ITEMS}
     out, n = [], 0
