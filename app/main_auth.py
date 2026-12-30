@@ -23,6 +23,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "work_assign": "Giao việc nội bộ cho người khác (trong phòng mình; có quyền xem việc mọi người thì giao cho mọi phòng)",
          "work_manage": "Quản lý giao việc: xem việc, duyệt việc, việc định kỳ và KPI của cả phòng mình",
          "kpi_all": "Xem KPI mọi phòng ban: KPI năng suất, KPI chỉ tiêu, tổng quan công việc toàn công ty (chỉ xem, không duyệt / sửa việc phòng khác)",
+         "kpi_goal_all": "Đặt chỉ tiêu KPI mọi phòng ban: xem tab KPI chỉ tiêu và thêm / sửa / xoá / chép chỉ tiêu của mọi phòng (không duyệt việc, không điền kết quả tuần thay, không khoá tháng)",
          "cashbook_all": "Xem sổ quỹ đầy đủ mọi phiếu thu / chi (không tích: người quản lý dữ liệu chỉ thấy phiếu của khách)",
          "wf_manage": "Quản lý quy trình: xem mọi phiếu, chuyển / giao hộ, sửa các bước, lấy đơn KiotViet",
          "rq_manage": "Quản lý đề xuất: xem mọi đề xuất, rút lại hộ, cài nhóm đề xuất (ô nhập, người duyệt)",
@@ -333,6 +334,16 @@ def seed_roles():
                 if "kpi_all" not in cur:
                     con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps(cur + ["kpi_all"]),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('kpi_all_v1','1')")
+        # Một lần (29/12/2026): Trưởng phòng HCNS đặt chỉ tiêu KPI cho mọi phòng ban ở tab KPI chỉ tiêu (thêm / sửa / xoá / chép chỉ tiêu,
+        # KPI trưởng phòng) — không điền kết quả tuần thay, không ghi lỗi trừ điểm, không khoá / mở tháng (vẫn theo work._mgr_of).
+        # Đặt sau work_roles_v1 (tạo nhóm hcns_lead). Quản trị bỏ quyền ở Phân quyền thì không tự thêm lại (dấu kpi_goal_all_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='kpi_goal_all_v1'").fetchone():
+            r = con.execute("SELECT perms FROM roles WHERE code='hcns_lead'").fetchone()
+            if r:
+                cur = json.loads(r["perms"] or "[]")
+                if "kpi_goal_all" not in cur:
+                    con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps(cur + ["kpi_goal_all"]),))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('kpi_goal_all_v1','1')")
 
 
 def roles_list():

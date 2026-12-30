@@ -44,11 +44,41 @@ def weeks_of(ym):
 
 
 def _dept(user, dept, kpi=False):
-    """Phòng được xem; kpi=True (KPI chỉ tiêu, nhật ký, điểm danh đăng bài): người có quyền xem KPI mọi phòng cũng xem được (chỉ xem)."""
+    """Phòng được xem; kpi=True (KPI chỉ tiêu, nhật ký, điểm danh đăng bài): người có quyền xem KPI mọi phòng hoặc đặt chỉ tiêu KPI
+    mọi phòng cũng xem được (sửa kết quả / nhật ký / khoá tháng vẫn theo work._mgr_of, đặt chỉ tiêu theo _goal_editor)."""
     dept = dept or user.get("dept") or ""
-    if not ((work.kpi_all(user) if kpi else work._see_all(user)) or user.get("dept") == dept):
+    if not (((work.kpi_all(user) or work.kpi_goal_all(user)) if kpi else work._see_all(user)) or user.get("dept") == dept):
         raise HTTPException(403, "Bạn chỉ xem được phòng của mình")
     return dept
+
+
+def _goal_editor(user, dept):
+    """Ai đặt được chỉ tiêu của phòng (định nghĩa chỉ tiêu: thêm / sửa / xoá / chép, KPI trưởng phòng — không phải kết quả):
+    "mgr" = quản lý phòng (work._mgr_of, gồm cả BGĐ / quản trị); "all" = người có quyền đặt chỉ tiêu KPI mọi phòng ban (kpi_goal_all,
+    mặc định Trưởng phòng HCNS) với phòng đang bật Giao việc; None = không được. Kết quả tuần, ghi chú, minh chứng / lỗi trừ điểm,
+    khoá tháng, nạp cả tháng (/import) vẫn chỉ quản lý phòng."""
+    if work._mgr_of(user, dept):
+        return "mgr"
+    if dept and work.kpi_goal_all(user) and any(d["code"] == dept for d in work.depts()):
+        return "all"
+    return None
+
+
+def _need_goal(user, dept, ym):
+    """Kiểm quyền đặt chỉ tiêu của phòng trong tháng ym (trả "mgr" / "all"). Tháng đã khoá: chỉ quản lý phòng sửa được —
+    người đặt chỉ tiêu mọi phòng nhờ trưởng phòng mở khoá."""
+    who = _goal_editor(user, dept)
+    if not who:
+        raise HTTPException(403, "Chỉ quản lý phòng mới sửa được phần này")
+    _ym(ym)
+    if who == "all" and (_doc(dept, "kpi:" + ym, {}) or {}).get("locked"):
+        raise HTTPException(409, f"Tháng {ym[5:7]}/{ym[:4]} của phòng này đã khoá — nhờ trưởng phòng mở khoá rồi mới sửa chỉ tiêu")
+    return who
+
+
+def _in_dept(username, dept):
+    """Tài khoản đang mở thuộc phòng này (người đặt chỉ tiêu mọi phòng chỉ đặt cho nhân sự của chính phòng đó)."""
+    return any(p["username"] == username and p["dept"] == dept for p in work.people())
 
 
 def _doc(dept, key, default=None):
@@ -121,6 +151,8 @@ def month(dept: str = None, ym: str = None, user=Depends(current_user)):
         g["vals"] = vals.get(g["id"], {})
         _auto(g, weeks, logs.get(g["id"], []), today)
     cfg = _doc(dept, "kpi:" + ym, {}) or {}
+    ged = _goal_editor(user, dept)
+    goal_ok = ged == "mgr" or (ged == "all" and not cfg.get("locked"))      # được đặt chỉ tiêu tháng này (tháng đã khoá: chỉ quản lý phòng)
     # KPI năng suất (giờ đã duyệt / giờ khoán) của cùng tháng, lấy từ Giao việc
     prod = {}
     try:
@@ -167,8 +199,11 @@ def month(dept: str = None, ym: str = None, user=Depends(current_user)):
     months = [r["ym"] for r in db.rows("SELECT DISTINCT ym FROM kpi_goals WHERE dept=? ORDER BY ym DESC", (dept,))]
     return {"dept": dept, "ym": ym, "weeks": weeks, "bonus": BONUS, "today": today, "people": people, "locked": bool(cfg.get("locked")), "months": months,
             "mgr": {"items": items, "total": round(tot, 1) if ok and items else None, "rank": rank_of(tot) if ok and items else None,
-                    "avg_users": avg_users, "show": bool(cfg.get("mgr")) or mgr},
-            "can": {"manage": mgr}, "me": me, "cap": int(CAP * 100), "ranks": RANKS,
+                    "avg_users": avg_users, "show": bool(cfg.get("mgr")) or mgr or goal_ok},
+            # manage: quản lý phòng (điền kết quả, nhật ký, khoá tháng); goal: thêm / sửa / xoá / chép chỉ tiêu, sửa KPI trưởng phòng;
+            # goal_locked: người đặt chỉ tiêu mọi phòng gặp tháng đã khoá (nhờ trưởng phòng mở khoá)
+            "can": {"manage": mgr, "goal": goal_ok, "goal_locked": ged == "all" and bool(cfg.get("locked"))},
+            "me": me, "cap": int(CAP * 100), "ranks": RANKS,
             "staff": [{"username": p["username"], "name": p["name"], "manager": p["manager"]} for p in P.values() if p["dept"] == dept]}
 
 
@@ -263,23 +298,28 @@ def _need_mgr(user, dept):
 
 @router.post("/goal")
 async def goal(request: Request, user=Depends(current_user)):
-    """Thêm / sửa / xoá một chỉ tiêu (quản lý phòng)."""
+    """Thêm / sửa / xoá một chỉ tiêu: quản lý phòng, hoặc người đặt chỉ tiêu KPI mọi phòng ban (tháng chưa khoá, chỉ cho nhân sự
+    đang ở phòng đó)."""
     b = await request.json()
     with db.cursor() as con:
         if b.get("id"):
             g = _goal(con, b["id"])
-            _need_mgr(user, g["dept"])
+            who = _need_goal(user, g["dept"], g["ym"])
             if b.get("delete"):
                 con.execute("DELETE FROM kpi_vals WHERE goal_id=?", (g["id"],))
                 con.execute("DELETE FROM kpi_logs WHERE goal_id=?", (g["id"],))
                 con.execute("DELETE FROM kpi_goals WHERE id=?", (g["id"],))
                 return {"ok": True}
+            nu = b.get("username")
+            if who == "all" and nu and nu != g["username"] and not _in_dept(nu, g["dept"]):
+                raise HTTPException(400, "Chọn nhân sự đang ở phòng này")
         else:
             g = {"dept": b.get("dept"), "ym": str(b.get("ym") or "")[:7], "username": b.get("username")}
-            _need_mgr(user, g["dept"])
-            _ym(g["ym"])
+            who = _need_goal(user, g["dept"], g["ym"])
             if not g["username"]:
                 raise HTTPException(400, "Chọn nhân sự")
+            if who == "all" and not _in_dept(g["username"], g["dept"]):
+                raise HTTPException(400, "Chọn nhân sự đang ở phòng này")
         name = (b.get("name") or "").strip()
         if not name:
             raise HTTPException(400, "Nhập tên chỉ tiêu")
@@ -313,11 +353,12 @@ async def goal(request: Request, user=Depends(current_user)):
 
 @router.post("/copy")
 async def copy(request: Request, user=Depends(current_user)):
-    """Chép bộ chỉ tiêu (không chép kết quả) từ một tháng sang tháng khác đang trống."""
+    """Chép bộ chỉ tiêu (không chép kết quả) từ một tháng sang tháng khác đang trống: quản lý phòng, hoặc người đặt chỉ tiêu KPI
+    mọi phòng ban (tháng đích chưa khoá)."""
     b = await request.json()
     dept, src, dst = b.get("dept"), str(b.get("from_ym") or "")[:7], str(b.get("to_ym") or "")[:7]
-    _need_mgr(user, dept)
-    _ym(src), _ym(dst)
+    who = _need_goal(user, dept, dst)
+    _ym(src)
     with db.cursor() as con:
         if con.execute("SELECT 1 FROM kpi_goals WHERE dept=? AND ym=? LIMIT 1", (dept, dst)).fetchone():
             raise HTTPException(400, "Tháng này đã có chỉ tiêu — sửa trực tiếp hoặc xoá hết rồi mới chép")
@@ -330,29 +371,47 @@ async def copy(request: Request, user=Depends(current_user)):
                          g["mode"] or "manual", g["step"] or 0))
         old = _doc(dept, "kpi:" + src, {}) or {}
         if old.get("mgr") or old.get("avg_users"):
-            _put_doc(con, dept, "kpi:" + dst, {"mgr": [dict(x, result=None) if not x.get("auto") else x for x in old.get("mgr") or []],
-                                               "avg_users": old.get("avg_users")}, user["username"])
+            new = {"mgr": [dict(x, result=None) if not x.get("auto") else x for x in old.get("mgr") or []], "avg_users": old.get("avg_users")}
+            if who == "all":            # người đặt chỉ tiêu mọi phòng: không đè KPI trưởng phòng (kết quả đã điền) tháng đích đang có
+                new.update(_doc(dept, "kpi:" + dst, {}) or {})
+            _put_doc(con, dept, "kpi:" + dst, new, user["username"])
     return {"ok": True, "copied": len(rows)}
+
+
+def _old_result(items, i):
+    """Kết quả đã lưu của tiêu chí KPI trưởng phòng ở dòng thứ i (None: dòng mới, tiêu chí tự tính hoặc chưa điền)."""
+    try:
+        i = int(i)
+    except (TypeError, ValueError):
+        return None
+    x = items[i] if 0 <= i < len(items) and isinstance(items[i], dict) else {}
+    return None if x.get("auto") else x.get("result")
 
 
 @router.post("/month")
 async def month_save(request: Request, user=Depends(current_user)):
-    """Khoá / mở tháng, KPI trưởng phòng, danh sách người tính vào bình quân."""
+    """Khoá / mở tháng: chỉ quản lý phòng. KPI trưởng phòng (tiêu chí, trọng số) và danh sách người tính vào bình quân: quản lý phòng,
+    hoặc người đặt chỉ tiêu KPI mọi phòng ban khi tháng chưa khoá — người này không sửa kết quả tiêu chí trưởng phòng đã điền
+    (giữ số của đúng dòng cũ theo vị trí i giao diện gửi kèm; dòng mới để trống)."""
     b = await request.json()
     dept, ym = b.get("dept"), str(b.get("ym") or "")[:7]
-    _need_mgr(user, dept)
-    _ym(ym)
+    if "locked" in b:
+        _need_mgr(user, dept)
+    who = _need_goal(user, dept, ym)
     cfg = _doc(dept, "kpi:" + ym, {}) or {}
     if "locked" in b:
         cfg["locked"] = bool(b["locked"])
     if "avg_users" in b:
         cfg["avg_users"] = [str(u) for u in (b["avg_users"] or [])]
     if "mgr" in b:
+        old = cfg.get("mgr") or MGR_DEFAULT
         items = []
         for x in (b["mgr"] or [])[:12]:
             nm = (x.get("name") or "").strip()
             if nm:
-                items.append({"name": nm, "weight": _num(x.get("weight")) or 0, **({"auto": "avg"} if x.get("auto") == "avg" else {"result": _num(x.get("result"))})})
+                res = ({"auto": "avg"} if x.get("auto") == "avg" else {"result": _num(x.get("result"))} if who == "mgr"
+                       else {"result": _old_result(old, x.get("i"))})
+                items.append({"name": nm, "weight": _num(x.get("weight")) or 0, **res})
         cfg["mgr"] = items
     with db.cursor() as con:
         _put_doc(con, dept, "kpi:" + ym, cfg, user["username"])
@@ -361,7 +420,8 @@ async def month_save(request: Request, user=Depends(current_user)):
 
 @router.post("/import")
 async def import_month(request: Request, user=Depends(current_user)):
-    """Nạp cả tháng từ bảng tính cũ: thay toàn bộ chỉ tiêu + kết quả của tháng đó. Chỉ quản lý phòng."""
+    """Nạp cả tháng từ bảng tính cũ: thay toàn bộ chỉ tiêu + kết quả của tháng đó. Chỉ quản lý phòng — không mở cho người đặt chỉ tiêu
+    mọi phòng (kpi_goal_all) vì thay cả kết quả tuần, nhật ký minh chứng / lỗi, ghi chú và cấu hình tháng (kể cả khoá)."""
     b = await request.json()
     dept, ym = b.get("dept"), str(b.get("ym") or "")[:7]
     _need_mgr(user, dept)

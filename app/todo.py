@@ -128,6 +128,7 @@ def day_view(d: str = None, user=Depends(current_user)):
     from . import zalo
     return {"d": day.isoformat(), "items": items(), "sales": sales, "checks": checks, "auto": sorted(auto),
             "zalo": zalo.todo_info(day.isoformat(), [s["sale"] for s in sales]), "zdefs": zalo.defs(), "zmeta": zalo.ZMETA,
+            "ztodo": zalo.todo_ctx(),
             "lead_from": _lead_from(),
             "me": {"sale": me, "full": full(user), "review": None if rv is None else sorted(rv),
                    "edit_day": can_edit_day, "edit_days": EDIT_DAYS}}

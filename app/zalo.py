@@ -123,7 +123,8 @@ ZSRC = {"greet": "Số khách khác nhau sale tự nhắn trong ngày (chat 1-1 
         "group": "Số nhóm cộng đồng Zalo khác nhau sale nhắn / đăng ít nhất 1 tin trong ngày (nick công ty; tính đủ, không phụ thuộc nhóm của "
                  "ai). Nhóm cộng đồng = nhóm gắn {comm}; nick chưa có thẻ đó thì tính mọi nhóm, trừ nhóm khách ({cust} hoặc tên nhóm "
                  "«… – tên LyByn»), nhóm tư liệu{internal_g}",
-        "friend": "Số người mới thành bạn Zalo của nick trong ngày (đã chấp nhận kết bạn)",
+        "friend": "Số người đã đồng ý kết bạn Zalo với nick công ty trong ngày — là số tối thiểu: sale gửi lời mời nhiều hơn (người chưa "
+                  "đồng ý) thì ghi số lời mời đã gửi, lớn hơn",
         "call": "Số khách khác nhau sale gọi qua Zalo trong ngày (cuộc gọi đi từ nick công ty, kể cả khách không nghe máy) — là số tối "
                 "thiểu: gọi thêm bằng điện thoại thì sale ghi số lớn hơn",
         "fanpage": "Số bài fanpage đã đăng qua trang Đăng bài trong ngày do chính sale tạo — là số tối thiểu: đăng thêm ngoài CRM thì sale "
@@ -131,7 +132,9 @@ ZSRC = {"greet": "Số khách khác nhau sale tự nhắn trong ngày (chat 1-1 
         "photo": "Số bài sale đăng trong ngày vào nhóm Zalo có chữ «TƯ LIỆU» trong tên nhóm (nick công ty; các tin gửi cách nhau không quá "
                  "{photo_gap} phút là một bài) — là số tối thiểu: đăng thêm bằng Zalo khác thì sale ghi số lớn hơn. Nick không ở trong nhóm tư "
                  "liệu nào thì sale báo tay"}
-ZMODE = {"call": "min", "fanpage": "min", "photo": "min"}   # "min": số tự đếm là tối thiểu, sale ghi số lớn hơn được; còn lại: không sửa số
+# "min": số tự đếm là tối thiểu, sale ghi số lớn hơn được (ô thành báo tay, trưởng nhóm chấm); còn lại: không sửa số. Kết bạn Zalo: CRM chỉ
+# thấy người đã đồng ý, sale ghi số lời mời đã gửi được (người dùng chốt 29/12/2026)
+ZMODE = {"call": "min", "fanpage": "min", "photo": "min", "friend": "min"}
 ZMETA = {k: {"mode": ZMODE.get(k, "lock"), "from": "Đăng bài" if k == "fanpage" else "Zalo"} for k in ZSRC}
 NODATA_FREE = ("fanpage",)                       # số không phụ thuộc nick đang kết nối (bài fanpage): nick mất kết nối vẫn tự điền
 AUTO_TAGS = ("zalo", "dangbai")                  # todo_checks.auto_src: số do CRM tự điền
@@ -1960,6 +1963,15 @@ def todo_info(d, sales):
     return {s: x for (s, _), x in auto_vals(d, d, list(sales)).items()}
 
 
+def todo_ctx():
+    """Cho câu giải thích ⚡ ở To-do list: ngày bắt đầu tự đếm (trước ngày đó sale báo tay như cũ) và các sale đang có nick Zalo công ty
+    ghép trong CRM (chưa có số tự đếm thì nói đúng lý do: trước ngày bắt đầu / chưa ghép nick / chưa có số)."""
+    from . import reports
+    mg = reports.merged_sales()
+    nicks = {x["sale"] for x in _accounts().values() if x["sale"] and x["active"] and not x["gone"]}
+    return {"from": cfg()["todo_from"], "nicks": sorted(nicks | {mg.get(s, s) for s in nicks})}
+
+
 def _num(v):
     try:
         return None if v in (None, "") else float(str(v).replace(",", "."))
@@ -1983,7 +1995,8 @@ def todo_locked(d, sale, item_key, value=None):
         x = _num(value)
         if v > 0 and (x is None or x < v):
             return (f"Số đã làm không nhỏ hơn {v:g} – số CRM tự đếm từ {frm}"
-                    + (" (gọi thêm bằng điện thoại thì ghi tổng số, lớn hơn)" if src == "call" else " (đăng thêm ngoài CRM thì ghi tổng số, lớn hơn)"))
+                    + {"call": " (gọi thêm bằng điện thoại thì ghi tổng số, lớn hơn)",
+                       "friend": " (số người đã đồng ý kết bạn; ghi số lời mời đã gửi nếu lớn hơn)"}.get(src, " (đăng thêm ngoài CRM thì ghi tổng số, lớn hơn)"))
         return None
     if info["nodata"] and src not in NODATA_FREE:
         return None

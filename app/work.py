@@ -131,6 +131,12 @@ def kpi_all(user):
     return _see_all(user) or can(user, "kpi_all")
 
 
+def kpi_goal_all(user):
+    """Đặt chỉ tiêu KPI mọi phòng (tab KPI chỉ tiêu: xem + thêm / sửa / xoá / chép chỉ tiêu, KPI trưởng phòng) — kiểm từng phòng ở
+    wkgoal._goal_editor. Không điền kết quả tuần thay, không ghi lỗi trừ điểm, không khoá tháng: những việc đó vẫn theo _mgr_of."""
+    return _see_all(user) or can(user, "kpi_goal_all")
+
+
 def _managers(dept, exclude=None):
     """Tài khoản quản lý giao việc của phòng (nhận thông báo khi nhân viên cập nhật việc)."""
     return [p["username"] for p in people() if p["manager"] and p["dept"] == dept and p["username"] != exclude]
@@ -376,7 +382,7 @@ def meta(user=Depends(current_user)):
     P = people()
     return {"me": {"username": user["username"], "name": user["display_name"], "dept": user.get("dept") or "",
                    "assign": can(user, "work_assign"), "manage": can(user, "work_manage"), "all": _see_all(user),
-                   "kpi_all": kpi_all(user), "admin": user.get("role") == "admin"},
+                   "kpi_all": kpi_all(user), "kpi_goal_all": kpi_goal_all(user), "admin": user.get("role") == "admin"},
             "depts": [dict(d, sync=last_sync(d["code"]), recur_from=recur_from(d["code"])) for d in depts(False)], "people": P, "status": STATUS, "cycles": CYCLES,
             "sa_email": _sa_email()}
 

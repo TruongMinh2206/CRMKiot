@@ -117,7 +117,13 @@ suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manua
   `task_all` (xem việc mọi người — BGĐ), `work_assign`, `work_manage` (quản lý giao việc của phòng), `kpi_all` (xem KPI mọi phòng
   ở Giao việc & KPI — tab Toàn công ty, KPI năng suất kèm chi tiết / Excel, KPI chỉ tiêu kèm nhật ký / điểm danh đăng bài; chỉ xem, duyệt / sửa
   vẫn theo `work._mgr_of`; Phân công, việc của phòng khác không mở; trợ lý đọc `work_kpi` mọi phòng. Kiểm ở `work.kpi_all`, `wkgoal._dept(kpi=True)`.
-  Bước nâng cấp một lần `kpi_all_v1` (dấu có trong `backup.SETTING_KEYS`) cấp cho nhóm Trưởng phòng HCNS `hcns_lead`), `cashbook_all`,
+  Bước nâng cấp một lần `kpi_all_v1` (dấu có trong `backup.SETTING_KEYS`) cấp cho nhóm Trưởng phòng HCNS `hcns_lead`), `kpi_goal_all`
+  (đặt chỉ tiêu KPI mọi phòng ở tab KPI chỉ tiêu, kèm xem tab đó của mọi phòng: thêm / sửa / xoá chỉ tiêu — chỉ cho nhân sự đang ở phòng
+  đó, phòng đang bật Giao việc —, chép chỉ tiêu từ tháng khác sang tháng trống, KPI trưởng phòng: tên / trọng số / thêm bớt tiêu chí, người tính
+  bình quân, kết quả tiêu chí điền tay giữ số trưởng phòng đã điền theo vị trí dòng `i`. Không điền kết quả tuần, ghi chú, minh chứng / lỗi trừ
+  điểm thay, không khoá / mở tháng, không nạp cả tháng `/import` (thay cả kết quả), điểm danh đăng bài, Phân công; tháng đã khoá trả 409 — nhờ
+  trưởng phòng mở khoá. Kiểm ở `work.kpi_goal_all`, `wkgoal._goal_editor` / `_need_goal`; `/api/work/meta` trả `me.kpi_goal_all`, `/api/wkgoal`
+  trả `can.goal`, `can.goal_locked`. Bước nâng cấp một lần `kpi_goal_all_v1` (dấu có trong `backup.SETTING_KEYS`) cấp cho `hcns_lead`), `cashbook_all`,
   `wf_manage`, `export`, `sync`, `training_manage` (Đào tạo: tạo khoá học, đăng / sửa / xoá tài liệu — mặc định BGĐ, quản trị).
 - **Trang Đào tạo** (`training`): mọi nhóm quyền có sẵn (kể cả nhóm tự tạo, bước nâng cấp `training_page_v1` — dấu có trong
   `backup.SETTING_KEYS`); quản trị bỏ tích ở Phân quyền thì khởi động lại không tự thêm lại.
@@ -498,10 +504,12 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
     phút trong giờ làm mà chưa đủ KPI → không tự điền, sale báo tay (ô đánh dấu `auto_src = 'nodata'`, hiện ⚠): `greet` Zalo cá nhân = số
     khách 1-1 khác nhau sale tự nhắn (không tính tin tự động, cuộc gọi, hội thoại gắn thẻ nội bộ); `group` Nhóm cộng đồng Zalo = số **nhóm
     cộng đồng khác nhau** sale nhắn / đăng ít nhất 1 tin trong ngày (`zl_daily.cgroups`; nick có thẻ nhóm cộng đồng → chỉ nhóm gắn thẻ đó,
-    chưa có → mọi nhóm trừ nhóm khách theo thẻ / nhóm tư liệu / nội bộ; tin đăng qua Đăng bài cũng tính); `friend` Kết bạn Zalo = bạn mới.
-    Tab "Nhóm to-do" (ghép nhóm cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh) đã bỏ 28/12/2026 (`todo_auto3_v1`; `zl_todo_groups`,
+    chưa có → mọi nhóm trừ nhóm khách theo thẻ / nhóm tư liệu / nội bộ; tin đăng qua Đăng bài cũng tính). (`friend` Kết bạn Zalo chuyển
+    sang "tối thiểu" 29/12/2026.) Tab "Nhóm to-do" (ghép nhóm cho Nhóm sỉ riêng / Nhóm content / Nhóm tư liệu ảnh) đã bỏ 28/12/2026 (`todo_auto3_v1`; `zl_todo_groups`,
     `zl_group_days` giữ dữ liệu cũ, không dùng nữa).
-  - "tối thiểu" — số tự đếm là sàn: sale ghi số nhỏ hơn bị từ chối, số lớn hơn thì giữ; số tự đếm tăng quá số đã ghi thì nâng lên:
+  - "tối thiểu" — số tự đếm là sàn: sale ghi số nhỏ hơn bị từ chối, số lớn hơn thì giữ (ô thành báo tay, trưởng nhóm chấm — CRM không tự
+    chấm); số tự đếm tăng quá số đã ghi thì nâng lên: `friend` Kết bạn Zalo = số người đã đồng ý kết bạn với nick (`zl_friends`, ngày theo
+    lúc thành bạn; sale gửi lời mời nhiều hơn thì ghi số lời mời đã gửi);
     `call` Gọi điện khách hàng = số khách khác nhau sale gọi qua Zalo (tin `contentType` call do nick gửi, kể cả khách không nghe máy;
     gọi điện thoại thì sale cộng thêm); `fanpage` Đăng bài Fanpage = số bài fanpage `posted` qua trang Đăng bài do chính sale tạo
     (`fbp_posts.created_by`, ngày theo giờ đăng; không cần nick Zalo); `photo` Nhóm tư liệu ảnh SP đẹp = số bài sale đăng vào nhóm Zalo có
