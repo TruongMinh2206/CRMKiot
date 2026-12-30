@@ -1014,15 +1014,22 @@ def debts_get(sale: str = None, ym: str = None, user=Depends(current_user)):
 
 
 @router.get("/debts/ratio")
-def debts_ratio(sale: str = None, ym: str = None, user=Depends(current_user)):
-    """Tỉ lệ công nợ / doanh số theo sale + team và 6 tháng gần nhất (khối trên trang Công nợ)."""
-    return reports.debt_ratio(scope(user, sale), ym)
+def debts_ratio(sale: str = None, ym: str = None, full: int = 0, user=Depends(current_user)):
+    """Tỉ lệ công nợ / doanh số theo sale + team và 6 tháng gần nhất. full=1: bảng Team → sale trang Công nợ — thêm số khách quá hạn,
+    số cuối tháng trước từng phần, nhãn nợ xấu đi / giữ mức / tốt lên (reports.debt_ratio); ngưỡng nhãn cả phạm vi 10 tr khi xem
+    cả công ty, 5 tr khi trong phạm vi sale / team. Không full: y như trước."""
+    s = scope(user, sale)
+    if not full:
+        return reports.debt_ratio(s, ym)
+    T = reports.DEBT_TREND
+    return reports.debt_ratio(s, ym, full=True, least_total=T["least_co"] if s is None else T["least_sale"])
 
 
 @router.get("/debts/ratio/customers")
-def debts_ratio_customers(sale: str = None, ym: str = None, user=Depends(current_user)):
-    """Từng khách của một sale (bấm vào sale trong khối tỉ lệ công nợ / doanh số)."""
-    if not sale:
+def debts_ratio_customers(sale: str = None, ym: str = None, all_: int = Query(0, alias="all"), user=Depends(current_user)):
+    """Từng khách của một sale (bấm vào sale trong khối tỉ lệ công nợ / doanh số). all=1: mọi khách trong phạm vi người xem
+    (trang Công nợ khi xem tháng cũ: số cuối tháng từng khách) — vẫn đi qua scope()."""
+    if not sale and not all_:
         raise HTTPException(400, "Chọn sale")
     return reports.debt_ratio_customers(scope(user, sale), ym)
 

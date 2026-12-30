@@ -275,6 +275,21 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   gần như luôn "giảm"), kỳ này tổng 0 thì không chia tỉ trọng. Dòng hoá đơn thiếu mã KiotViet (`product_id`) tách theo mã hàng.
 - **Công nợ**: tuổi nợ tính tiền trả cho hoá đơn cũ trước; quá hạn khi quá số ngày được nợ (hạn chung hoặc hạn riêng của
   khách); hạn mức tiền từng khách ở bảng `debt_terms`.
+  - Chia nợ theo **số ngày quá hạn** (late = tuổi HĐ − hạn nợ của khách): `ok` (≤ 0, trong hạn) · `o30` (1–30) · `o90` (31–90) · `o90p`
+    (trên 90 ngày; cả phần nợ có từ trước dữ liệu CRM — `older`, số tiền `older_amt`). `/api/debts` tính tới hôm nay trên nợ hiện tại
+    (ok + o30 + o90 + o90p = nợ; o30 + o90 + o90p = `overdue`), cùng cách với `_debt_by_month` (khối tỉ lệ / Tổng quan) nên phần quá
+    hạn tháng này khớp `/api/debts/ratio`. `due_soon` = phần chưa quá hạn đến hạn trong 7 ngày tới (−7 ≤ late ≤ 0, late 0 = đến hạn hôm
+    nay; `reports.DEBT_SOON`), `next_due` = ngày đến hạn gần nhất của phần chưa quá hạn. `b0…b3` (tuổi theo ngày HĐ) chỉ còn cho Excel /
+    Google Sheet. `prepaid_rows` = khách trả trước (không SĐT, lọc theo phạm vi, tối đa 2000). Cửa sổ một khách (`debt_detail`) chỉ tính
+    khách đó (`debt_aging(cid=)`), trả thêm ok / o30 / o90 / o90p.
+  - `/api/debts/ratio?full=1` (bảng Team → sale): giữ cả sale tháng trước còn nợ nay hết nợ (Σ `prev_debt` các team = `prev_total.debt`);
+    dòng sale / team thêm `kind` (team · skip = team Kế toán / Khác · none = chưa xếp team · rest = chưa gán sale), `over_n` /
+    `prev_over_n`, `prev_ok…prev_o90p`, nhãn `status` + `why` (`reports.debt_trend`): **bad** Nợ xấu đi = nợ quá hạn hoặc phần trên 90
+    ngày tăng, **good** Nợ tốt lên = nợ quá hạn giảm và phần trên 90 ngày không tăng, **flat** Giữ mức, **na** chưa có tháng trước — lệch
+    từ 5% và 5 triệu (`DEBT_TREND`, bằng `dash.TH`; cả phạm vi `total_status` / `total_why` 10 triệu khi xem cả công ty); skip / rest không
+    chấm. Teams xếp theo `team_order` (cùng câu SQL với Chia khách). Không có `full` thì trả y như cũ (Tổng quan dùng).
+  - `/api/debts/ratio/customers?all=1`: mọi khách trong phạm vi người xem (số cuối tháng, dùng khi xem tháng cũ); thiếu cả sale lẫn all → 400.
+    `/api/debts/remind?lite=1`: chỉ trạng thái `{on, from, started, can_edit, last}`, không tính công nợ cả công ty (`plan()`).
 - **Nhắc công nợ tự động** (`debt_remind.py`): khách có nợ quá hạn (`debt_aging`: overdue > 0) → việc "Nhắc công nợ: <khách>" (loại `debt`,
   hạn hôm nay, ưu tiên cao nếu đã ngừng mua > 60 ngày, `created_by` = "CRM tự động", khoá `debt:<id>:<YYYY-MM>` như nút "+ Nhắc nợ").
   Người nhận = sale hiệu lực nếu trùng tên sale / tên hiển thị (không phân biệt hoa thường, khoảng trắng thừa) của một tài khoản CRM đang mở có trang Công việc;
