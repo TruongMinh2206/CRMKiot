@@ -50,11 +50,12 @@ def _term(con, cid, days=None, limit=None):
 
 
 def _seed():
-    """Team 1: Sale A, Sale B; team Kế toán: KT X (không thuộc diện chấm). Nợ hiện tại = nợ tại mốc 15/01 − tiền về sau mốc."""
+    """Team 1: Sale A, Sale B; team Kế toán: KT X (không thuộc diện chấm). Nợ hiện tại = nợ tại mốc 15/01 − tiền về sau mốc.
+    Tên đăng nhập riêng (sc.…): bộ đếm đăng nhập sai (main._fails) dùng chung cả phiên kiểm thử — bài khác cố tình khoá sale.a / sale.b."""
     add_user("kt.chamno", role="accountant", dept="KT", display_name="Kế toán Chấm")
-    add_user("sale.a", role="sale", dept="SALE", sale_name="Sale A", display_name="Sale A")
-    add_user("sale.b", role="sale", dept="SALE", sale_name="Sale B", display_name="Sale B")
-    add_user("lead.a", role="lead", dept="SALE", sale_name="Sale A2", display_name="Lead A2")
+    add_user("sc.sale.a", role="sale", dept="SALE", sale_name="Sale A", display_name="Sale A")
+    add_user("sc.sale.b", role="sale", dept="SALE", sale_name="Sale B", display_name="Sale B")
+    add_user("sc.lead.a", role="lead", dept="SALE", sale_name="Sale A2", display_name="Lead A2")
     with db.cursor() as con:
         con.execute("INSERT INTO teams(sale,team,position) VALUES('Sale A','Team 1',1),('Sale B','Team 1',2),('Sale A2','Team 1',0),('KT X','Kế toán',3)")
         # 1: nợ tại mốc 20tr, hạn 7 ngày, hạn mức 10tr; HĐ gần nhất 01/01 → hạn trả 08/01 → quá 7 ngày (8%).
@@ -287,7 +288,7 @@ def test_pham_vi_xem_va_quyen(client, day):
     _seed()
     kt = login(client, "kt.chamno")
     kt.post("/api/debts/score/compute", json={"rid": R1})
-    sa = login(client, "sale.a")
+    sa = login(client, "sc.sale.a")
     d = _get(sa)
     assert {r["sale"] for r in d["rows"]} == {"Sale A"} and set(_rows(d)) == {1, 2, 3, 4, 9, 10, 11}
     assert d["checklist"] is None and d["can_edit"] is False and d["status"] == "draft"
@@ -302,12 +303,12 @@ def test_pham_vi_xem_va_quyen(client, day):
     assert x.status_code == 200
     ws = load_workbook(BytesIO(x.content))["Chi tiet"]
     assert {ws.cell(i, 1).value for i in range(2, ws.max_row + 1)} == {"KH1", "KH2", "KH3", "KH4", "KH9", "KH10", "KH11"}
-    ld = login(client, "lead.a")                                               # trưởng nhóm: cả team (Sale A, Sale B)
+    ld = login(client, "sc.lead.a")                                               # trưởng nhóm: cả team (Sale A, Sale B)
     assert {r["sale"] for r in _get(ld)["rows"]} == {"Sale A", "Sale B"}
-    sb = login(client, "sale.b")
+    sb = login(client, "sc.sale.b")
     assert set(_rows(_get(sb))) == {7, 8}
-    add_user("hcns.x", role="hcns", dept="HCNS")                               # không có trang Công nợ
-    assert login(client, "hcns.x").get(f"/api/debts/score?rid={R1}").status_code == 403
+    add_user("sc.hcns.x", role="hcns", dept="HCNS")                               # không có trang Công nợ
+    assert login(client, "sc.hcns.x").get(f"/api/debts/score?rid={R1}").status_code == 403
 
 
 def test_so_dot_truoc_tong_thang_va_dot_thu(client, day):
@@ -351,7 +352,7 @@ def test_vong_nen_tu_tao_nhap_dot_lo_va_chuong(client, day, monkeypatch):
     ev = [e for e in list(live._events)[n0:] if e["area"] == "debts"]
     assert ev and "NHÁP" in ev[-1]["text"] and "kt.chamno" in ev[-1]["notify"] and ev[-1]["data"]["link"] == "#debts?tab=cham&rid=2027-01-1"
     assert db.one("SELECT 1 x FROM notifications WHERE username='kt.chamno' AND area='debts'")
-    assert not db.one("SELECT 1 x FROM notifications WHERE username='sale.a'")
+    assert not db.one("SELECT 1 x FROM notifications WHERE username='sc.sale.a'")
     n1 = len(live._events)
     assert ds.tick() == {"created": [], "changed": [], "skipped": None} and len(live._events) == n1   # không đổi: không báo
     with db.cursor() as con:                                                    # có số mới sau đồng bộ: nháp tự tính lại
