@@ -197,7 +197,9 @@ VIEWS = {
                                "ghi nhận, số data tự khớp KiotViet), by_source / by_team / by_sale (n, assigned, won, lost, won_pct, value; by_sale "
                                "share = % nhận data; by_src = số data theo từng nguồn trong src_cols)", ["from", "to", "source", "team", "sale"]),
     "viec_can_lam_hom_nay": ("/api/tasks/today", "Việc cần làm hôm nay của chính người hỏi: việc được giao / nhắc (quá hạn, hôm nay, sắp tới), "
-                             "to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới), Hỗ trợ khách (lịch hôm nay, sắp hết hạn chưa đạt doanh số), "
+                             "to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới), Hỗ trợ khách (pos_today lịch hôm nay, pos_soon sắp hết hạn chưa đạt "
+                             "doanh số; pos_track = lần mình phụ trách đã duyệt chi phí đang theo dõi: target cần bán, revenue đã bán, missing còn "
+                             "thiếu, pct %, deadline / days_left hạn theo dõi — trống = theo dõi đến khi đạt; pos_track không cộng vào count), "
                              "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
                              "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
@@ -458,6 +460,9 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
+  Hạn theo dõi = ô Hạn đạt; để trống = theo dõi đến khi đạt (không có hạn, không bao giờ Hết hạn). Chi phí duyệt xong (cả kế toán bán hàng
+  và sếp) → lần đó vào Công việc › Việc cần làm của sale phụ trách (khối "Hỗ trợ khách đang theo dõi", thanh tiến độ Đã bán / Cần bán, còn
+  thiếu, hạn) tới khi Đạt / Hết hạn / Đã dừng thì tự rời; sale phụ trách khác người tạo nhận thêm thông báo. Lần cũ không có đề xuất không vào khối này.
 - Tỉ trọng hàng hoá (tab trong trang Hàng hoá, ti_trong_hang_hoa): biểu đồ tròn tổng hàng hoá → ĐQ mới / ĐQ cũ / thông thường / tồn
   lâu – cận date → thương hiệu (chỉ nhóm độc quyền) → từng mã; hàng thông thường hiện top 10 mã + "Hàng khác". Tỉ trọng = doanh thu (hoặc
   số lượng) của phần đó ÷ tổng của mức cha; "điểm" = tỉ trọng kỳ này − tỉ trọng kỳ trước (cùng số ngày ngay trước). Doanh thu = tiền hàng
@@ -505,7 +510,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   đơn / đã phân = đã lấy hàng ÷ đã phân bổ; chưa cập nhật = tổng − đã lấy − chưa lấy; % nhận data của sale = data sale nhận ÷ tổng đã phân bổ.
   Việc cần làm: kế toán thấy data chưa chia (quá 4 giờ đỏ), trưởng nhóm data của team chưa giao sale, sale data chưa liên hệ (quá 24 giờ đỏ).
 - Công việc: 4 tab — Việc cần làm (việc chăm sóc khách của sale, việc được giao / nhắc, to-do chưa báo, sinh nhật khách, lịch Hỗ trợ khách hôm nay /
-  sắp hết hạn chưa đạt, đề xuất chờ duyệt / bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale,
+  sắp hết hạn chưa đạt, Hỗ trợ khách đang theo dõi (đã duyệt chi phí, có thanh tiến độ — không tính vào số việc), đề xuất chờ duyệt /
+  bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale,
   To-do leader (chỉ trưởng nhóm sale và BGĐ / quản lý thấy), Cảm nghĩ video.
   Hỗ trợ khách và Chiến dịch banner không còn là tab của Công việc: nằm ở trang Sự kiện → tab Lặp lại.
   Nhắc công nợ: CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn (sau mỗi lần đồng bộ KiotViet);

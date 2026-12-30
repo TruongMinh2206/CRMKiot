@@ -19,7 +19,7 @@ FIELDS = ("phone", "email", "birth", "address", "bio")
 KEEP_DAYS = 30                       # thông báo giữ 30 ngày (không sao lưu từng lần ghi — chỉ nằm trong bản chụp hằng ngày)
 AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "ls": "#workflow/lessons/mine", "lsr": "#workflow/lessons/rev", "lsp": "#workflow/lessons/sum", "rq": "#request", "ts": "#timesheet",
              "events": "#events?tab=su-kien-lon", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#banner",
-             "todo": "#tasks", "todolead": "#tasks?tab=tdl", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos", "dangbai": "#dangbai", "zalo": "#zalo",
+             "todo": "#tasks", "todolead": "#tasks?tab=tdl", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos", "postrack": "#tasks", "dangbai": "#dangbai", "zalo": "#zalo",
              "newdata": "#newdata?f="}
 # Hỗ trợ khách, Chiến dịch banner là tab con của trang Sự kiện → Lặp lại: giao diện tự chuyển #pos / #banner tới đúng tab (posGo / bnGo);
 # sự kiện liên phòng ban ở tab Sự Kiện Lớn. Data khách mới là tab trong trang Khách tiềm năng: #newdata?f=… (ndGo; f trống = bỏ bộ lọc cũ).

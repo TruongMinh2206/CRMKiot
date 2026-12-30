@@ -1356,6 +1356,12 @@ def decide(rid: int, body: dict, request: Request, user=Depends(current_user)):
     _set_live(request, msg, [u for u in to if u != me])
     if r["status"] != "pending" or r["stage"] != i:      # bước chưa đủ người duyệt thì trạng thái ở trang gốc chưa đổi
         _live_src(request, r["grp"])
+    if r["status"] == "approved" and r["grp"] == "ho_tro_khach":    # duyệt xong chi phí hỗ trợ khách → vào Việc cần làm của sale phụ trách
+        try:
+            from . import pos
+            pos.on_approved(rid, user, set(to))
+        except Exception:
+            pass
     return {"ok": True, "status": r["status"], "stage": r["stage"]}
 
 
