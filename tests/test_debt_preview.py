@@ -589,7 +589,7 @@ def test_giao_dien_va_tro_ly(client):
     assert xd.index("['Dự kiến phạt'") < xd.index("['Cần thu tối thiểu'") < xd.index("['Nợ hiện tại'") < xd.index("['Hạn mức'")
     assert "dsx-tiles" in xd and "dsx-ddl" in xd and "@media (max-width:600px){.dsx-wide{display:none}.dsx-narrow{display:block}" in src
     assert "dsx-narrow" in src[src.index("function debtScXtSales("):src.index("function debtScXtFilter(")]
-    assert "dsx-narrow" in src[src.index("async function debtScXtSend("):src.index("// nút “Nhập hạn nợ tab Công nợ”")]
+    assert "dsx-narrow" in src[src.index("async function debtScXtSend("):src.index("// nút “Nhập hạn nợ & hạn mức từ sheet”")]
     # thẻ trên điện thoại: nhãn dài xuống dòng, không tràn mép thẻ
     assert ".dsc-card .tag{white-space:normal;max-width:100%}" in src and ".dsc-card .tag.warn{white-space:nowrap}" not in src
     # gợi ý tiền trả sau ân hạn: không ghi đè lặng lẽ, nói rõ có thể là tiền trả HĐ mới
