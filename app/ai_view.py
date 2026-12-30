@@ -112,6 +112,10 @@ VIEWS = {
                      "unassigned, exempt_label lý do miễn; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
                      "tổng tháng (Lần 1 + Lần 2); checklist = danh sách kiểm trước khi chốt (chỉ kế toán / quản lý). Sale chỉ thấy dòng của "
                      "mình", ["rid", "sale"]),
+    "han_no_dang_ky": ("/api/debts/score/terms", "Hạn nợ đã đăng ký (mục con của tab Chấm công nợ): khách đã đăng ký số ngày được nợ "
+                       "chấm phạt (pen_days; no_days = chưa có → tính 0 ngày) và hạn mức tiền (limit_amount đồng; no_limit = chưa có → hạn "
+                       "mức 0; small = dưới 1 triệu, nghi sai đơn vị) — mã, tên khách và sale lấy từ CRM; at / by = cập nhật lúc / bởi. "
+                       "q = tìm mã / tên, kind = no_days | no_limit | small. Sale chỉ thấy khách của mình", ["sale", "q", "kind"]),
     "nhac_cong_no": ("/api/debts/remind", "Nhắc công nợ tự động: bật / tắt, ngày bắt đầu, người nhận mặc định; kế toán / quản lý thấy thêm số khách nợ "
                      "quá hạn, việc nhắc đang mở, khách chưa có người nhận (unmatched = tên sale không có tài khoản CRM)", []),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
@@ -442,6 +446,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   mức đã đăng ký. Kế toán miễn (Thu COD / ship thu tiền, đơn do sếp lên, hàng chưa giao, ký gửi live, lịch thanh toán cố định, khách hẹn
   trả, Khác…), áp 6.1, sửa tiền phạt, đổi sale chịu phạt — đều có lý do, vẫn giữ số CRM tính. CRM tự tính NHÁP sáng hôm sau ngày hết ân
   hạn, tự tính lại sau mỗi lượt đồng bộ; kế toán chốt (khoá) hoặc mở lại (ghi lý do). Sale chỉ thấy dòng của mình, trưởng nhóm thấy team.
+  Mục con "Hạn nợ đã đăng ký" (crm_view han_no_dang_ky): số ngày được nợ + hạn mức từng khách theo file đăng ký — khớp theo mã KH, tên khách
+  và sale lấy từ CRM (không theo tên / người phụ trách ghi trong file); kế toán sửa từng khách hoặc nhập lại file.
 - Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn

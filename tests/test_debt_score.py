@@ -510,3 +510,123 @@ def test_cai_dat_va_sao_luu(client, day):
     v = ai_view.VIEWS["cham_cong_no"]
     assert v[0] == "/api/debts/score" and v[2] == ["rid", "sale"] and "cham_cong_no" not in ai_view.INTERNAL
     assert "Chấm công nợ" in ai_view.SO_TAY and "6.2" in ai_view.SO_TAY
+
+
+# ---------------------------------------------------------------------------
+# Hạn nợ đã đăng ký (mục con của tab Chấm công nợ): khớp theo mã KH, tên / sale lấy từ CRM, xem theo phạm vi, kế toán sửa từng dòng
+# ---------------------------------------------------------------------------
+def _reg(c, **kw):
+    q = "&".join(f"{k}={v}" for k, v in kw.items())
+    r = c.get(f"/api/debts/score/terms?{q}&_={time.time_ns()}")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _ids(d):
+    return {r["customer_id"] for r in d["rows"]}
+
+
+def test_han_no_da_dang_ky_pham_vi_tim_loc(client, day):
+    _seed()
+    kt = login(client, "kt.chamno")
+    d = _reg(kt)
+    assert _ids(d) == {1, 2, 4, 7, 8, 9, 10, 11} and d["total"] == 8 and d["can_edit"] is True   # 3, 5, 6, 12: chưa đăng ký
+    R = {r["customer_id"]: r for r in d["rows"]}
+    assert (R[1]["code"], R[1]["name"], R[1]["sale"], R[1]["team"], R[1]["pen_days"], R[1]["limit_amount"]) == \
+        ("KH1", "Khách 1", "Sale A", "Team 1", 7, 10_000_000)
+    assert R[11]["sale"] == "Sale B"                              # sale phụ trách HIỆN TẠI trên CRM (không phải sale tại mốc của đợt)
+    assert (R[9]["no_limit"], R[9]["limit_amount"], R[4]["is_boss"]) == (1, None, 1)
+    assert d["stats"] == {"no_days": 0, "no_limit": 1, "small": 0}
+    assert _ids(_reg(kt, sale="Sale B")) == {7, 8, 11}
+    assert _ids(_reg(kt, q="kh1")) == {1, 10, 11} and _ids(_reg(kt, q="khach 4")) == {4}            # tìm theo mã / tên, không dấu
+    assert _ids(_reg(kt, kind="no_limit")) == {9} and _reg(kt, kind="no_limit")["total"] == 8      # số đếm theo cả phạm vi
+    sa = login(client, "sc.sale.a")
+    d = _reg(sa)
+    assert _ids(d) == {1, 2, 4, 9, 10} and d["can_edit"] is False and d["sales"] == ["Sale A"]
+    assert _ids(_reg(sa, sale="Sale B")) == {1, 2, 4, 9, 10}                                      # không xem được khách sale khác
+    assert sa.post("/api/debts/score/term", json={"customer_id": 1, "pen_days": 30}).status_code == 403
+    assert _ids(_reg(login(client, "sc.sale.b"))) == {7, 8, 11}
+    assert _ids(_reg(login(client, "sc.lead.a"))) == {1, 2, 4, 7, 8, 9, 10, 11}                   # trưởng nhóm: cả team
+    add_user("sc.hcns.y", role="hcns", dept="HCNS")
+    assert login(client, "sc.hcns.y").get("/api/debts/score/terms").status_code == 403
+
+
+def test_han_no_da_dang_ky_ke_toan_sua_them_bo(client, day):
+    _seed()
+    kt = login(client, "kt.chamno")
+    kt.post("/api/debts/score/compute", json={"rid": R1})
+    assert kt.post("/api/debts/score/term", json={"code": "KH999", "pen_days": 7}).status_code == 404
+    assert kt.post("/api/debts/score/term", json={}).status_code == 400
+    r = kt.post("/api/debts/score/term", json={"code": " kh3 ", "pen_days": "N7", "limit": "5TR"}).json()   # thêm khách theo mã
+    assert (r["customer_id"], r["name"], r["sale"], r["pen_days"], r["limit"], r["recomputed"]) == (3, "Khách 3", "Sale A", 7, 5_000_000, [R1])
+    x = {r["customer_id"]: r for r in _reg(kt)["rows"]}[3]
+    assert (x["pen_days"], x["limit_amount"], x["by"]) == (7, 5_000_000, "Kế toán Chấm") and x["at"].startswith("2027-01-23")
+    assert 3 in _ids(_reg(login(client, "sc.sale.a")))
+    kt = login(client, "kt.chamno")
+    # hạn mức nhỏ bất thường (lỗi nhập cũ "50TR" → 50đ): bảng và danh sách kiểm của đợt nhắc kiểm tra đơn vị
+    kt.post("/api/debts/score/term", json={"customer_id": 8, "limit": "50"})
+    d = _reg(kt, kind="small")
+    assert _ids(d) == {8} and d["stats"]["small"] == 1
+    row8 = _rows(_get(kt))[8]
+    assert (row8["limit_small"], row8["status"], row8["review"]) == (1, "fined", 1)
+    assert next(x for x in _get(kt)["checklist"] if x["key"] == "small")["ids"] == [8]
+    # bỏ đăng ký: số ngày + hạn mức về trống → khỏi bảng; khách còn hạn nợ tab Công nợ (days) thì giữ dòng đó
+    assert kt.post("/api/debts/score/term", json={"customer_id": 3, "pen_days": "", "limit": ""}).status_code == 200
+    assert not db.one("SELECT 1 x FROM debt_terms WHERE customer_id=3") and 3 not in _ids(_reg(kt))
+    with db.cursor() as con:
+        con.execute("UPDATE debt_terms SET days=60 WHERE customer_id=2")
+    kt.post("/api/debts/score/term", json={"customer_id": 2, "pen_days": "", "limit": ""})
+    assert db.one("SELECT days, pen_days, limit_amount FROM debt_terms WHERE customer_id=2") == {"days": 60, "pen_days": None, "limit_amount": None}
+    assert 2 not in _ids(_reg(kt))
+    lg = db.rows("SELECT field, old, new, src FROM debt_terms_log WHERE customer_id=3 ORDER BY id")
+    assert [(x["field"], x["new"]) for x in lg] == [("pen_days", 7), ("limit_amount", 5_000_000), ("pen_days", None), ("limit_amount", None)]
+
+
+def test_xem_truoc_nhap_han_lay_ten_va_sale_tu_crm(client, day):
+    """File khớp theo mã KH: tên khách / sale lấy từ CRM; tên, "Người phụ trách" trong file chỉ trả về khi lệch (để đối chiếu)."""
+    _seed()
+    with db.cursor() as con:
+        con.execute("INSERT INTO sale_aliases(alias,sale_name) VALUES('Chị A','Sale A')")
+    kt = login(client, "kt.chamno")
+    data = _xlsx([("KH1", "Khách giả 1", "NVKD A", 3, 50000), ("KH2", "Khách 2", "Chị A", "NT", 2000), ("KH7", "khach 7", "NVKD A", 30, 1000),
+                  ("KH3", "Khách 3", "", "N7", 500), ("KH999", "Khách không có", "NVKD A", 7, 10000), ("KH11", "Khách 11", "NVKD A", 15, 1000)])
+    p = kt.post("/api/debts/score/terms/preview", json={"data": data}).json()
+    it = {x["code"]: x for x in p["new"] + p["changed"]}
+    assert (it["KH1"]["name"], it["KH1"]["sale"], it["KH1"]["file_name"], it["KH1"]["file_owner"]) == ("Khách 1", "Sale A", "Khách giả 1", "")
+    assert (it["KH2"]["file_name"], it["KH2"]["file_owner"]) == ("", "")              # tên gọi ở Cài đặt (sale_aliases) trỏ đúng sale
+    assert (it["KH3"]["name"], it["KH3"]["sale"], it["KH3"]["file_owner"]) == ("Khách 3", "Sale A", "")
+    assert "owner" not in it["KH1"]                                                   # không dùng người phụ trách trong file
+    assert {x["code"]: (x["sale"], x["file_owner"]) for x in p["owner_diff"]} == {"KH7": ("Sale B", "NVKD A"), "KH11": ("Sale B", "NVKD A")}
+    assert p["n_owner_diff"] == 2 and p["n_name_diff"] == 1 and p["missing_names"] == {"KH999": "Khách không có"}
+    assert p["small"] == ["KH3"]                                                      # 500 nghìn đồng: nhắc kiểm tra đơn vị
+    kt.post("/api/debts/score/terms/save", json={"data": data})
+    assert db.one("SELECT name, sale_name FROM customers WHERE id=1") == {"name": "Khách 1", "sale_name": "Sale A"}   # CRM không đổi theo file
+
+
+def test_tong_thang_khong_cong_dot_thu(client, day):
+    """Đợt bắt đầu là Lần 2: Lần 1 của tháng đó là số thử — tổng tháng của đợt chính thức không cộng số thử (và ngược lại)."""
+    _seed()
+    kt = login(client, "kt.chamno")
+    assert kt.post("/api/debts/score/cfg", json={"start": "2027-01-2"}).status_code == 200
+    day(date(2027, 2, 8))
+    for rid in ("2027-01-1", "2027-01-2"):
+        assert kt.post("/api/debts/score/compute", json={"rid": rid}).status_code == 200
+    d2, d1 = _get(kt, rid="2027-01-2"), _get(kt, rid="2027-01-1")
+    assert d1["trial"] is True and d2["trial"] is False and d1["total"]["fine"] > 0
+    assert d2["total"]["month_fine"] == d2["total"]["fine"] and d1["total"]["month_fine"] == d1["total"]["fine"]
+    m = {x["rid"]: x for x in d2["month"]}
+    assert (m["2027-01-1"]["trial"], m["2027-01-1"]["counted"], m["2027-01-2"]["counted"]) == (True, False, True)
+    assert all(g["month_fine"] == g["fine"] for g in d2["sales"])
+
+
+def test_sua_tay_khong_lam_tinh_lai_ngam_bao_doi_gia_va_chuong_mo_dung_dot(client, day):
+    _seed()
+    kt = login(client, "kt.chamno")
+    n0 = len(live._events)
+    kt.post("/api/debts/score/compute", json={"rid": R1})
+    ev = [e for e in list(live._events)[n0:] if e["area"] == "debts" and e.get("text")]
+    assert ev and ev[-1]["data"] == {"link": "#debts?tab=cham&rid=2027-01-1"} and "admin" in ev[-1]["notify"]   # chuông bấm mở đúng đợt
+    kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 7, "note": "hẹn trả cuối tháng"})
+    kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 1, "exempt": "promise", "exempt_note": "hẹn 25/01"})
+    n1 = len(live._events)
+    assert ds.tick() == {"created": [], "changed": [], "skipped": None} and len(live._events) == n1   # cùng dấu số: không ghi, không báo

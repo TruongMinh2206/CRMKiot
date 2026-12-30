@@ -1222,7 +1222,7 @@ async def backup_after_write(request: Request, call_next):
                 u = getattr(request.state, "user", None) or {}
                 info = getattr(request.state, "live", None) or {}
                 live.emit(info.get("area") or area, u.get("username"), u.get("display_name"), info.get("text"), info.get("target"),
-                          notify=info.get("notify"))
+                          notify=info.get("notify"), data=info.get("data"))     # data.link: thông báo bấm mở đúng chỗ (vd một đợt chấm công nợ)
             except Exception:
                 pass
     return resp
