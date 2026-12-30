@@ -192,6 +192,19 @@ def test_debt_trend_nguong():
     st, why = reports.debt_trend(dict(z, o30=30e6, o90p=30e6), dict(z, o30=60e6, o90p=20e6), L)  # tổng giảm, trên 90 ngày tăng
     assert st == "bad" and why[0].startswith("▼ Nợ quá hạn trên 90 ngày tăng 50%") and why[1].startswith("• Nợ quá hạn giảm")
     assert reports.debt_trend(dict(z, ok=9e6), dict(z, ok=1e6), L) == ("flat", ["Không có nợ quá hạn"])
+    # cuối tháng trước dưới ngưỡng (30 k): không ghi % (sẽ ra "tăng 23583%"), ghi số tiền tăng thêm
+    st, why = reports.debt_trend(dict(z, o30=7.105e6), dict(z, o30=30e3), L)
+    assert st == "bad" and why == ["▼ Nợ quá hạn tăng thêm 7,1 tr (7,1 tr, cuối tháng trước 30 k)"]
+    st, why = reports.debt_trend(dict(z, o90p=6.5e6), dict(z, o90p=1e3), L)
+    assert st == "bad" and "%" not in " ".join(why) and why[0].startswith("▼ Nợ quá hạn tăng thêm")
+
+
+def test_tien_gon_lam_tron_nua_len():
+    """_vnd (câu lý do nhãn) làm tròn số đúng giữa hai mức LÊN như cnvK của trang (Python format làm tròn về số chẵn: 12,25 → 12,2)."""
+    V = reports._vnd
+    assert [V(12.25e6), V(100.5e6), V(2.125e9), V(2500), V(1500), V(0.5)] == ["12,3 tr", "101 tr", "2,13 tỷ", "3 k", "2 k", "1 đ"]
+    assert [V(12345678900), V(4.63e9), V(424e6), V(87.8e6), V(850e3), V(-3e6), V(0), V(-0.2)] == \
+        ["12,35 tỷ", "4,63 tỷ", "424 tr", "87,8 tr", "850 k", "−3 tr", "0 đ", "0 đ"]
 
 
 def test_tung_khach_all_theo_pham_vi(client):
@@ -207,12 +220,15 @@ def test_tung_khach_all_theo_pham_vi(client):
     add_user("sale.bv", role="sale", dept="SALE", sale_name="Sale B")
     s = login(client, "sale.bv")
     assert {r["id"] for r in s.get(f"/api/debts/ratio/customers?all=1&ym={PREV}").json()["rows"]} == {3, 12}
-    assert {r["sale"] for r in s.get(f"/api/debts/ratio?ym={CUR}&full=1").json()["rows"]} == {"Sale B"}
+    sr = s.get(f"/api/debts/ratio?ym={CUR}&full=1").json()
+    assert {r["sale"] for r in sr["rows"]} == {"Sale B"}
+    assert sr["team_order"] == ["Team 1"]                                            # không lộ tên team khác
     add_user("lead.av", role="lead", dept="SALE", sale_name="Sale A")
     ld = login(client, "lead.av")
     assert {r["sale"] for r in ld.get(f"/api/debts/ratio/customers?all=1&ym={CUR}").json()["rows"]} == {"Sale A", "Sale B"}
     lr = ld.get(f"/api/debts/ratio?ym={CUR}&full=1").json()
     assert {r["sale"] for r in lr["rows"]} == {"Sale A", "Sale B"} and [t["key"] for t in lr["teams"]] == ["t:Team 1"]
+    assert lr["team_order"] == ["Team 1"]
     assert lr["total_status"] == "flat"                                              # team: 16 tr so 18 tr, ngưỡng 5 tr
 
 
@@ -222,12 +238,15 @@ def test_nhac_no_lite_khong_tinh_ke_hoach(client, monkeypatch):
     def boom(*a, **k):
         raise AssertionError("lite=1 không được chạy plan()")
     monkeypatch.setattr(debt_remind, "plan", boom)
+    last = {"created": 3, "closed": 1, "moved": 0, "skipped": None, "at": "2026-12-23T08:00:00", "auto": True, "no_owner": 2}
+    monkeypatch.setattr(debt_remind, "_last", last)
     admin = login(client, "admin", "admin-test")
     r = admin.get("/api/debts/remind?lite=1").json()
-    assert set(r) == {"on", "from", "started", "can_edit", "last"} and r["can_edit"] is True
+    assert set(r) == {"on", "from", "started", "can_edit", "last"} and r["can_edit"] is True and r["last"] == last
     add_user("sale.cv", role="sale", dept="SALE", sale_name="Sale C")
     r = login(client, "sale.cv").get("/api/debts/remind?lite=1").json()
     assert set(r) == {"on", "from", "started", "can_edit", "last"} and r["can_edit"] is False
+    assert r["last"] == {"at": "2026-12-23T08:00:00"}                                # số toàn công ty chỉ cho quản lý dữ liệu
     with pytest.raises(AssertionError):                                              # không lite (quản lý) thì vẫn tính đủ
         login(client, "admin", "admin-test").get("/api/debts/remind?_=2")
 

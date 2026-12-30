@@ -453,8 +453,9 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   hoá đơn hơn 90 ngày tuổi; tuổi theo ngày hoá đơn b0…b3 chỉ còn ở Excel / Google Sheet). Nợ có từ trước dữ liệu CRM (dấu *) tính vào trên 90
   ngày. Sắp đến hạn = phần chưa quá hạn đến hạn trong 7 ngày tới (kể cả hôm nay). Nhãn từng sale / team so cuối tháng trước: Nợ xấu đi khi
   nợ quá hạn hoặc phần quá hạn trên 90 ngày tăng; Nợ tốt lên khi nợ quá hạn giảm và phần trên 90 ngày không tăng; còn lại Giữ mức — lệch từ
-  5% và từ 5 triệu (cả công ty 10 triệu), như Tổng quan; team Kế toán / Khác và khách chưa gán sale không chấm. Dòng tiền tháng: nợ đầu tháng
-  + mua − trả hàng − đã thu + khách trả dư = còn nợ (chỉ khách có nợ đầu hoặc cuối tháng; tổng nợ không trừ khách trả trước). Tháng cũ:
+  5% và từ 5 triệu (cả công ty 10 triệu), như Tổng quan; team Kế toán / Khác và khách chưa gán sale không xếp nhãn. Dòng tiền tháng: nợ đầu
+  tháng + mua − trả hàng − đã thu + khách trả dư = còn nợ (chỉ khách có nợ đầu hoặc cuối tháng; tổng nợ, nợ đầu tháng, còn nợ không trừ khách
+  trả trước / trả dư — kể cả ở dòng team / sale). Tháng cũ:
   số là cuối tháng đó; mục "hôm nay" (sắp đến hạn, vượt hạn mức…) chỉ có ở tháng này. Bố cục tab Công nợ (chỉ đường cho người hỏi): Kết luận
   nhanh → thẻ "Sức khoẻ công nợ" (Tổng nợ phải thu · Nợ quá hạn · Nợ / doanh số, thanh 4 phần theo số ngày quá hạn, dòng tiền tháng, Cần chú ý,
   6 tháng) → một bảng Team → sale → khách (bấm một số / chip ở trên là bảng lọc đúng các khách tạo nên số đó, dòng Tổng = số vừa bấm; ô tìm

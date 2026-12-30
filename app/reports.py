@@ -1,6 +1,7 @@
 """Các báo cáo CRM tính từ SQLite. Tất cả hàm nhận (from_date, to_date, sale=None) dạng 'YYYY-MM-DD'."""
 import re
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from . import db, config
 
 INV_OK = "i.status = 1"  # hoá đơn hoàn thành
@@ -1655,20 +1656,26 @@ DEBT_TREND = {"rel": 0.05, "least_sale": 5e6, "least_co": 10e6}   # nhãn nợ: 
 DEBT_KIND_RANK = {"team": 0, "none": 2, "skip": 3, "rest": 4}     # thứ tự nhóm ở bảng Team → sale (team ngoài team_order: +1)
 
 
+def _rhu(x, n):
+    """Làm tròn n chữ số thập phân, số đúng giữa hai mức thì làm tròn LÊN — y như toFixed của trình duyệt (cnvK ở trang Công nợ). Định dạng
+    f"{x:.1f}" của Python làm tròn về số chẵn (12,25 → 12,2 trong khi trang ghi 12,3): câu lý do nhãn và ô số trên cùng trang sẽ lệch nhau."""
+    return str(Decimal(x).quantize(Decimal(1).scaleb(-n), rounding=ROUND_HALF_UP))
+
+
 def _vnd(v):
-    """2,15 tỷ / 120 tr / 12,5 tr / 850 k / 500 đ (dấu phẩy thập phân — như dash._money)."""
+    """2,15 tỷ / 120 tr / 12,5 tr / 850 k / 500 đ (dấu phẩy thập phân — như dash._money; làm tròn như cnvK của trang Công nợ: _rhu)."""
     a = abs(float(v or 0))
     trim = lambda x: x.rstrip("0").rstrip(".") if "." in x else x      # noqa: E731
     if a >= 999.5e6:
-        t = trim(f"{a / 1e9:.2f}") + " tỷ"
+        t = trim(_rhu(a / 1e9, 2)) + " tỷ"
     elif a >= 99.95e6:
-        t = f"{a / 1e6:.0f} tr"
+        t = _rhu(a / 1e6, 0) + " tr"
     elif a >= 999.5e3:
-        t = trim(f"{a / 1e6:.1f}") + " tr"
+        t = trim(_rhu(a / 1e6, 1)) + " tr"
     elif a >= 999.5:
-        t = f"{a / 1e3:.0f} k"
+        t = _rhu(a / 1e3, 0) + " k"
     else:
-        t = f"{a:.0f} đ"
+        t = _rhu(a, 0) + " đ"
     return ("−" if float(v or 0) < 0 and t.split(" ")[0] != "0" else "") + t.replace(".", ",")
 
 
@@ -1690,7 +1697,9 @@ def debt_trend(cur, prev, least):
             c = (a - b) / b
             if abs(c) < rel:
                 return 0, ""
-            return (1 if c > 0 else -1), f"{'tăng' if c > 0 else 'giảm'} {abs(c) * 100:.0f}% ({_vnd(a)}, cuối tháng trước {_vnd(b)})"
+            if b < least:        # cuối tháng trước gần như không có (dưới ngưỡng): % rất lớn khó đọc ("tăng 23583%") — ghi số tiền tăng thêm
+                return 1, f"tăng thêm {_vnd(a - b)} ({_vnd(a)}, cuối tháng trước {_vnd(b)})"
+            return (1 if c > 0 else -1), f"{'tăng' if c > 0 else 'giảm'} {_rhu(abs(c) * 100, 0)}% ({_vnd(a)}, cuối tháng trước {_vnd(b)})"
         if a > 0.5:
             return 1, f"{_vnd(a)} (cuối tháng trước chưa có)"
         return 0, ""
@@ -1736,7 +1745,8 @@ def debt_ratio(sale=None, ym=None, n=6, full=False, least_total=None):
       - teams chia theo nhóm (key "t:<team>" | "s:<team>" | "none" | "rest"; khách chưa gán sale tách khỏi "chưa xếp team"),
         xếp theo team_order → team khác A→Z → chưa xếp team → team không chấm → chưa gán sale;
       - series (cả total / prev_total) thêm over_n; kèm total_status / total_why (debt_trend cả phạm vi, ngưỡng least_total —
-        mặc định least_co khi xem cả công ty, least_sale khi lọc sale / team) và team_order (cùng câu SQL với handover).
+        mặc định least_co khi xem cả công ty, least_sale khi lọc sale / team) và team_order (cùng câu SQL với handover; trong phạm vi
+        sale / team chỉ gồm team có trong kết quả).
     """
     sf, sp = _sale_filter(sale)
     _, _, ym = _month_range(ym)
@@ -1812,6 +1822,9 @@ def debt_ratio(sale=None, ym=None, n=6, full=False, least_total=None):
             series[-1]["over_n"] = sum(v for (s, mm), v in on.items() if mm == m)
     if full:
         order = _team_order()
+        if sale:                 # đang trong phạm vi sale / team (hoặc lọc sale): chỉ tên team có trong kết quả, không lộ tên team khác
+            have = {t["team"] for t in teams.values() if t["team"]}
+            order = [t for t in order if t in have]
         pos = {t: i for i, t in enumerate(order)}
         tl = sorted(teams.values(), key=lambda t: (DEBT_KIND_RANK[t["kind"]] + (1 if t["kind"] == "team" and t["team"] not in pos else 0),
                                                    pos.get(t["team"], 10 ** 6), t["team"]))
