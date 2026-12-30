@@ -142,6 +142,13 @@ def test_muc_62_va_61_co_dinh():
         assert ds._fixed(c["f61"], over) == fine, over
 
 
+def test_chu_bi_phat_do_thieu_han_noi_dung_phan_thieu():
+    """Bị phạt vì thiếu hạn: chữ nói đúng phần thiếu (khách có hạn mức mà chưa có số ngày không bị ghi "hạn mức 0")."""
+    assert ds.noterm_text({"days_missing": 1, "limit_missing": 1}) == "do chưa đăng ký hạn (tính 0 ngày / hạn mức 0)"
+    assert ds.noterm_text({"days_missing": 1, "limit_missing": 0}) == "do chưa đăng ký số ngày được nợ (tính 0 ngày)"
+    assert ds.noterm_text({"days_missing": 0, "limit_missing": 1}) == "do chưa có hạn mức (tính hạn mức 0)"
+
+
 def test_doc_so_ngay_va_han_muc():
     assert [ds.parse_days(x) for x in (3, 7.0, "15", "N3", "n7", "N15", "NT", "nt", "30 ngày", None, "")] == [3, 7, 15, 3, 7, 15, 30, 30, 30, None, None]
     for bad in ("abc", 400, "N400", 1.5):
@@ -722,6 +729,7 @@ def test_hd_huy_sua_sau_moc_vao_danh_sach_kiem(client, day):
         con.execute("""INSERT INTO invoices(id,code,purchase_date,customer_id,total,status,modified_date) VALUES
                        (200,'HD200','2027-01-05 10:00:00',1,4000000,2,'2027-01-20 09:00:00'),
                        (201,'HD200.01','2027-01-20 09:00:00',1,4000000,1,'2027-01-20 09:00:00'),
+                       (202,'HD202','2027-01-06 10:00:00',1,700000,2,'2027-01-21 09:00:00'),
                        (300,'HD300','2027-01-10 10:00:00',12,1000000,2,'2027-01-18 09:00:00'),
                        (301,'HD301','2027-01-02 10:00:00',2,500000,2,'2027-01-14 09:00:00')""")   # 301: huỷ trước mốc — không nhắc
         con.execute("UPDATE customers SET debt=16000000 WHERE id=1")
@@ -730,6 +738,7 @@ def test_hd_huy_sua_sau_moc_vao_danh_sach_kiem(client, day):
     x = {c["key"]: c for c in _get(kt)["checklist"]}["invedit"]
     assert (x["level"], x["ids"], x["n"]) == ("warn", [1], 2)
     assert any("HD200" in n and "→ HD200.01" in n for n in x["names"]) and any(n.startswith("KH12") and "(huỷ)" in n for n in x["names"])
+    assert any(n.startswith("KH1 ") and "HD202" in n for n in x["names"])          # một khách 2 HĐ bị huỷ / sửa (dữ liệu thật từng lỗi số dấu ?)
 
 
 def test_sale_tai_moc_giu_lan_tinh_dau(client, day):

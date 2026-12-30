@@ -1010,8 +1010,11 @@ def checklist(rnd, rows, today, c=None):
     ic = _inv_changed(rnd, have, c)
     if ic:
         inr = sorted({x["cid"] for x in ic if x["cid"] in have})
-        nm = {r["id"]: f"{r['code']} · {r['name']}" for r in db.rows(
-            f"SELECT id, code, name FROM customers WHERE id IN ({','.join('?' * len(ic))})", tuple({x['cid'] for x in ic}))} if ic else {}
+        cids, nm = sorted({x["cid"] for x in ic}), {}   # một khách có thể có nhiều HĐ bị huỷ / sửa: số dấu ? theo số khách, không theo số HĐ
+        for i in range(0, len(cids), 500):
+            part = cids[i:i + 500]
+            nm.update({r["id"]: f"{r['code']} · {r['name']}" for r in db.rows(
+                f"SELECT id, code, name FROM customers WHERE id IN ({','.join('?' * len(part))})", tuple(part))})
         items.append({"key": "invedit", "level": "warn", "n": len({x["cid"] for x in ic}), "ids": inr,
                       "names": [f"{nm.get(x['cid'], x['cid'])}: {x['code']} {_vnd(x['total'] or 0)} ngày {_dmy(x['d'])}"
                                 + (f" → {x['new']}" if x["new"] else " (huỷ)") for x in ic][:30],
@@ -1052,6 +1055,13 @@ def checklist(rnd, rows, today, c=None):
                                + ": khách đổi sale trước đó tính theo sale hiện tại (tổng theo team đúng, từng sale có thể lệch) — đổi sale "
                                  "chịu phạt ở từng dòng nếu cần"})
     return items
+
+
+def noterm_text(r):
+    """Dòng bị phạt vì thiếu hạn đăng ký: nói đúng phần thiếu (số ngày / hạn mức / cả hai) — một chữ cho giao diện và Excel."""
+    if r.get("days_missing") and r.get("limit_missing"):
+        return "do chưa đăng ký hạn (tính 0 ngày / hạn mức 0)"
+    return "do chưa đăng ký số ngày được nợ (tính 0 ngày)" if r.get("days_missing") else "do chưa có hạn mức (tính hạn mức 0)"
 
 
 def warns(r):
@@ -1669,7 +1679,7 @@ def export_xlsx(d, user):
                      "due": _d(r.get("due_d")), "late": late if late is not None and late > 0 else None,   # chưa quá hạn: để trống (không ghi số âm)
                      "over": r["over_amount"], "tier": r.get("tier_label") or "", "fine": r["fine"], "fine_auto": r["fine_auto"],
                      "status": st.get(r["status"], r["status"]) + (f" — {why}" if why else "")
-                               + (" — do chưa đăng ký hạn (tính 0 ngày / hạn mức 0)" if r.get("noterm") else "") + (" · sửa tay" if r.get("manual") else ""),
+                               + (f" — {noterm_text(r)}" if r.get("noterm") else "") + (" · sửa tay" if r.get("manual") else ""),
                      "note": " · ".join(notes), "warn": " · ".join(wn)})
     cols = [("code", "Mã KH"), ("name", "Tên KH"), ("sale", "Sale"), ("team", "Team"), ("boss", "Khách sếp"), ("last_inv", "Ngày HĐ gần nhất", D),
             ("debt_mark", "Nợ tại mốc", M), ("grace_paid", "Thanh toán trong ân hạn", M), ("adjust", "Điều chỉnh", M),
