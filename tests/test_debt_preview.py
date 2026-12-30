@@ -1,0 +1,377 @@
+"""Xem trước đợt sắp chấm công nợ (app/debt_score.py — preview_view / preview_send / preview_notice, mục con #debts?tab=cham&v=xem).
+Người dùng chốt 30/12/2026: ngày xuất chính thức vẫn là mốc 15 / cuối tháng, nhưng từ ngày 10 / 25 CRM lập danh sách xem trước, báo chuông
+cho KẾ TOÁN; kế toán xem rồi bấm "Gửi cho sale". Dữ liệu giả, ngày cố định (hôm nay 10/01/2027 — đợt sắp chấm Lần 1 tháng 01/2027, mốc
+15/01, thu trước hết 22/01).
+- Nợ hiện tại + số ngày quá hạn TỚI MỐC (khách hôm nay chưa quá hạn nhưng tới mốc sẽ quá hạn → có phạt dự kiến); HĐ 0đ không làm mới hạn.
+- Cần thu tối thiểu (có hạn mức / hạn mức 0 / nợ lẻ), hạn chót thu = mốc + ân hạn; tiền phạt dự kiến = đợt thật khi cùng dữ liệu.
+- Khách thiếu hạn có nhãn và vào danh sách kiểm; quyền: sale / trưởng nhóm chỉ thấy sau khi kế toán gửi, theo phạm vi; gửi / tính lại chỉ
+  kế toán; gửi tạo chuông đúng sale có khách bị phạt, gửi lại ghi nhật ký; vòng nền ngày 10 / 25 báo kế toán một lần mỗi đợt chính thức,
+  không chạy ở bản thử; mốc báo trước lưu + nhật ký; Tính đợt ngay sau mốc (chưa hết ân hạn) chạy được, nháp tự tính lại."""
+import time
+from datetime import date, datetime
+from io import BytesIO
+
+import pytest
+from openpyxl import load_workbook
+
+from app import ai_view, config, db, debt_score as ds, live
+from conftest import add_user, login
+from test_frontend import HTML
+
+R1 = "2027-01-1"            # mốc 15/01/2027, ân hạn tới hết 22/01/2027
+R2 = "2027-01-2"            # mốc 31/01/2027
+
+
+@pytest.fixture()
+def day(clock):
+    def set_day(d, h=9):
+        clock.set(datetime(d.year, d.month, d.day, h, 0))
+    set_day(date(2027, 1, 10))
+    ds._PV.clear()
+    yield set_day
+    ds._PV.clear()
+
+
+def _cust(con, cid, sale="Sale A", debt=0, boss=0):
+    con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,debt,is_boss,contact_number) VALUES(?,?,?,1,?,?,?,?)",
+                (cid, f"KH{cid}", f"Khách {cid}", sale, debt, boss, f"09000000{cid:02d}"))
+
+
+def _inv(con, iid, cid, d, total):
+    con.execute("INSERT INTO invoices(id,code,purchase_date,customer_id,total,status) VALUES(?,?,?,?,?,1)", (iid, f"HD{iid}", d, cid, total))
+
+
+def _term(con, cid, days=None, limit=None):
+    con.execute("INSERT INTO debt_terms(customer_id,pen_days,limit_amount) VALUES(?,?,?)", (cid, days, limit))
+
+
+def _seed():
+    """Team 1: Sale A, Sale B, Sale C, Sale A2 (trưởng nhóm); team Kế toán: KT X (không thuộc diện chấm). Tên đăng nhập riêng (pv.…)."""
+    add_user("pv.kt", role="accountant", dept="KT", display_name="Kế toán Xem trước")
+    add_user("pv.sale.a", role="sale", dept="SALE", sale_name="Sale A", display_name="Sale A")
+    add_user("pv.sale.b", role="sale", dept="SALE", sale_name="Sale B", display_name="Sale B")
+    add_user("pv.sale.c", role="sale", dept="SALE", sale_name="Sale C", display_name="Sale C")
+    add_user("pv.lead", role="lead", dept="SALE", sale_name="Sale A2", display_name="Lead A2")
+    with db.cursor() as con:
+        con.execute("""INSERT INTO teams(sale,team,position) VALUES('Sale A2','Team 1',0),('Sale A','Team 1',1),('Sale B','Team 1',2),
+                       ('Sale C','Team 1',3),('KT X','Kế toán',4)""")
+        # 1: HĐ gần nhất 01/01 + 7 ngày = hạn trả 08/01 → hôm nay quá 2 ngày, tới mốc 7 ngày (8%); vượt hạn mức 10tr
+        _cust(con, 1, debt=20_000_000)
+        _inv(con, 1, 1, "2026-12-20 10:00:00", 10_000_000)
+        _inv(con, 2, 1, "2027-01-01 10:00:00", 10_000_000)
+        _term(con, 1, 7, 10_000_000)
+        # 2: hạn trả 12/01 → hôm nay CHƯA quá hạn, tới mốc quá 3 ngày (5%); HĐ 0đ 09/01 không làm mới hạn
+        _cust(con, 2, debt=5_000_000)
+        _inv(con, 3, 2, "2027-01-05 10:00:00", 5_000_000)
+        _inv(con, 4, 2, "2027-01-09 10:00:00", 0)
+        _term(con, 2, 7, 1_000_000)
+        # 3: chưa đăng ký hạn → 0 ngày, hạn mức 0: HĐ 08/01 → tới mốc quá 7 ngày (8% trên cả 3tr)
+        _cust(con, 3, debt=3_000_000)
+        _inv(con, 5, 3, "2027-01-08 10:00:00", 3_000_000)
+        # 4 (Sale B): có số ngày, chưa có hạn mức (hạn mức 0); HĐ 01/11 → quá 45 ngày → mục 6.2 (nợ 600k ≤ 5tr: 200.000)
+        _cust(con, 4, sale="Sale B", debt=600_000)
+        _inv(con, 6, 4, "2026-11-01 10:00:00", 600_000)
+        _term(con, 4, 30, None)
+        # 5 (Sale B): nợ lẻ 50k → không tính
+        _cust(con, 5, sale="Sale B", debt=50_000)
+        _inv(con, 7, 5, "2026-10-01 10:00:00", 50_000)
+        # 6 (Sale C): quá hạn nhưng còn trong hạn mức → không phạt
+        _cust(con, 6, sale="Sale C", debt=2_000_000)
+        _inv(con, 8, 6, "2026-12-01 10:00:00", 2_000_000)
+        _term(con, 6, 7, 5_000_000)
+        # 7: chưa gán sale · 8: sale team Kế toán (không thuộc diện chấm) · 9: khách sếp của Sale A, hạn mức 50tr, nợ 40tr → không phạt
+        _cust(con, 7, sale=None, debt=1_000_000)
+        _inv(con, 9, 7, "2026-12-01 10:00:00", 1_000_000)
+        _cust(con, 8, sale="KT X", debt=5_000_000)
+        _inv(con, 10, 8, "2026-10-01 10:00:00", 5_000_000)
+        _cust(con, 9, debt=40_000_000, boss=1)
+        _inv(con, 11, 9, "2026-12-01 10:00:00", 40_000_000)
+        _term(con, 9, 30, 50_000_000)
+    db.set_meta("last_sync", "2027-01-10T08:30:00")
+
+
+def _pv(c, **kw):
+    q = "&".join(f"{k}={v}" for k, v in kw.items())
+    r = c.get(f"/api/debts/score/preview?{q}&_={time.time_ns()}")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _rows(d):
+    return {r["customer_id"]: r for r in d["rows"]}
+
+
+def _notifs(user):
+    return db.rows("SELECT text, link, area FROM notifications WHERE username=? ORDER BY id", (user,))
+
+
+# ---------------------------------------------------------------------------
+# Cách tính
+# ---------------------------------------------------------------------------
+def test_xem_truoc_no_hien_tai_va_qua_han_toi_moc(client, day):
+    _seed()
+    kt = login(client, "pv.kt")
+    n_log = db.one("SELECT COUNT(*) n FROM debt_score_log")["n"]
+    d = _pv(kt)
+    assert (d["rid"], d["upcoming"], d["mark"], d["grace_end"], d["passed"], d["trial"], d["locked"]) == \
+        (R1, R1, "2027-01-15", "2027-01-22", False, False, False)
+    assert d["notice_from"] == "2027-01-10" and d["can_send"] is True and d["sent"] is None and d["sync_at"].startswith("2027-01-10")
+    R = _rows(d)
+    assert set(R) == {1, 2, 3, 4, 5, 6, 7, 9}                                   # 8: sale không thuộc diện chấm
+    a = R[1]
+    assert (a["debt_mark"], a["grace_paid"], a["late_now"], a["late_days"], a["tier"], a["fine"], a["need"]) == \
+        (20_000_000, 0, 2, 7, "p8", 186_667, 10_000_000)                        # cần thu: đưa nợ về hạn mức 10tr
+    b = R[2]                                                                    # hôm nay chưa quá hạn, tới mốc quá 3 ngày → có phạt dự kiến
+    assert (b["last_inv"], b["due_d"], b["late_now"], b["late_days"], b["status"], b["fine"], b["need"]) == \
+        ("2027-01-05", "2027-01-12", -2, 3, "fined", 20_000, 4_000_000)          # HĐ 0đ 09/01 không làm mới hạn
+    c3 = R[3]
+    assert (c3["noreg"], c3["days_missing"], c3["limit_missing"], c3["late_days"], c3["fine"], c3["need"]) == (1, 1, 1, 7, 56_000, 2_900_001)
+    c4 = R[4]                                                                   # hạn mức 0 → về dưới nợ lẻ 100.000
+    assert (c4["noreg"], c4["tier"], c4["fine"], c4["need"]) == (1, "f62", 200_000, 500_001)
+    assert (R[5]["status"], R[5]["fine"], R[5]["need"]) == ("tiny", 0, 0)
+    assert (R[6]["status"], R[6]["fine"], R[6]["need"]) == ("late", 0, 0)
+    assert (R[7]["status"], R[7]["sale"]) == ("unassigned", "(Chưa gán)") and (R[9]["is_boss"], R[9]["fine"]) == (1, 0)
+    T = d["total"]
+    assert (T["fine"], T["n"], T["need"], T["n_noreg"], T["n_unassigned"]) == (186_667 + 20_000 + 56_000 + 200_000, 4, 10_000_000 + 4_000_000 + 2_900_001 + 500_001, 2, 1)
+    S = {g["sale"]: g for g in d["sales"]}
+    assert (S["Sale A"]["n"], S["Sale A"]["fine"], S["Sale B"]["n"], S["Sale C"]["n"]) == (3, 262_667, 1, 0)
+    assert [u["username"] for u in S["Sale A"]["users"]] == ["pv.sale.a"]       # kế toán thấy tài khoản sẽ nhận chuông
+    chk = {x["key"]: x for x in d["checks"]}
+    assert set(chk["noreg"]["ids"]) == {3, 4, 7} and chk["noreg"]["level"] == "warn" and chk["unassigned"]["ids"] == [7]
+    assert chk["noacc"]["level"] == "ok" and any(x["key"] == "scope" and "KT X: 1 khách" in x["names"] for x in d["checks"])
+    assert "chưa đăng ký hạn — nhờ kế toán bổ sung" in ds._pv_note(c3) and "đến mốc sẽ quá hạn 3 ngày" in ds._pv_note(b)
+    assert "đang quá hạn hôm nay 2 ngày" in ds._pv_note(a)
+    assert not any(k in a for k in ("contact_number", "phone"))                 # không lộ SĐT
+    # GET không ghi DB: không tạo đợt, không thêm nhật ký
+    assert db.one("SELECT COUNT(*) n FROM debt_score_log")["n"] == n_log and not db.one("SELECT 1 x FROM debt_score_rounds")
+
+
+def test_can_thu_toi_thieu_theo_nguong_no_le():
+    c = ds.clean_cfg({})
+    r = {"status": "fined", "fine": 1, "actual": 3_000_000, "limit_amount": 0}
+    assert ds.need_min(r, c) == 2_900_001                                       # hạn mức 0: về dưới 100.000
+    assert ds.need_min(dict(r, limit_amount=1_000_000), c) == 2_000_000          # có hạn mức: đưa nợ về hạn mức
+    assert ds.need_min(dict(r, limit_amount=50_000), c) == 2_900_001             # hạn mức dưới ngưỡng nợ lẻ: về dưới 100.000 ít hơn
+    assert ds.need_min(r, dict(c, min_debt=0)) == 3_000_000                      # chấm mọi khoản nợ: trả hết
+    assert ds.need_min(dict(r, status="late", fine=0), c) == 0
+
+
+def test_tien_phat_du_kien_bang_dot_that_cung_du_lieu(client, day):
+    """Không có tiền về / hoá đơn mới tới hết ân hạn: đợt thật (nợ tại mốc = nợ hiện tại, ân hạn 0) ra đúng số xem trước."""
+    _seed()
+    kt = login(client, "pv.kt")
+    pv = {cid: (r["fine"], r["status"], r["late_days"], r["over_amount"], r["tier"]) for cid, r in _rows(_pv(kt)).items()}
+    day(date(2027, 1, 23))
+    assert kt.post("/api/debts/score/compute", json={"rid": R1}).status_code == 200
+    real = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    assert {r["customer_id"]: (r["fine"], r["status"], r["late_days"], r["over_amount"], r["tier"]) for r in real["rows"]} == pv
+    # công thức dòng: gọi thẳng hàm tính của đợt thật với cùng số gốc
+    c = ds.cfg()
+    base, _ = ds._build(R1, c)
+    assert {b["customer_id"]: ds._finish(b, None, c, ds._teams()[0])["fine"] for b in base} == {k: v[0] for k, v in pv.items()}
+    assert _pv(kt, rid=R1)["passed"] is True and _pv(kt)["rid"] == R2            # sau mốc: đợt sắp chấm là Lần 2
+
+
+def test_so_moi_nhat_khi_khach_tra_bot(client, day):
+    _seed()
+    kt = login(client, "pv.kt")
+    assert _rows(_pv(kt))[1]["fine"] == 186_667
+    with db.cursor() as con:                                                    # lượt đồng bộ: khách 1 trả 10tr → về đúng hạn mức
+        con.execute("UPDATE customers SET debt=10000000 WHERE id=1")
+    live.emit("kiot")                                                           # đồng bộ xong: bỏ bộ nhớ xem trước
+    r = _rows(_pv(kt))[1]
+    assert (r["debt_mark"], r["fine"], r["need"], r["status"]) == (10_000_000, 0, 0, "late")
+
+
+# ---------------------------------------------------------------------------
+# Quyền, gửi cho sale
+# ---------------------------------------------------------------------------
+def test_quyen_xem_truoc_va_gui_cho_sale(client, day):
+    _seed()
+    sa = login(client, "pv.sale.a")
+    d = _pv(sa)
+    assert d["locked"] is True and d["rows"] == [] and d["total"]["fine"] == 0 and d["checks"] is None and d["can_send"] is False
+    for path in ("preview/compute", "preview/send"):
+        assert sa.post(f"/api/debts/score/{path}", json={"rid": R1}).status_code == 403, path
+    assert sa.get(f"/api/debts/score/preview/export?rid={R1}").status_code == 403
+    assert _pv(login(client, "pv.lead"))["locked"] is True
+    add_user("pv.hcns", role="hcns", dept="HCNS")                                # không có trang Công nợ
+    assert login(client, "pv.hcns").get("/api/debts/score/preview").status_code == 403
+    kt = login(client, "pv.kt")
+    assert kt.post("/api/debts/score/preview/compute", json={"rid": R1}).json()["total"]["n"] == 4
+    r = kt.post("/api/debts/score/preview/send", json={"rid": R1})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert (r["n_sales"], r["n"], r["fine"], r["no_account"]) == (2, 4, 462_667, [])
+    assert {x["sale"]: (x["n"], x["users"]) for x in r["sent"]} == {"Sale A": (3, ["pv.sale.a"]), "Sale B": (1, ["pv.sale.b"])}
+    na = _notifs("pv.sale.a")
+    assert len(na) == 1 and na[0]["link"] == "#debts?tab=cham&v=xem&rid=2027-01-1" and na[0]["area"] == "debts"
+    assert na[0]["text"] == ("Chấm công nợ Lần 1 · tháng 01/2027 (mốc 15/01): 3 khách của bạn dự kiến bị phạt 262.667đ — thu trước hết "
+                             "ngày 22/01 để được trừ")
+    assert "1 khách của bạn dự kiến bị phạt 200.000đ" in _notifs("pv.sale.b")[0]["text"]
+    assert _notifs("pv.sale.c") == [] and _notifs("pv.lead") == [] and _notifs("pv.kt") == []   # sale không có khách bị phạt: không chuông
+    # sau khi gửi: sale thấy số mới nhất của khách mình, trưởng nhóm cả team
+    sa = login(client, "pv.sale.a")
+    d = _pv(sa)
+    assert d["locked"] is False and set(_rows(d)) == {1, 2, 3, 9} and d["sent"]["by_name"] == "Kế toán Xem trước"
+    assert d["checks"] is None and d["sends"] == [] and "users" not in d["sales"][0] and set(d["sent"]) == {"at", "by_name"}
+    assert set(_rows(_pv(sa, sale="Sale B"))) == {1, 2, 3, 9}                    # không xem được khách sale khác qua ô lọc
+    assert set(_rows(_pv(login(client, "pv.sale.c")))) == {6}
+    ld = _pv(login(client, "pv.lead"))
+    assert {r["sale"] for r in ld["rows"]} == {"Sale A", "Sale B", "Sale C"} and 7 not in _rows(ld)
+    # gửi lại: thêm một dòng nhật ký, sale nhận chuông lần nữa
+    kt = login(client, "pv.kt")
+    assert kt.post("/api/debts/score/preview/send", json={"rid": R1}).status_code == 200
+    assert len(_notifs("pv.sale.a")) == 2
+    d = _pv(kt)
+    assert len(d["sends"]) == 2 and d["sends"][0]["n_sales"] == 2 and d["sent"]["fine"] == 462_667
+    log = kt.get(f"/api/debts/score/log?rid={R1}").json()["rows"]
+    snd = [x for x in log if x["action"] == "preview_send"]
+    assert len(snd) == 2 and snd[0]["data"]["by_sale"]["Sale A"]["fine"] == 262_667 and snd[0]["by_name"] == "Kế toán Xem trước"
+    x = kt.get(f"/api/debts/score/preview/export?rid={R1}")
+    assert x.status_code == 200
+    ws = load_workbook(BytesIO(x.content))["Chi tiet"]
+    assert "XEM TRƯỚC" in ws.cell(1, 1).value and ws.cell(2, 1).value == "Mã KH"
+    assert {ws.cell(i, 1).value for i in range(3, ws.max_row + 1)} == {f"KH{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)}
+
+
+def test_gui_sale_khong_co_tai_khoan_va_dot_thu_dot_qua_moc(client, day):
+    _seed()
+    with db.cursor() as con:
+        con.execute("UPDATE crm_users SET active=0 WHERE username='pv.sale.b'")
+    kt = login(client, "pv.kt")
+    d = _pv(kt)
+    noacc = {x["key"]: x for x in d["checks"]}["noacc"]
+    assert noacc["level"] == "warn" and noacc["names"] == ["Sale B"]
+    r = kt.post("/api/debts/score/preview/send", json={"rid": R1}).json()
+    assert r["no_account"] == ["Sale B"] and _notifs("pv.sale.b") == []
+    assert kt.post("/api/debts/score/cfg", json={"start": "2027-02-1"}).status_code == 200
+    s = kt.post("/api/debts/score/preview/send", json={"rid": R1})                # đợt thử: không gửi cho sale
+    assert s.status_code == 409 and "thử" in s.json()["detail"] and _pv(kt)["can_send"] is False
+    assert kt.post("/api/debts/score/cfg", json={"start": R1}).status_code == 200
+    day(date(2027, 1, 16))
+    assert kt.post("/api/debts/score/preview/send", json={"rid": R1}).status_code == 409   # qua mốc: dùng Đợt chấm
+    assert kt.post("/api/debts/score/preview/compute", json={"rid": R1}).status_code == 409
+    p = _pv(kt, rid=R1)
+    assert p["passed"] is True and p["rows"] == []
+
+
+# ---------------------------------------------------------------------------
+# Vòng nền ngày 10 / 25, mốc báo trước
+# ---------------------------------------------------------------------------
+def test_vong_nen_bao_ke_toan_mot_lan_moi_dot(client, day, monkeypatch):
+    _seed()
+    day(date(2027, 1, 9))                                                       # trước ngày 10: chưa báo
+    assert ds.preview_notice() is None and ds.tick()["skipped"] is None
+    assert not db.one("SELECT 1 x FROM notifications WHERE area='debts'")
+    monkeypatch.setattr(config, "TEST_MODE", True)                              # bản thử: không tự chạy, không đẩy thông báo
+    day(date(2027, 1, 10))
+    assert ds.tick()["skipped"] == "test" and ds.preview_notice() is None and not db.one("SELECT 1 x FROM notifications WHERE area='debts'")
+    monkeypatch.setattr(config, "TEST_MODE", False)
+    n0 = len(live._events)
+    ds.tick()
+    ev = [e for e in list(live._events)[n0:] if e["area"] == "debts" and e.get("text")]
+    assert len(ev) == 1 and ev[0]["data"]["link"] == "#debts?tab=cham&v=xem&rid=2027-01-1" and "pv.kt" in ev[0]["notify"]
+    assert ev[0]["text"].startswith("Đã có danh sách xem trước chấm công nợ Lần 1 · tháng 01/2027 (mốc 15/01): 4 khách dự kiến bị phạt 462.667đ")
+    assert "Gửi cho sale" in ev[0]["text"]
+    nk = _notifs("pv.kt")
+    assert len(nk) == 1 and nk[0]["text"].startswith("Đã có danh sách xem trước") and nk[0]["link"].endswith("v=xem&rid=2027-01-1")
+    assert _notifs("pv.sale.a") == [] and _notifs("pv.lead") == []             # không tự báo sale
+    day(date(2027, 1, 12))
+    assert ds.preview_notice() is None and ds.tick()["skipped"] is None and len(_notifs("pv.kt")) == 1   # một lần mỗi đợt
+    assert _pv(login(client, "pv.sale.a"))["locked"] is True                    # chuông kế toán không mở trang cho sale
+    kt = login(client, "pv.kt")
+    assert _pv(kt)["notice"]["at"].startswith("2027-01-10")
+    day(date(2027, 1, 25))                                                      # Lần 2: từ ngày 25
+    assert ds.preview_notice() == R2 and len(_notifs("pv.kt")) == 2
+    # đợt thử (trước đợt chính thức đầu tiên): không báo
+    assert kt.post("/api/debts/score/cfg", json={"start": "2027-03-1"}).status_code == 200
+    day(date(2027, 2, 10))
+    assert ds.preview_notice() is None and len(_notifs("pv.kt")) == 2
+
+
+def test_cai_dat_moc_bao_truoc_luu_va_nhat_ky(client, day):
+    _seed()
+    kt = login(client, "pv.kt")
+    g = kt.get("/api/debts/score/cfg").json()
+    assert (g["cfg"]["pre1"], g["cfg"]["pre2"], g["default"]["pre1"], g["default"]["pre2"]) == (10, 25, 10, 25)
+    for bad in ({"pre1": 16}, {"pre1": 0}, {"pre2": 10}, {"pre2": 32}, {"pre1": ""}, {"pre2": "abc"}, {"pre1": 7.5}):
+        r = kt.post("/api/debts/score/cfg", json=bad)
+        assert r.status_code == 400 and "xem trước" in r.json()["detail"], bad
+    r = kt.post("/api/debts/score/cfg", json={"pre1": "12", "pre2": 28})
+    assert r.status_code == 200 and r.json()["recomputed"] == []
+    assert [x["key"] for x in r.json()["changes"]] == ["pre1", "pre2"]
+    g = kt.get("/api/debts/score/cfg").json()
+    assert (g["cfg"]["pre1"], g["cfg"]["pre2"]) == (12, 28)
+    assert g["log"][0]["by"] == "Kế toán Xem trước" and g["log"][0]["changes"][0] == {
+        "key": "pre1", "label": "Lần 1: lập danh sách xem trước từ ngày", "old": "ngày 10", "new": "ngày 12"}
+    assert _pv(kt)["notice_from"] == "2027-01-12" and ds.notice_from("2027-02-2") == date(2027, 2, 28)   # tháng 2: tối đa ngày mốc
+    assert ds.preview_notice() is None                                          # 10/01 < ngày 12
+    assert login(client, "pv.sale.a").post("/api/debts/score/cfg", json={"pre1": 5}).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Kế toán bấm lúc nào cũng được: Tính đợt ngay sau mốc (chưa hết ân hạn); sửa tay sau ân hạn
+# ---------------------------------------------------------------------------
+def test_tinh_dot_ngay_sau_moc_chua_het_an_han_va_nhap_tu_tinh_lai(client, day):
+    _seed()
+    kt = login(client, "pv.kt")
+    day(date(2027, 1, 18))                                                      # đã qua mốc 15/01, ân hạn tới hết 22/01
+    r = kt.post("/api/debts/score/compute", json={"rid": R1})
+    assert r.status_code == 200 and r.json()["created"] is True, r.text
+    d = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    assert d["status"] == "draft" and d["trial"] is False and d["can_close"] is False and "ân hạn" in d["close_why"]
+    assert {r["customer_id"]: r["fine"] for r in d["rows"]}[1] == 186_667
+    with db.cursor() as con:                                                    # khách 1 trả 5tr ngày 17/01 (trong ân hạn), lượt đồng bộ
+        con.execute("INSERT INTO cashflow(id,code,trans_date,amount,partner_id,status) VALUES(1,'TT1','2027-01-17 10:00:00',5000000,1,0)")
+        con.execute("UPDATE customers SET debt=15000000 WHERE id=1")
+    res = ds.tick(sync_at="2027-01-18T09:30:00")
+    assert res["changed"] == [R1] and res["created"] == []
+    a = {r["customer_id"]: r for r in kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()["rows"]}[1]
+    assert (a["debt_mark"], a["grace_paid"], a["actual"], a["fine"]) == (20_000_000, 5_000_000, 15_000_000, 93_333)
+
+
+def test_tien_tra_sau_an_han_goi_y_dieu_chinh_tay(client, day):
+    """Ân hạn 7 ngày, nhưng kế toán vẫn sửa tay được: khách trả sau ân hạn → CRM gợi ý số (after_pay), kế toán nhập Điều chỉnh (ghi chú) →
+    tính lại phạt ngay."""
+    _seed()
+    kt = login(client, "pv.kt")
+    day(date(2027, 1, 23))
+    kt.post("/api/debts/score/compute", json={"rid": R1})
+    with db.cursor() as con:
+        con.execute("INSERT INTO cashflow(id,code,trans_date,amount,partner_id,status) VALUES(2,'TT2','2027-01-24 10:00:00',4000000,2,0)")
+        con.execute("UPDATE customers SET debt=1000000 WHERE id=2")
+    day(date(2027, 1, 25))
+    d = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    b = {r["customer_id"]: r for r in d["rows"]}[2]
+    assert b["after_pay"] == {"pay": 4_000_000, "ret": 0, "last": "2027-01-24", "total": 4_000_000} and b["fine"] == 20_000
+    assert d["auto_from"] == "2027-01-23"
+    sa = login(client, "pv.sale.a")
+    assert "after_pay" not in {r["customer_id"]: r for r in sa.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()["rows"]}[2]
+    kt = login(client, "pv.kt")
+    assert kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 2, "adjust": "4.000.000"}).status_code == 400   # cần ghi chú
+    e = kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 2, "adjust": "4.000.000",
+                                               "adjust_note": "khách CK 24/01 (sau ân hạn), sếp đồng ý trừ"}).json()["row"]
+    assert (e["actual"], e["over_amount"], e["fine"], e["fine_auto"], e["status"]) == (1_000_000, 0, 0, 0, "late")
+
+
+# ---------------------------------------------------------------------------
+# Giao diện, trợ lý
+# ---------------------------------------------------------------------------
+def test_giao_dien_va_tro_ly(client):
+    src = HTML.read_text(encoding="utf-8")
+    head = src[src.index("function debtScHead("):src.index("function debtScRules(")]
+    assert "debtScImport" not in head and "debtScCfg" in head and "debtScLog" in head          # đầu đợt chấm: Tính lại · Quy tắc · Nhật ký
+    reg = src[src.index("async function debtScRegLoad("):src.index("function debtScRegTable(")]
+    assert "debtScImport" in reg and "mỗi đợt CRM tự tính, không cần nhập file" in reg
+    assert "Xem trước đợt sắp chấm" in src and "v=xem" in src and "Gửi cho sale" in src and "✎ Sửa" in src
+    assert "Khách đã trả thêm / tiền chưa lên KiotViet (kể cả trả sau ân hạn)" in src
+    import re
+    cfgf = src[src.index("async function debtScCfg("):src.index("// Xem trước nhập hạn nợ: khớp theo Mã KH")]
+    assert "pre1:n('#dcPre1'),pre2:n('#dcPre2')" in cfgf                       # ô ngày báo trước không trùng id ô % bậc phạt (dcP0, dcP1…)
+    ids = re.findall(r'id="(dc[A-Za-z0-9]+)"', cfgf)
+    assert len(ids) == len(set(ids)) and not {"dcP1", "dcP2"} & set(ids)
+    v = ai_view.VIEWS["xem_truoc_cham_cong_no"]
+    assert v[0] == "/api/debts/score/preview" and v[2] == ["rid", "sale"] and "xem_truoc_cham_cong_no" not in ai_view.INTERNAL
+    assert "Xem trước đợt sắp chấm" in ai_view.SO_TAY
+    assert "/api/debts/score/preview/compute" in live.SKIP

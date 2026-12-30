@@ -113,6 +113,13 @@ VIEWS = {
                      "ký hạn (0 ngày / hạn mức 0), warns = cảnh báo; total.fine_noterm / n_noterm; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
                      "tổng tháng (Lần 1 + Lần 2); checklist = danh sách kiểm trước khi chốt (chỉ kế toán / quản lý). Sale chỉ thấy dòng của "
                      "mình", ["rid", "sale"]),
+    "xem_truoc_cham_cong_no": ("/api/debts/score/preview", "Xem trước đợt sắp chấm công nợ (mục con của tab Chấm công nợ): đợt có mốc "
+                               "CHƯA tới (rid trống = đợt sắp chấm của hôm nay), tính \"nếu chốt tại mốc với nợ như bây giờ\" — rows: debt_mark "
+                               "= nợ HIỆN TẠI, late_now số ngày quá hạn hôm nay, late_days số ngày quá hạn TỚI MỐC, over_amount vượt hạn mức, "
+                               "fine tiền phạt DỰ KIẾN (chưa phải số phạt), need cần thu tối thiểu để khỏi bị phạt, noreg = chưa đăng ký hạn; "
+                               "mark mốc, grace_end hạn chót thu (tiền về tới hết ngày đó được trừ); total / sales / teams; sent = lúc / người "
+                               "kế toán gửi cho sale. Sale / trưởng nhóm chỉ xem được sau khi kế toán gửi (locked = chưa gửi), theo phạm vi; "
+                               "passed = đợt đã qua mốc (xem cham_cong_no)", ["rid", "sale"]),
     "han_no_dang_ky": ("/api/debts/score/terms", "Hạn nợ đã đăng ký (mục con của tab Chấm công nợ): khách đã đăng ký số ngày được nợ "
                        "chấm phạt (pen_days; no_days = chưa có → tính 0 ngày) và hạn mức tiền (limit_amount đồng; no_limit = chưa có → hạn "
                        "mức 0; small = dưới 1 triệu, big = trên 10 tỷ — nghi sai đơn vị) — mã, tên khách và sale lấy từ CRM; at / by = cập nhật lúc / "
@@ -453,7 +460,17 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   mốc giữ như lần tính đầu nếu không có lịch sử đổi sale sau mốc. Số nháp / thử chưa phải số phạt chính thức. Sale chỉ thấy dòng của mình,
   trưởng nhóm thấy team.
   Mục con "Hạn nợ đã đăng ký" (crm_view han_no_dang_ky): số ngày được nợ + hạn mức từng khách theo file đăng ký — khớp theo mã KH, tên khách
-  và sale lấy từ CRM (không theo tên / người phụ trách ghi trong file); kế toán sửa từng khách hoặc nhập lại file.
+  và sale lấy từ CRM (không theo tên / người phụ trách ghi trong file); kế toán sửa từng khách hoặc nhập lại file. Mỗi đợt CRM tự tính, không
+  cần nhập file — chỉ nhập lại khi hạn nợ / hạn mức thay đổi.
+  Mục con "Xem trước đợt sắp chấm" (crm_view xem_truoc_cham_cong_no): ngày xuất chính thức vẫn là mốc 15 / cuối tháng, nhưng từ ngày 10 (Lần 1)
+  / 25 (Lần 2) — kế toán đổi ở ⚙ — CRM lập danh sách "nếu chốt tại mốc với nợ như bây giờ" (nợ hiện tại, số ngày quá hạn tính tới ngày mốc,
+  cùng bậc % / 6.2 / nợ lẻ / phạm vi như đợt thật) và báo chuông kế toán; kế toán xem (bấm Tính lại xem trước lúc nào cũng được) rồi bấm
+  "Gửi cho sale" → mỗi sale có khách dự kiến bị phạt nhận chuông. Mỗi khách có "cần thu tối thiểu" (đưa nợ về ≤ hạn mức; hạn mức 0 thì về dưới
+  ngưỡng nợ lẻ) và hạn chót thu = hết ngày mốc + 7 ngày ân hạn (tiền về tới lúc đó được trừ ở đợt thật). Số luôn tính lại mới nhất — khách trả
+  bớt là số giảm. Sale / trưởng nhóm chỉ xem được sau khi kế toán gửi. Tiền phạt dự kiến chưa phải số phạt chính thức.
+  Sửa tay sau ân hạn: ân hạn chỉ 7 ngày, nhưng ở đợt NHÁP kế toán vẫn bấm ✎ Sửa một dòng → Điều chỉnh (tiền khách đã trả thêm / chưa lên
+  KiotViet, kể cả trả sau ân hạn — bắt buộc ghi chú) để giảm phạt, CRM tính lại ngay; cửa sổ sửa gợi ý số khách đã trả sau ân hạn. Đợt đã
+  chốt thì Mở lại (ghi lý do) rồi mới sửa.
 - Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
