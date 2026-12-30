@@ -7,6 +7,7 @@ Người duyệt được chốt lúc gửi (rq_requests.flow). Một người t
 rồi gửi lại, chuỗi duyệt chạy lại từ đầu (vòng mới: round). Mọi thao tác ghi vào rq_log (ý kiến duyệt, thảo luận).
 """
 import json
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,6 +17,7 @@ from . import request_pay as pay
 from .main_auth import can, current_user, resolve, slug
 from .workflow import _any, _dt, _holidays, _in, _iso, _now, add_work, people
 
+log = logging.getLogger("request")
 router = APIRouter(prefix="/api/rq")
 
 FIELD_TYPES = {"text": "Một dòng", "textarea": "Nhiều dòng", "money": "Số tiền", "number": "Số", "date": "Ngày",
@@ -1353,15 +1355,17 @@ def decide(rid: int, body: dict, request: Request, user=Depends(current_user)):
     with db.cursor() as con:
         _log(con, rid, me, d, r["round"], i, note)
         _save(con, r)
-    _set_live(request, msg, [u for u in to if u != me])
+    to = [u for u in to if u != me]
+    if r["status"] == "approved" and r["grp"] == "ho_tro_khach":    # duyệt xong chi phí hỗ trợ khách → vào Việc cần làm của sale phụ trách
+        try:                                         # sale phụ trách nhận chuông mở Việc cần làm (gộp "đã được chấp thuận" nếu là người tạo)
+            from . import pos
+            told = pos.on_approved(r, user, set(to))
+            to = [u for u in to if u not in told]
+        except Exception:                            # không làm hỏng việc duyệt; người tạo vẫn nhận chuông "đã được chấp thuận" như cũ
+            log.exception("Hỗ trợ khách: chưa báo được sale phụ trách khi duyệt xong đề xuất %s", rid)
+    _set_live(request, msg, to)
     if r["status"] != "pending" or r["stage"] != i:      # bước chưa đủ người duyệt thì trạng thái ở trang gốc chưa đổi
         _live_src(request, r["grp"])
-    if r["status"] == "approved" and r["grp"] == "ho_tro_khach":    # duyệt xong chi phí hỗ trợ khách → vào Việc cần làm của sale phụ trách
-        try:
-            from . import pos
-            pos.on_approved(rid, user, set(to))
-        except Exception:
-            pass
     return {"ok": True, "status": r["status"], "stage": r["stage"]}
 
 

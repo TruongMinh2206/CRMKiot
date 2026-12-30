@@ -140,7 +140,7 @@ input.f,select.f,textarea.f{padding:7px 10px;border:1px solid var(--border);bord
 .poskd{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--kc);background:color-mix(in srgb,var(--kc) 13%,transparent);border:1px solid color-mix(in srgb,var(--kc) 35%,transparent)}
 .uxpushtip{display:flex;gap:8px;align-items:center;margin:0 0 8px;padding:8px 10px;border-radius:var(--r-sm);background:color-mix(in srgb,var(--brand) 10%,transparent);font-size:13px;line-height:1.35}.uxpushtip .btn{flex:none}
 .posr td:first-child{box-shadow:inset 4px 0 0 var(--kc)}.tksum{margin:2px 0 4px;font-size:15px}.tkbox{margin-top:12px}.tkbox h3{display:flex;align-items:center;gap:8px}.tkbox .tk:last-child{border-bottom:0}
-.tk.htd{align-items:flex-start;background:color-mix(in srgb,var(--kc) 6%,var(--surface));box-shadow:inset 4px 0 0 var(--kc)}.tk.htd:hover{background:color-mix(in srgb,var(--kc) 12%,var(--surface))}.htdbar{display:flex;gap:8px;align-items:center;margin-top:6px;max-width:420px}.htdbar .prog{flex:1}.htdbar b{min-width:48px;text-align:right;font-size:14.5px}@media (max-width:760px){.tk.htd .tkr{padding-left:0}}
+.tk.htd{align-items:flex-start;background:color-mix(in srgb,var(--kc) 6%,var(--surface));box-shadow:inset 4px 0 0 var(--kc)}.tk.htd:hover{background:color-mix(in srgb,var(--kc) 12%,var(--surface))}.htdbar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px;max-width:560px}.htdbar .prog{flex:1 1 60px;max-width:260px;min-width:56px;background:color-mix(in srgb,var(--text) 12%,transparent);box-shadow:inset 0 0 0 1px var(--border)}.htdbar>b{font-size:14.5px}.htdbar span{font-size:13.5px;color:var(--text-2)}@media (max-width:760px){.tk.htd .tkr{padding-left:0}}
 .tkmorebox{margin-top:12px}.tkmorebox>summary{cursor:pointer;font-weight:600;padding:8px 2px;color:var(--text-2)}.tkmorebox[open]>summary{margin-bottom:6px}.poskc i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--kc);margin-right:6px;vertical-align:middle}.poskc.on[style]{background:var(--kc);border-color:var(--kc);color:#fff}.poskc.on i{background:#fff}
 td.poscust{white-space:normal;min-width:200px;max-width:300px}td.poswrap{white-space:normal}.postbl tbody tr{cursor:pointer}.postbl tbody tr:hover td{background:var(--surface-3,var(--surface))}
 .catdot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:baseline}
@@ -5164,7 +5164,10 @@ async function posImportRun(){const b={},K=(state.posD||{}).kinds||{};
     ${x.auto.length?`<details class="small"><summary>Tự nối ${x.auto.length} khách theo tên — kiểm tra lại</summary><ul style="margin:6px 0">${x.auto.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:''}
     ${x.warn.length?`<ul class="small muted" style="margin:6px 0 0">${x.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}</div>`).join('');
   toast('Đã nhập dữ liệu cũ');await pos()}
-async function posDel(id){if(!confirm('Xoá lần hỗ trợ này? Không khôi phục được.'))return;await api(`/pos/${id}/delete`,{method:'POST',body:{}});closeModal();toast('Đã xoá');pos()}
+async function posDel(id){if(!confirm('Xoá lần hỗ trợ này? Không khôi phục được.'))return;await api(`/pos/${id}/delete`,{method:'POST',body:{}});closeModal();toast('Đã xoá');pos();posTkSync()}
+// Sửa / xoá lần hỗ trợ ngay ở Công việc › Việc cần làm (không có #posWrap): nạp lại danh sách việc (dừng / đạt thì rời khối "đang theo dõi")
+async function posTkSync(){if($('#posWrap')||!/^#tasks/.test(location.hash)||!window._tk||window._tk.oth)return;
+  const inb=await api('/tasks/today');if(!/^#tasks/.test(location.hash)||!window._tk)return;Object.assign(window._tk,{inb,open:inb.tasks});if(state.tk&&state.tk.tab==='open')tkDraw()}
 async function posEdit(id){const r=id?await api('/pos/'+id):null,today=new Date().toLocaleDateString('sv');
   state.posE=r?{id:r.id,kind:r.kind,day:r.day,end_day:r.end_day||'',owner:r.owner||'',title:r.title||'',customers:r.customers.map(c=>({code:c.code,name:c.name})),gifts:r.gifts,costs:r.costs,factor:r.factor,brands:r.brands.join(', '),dqm:!!r.dqm,stopped:!!r.stopped,_bt:1}
     :{kind:'store',day:today,end_day:'',owner:state.user.sale_name||state.user.display_name||'',title:'',customers:[],gifts:[],costs:[],factor:(state.posD||{}).factor||100,brands:'',dqm:false,stopped:false,_bt:0};
@@ -5222,7 +5225,7 @@ async function posSave(){const E=state.posE;if(!E.customers.length)return evErr(
   const r=await api('/pos',{method:'POST',body:E});closeModal();
   if(r.owner_warn)setTimeout(()=>toast(r.owner_warn,'err'),2500);
   const q=r.rq;toast(q&&q.error?'Đã lưu, nhưng chưa gửi được đề xuất duyệt chi phí: '+q.error:q&&q.created?`Đã lưu · đã gửi đề xuất ${q.code} để kế toán bán hàng duyệt chi phí`:q&&q.status==='pending'?`Đã lưu · đề xuất ${q.code} đang chờ duyệt`:'Đã lưu',q&&q.error?'err':undefined);
-  await pos();posOpen(r.id)}
+  await pos();await posTkSync();posOpen(r.id)}
 
 async function products(){
   if(!hasPg('products'))state.prodTab='gift'===state.prodTab&&hasPg('gifts')||state.prodTab!=='vat'&&hasPg('gifts')||!hasPg('vat')?'gift':'vat';else if(state.prodTab==='gift'&&!hasPg('gifts')||state.prodTab==='vat'&&!hasPg('vat'))state.prodTab='';   // không có Hàng hoá: tab Hàng tặng (mặc định) hoặc Đối chiếu VAT nếu đang chọn / chỉ có quyền đó
@@ -10242,14 +10245,15 @@ function tkSugHTML(){const K=window._tk||{sug:[]},S=state.tk;
       :'<div class="card empty"><h3 style="justify-content:center">Chưa có gợi ý mới</h3><p>Gợi ý tự cập nhật theo dữ liệu bán hàng.</p></div>');}
 // Hỗ trợ khách đang theo dõi (pos.inbox → pos_track): lần hỗ trợ của mình đã duyệt chi phí (kế toán + sếp), chưa đạt / hết hạn / dừng —
 // thanh tiến độ Đã bán / Cần bán, hạn theo dõi (đỏ khi còn ≤ 7 ngày). Không cộng vào số việc cần làm (trừ lần hôm nay / sắp hết hạn như cũ).
-function htdRow(p){const go=hasPg('pos'),pc=p.pct||0,dl=p.days_left;
+// Một dòng gọn cho điện thoại: thanh tiến độ cùng dòng "đã bán / cần bán"; "còn thiếu" chỉ hiện khi đã bán được (chưa bán gì thì bằng cần bán).
+function htdRow(p){const go=hasPg('pos'),pc=p.pct||0,dl=p.days_left,dd=dmy(p.deadline).slice(0,5);
   const who=p.customers.map(c=>c.id?`<a href="#" onclick="event.stopPropagation();openCustomer(${c.id});return false">${esc(c.name)}</a>`:esc(c.name)).join(', ');
-  const due=dl==null?'<span class="tkdue" title="Chưa đặt hạn đạt">theo dõi đến khi đạt</span>':`<span class="tkdue ${p.soon?'bad':''}" title="Hạn theo dõi ${dmy(p.deadline)}">${dl===0?'hết hạn hôm nay':'còn '+dl+' ngày'}</span>`;
-  return `<div class="tk htd" style="--kc:var(${POS_KC[p.kind]||'--muted'})${go?'':';cursor:default'}"${go?` onclick="posOpen(${p.id})" title="Bấm xem lần hỗ trợ"`:''}><div class="tkb">
+  const due=dl==null?'<span class="tkdue" title="Chưa đặt hạn đạt">theo dõi đến khi đạt</span>'
+    :`<span class="tkdue ${p.soon?'bad':''}" title="Hạn theo dõi ${dmy(p.deadline)}">hạn ${dd} · ${dl===0?'hết hạn hôm nay':'còn '+dl+' ngày'}</span>`;
+  return `<div class="tk htd" style="--kc:var(${POS_KC[p.kind]||'--muted'})${go?'':';cursor:default'}"${go?` tabindex="0" onclick="posOpen(${p.id})" onkeydown="if(event.key==='Enter'&&event.target===this)posOpen(${p.id})" title="Bấm xem lần hỗ trợ"`:''}><div class="tkb">
     <div class="tkt">${posKTag(p.kind,p.kind_vn)} ${who}${p.today?' <span class="tag warn">Hôm nay</span>':''}</div>
-    <div class="tkm">ngày hỗ trợ ${dmy(p.day)}${p.title?' · '+esc(p.title):''}</div>
-    <div class="htdbar" title="Tiến độ doanh số cần bán"><div class="prog"><i class="${pc<30?'low':pc<100?'mid':''}" style="width:${Math.min(100,pc)}%"></i></div><b>${hv(pc)}%</b></div>
-    <div class="tkm">đã bán <b>${fmt(p.revenue)}</b> / cần bán ${fmt(p.target)} · còn thiếu <b>${fmt(p.missing)}</b></div></div>
+    <div class="htdbar" title="Tiến độ doanh số cần bán"><div class="prog"><i class="${pc<30?'low':pc<100?'mid':''}" style="width:${Math.min(100,pc)}%"></i></div><b>${hv(pc)}%</b><span>đã bán <b>${fmtK(p.revenue)}</b> / cần bán ${fmtK(p.target)}</span></div>
+    <div class="tkm">${p.revenue>0?`còn thiếu <b>${fmtK(p.missing)}</b> · `:''}ngày hỗ trợ ${dmy(p.day)}${p.title?' · '+esc(p.title):''}</div></div>
     <div class="tkr">${due}<span class="tag ${POS_TAG[p.status]||''}">${esc(p.status_vn)}</span></div></div>`}
 // Việc cần làm hôm nay: việc được giao / nhắc + việc tự sinh (to-do chưa báo, sinh nhật khách, Hỗ trợ khách, đề xuất)
 function tkPosRow(p,sub){return `<div class="tk" onclick="posOpen(${p.id})" title="Bấm xem lần hỗ trợ"><div class="tkb"><div class="tkt">${posKTag(p.kind,p.kind_vn)} ${esc(p.customers.join(', '))}</div><div class="tkm">${sub||esc(p.title||'')}</div></div></div>`}
@@ -10279,13 +10283,16 @@ function tkInbox(){const K=window._tk,I=K.inb||{tasks:[],sent:[],birthdays:[],po
   if(pT.length||pS.length)h+=sec('gift','Hỗ trợ khách',pT.length+pS.length,
     (pT.length?`<div class="tkh warn">Lịch hỗ trợ hôm nay <span class="tkn">${pT.length}</span></div>${pT.map(p=>tkPosRow(p,'')).join('')}`:'')+
     (pS.length?`<div class="tkh bad">Sắp hết hạn mà chưa đạt doanh số <span class="tkn">${pS.length}</span></div>${pS.map(p=>tkPosRow(p,`còn thiếu <b>${fmtK(p.missing)}</b> · hết hạn ${dmy(p.deadline||p.end_day)} (còn ${p.days_left} ngày) — chăm khách để đạt`)).join('')}`:''));
-  if(PT.length)h+=sec('gift',`Hỗ trợ khách đang theo dõi <span class="tkn">${PT.length}</span>${pN?` <span class="tkn bad" style="white-space:nowrap">${pN} sắp hết hạn</span>`:''}`,0,
-    `<p class="small muted" style="margin:0 0 8px">Chi phí đã được kế toán và sếp duyệt — chăm khách mua đủ doanh số cần bán. Đạt, hết hạn hoặc dừng theo dõi thì tự rời danh sách.</p>${PT.map(htdRow).join('')}`);
   if(I.rq_wait||I.rq_back.length)h+=sec('stamp','Đề xuất',I.rq_wait+I.rq_back.length,
     (I.rq_wait?`<div class="tk" onclick="location.hash='#request'"><div class="tkb"><div class="tkt"><b>${I.rq_wait}</b> đề xuất đang chờ bạn duyệt</div><div class="tkm">bấm để mở trang Đề xuất</div></div></div>`:'')+
     I.rq_back.map(r=>`<div class="tk" onclick="${r.pos_id?`posOpen(${r.pos_id})`:`location.hash='#request?r=${r.id}'`}"><div class="tkb"><div class="tkt">${esc(r.code||'')} · ${esc(r.title||'')}</div><div class="tkm"><span class="tag warn">Bị trả lại</span> ${r.pos_id?'sửa lần hỗ trợ rồi bấm Lưu là gửi lại':'sửa rồi gửi lại'}</div></div></div>`).join(''));
   if(I.sent.length)h+=sec('handoff','Việc bạn đã nhắc / giao, chưa xong',I.sent.length,I.sent.map(t=>`<div class="tk"><div class="tkb"><div class="tkt">${esc(t.title)}${t.customer_name?` <span class="muted small">· ${esc(t.customer_name)}</span>`:''}</div><div class="tkm">${esc(t.assigned_to)} · hạn ${dmy(t.due_date)}${t.overdue?' <span class="tag bad">quá hạn</span>':''}</div></div></div>`).join(''));
-  if(!I.count&&!open.length&&!I.sent.length)h+=`<div class="card empty"><h3 style="justify-content:center">Hôm nay chưa có việc gì cần làm 🎉</h3></div>`;
+  if(!I.count&&!open.length&&!I.sent.length)h+=`<div class="card empty"><h3 style="justify-content:center">Hôm nay chưa có việc gì cần làm 🎉</h3>${PT.length?`<p>Còn ${PT.length} lần hỗ trợ khách đang theo dõi doanh số ở dưới — không tính vào số việc.</p>`:''}</div>`;
+  // Hỗ trợ khách đang theo dõi: chỉ để theo dõi nên đứng sau các việc phải làm (Đề xuất, Việc đã nhắc); hiện 5 dòng (đủ các lần đang
+  // được đếm — hôm nay / sắp hết hạn, máy chủ xếp lên đầu), còn lại bấm "Xem thêm"
+  if(PT.length){const lim=S.more.pt?PT.length:Math.max(5,PT.filter(p=>p.today||p.soon).length);
+    h+=sec('gift',`Hỗ trợ khách đang theo dõi <span class="tkn">${PT.length}</span>${pN?` <span class="tkn bad" style="white-space:nowrap">${pN} sắp hết hạn</span>`:''}`,0,
+    `<p class="small muted" style="margin:0 0 8px">Chi phí đã được kế toán và sếp duyệt — chăm khách mua đủ doanh số cần bán. Đạt, hết hạn hoặc dừng theo dõi thì tự rời danh sách.</p>${PT.slice(0,lim).map(htdRow).join('')}${PT.length>lim?`<button class="tkmore" onclick="tkMore('pt')">Xem thêm ${PT.length-lim} lần hỗ trợ</button>`:''}`)}
   h+=`<details class="tkmorebox"${S.sugOpen?' open':''} ontoggle="state.tk.sugOpen=this.open"><summary>Gợi ý thêm từ hệ thống <span class="tkn">${K.sug.length}</span></summary>${tkSugHTML()}</details>
     <details class="tkmorebox" ontoggle="if(this.open)tkHist()"><summary>Việc đã xong gần đây</summary><div class="card" id="tkHist"><div class="empty">Đang tải…</div></div></details>`;
   return h}

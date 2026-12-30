@@ -462,7 +462,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
   Hạn theo dõi = ô Hạn đạt; để trống = theo dõi đến khi đạt (không có hạn, không bao giờ Hết hạn). Chi phí duyệt xong (cả kế toán bán hàng
   và sếp) → lần đó vào Công việc › Việc cần làm của sale phụ trách (khối "Hỗ trợ khách đang theo dõi", thanh tiến độ Đã bán / Cần bán, còn
-  thiếu, hạn) tới khi Đạt / Hết hạn / Đã dừng thì tự rời; sale phụ trách khác người tạo nhận thêm thông báo. Lần cũ không có đề xuất không vào khối này.
+  thiếu, hạn) tới khi Đạt / Hết hạn / Đã dừng thì tự rời; sale phụ trách nhận thông báo mở Việc cần làm. Lần cũ không có đề xuất không vào khối này;
+  người phụ trách khớp tài khoản như KPI tổng hợp (không theo bí danh sale).
 - Tỉ trọng hàng hoá (tab trong trang Hàng hoá, ti_trong_hang_hoa): biểu đồ tròn tổng hàng hoá → ĐQ mới / ĐQ cũ / thông thường / tồn
   lâu – cận date → thương hiệu (chỉ nhóm độc quyền) → từng mã; hàng thông thường hiện top 10 mã + "Hàng khác". Tỉ trọng = doanh thu (hoặc
   số lượng) của phần đó ÷ tổng của mức cha; "điểm" = tỉ trọng kỳ này − tỉ trọng kỳ trước (cùng số ngày ngay trước). Doanh thu = tiền hàng
