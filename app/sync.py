@@ -537,16 +537,26 @@ def _sync_invoices(k, **kw):
 
 def _sync_cashflow(k, days=40):
     """Phiếu thu / chi của khách hàng trên sổ quỹ. Lần đầu tải 120 ngày, sau đó mỗi lần tải lại `days` ngày gần nhất (lượt đủ 40 ngày:
-    phiếu có thể bị sửa / huỷ sau khi lập; lượt nhanh 2 ngày) và thay toàn bộ phiếu trong khoảng đó."""
+    phiếu có thể bị sửa / huỷ sau khi lập; lượt nhanh 2 ngày) và thay toàn bộ phiếu trong khoảng đó. seen_at = lúc CRM thấy phiếu lần
+    đầu (giờ VN), giữ nguyên khi tải lại; lần tải đầu để trống — Chấm công nợ dùng để nhận ra phiếu thu lập lùi ngày (sau khi hết ân hạn)."""
+    from . import work
     first = db.get_meta("cashflow_filled") != "1"
     start = (datetime.now() - timedelta(days=120 if first else days)).strftime("%Y-%m-%d")
     end = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
-    rows = [(v["id"], v.get("code"), _d(v.get("transDate")), _m(v.get("amount")), v.get("partnerId"), v.get("method"),
-             v.get("cashGroup"), v.get("status"), v.get("statusValue"))
-            for v in k.cashflow(start, end) if v.get("partnerType") == "C" and v.get("partnerId")]
+    got = [v for v in k.cashflow(start, end) if v.get("partnerType") == "C" and v.get("partnerId")]   # tải xong rồi mới mở giao dịch ghi
+    now = None if first else work.now().strftime("%Y-%m-%d %H:%M:%S")
     with db.cursor() as con:
+        seen = {}
+        ids = [v["id"] for v in got]
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            seen.update((r["id"], r["seen_at"]) for r in con.execute(
+                f"SELECT id, seen_at FROM cashflow WHERE id IN ({','.join('?' * len(part))})", tuple(part)))
+        rows = [(v["id"], v.get("code"), _d(v.get("transDate")), _m(v.get("amount")), v.get("partnerId"), v.get("method"),
+                 v.get("cashGroup"), v.get("status"), v.get("statusValue"), seen[v["id"]] if v["id"] in seen else now) for v in got]
         con.execute("DELETE FROM cashflow WHERE trans_date >= ?", (start,))
-        con.executemany("INSERT OR REPLACE INTO cashflow(id,code,trans_date,amount,partner_id,method,cash_group,status,status_value) VALUES(?,?,?,?,?,?,?,?,?)", rows)
+        con.executemany("""INSERT OR REPLACE INTO cashflow(id,code,trans_date,amount,partner_id,method,cash_group,status,status_value,seen_at)
+                           VALUES(?,?,?,?,?,?,?,?,?,?)""", rows)
     db.set_meta("cashflow_filled", "1")
     return len(rows)
 

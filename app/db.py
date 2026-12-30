@@ -1,5 +1,6 @@
 import sqlite3
 import json
+import threading
 from contextlib import contextmanager
 from . import config
 
@@ -550,10 +551,11 @@ CREATE TABLE IF NOT EXISTS work_recurring (
   last_on TEXT, created TEXT, ext TEXT        -- ext: mã mẫu bên Google Sheet (DK-xx)
 );
 
--- Phiếu thu / chi của khách trên sổ quỹ KiotViet (để biết khách đã trả bao nhiêu công nợ)
+-- Phiếu thu / chi của khách trên sổ quỹ KiotViet (để biết khách đã trả bao nhiêu công nợ). seen_at = lúc CRM thấy phiếu lần đầu (giờ VN,
+-- giữ nguyên khi tải lại; trống = có từ trước khi CRM ghi cột này / lần tải đầu) — Chấm công nợ nhận ra phiếu thu lập lùi ngày
 CREATE TABLE IF NOT EXISTS cashflow (
   id INTEGER PRIMARY KEY, code TEXT, trans_date TEXT, amount REAL, partner_id INTEGER, method TEXT,
-  cash_group TEXT, status INTEGER, status_value TEXT
+  cash_group TEXT, status INTEGER, status_value TEXT, seen_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_cashflow_partner ON cashflow(partner_id, trans_date);
 -- Sổ quỹ đầy đủ (mọi loại phiếu thu / chi như màn Sổ quỹ của KiotViet). Bảng cashflow ở trên chỉ giữ phiếu của khách để tính công nợ.
@@ -651,10 +653,12 @@ CREATE TABLE IF NOT EXISTS debt_terms_log (id INTEGER PRIMARY KEY AUTOINCREMENT,
 -- debt_score_rounds: nháp / đã chốt, trial = tính thử (trước đợt bắt đầu), cfg = quy tắc dùng lúc tính, sum = tổng theo sale, hash = dấu số
 -- để biết có đổi; debt_score_rows: bản chụp từng khách (JSON data: nợ tại mốc, ân hạn, số ngày / hạn mức đang dùng, quá hạn, mức, tiền phạt,
 -- trạng thái) — đợt đã chốt đọc từ đây, không tính lại; debt_score_edits: sửa tay theo khách (điều chỉnh, miễn, 6.1, sửa tiền phạt, đổi sale,
--- ghi chú — giữ khi tính lại); debt_score_log: tạo / tính lại / sửa / chốt / mở lại (mở lại: data = bản đã chốt)
+-- ghi chú — giữ khi tính lại); debt_score_log: tạo / tính lại / sửa / chốt / mở lại (mở lại: data = bản đã chốt; rid 'cfg' = đổi quy tắc).
+-- sale_keep: {id khách: sale tại mốc} ghi ở lần tính đầu — tính lại giữ nguyên nếu không có lịch sử đổi sale sau mốc (đổi hàng loạt / về
+-- "(Chưa gán)" không có trong cust_sale_log)
 CREATE TABLE IF NOT EXISTS debt_score_rounds (rid TEXT PRIMARY KEY, ym TEXT, part INTEGER, mark_d TEXT, grace_end TEXT, trial INTEGER DEFAULT 0,
   status TEXT DEFAULT 'draft', cfg TEXT, sum TEXT, hash TEXT, sync_at TEXT, computed_at TEXT, checked_at TEXT, created_at TEXT, created_by TEXT,
-  closed_at TEXT, closed_by TEXT, closed_by_name TEXT, reopen_n INTEGER DEFAULT 0);
+  closed_at TEXT, closed_by TEXT, closed_by_name TEXT, reopen_n INTEGER DEFAULT 0, sale_keep TEXT);
 CREATE TABLE IF NOT EXISTS debt_score_rows (rid TEXT, customer_id INTEGER, sale TEXT, team TEXT, status TEXT, fine REAL DEFAULT 0, data TEXT,
   PRIMARY KEY(rid, customer_id));
 CREATE TABLE IF NOT EXISTS debt_score_edits (rid TEXT, customer_id INTEGER, data TEXT, by_user TEXT, by_name TEXT, at TEXT, PRIMARY KEY(rid, customer_id));
@@ -803,6 +807,10 @@ def init():
             # số ngày được nợ dùng cho CHẤM CÔNG NỢ (app/debt_score.py, file đăng ký hạn nợ: 3 / 7 / 15 / 30) — riêng với cột days (hạn nợ của
             # trang Công nợ, Nhắc công nợ, KPI) để nhập hạn chấm phạt không làm đổi tuổi nợ / việc nhắc / KPI đang chạy
             con.execute("ALTER TABLE debt_terms ADD COLUMN pen_days INTEGER")
+        if "seen_at" not in [r[1] for r in con.execute("PRAGMA table_info(cashflow)")]:
+            con.execute("ALTER TABLE cashflow ADD COLUMN seen_at TEXT")          # lúc CRM thấy phiếu thu lần đầu (chấm công nợ: phiếu lập lùi ngày)
+        if "sale_keep" not in [r[1] for r in con.execute("PRAGMA table_info(debt_score_rounds)")]:
+            con.execute("ALTER TABLE debt_score_rounds ADD COLUMN sale_keep TEXT")   # chấm công nợ: sale tại mốc ghi ở lần tính đầu
         if "rq_id" not in [r[1] for r in con.execute("PRAGMA table_info(pos_support)")]:
             con.execute("ALTER TABLE pos_support ADD COLUMN rq_id INTEGER")     # đề xuất duyệt chi phí: Kế toán bán hàng → sếp (pos.py)
         if "auto_to" not in [r[1] for r in con.execute("PRAGMA table_info(tasks)")]:
@@ -952,7 +960,35 @@ def cursor():
         con.close()
 
 
+_snap = threading.local()
+
+
+@contextmanager
+def snapshot():
+    """Đọc nhất quán: mọi db.rows / db.one / db.get_meta trong khối (cùng luồng) dùng chung MỘT giao dịch đọc — WAL cho thấy đúng một thời
+    điểm, không lẫn số trước / sau một lần ghi xen giữa (vd Chấm công nợ đọc nợ khách, hoá đơn, phiếu thu qua nhiều câu). Chỉ đọc; ghi vẫn dùng
+    cursor() (kết nối riêng). Lồng nhau thì dùng chung khối ngoài."""
+    if getattr(_snap, "con", None) is not None:
+        yield
+        return
+    con = connect()
+    try:
+        con.execute("BEGIN")
+        _snap.con = con
+        yield
+    finally:
+        _snap.con = None
+        try:
+            con.rollback()
+        finally:
+            con.close()
+
+
 def get_meta(key, default=None):
+    pin = getattr(_snap, "con", None)
+    if pin is not None:
+        r = pin.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
     with cursor() as con:
         r = con.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
         return r["value"] if r else default
@@ -965,6 +1001,9 @@ def set_meta(key, value):
 
 
 def rows(sql, params=()):
+    pin = getattr(_snap, "con", None)
+    if pin is not None:
+        return [dict(r) for r in pin.execute(sql, params).fetchall()]
     with cursor() as con:
         return [dict(r) for r in con.execute(sql, params).fetchall()]
 

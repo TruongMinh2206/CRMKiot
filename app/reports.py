@@ -4,6 +4,9 @@ from datetime import date, datetime, timedelta
 from . import db, config
 
 INV_OK = "i.status = 1"  # hoá đơn hoàn thành
+# phiếu trả hàng không huỷ (KiotViet: 1 đã trả, 2 đã huỷ) — công nợ KiotViet không trừ phiếu trả đã huỷ, nên mọi chỗ tính lùi nợ (debt_at,
+# debt_aging, _debt_by_month, debt_detail, Chấm công nợ) chỉ cộng / trừ phiếu không huỷ
+RET_OK = "COALESCE(status,1)<>2 AND COALESCE(status_value,'') NOT LIKE '%hủy%' AND COALESCE(status_value,'') NOT LIKE '%huỷ%'"
 REV = "COALESCE(i.net_total, i.total)"  # tiền hàng (không gồm phụ thu) — khớp báo cáo KiotViet
 
 # Hàng trả phải trừ khỏi mọi con số doanh số, nếu không báo cáo sẽ cao hơn KiotViet.
@@ -1432,7 +1435,7 @@ def debt_aging(sale=None, ym=None):
         hi, hp = (" AND {col} < ?", (until,)) if until else ("", ())
         inv = by_cust(f"SELECT customer_id cid, SUM(total) v FROM invoices i WHERE {INV_OK} AND purchase_date >= ?"
                       + hi.format(col="purchase_date") + " GROUP BY 1", (since,) + hp)
-        ret = by_cust("SELECT customer_id cid, SUM(total) v FROM returns WHERE return_date >= ?"
+        ret = by_cust(f"SELECT customer_id cid, SUM(total) v FROM returns WHERE {RET_OK} AND return_date >= ?"
                       + hi.format(col="return_date") + " GROUP BY 1", (since,) + hp)
         pay = by_cust("SELECT partner_id cid, SUM(amount) v, MAX(trans_date) last FROM cashflow WHERE status=0 AND trans_date >= ?"
                       + hi.format(col="trans_date") + " GROUP BY 1", (since,) + hp)
@@ -1552,7 +1555,7 @@ def _debt_by_month(sf, sp, months):
     since = months[0] + "-01"
     net = {}                                         # (khách, tháng) -> mua − trả hàng − đã thanh toán
     for sql, sign in ((f"SELECT customer_id cid, substr(purchase_date,1,7) m, SUM(total) v FROM invoices i WHERE {INV_OK} AND purchase_date >= ? GROUP BY 1,2", 1),
-                      ("SELECT customer_id cid, substr(return_date,1,7) m, SUM(total) v FROM returns WHERE return_date >= ? GROUP BY 1,2", -1),
+                      (f"SELECT customer_id cid, substr(return_date,1,7) m, SUM(total) v FROM returns WHERE {RET_OK} AND return_date >= ? GROUP BY 1,2", -1),
                       ("SELECT partner_id cid, substr(trans_date,1,7) m, SUM(amount) v FROM cashflow WHERE status=0 AND trans_date >= ? GROUP BY 1,2", -1)):
         for r in db.rows(sql, (since,)):
             net[(r["cid"], r["m"])] = net.get((r["cid"], r["m"]), 0) + sign * (r["v"] or 0)
@@ -1602,13 +1605,14 @@ def _debt_by_month(sf, sp, months):
 def debt_at(day):
     """Nợ của từng khách lúc 23:59 ngày `day` (giờ Việt Nam — 'YYYY-MM-DD' hoặc date, do nơi gọi truyền vào), tính lùi từ nợ hiện tại
     đúng cách debt_aging / _debt_by_month: nợ hiện tại − hoá đơn hoàn thành sau ngày đó + trả hàng sau ngày đó + phiếu thu (sổ quỹ,
-    status 0) sau ngày đó. `day` là ngày cuối tháng → đúng số "Còn nợ cuối tháng" của trang Công nợ. Ngày giờ trong CRM là giờ KiotViet
+    status 0) sau ngày đó — phiếu trả hàng đã huỷ không tính (KiotViet không trừ chúng khỏi nợ). `day` là ngày cuối tháng → đúng số "Còn nợ
+    cuối tháng" của trang Công nợ. Ngày giờ trong CRM là giờ KiotViet
     (giờ Việt Nam) nên "sau ngày đó" = từ 00:00 ngày hôm sau. Trả {id khách: số nợ} cho mọi khách (kể cả nợ ≤ 0) — Chấm công nợ
     (debt_score.py) dùng làm "Nợ tại mốc"."""
     after = (date.fromisoformat(str(day)[:10]) + timedelta(days=1)).isoformat()
     out = {r["id"]: r["debt"] for r in db.rows("SELECT id, COALESCE(debt,0) debt FROM customers")}
     for sql, sign in ((f"SELECT customer_id cid, SUM(total) v FROM invoices i WHERE {INV_OK} AND purchase_date >= ? GROUP BY 1", -1),
-                      ("SELECT customer_id cid, SUM(total) v FROM returns WHERE return_date >= ? GROUP BY 1", 1),
+                      (f"SELECT customer_id cid, SUM(total) v FROM returns WHERE {RET_OK} AND return_date >= ? GROUP BY 1", 1),
                       ("SELECT partner_id cid, SUM(amount) v FROM cashflow WHERE status=0 AND trans_date >= ? GROUP BY 1", 1)):
         for r in db.rows(sql, (after,)):
             if r["cid"] in out:
@@ -1974,7 +1978,7 @@ def debt_detail(cid, ym=None):
     ev = []
     for r in db.rows(f"SELECT code, purchase_date d, total v FROM invoices i WHERE {INV_OK} AND customer_id=? AND purchase_date>=?", (cid, m0)):
         ev.append({"d": r["d"], "kind": "inv", "code": r["code"], "amount": r["v"] or 0})
-    for r in db.rows("SELECT code, return_date d, total v FROM returns WHERE customer_id=? AND return_date>=?", (cid, m0)):
+    for r in db.rows(f"SELECT code, return_date d, total v FROM returns WHERE {RET_OK} AND customer_id=? AND return_date>=?", (cid, m0)):
         ev.append({"d": r["d"], "kind": "ret", "code": r["code"], "amount": -(r["v"] or 0)})
     for r in db.rows("SELECT code, trans_date d, amount v, method, cash_group FROM cashflow WHERE status=0 AND partner_id=? AND trans_date>=?", (cid, m0)):
         ev.append({"d": r["d"], "kind": "pay", "code": r["code"], "amount": -(r["v"] or 0),

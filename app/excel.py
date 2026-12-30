@@ -10,14 +10,22 @@ THIN = Side(style="thin", color="DDDDDD")
 
 
 def to_xlsx(sheets):
-    """sheets: list of (title, columns[(key,label,fmt[,opt])], rows[dict]).
-    opt (không bắt buộc): {"wrap": True} xuống dòng trong ô (ô nhiều dòng như ghi chú), {"width": số} độ rộng cột cố định."""
+    """sheets: list of (title, columns[(key,label,fmt[,opt])], rows[dict][, sheet_opt]).
+    opt (không bắt buộc): {"wrap": True} xuống dòng trong ô (ô nhiều dòng như ghi chú), {"width": số} độ rộng cột cố định.
+    sheet_opt (không bắt buộc): {"caption": "…"} một dòng tiêu đề in đậm trên dòng tên cột (vd "NHÁP — số chưa chính thức")."""
     wb = Workbook()
     wb.remove(wb.active)
-    for title, cols, rows in sheets:
+    for sh in sheets:
+        title, cols, rows = sh[:3]
+        so = (sh[3] if len(sh) > 3 else None) or {}
         ws = wb.create_sheet(title[:31])
+        top = 1
+        if so.get("caption"):
+            ws.append([so["caption"]])
+            ws["A1"].font = Font(bold=True, size=12, color="B00020")
+            top = 2
         ws.append([c[1] for c in cols])
-        for cell in ws[1]:
+        for cell in ws[top]:
             cell.fill = HEAD_FILL
             cell.font = HEAD_FONT
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -29,17 +37,17 @@ def to_xlsx(sheets):
             width = max(10, min(45, max((len(str(r.get(c[0]) or "")) for r in rows), default=8) + 2, len(c[1]) + 2))
             ws.column_dimensions[get_column_letter(i)].width = opt.get("width") or width
             if fmt or opt.get("wrap"):
-                for row in ws.iter_rows(min_row=2, min_col=i, max_col=i):
+                for row in ws.iter_rows(min_row=top + 1, min_col=i, max_col=i):
                     for cell in row:
                         if fmt:
                             cell.number_format = fmt
                         if opt.get("wrap"):
                             cell.alignment = Alignment(wrap_text=True, vertical="top")
-        for row in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=len(cols)):
+        for row in ws.iter_rows(min_row=top, max_row=ws.max_row, max_col=len(cols)):
             for cell in row:
                 cell.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)
-        ws.freeze_panes = "A2"
-        ws.auto_filter.ref = ws.dimensions
+        ws.freeze_panes = f"A{top + 1}"
+        ws.auto_filter.ref = f"A{top}:{get_column_letter(len(cols))}{ws.max_row}" if top > 1 else ws.dimensions
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)

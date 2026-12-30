@@ -108,14 +108,16 @@ VIEWS = {
                      "ĐÃ CHỐT, trial = tính thử (trước đợt chính thức đầu tiên, không vào tổng chính thức); rows = từng khách: debt_mark nợ tại "
                      "mốc, grace_paid thanh toán trong ân hạn, adjust điều chỉnh tay, actual nợ thực tế, pen_days số ngày được nợ, limit_amount "
                      "hạn mức, last_inv ngày HĐ gần nhất, due_d hạn trả, late_days số ngày quá hạn, over_amount số tiền quá hạn, tier_label "
-                     "mức, fine tiền phạt (fine_auto = CRM tính trước khi sửa tay), status fined | over | late | ok | paid | exempt | "
-                     "unassigned, exempt_label lý do miễn; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
+                     "mức, fine tiền phạt (fine_auto = CRM tính trước khi sửa tay), status fined | over | late | ok | paid | tiny (nợ lẻ dưới "
+                     "cfg.min_debt — không tính) | exempt | unassigned (chữ ở statuses), exempt_label lý do miễn, noterm = bị phạt vì chưa đăng "
+                     "ký hạn (0 ngày / hạn mức 0), warns = cảnh báo; total.fine_noterm / n_noterm; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
                      "tổng tháng (Lần 1 + Lần 2); checklist = danh sách kiểm trước khi chốt (chỉ kế toán / quản lý). Sale chỉ thấy dòng của "
                      "mình", ["rid", "sale"]),
     "han_no_dang_ky": ("/api/debts/score/terms", "Hạn nợ đã đăng ký (mục con của tab Chấm công nợ): khách đã đăng ký số ngày được nợ "
                        "chấm phạt (pen_days; no_days = chưa có → tính 0 ngày) và hạn mức tiền (limit_amount đồng; no_limit = chưa có → hạn "
-                       "mức 0; small = dưới 1 triệu, nghi sai đơn vị) — mã, tên khách và sale lấy từ CRM; at / by = cập nhật lúc / bởi. "
-                       "q = tìm mã / tên, kind = no_days | no_limit | small. Sale chỉ thấy khách của mình", ["sale", "q", "kind"]),
+                       "mức 0; small = dưới 1 triệu, big = trên 10 tỷ — nghi sai đơn vị) — mã, tên khách và sale lấy từ CRM; at / by = cập nhật lúc / "
+                       "bởi. q = tìm mã / tên, kind = no_days | no_limit | small | big | unreg (khách đang nợ ở đợt gần nhất mà chưa đăng ký "
+                       "gì — cần nhập hạn). Sale chỉ thấy khách của mình", ["sale", "q", "kind"]),
     "nhac_cong_no": ("/api/debts/remind", "Nhắc công nợ tự động: bật / tắt, ngày bắt đầu, người nhận mặc định; kế toán / quản lý thấy thêm số khách nợ "
                      "quá hạn, việc nhắc đang mở, khách chưa có người nhận (unmatched = tên sale không có tài khoản CRM)", []),
     "tim_khach": ("/api/customers/search", "Tìm khách KiotViet theo tên / mã / SĐT (q) → id, mã, sale", ["q", "sale"]),
@@ -445,7 +447,11 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Khách của sale thuộc diện chấm (Xếp team, trừ team Kế toán / Khác); khách (Chưa gán) chưa tính; khách sếp tính như khách thường theo hạn
   mức đã đăng ký. Kế toán miễn (Thu COD / ship thu tiền, đơn do sếp lên, hàng chưa giao, ký gửi live, lịch thanh toán cố định, khách hẹn
   trả, Khác…), áp 6.1, sửa tiền phạt, đổi sale chịu phạt — đều có lý do, vẫn giữ số CRM tính. CRM tự tính NHÁP sáng hôm sau ngày hết ân
-  hạn, tự tính lại sau mỗi lượt đồng bộ; kế toán chốt (khoá) hoặc mở lại (ghi lý do). Sale chỉ thấy dòng của mình, trưởng nhóm thấy team.
+  hạn, tự tính lại sau mỗi lượt đồng bộ; kế toán chốt (khoá — chỉ khi số đã tính sau một lượt đồng bộ sau ngày hết ân hạn và kế toán xác
+  nhận đã nhập đủ phiếu thu, kể cả phiếu lập lùi ngày) hoặc mở lại (ghi lý do). Nợ lẻ: nợ thực tế dưới 100.000đ (mặc định, kế toán đổi
+  được) không tính — tiền lẻ, phí ship sót. Khách chưa đăng ký hạn bị tính 0 ngày / hạn mức 0 nên dòng ghi "do chưa đăng ký hạn". Sale tại
+  mốc giữ như lần tính đầu nếu không có lịch sử đổi sale sau mốc. Số nháp / thử chưa phải số phạt chính thức. Sale chỉ thấy dòng của mình,
+  trưởng nhóm thấy team.
   Mục con "Hạn nợ đã đăng ký" (crm_view han_no_dang_ky): số ngày được nợ + hạn mức từng khách theo file đăng ký — khớp theo mã KH, tên khách
   và sale lấy từ CRM (không theo tên / người phụ trách ghi trong file); kế toán sửa từng khách hoặc nhập lại file.
 - Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,

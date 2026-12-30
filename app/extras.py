@@ -3,6 +3,7 @@ import math
 import re
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from starlette.concurrency import run_in_threadpool
 from . import db, reports, config, work                  # work.now() gọi qua module (bài kiểm tra vá work.now)
 from .main_auth import current_user, scope, allowed, col_in, is_mgr, can, team_names, task_names, task_cond, task_key, sees_customers, is_admin
 
@@ -1061,6 +1062,9 @@ async def debts_term(request: Request, user=Depends(current_user)):
                             (cid, v, (b.get("note") or "").strip(), lim or None, _now(), user["display_name"]))
             debt_score.log_terms(con, [(cid, "days", old["days"] if old else None, v),
                                        (cid, "limit_amount", old["limit_amount"] if old else None, lim or None)], "tay", user)
+        # hạn mức dùng chung với Chấm công nợ: đổi hạn mức → tính lại dòng của khách này ở các đợt NHÁP (số ngày ở đây không dùng để chấm)
+        if ((old["limit_amount"] if old else None) or None) != (lim or None):
+            await run_in_threadpool(debt_score.recompute_drafts, user, "Đổi hạn mức ở tab Công nợ", int(cid))
         return {"ok": True}
     if v not in (30, 60, 90):
         raise HTTPException(400, "Hạn nợ chung chỉ nhận 30, 60 hoặc 90 ngày")
@@ -1087,7 +1091,15 @@ async def debts_terms_import(request: Request, user=Depends(current_user)):
     b = await request.json()
     import re
     from . import debt_score
-    done, missing = 0, []
+    done, missing, lim_changed = 0, [], False
+    text = str(b.get("text") or "")
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    folded = debt_score._fold(text[:2000])
+    if ("ngay no sep duyet" in folded or "gioi han tien duoc no" in folded
+            or sum(1 for ln in lines if len([p for p in re.split(r"\t|\||;", ln) if p.strip()]) >= 5) * 2 > len(lines) > 0):
+        # file "Đăng ký thời hạn thu công nợ" (5 cột, hạn mức nghìn đồng) dán nhầm vào nút cũ: không nhập — số ngày ở đây là hạn nợ tab
+        # Công nợ, hạn mức tính bằng đồng (lệch 1000 lần), cột tên / người phụ trách sẽ rơi vào ô số
+        raise HTTPException(400, "Đây là file Đăng ký thời hạn thu công nợ — nhập ở tab Chấm công nợ, nút “Nhập hạn chấm phạt (file đăng ký)”")
     codes = {r["code"].upper(): r["id"] for r in db.rows("SELECT id, code FROM customers WHERE code IS NOT NULL")}
 
     def days_of(x):                                  # 30 / "30 ngày" / mã N3 · N7 · N15 · NT (= 30); không đọc được: cách cũ (lấy chữ số)
@@ -1098,7 +1110,7 @@ async def debts_terms_import(request: Request, user=Depends(current_user)):
             return int(v) if v is not None and v <= 365 else None
     with db.cursor() as con:
         changes = []
-        for line in str(b.get("text") or "").splitlines():
+        for line in text.splitlines():
             parts = [p.strip() for p in re.split(r"\t|\||;", line)]       # giữ vị trí cột: cột trống = giữ nguyên giá trị cũ
             if not parts or not parts[0]:
                 continue
@@ -1116,8 +1128,11 @@ async def debts_terms_import(request: Request, user=Depends(current_user)):
                 ON CONFLICT(customer_id) DO UPDATE SET days=excluded.days, limit_amount=excluded.limit_amount, updated=excluded.updated,
                 updated_by=excluded.updated_by""", (cid, days, old["note"] if old else "", lim, _now(), user["display_name"]))
             changes += [(cid, "days", old["days"] if old else None, days), (cid, "limit_amount", old["limit_amount"] if old else None, lim)]
+            lim_changed = lim_changed or ((old["limit_amount"] if old else None) or None) != (lim or None)
             done += 1
         debt_score.log_terms(con, changes, "sheet", user)
+    if lim_changed:                                  # hạn mức dùng chung với Chấm công nợ: các đợt NHÁP tính lại theo hạn mức mới
+        await run_in_threadpool(debt_score.recompute_drafts, user, f"Nhập hạn nợ ở tab Công nợ ({done} khách)")
     return {"ok": True, "updated": done, "missing": missing[:50]}
 
 
