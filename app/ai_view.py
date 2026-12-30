@@ -8,6 +8,7 @@ Chỉ gọi GET (đọc). Danh sách VIEWS là các trang được phép; trang 
 import asyncio
 import json
 import unicodedata
+import urllib.parse
 
 import httpx
 
@@ -98,10 +99,21 @@ VIEWS = {
     "de_xuat_kpi": ("/api/kpi/suggest", "Đề xuất KPI tháng ym cho từng sale theo số liệu: doanh số 3 tháng (trọng số), TB 6 tháng, mùa vụ năm ngoái, "
                     "khách còn mua 6 tháng × tỉ lệ khách có mua mức chung, DS/khách; kèm KPI đang đặt và lý do (growth, cap = %); "
                     "tháng đích từ 01/2027 tính cả số lịch sử theo định nghĩa mới của KPI sale", ["ym", "growth", "cap"]),
-    "cong_no": ("/api/debts", "Công nợ: nợ hiện tại, tuổi nợ, quá hạn, biến động trong tháng (ym)", ["sale", "ym"]),
-    "ty_le_no_doanh_so": ("/api/debts/ratio", "Tỉ lệ công nợ / doanh số theo sale, team và 6 tháng gần nhất: nợ cuối tháng ÷ doanh số tháng (ym), "
-                          "nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p)", ["sale", "ym"]),
-    "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers", "Tỉ lệ công nợ / doanh số từng khách của một sale (sale bắt buộc, ym)", ["sale", "ym"]),
+    "cong_no": ("/api/debts", "Công nợ (trang Công nợ): rows = từng khách — debt nợ hiện tại; ok / o30 / o90 / o90p = nợ chia theo số ngày "
+                "quá hạn tính tới hôm nay (trong hạn · quá hạn tới 30 ngày · 31–90 · trên 90 ngày, cộng = debt; o30 + o90 + o90p = overdue); "
+                "due_soon = phần sắp đến hạn trong 7 ngày, next_due = ngày đến hạn gần nhất; older / older_amt = nợ có từ trước dữ liệu CRM; "
+                "limit hạn mức; risk = quá hạn mà ngừng mua trên 60 ngày; opening / bought / returned / paid / closing = biến động trong tháng "
+                "ym; b0…b3 = tuổi theo ngày hoá đơn (chỉ còn ở Excel / Google Sheet); prepaid / prepaid_rows = khách đang trả trước",
+                ["sale", "ym"]),
+    "ty_le_no_doanh_so": ("/api/debts/ratio?full=1", "Bảng Team → sale trang Công nợ + tỉ lệ công nợ / doanh số, 6 tháng gần nhất: nợ cuối tháng "
+                          "÷ doanh số tháng (ym), nợ chia trong hạn / quá hạn tới 30 ngày / 31–90 / trên 90 ngày (ok, o30, o90, o90p), "
+                          "prev_* = cuối tháng trước, over_n / prev_over_n = số khách quá hạn; status bad = Nợ xấu đi, flat = Giữ mức, "
+                          "good = Nợ tốt lên, na = chưa có tháng trước, None = nhóm không chấm (team Kế toán / Khác, khách chưa gán sale), "
+                          "why = lý do; kind team | skip | none (chưa xếp team) | rest (chưa gán sale); total_status / total_why = cả phạm vi",
+                          ["sale", "ym"]),
+    "ty_le_no_doanh_so_khach": ("/api/debts/ratio/customers?all=1", "Từng khách trong phạm vi người hỏi, số cuối tháng ym: doanh số, nợ cuối "
+                                "tháng chia ok / o30 / o90 / o90p, late = số ngày quá hạn, tỉ lệ nợ / doanh số (sale = chỉ một sale)",
+                                ["sale", "ym"]),
     "cong_no_khach": ("/api/debts/customer/{id}", "Công nợ chi tiết một khách (id = mã số khách KiotViet, lấy từ tim_khach)", ["ym"]),
     "cham_cong_no": ("/api/debts/score", "Chấm công nợ (tab Chấm công nợ của trang Công nợ): một đợt phạt sale theo nợ quá hạn — rid = YYYY-MM-1 "
                      "(Lần 1, mốc ngày 15) | YYYY-MM-2 (Lần 2, mốc cuối tháng), trống = đợt mặc định; status draft = NHÁP (còn đổi) | closed = "
@@ -207,7 +219,9 @@ VIEWS = {
                                "ghi nhận, số data tự khớp KiotViet), by_source / by_team / by_sale (n, assigned, won, lost, won_pct, value; by_sale "
                                "share = % nhận data; by_src = số data theo từng nguồn trong src_cols)", ["from", "to", "source", "team", "sale"]),
     "viec_can_lam_hom_nay": ("/api/tasks/today", "Việc cần làm hôm nay của chính người hỏi: việc được giao / nhắc (quá hạn, hôm nay, sắp tới), "
-                             "to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới), Hỗ trợ khách (lịch hôm nay, sắp hết hạn chưa đạt doanh số), "
+                             "to-do list chưa báo, sinh nhật khách (hôm nay → 2 ngày tới), Hỗ trợ khách (pos_today lịch hôm nay, pos_soon sắp hết hạn chưa đạt "
+                             "doanh số; pos_track = lần mình phụ trách đã duyệt chi phí đang theo dõi: target cần bán, revenue đã bán, missing còn "
+                             "thiếu, pct %, deadline / days_left hạn theo dõi — trống = theo dõi đến khi đạt; pos_track không cộng vào count), "
                              "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
                              "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
@@ -365,12 +379,14 @@ def run(cookie, page=None, params=None, id=None, find=None, limit=None, fields=N
     if not v:
         return {"error": "Không có trang này", "pages": list(VIEWS)}
     path, _, allow = v
+    path, _, fixed = path.partition("?")             # tham số cố định ghi trong đường dẫn (vd ?full=1) — luôn gửi, trợ lý không đổi được
     if "{id}" in path:
         if not id:
             return {"error": "Trang này cần id (lấy từ trang danh sách tương ứng)"}
         path = path.replace("{id}", str(int(id)))
-    q = {k: ("1" if val is True else "0" if val is False else str(val)) for k, val in (params or {}).items()
-         if k in allow and val not in (None, "")}
+    q = dict(urllib.parse.parse_qsl(fixed))
+    q.update({k: ("1" if val is True else "0" if val is False else str(val)) for k, val in (params or {}).items()
+              if k in allow and val not in (None, "")})
     try:
         r = asyncio.run(_get(path, q, cookie))
     except Exception as e:                      # noqa
@@ -442,7 +458,21 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   chỉ tính khi đã duyệt. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
   chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng
   không làm đổi số đã chốt); mở lại phải ghi lý do.
-- Công nợ → khối "Tỉ lệ công nợ / doanh số": nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
+- Công nợ → Nợ/doanh số (ty_le_no_doanh_so): nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
+- Trang Công nợ (cong_no; bảng Team → sale ty_le_no_doanh_so): tiền khách trả coi là trả cho hoá đơn cũ trước, nên nợ nằm ở các hoá đơn mới
+  nhất; quá hạn = phần nợ ở hoá đơn đã quá hạn nợ của khách (hạn riêng, không có thì hạn chung 30 / 60 / 90 ngày). Trên màn hình chỉ có một
+  cách chia: theo SỐ NGÀY QUÁ HẠN — trong hạn · quá hạn tới 30 ngày · 31–90 · TRÊN 90 NGÀY (o90p, nghĩa là quá hạn hơn 90 ngày, không phải
+  hoá đơn hơn 90 ngày tuổi; tuổi theo ngày hoá đơn b0…b3 chỉ còn ở Excel / Google Sheet). Nợ có từ trước dữ liệu CRM (dấu *) tính vào trên 90
+  ngày. Sắp đến hạn = phần chưa quá hạn đến hạn trong 7 ngày tới (kể cả hôm nay). Nhãn từng sale / team so cuối tháng trước: Nợ xấu đi khi
+  nợ quá hạn hoặc phần quá hạn trên 90 ngày tăng; Nợ tốt lên khi nợ quá hạn giảm và phần trên 90 ngày không tăng; còn lại Giữ mức — lệch từ
+  5% và từ 5 triệu (cả công ty 10 triệu), như Tổng quan; team Kế toán / Khác và khách chưa gán sale không xếp nhãn. Dòng tiền tháng: nợ đầu
+  tháng + mua − trả hàng − đã thu + khách trả dư = còn nợ (chỉ khách có nợ đầu hoặc cuối tháng; tổng nợ, nợ đầu tháng, còn nợ không trừ khách
+  trả trước / trả dư — kể cả ở dòng team / sale). Tháng cũ:
+  số là cuối tháng đó; mục "hôm nay" (sắp đến hạn, vượt hạn mức…) chỉ có ở tháng này. Bố cục tab Công nợ (chỉ đường cho người hỏi): Kết luận
+  nhanh → thẻ "Sức khoẻ công nợ" (Tổng nợ phải thu · Nợ quá hạn · Nợ / doanh số, thanh 4 phần theo số ngày quá hạn, dòng tiền tháng, Cần chú ý,
+  6 tháng) → một bảng Team → sale → khách (bấm một số / chip ở trên là bảng lọc đúng các khách tạo nên số đó, dòng Tổng = số vừa bấm; ô tìm
+  tên / mã / SĐT; "Đủ cột" hiện đủ các cột cũ; "Không gom" = danh sách khách) → "⚙ Cài đặt công nợ" (chỉ kế toán / quản lý: hạn nợ chung,
+  nhập hạn nợ & hạn mức, nhắc công nợ tự động) → "Cách tính & cách chấm". Bấm tên khách = cửa sổ chi tiết (có nút "+ Nhắc nợ").
 - Chấm công nợ (tab trong trang Công nợ, crm_view cham_cong_no): phạt sale theo nợ quá hạn của khách, 2 đợt / tháng — Lần 1 mốc ngày 15, Lần 2
   mốc ngày cuối tháng (23:59 giờ Việt Nam, ngày lịch, không dời khi trùng cuối tuần / lễ); chính thức từ đợt kế toán đặt ở ⚙ (start — mặc định Lần 1
   tháng 01/2027; đợt trước đó chỉ tính thử để so). Nợ tại mốc = nợ tính lùi về 23:59 ngày mốc (như "Còn nợ cuối tháng" trang Công nợ); ân hạn
@@ -481,6 +511,10 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
   (tên hàng chứa từ khoá, vd Dermaxilic; có thể tính thêm hàng độc quyền mới), trừ hàng trả, bỏ dòng 0 đồng; đủ thì Đạt.
+  Hạn theo dõi = ô Hạn đạt; để trống = theo dõi đến khi đạt (không có hạn, không bao giờ Hết hạn). Chi phí duyệt xong (cả kế toán bán hàng
+  và sếp) → lần đó vào Công việc › Việc cần làm của sale phụ trách (khối "Hỗ trợ khách đang theo dõi", thanh tiến độ Đã bán / Cần bán, còn
+  thiếu, hạn) tới khi Đạt / Hết hạn / Đã dừng thì tự rời; sale phụ trách nhận thông báo mở Việc cần làm. Lần cũ không có đề xuất không vào khối này;
+  người phụ trách khớp tài khoản như KPI tổng hợp (không theo bí danh sale).
 - Tỉ trọng hàng hoá (tab trong trang Hàng hoá, ti_trong_hang_hoa): biểu đồ tròn tổng hàng hoá → ĐQ mới / ĐQ cũ / thông thường / tồn
   lâu – cận date → thương hiệu (chỉ nhóm độc quyền) → từng mã; hàng thông thường hiện top 10 mã + "Hàng khác". Tỉ trọng = doanh thu (hoặc
   số lượng) của phần đó ÷ tổng của mức cha; "điểm" = tỉ trọng kỳ này − tỉ trọng kỳ trước (cùng số ngày ngay trước). Doanh thu = tiền hàng
@@ -528,14 +562,15 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   đơn / đã phân = đã lấy hàng ÷ đã phân bổ; chưa cập nhật = tổng − đã lấy − chưa lấy; % nhận data của sale = data sale nhận ÷ tổng đã phân bổ.
   Việc cần làm: kế toán thấy data chưa chia (quá 4 giờ đỏ), trưởng nhóm data của team chưa giao sale, sale data chưa liên hệ (quá 24 giờ đỏ).
 - Công việc: 4 tab — Việc cần làm (việc chăm sóc khách của sale, việc được giao / nhắc, to-do chưa báo, sinh nhật khách, lịch Hỗ trợ khách hôm nay /
-  sắp hết hạn chưa đạt, đề xuất chờ duyệt / bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale,
+  sắp hết hạn chưa đạt, Hỗ trợ khách đang theo dõi (đã duyệt chi phí, có thanh tiến độ — không tính vào số việc), đề xuất chờ duyệt /
+  bị trả lại; gợi ý: sinh nhật, đến kỳ mua lại, khách giá trị ngừng mua, công nợ quá hạn), To-do list sale,
   To-do leader (chỉ trưởng nhóm sale và BGĐ / quản lý thấy), Cảm nghĩ video.
   Hỗ trợ khách và Chiến dịch banner không còn là tab của Công việc: nằm ở trang Sự kiện → tab Lặp lại.
   Nhắc công nợ: CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn (sau mỗi lần đồng bộ KiotViet);
-  khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở trang Công nợ (chưa chọn thì chưa tạo).
+  khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở khối "⚙ Cài đặt công nợ" trang Công nợ (chưa chọn thì chưa tạo).
   Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển
   sale thì việc tự chuyển sang người nhận mới. Bắt đầu từ ngày đặt ở trang Công nợ (mặc định 25/12/2026); kế toán / quản lý bật tắt ở khối
-  "Nhắc công nợ tự động" (crm_view nhac_cong_no).
+  "Nhắc công nợ tự động" trong "⚙ Cài đặt công nợ" cuối trang Công nợ (crm_view nhac_cong_no); người khác thấy trạng thái ở chân bảng.
 - To-do leader (todo_leader, todo_leader_tuan, todo_leader_thang, báo cáo ngày của team todo_leader_bao_cao_ngay): việc riêng của trưởng nhóm sale theo 4 bước, ngày làm việc thứ Hai – thứ Bảy
   trừ ngày lễ và ngày trưởng nhóm nghỉ (Bảng công); hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong kỳ (hết kỳ thì về ngày làm
   việc trước đó; hạn đặt chỉ tiêu về ngày làm việc trước ngày 05 vì sau ngày 05 trưởng nhóm không đặt được nữa). 1. Thiết lập mục tiêu: mọi sale trong

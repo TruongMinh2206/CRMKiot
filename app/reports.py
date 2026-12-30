@@ -1,6 +1,7 @@
 """Các báo cáo CRM tính từ SQLite. Tất cả hàm nhận (from_date, to_date, sale=None) dạng 'YYYY-MM-DD'."""
 import re
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from . import db, config
 
 INV_OK = "i.status = 1"  # hoá đơn hoàn thành
@@ -1411,7 +1412,11 @@ def debt_months():
     return out or [today.strftime("%Y-%m")]
 
 
-def debt_aging(sale=None, ym=None):
+DEBT_SOON = 7                                    # "Sắp đến hạn": phần nợ chưa quá hạn đến hạn trong 7 ngày tới (kể cả hôm nay)
+PREPAID_MAX = 2000                               # số dòng khách trả trước tối đa trả về (chip "Trả trước" trang Công nợ)
+
+
+def debt_aging(sale=None, ym=None, cid=None):
     """Công nợ từng khách: tuổi nợ, hạn nợ, quá hạn và biến động trong tháng.
 
     * Tuổi nợ: KiotViet chỉ cho biết tổng nợ hiện tại của khách, không cho biết hoá đơn nào còn nợ.
@@ -1421,8 +1426,20 @@ def debt_aging(sale=None, ym=None):
       các hoá đơn đã quá số ngày đó; số ngày quá hạn tính theo hoá đơn cũ nhất còn nợ.
     * Trong tháng: nợ cuối = nợ đầu + mua − trả hàng − đã thanh toán. Đã kiểm với KiotViet: nợ hiện tại
       = tổng hoá đơn hoàn thành − trả hàng − phiếu thu của khách, nên nợ đầu tháng tính lùi từ nợ hiện tại.
+    * Chia nợ theo số ngày quá hạn (cùng cách với khối tỉ lệ / Tổng quan, _debt_by_month), tính tới hôm nay trên nợ hiện tại:
+      late = tuổi HĐ − hạn nợ của khách; ≤ 0 → ok (trong hạn), ≤ 30 → o30, ≤ 90 → o90, còn lại o90p; nợ có từ trước dữ liệu CRM
+      (older, số tiền older_amt) vào o90p. ok + o30 + o90 + o90p = nợ (khách đang nợ); o30 + o90 + o90p = overdue.
+      due_soon = phần chưa quá hạn sẽ đến hạn trong DEBT_SOON ngày (−7 ≤ late ≤ 0; late = 0 là đến hạn hôm nay);
+      next_due = ngày đến hạn gần nhất của phần chưa quá hạn (None khi đã quá hạn hết / hết nợ).
+      Các số b0…b3 (tuổi theo ngày HĐ) giữ nguyên cho Excel / Google Sheet.
+    * prepaid_rows: khách đang trả trước (nợ < 0, cùng điều kiện ô prepaid), không có SĐT, tối đa PREPAID_MAX dòng.
+    * cid: chỉ tính một khách (cửa sổ chi tiết khách — debt_detail) — mọi câu SQL lọc theo khách đó, số ra giống hệt dòng của khách
+      khi tính cả công ty.
     """
     sf, sp = _sale_filter(sale)
+    if cid is not None:                          # một khách: mọi câu SQL lọc theo khách đó
+        sf, sp = sf + " AND c.id = ?", tuple(sp) + (cid,)
+    one = lambda col: (f" AND {col} = ?", (cid,)) if cid is not None else ("", ())     # noqa: E731
     today = date.today()
     term = debt_term()
     m0, m1, ym = _month_range(ym)
@@ -1433,29 +1450,32 @@ def debt_aging(sale=None, ym=None):
     def moves(since, until=None):
         """Mua / trả hàng / đã trả của từng khách trong [since, until)."""
         hi, hp = (" AND {col} < ?", (until,)) if until else ("", ())
+        (ci, cp), (cc, _) = one("customer_id"), one("partner_id")
         inv = by_cust(f"SELECT customer_id cid, SUM(total) v FROM invoices i WHERE {INV_OK} AND purchase_date >= ?"
-                      + hi.format(col="purchase_date") + " GROUP BY 1", (since,) + hp)
+                      + hi.format(col="purchase_date") + ci + " GROUP BY 1", (since,) + hp + cp)
         ret = by_cust(f"SELECT customer_id cid, SUM(total) v FROM returns WHERE {RET_OK} AND return_date >= ?"
-                      + hi.format(col="return_date") + " GROUP BY 1", (since,) + hp)
+                      + hi.format(col="return_date") + ci + " GROUP BY 1", (since,) + hp + cp)
         pay = by_cust("SELECT partner_id cid, SUM(amount) v, MAX(trans_date) last FROM cashflow WHERE status=0 AND trans_date >= ?"
-                      + hi.format(col="trans_date") + " GROUP BY 1", (since,) + hp)
+                      + hi.format(col="trans_date") + cc + " GROUP BY 1", (since,) + hp + cp)
         return inv, ret, pay
 
     inv_m, ret_m, pay_m = moves(m0, m1)            # trong tháng đang xem
     inv_a, ret_a, pay_a = moves(m1)                # sau tháng đang xem (để lùi về số nợ cuối tháng đó)
-    last_pay = by_cust("SELECT partner_id cid, MAX(trans_date) v FROM cashflow WHERE status=0 AND amount>0 GROUP BY 1", ())
+    lc, lp = one("partner_id")
+    last_pay = by_cust(f"SELECT partner_id cid, MAX(trans_date) v FROM cashflow WHERE status=0 AND amount>0{lc} GROUP BY 1", lp)
     v = lambda d, cid: (d.get(cid) or {}).get("v") or 0
     active = set(inv_m) | set(ret_m) | set(pay_m) | set(inv_a) | set(ret_a) | set(pay_a)
 
-    terms = {r["customer_id"]: r for r in db.rows("SELECT customer_id, days, note, limit_amount FROM debt_terms")}
+    tc, tp = one("customer_id")
+    terms = {r["customer_id"]: r for r in db.rows(f"SELECT customer_id, days, note, limit_amount FROM debt_terms WHERE 1=1{tc}", tp)}
     custs = []
     for c in db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, {sale_expr()} sale, COALESCE(c.debt,0) debt,
         COALESCE(c.is_boss,0) is_boss FROM customers c WHERE 1=1 {sf} ORDER BY c.debt DESC""", sp):
-        cid = c["id"]
-        if c["debt"] <= 0.5 and cid not in active:
+        xid = c["id"]                             # không đặt tên cid: trùng tham số cid
+        if c["debt"] <= 0.5 and xid not in active:
             continue
-        c["bought"], c["returned"], c["paid"] = v(inv_m, cid), v(ret_m, cid), v(pay_m, cid)
-        c["closing"] = c["debt"] - v(inv_a, cid) + v(ret_a, cid) + v(pay_a, cid)
+        c["bought"], c["returned"], c["paid"] = v(inv_m, xid), v(ret_m, xid), v(pay_m, xid)
+        c["closing"] = c["debt"] - v(inv_a, xid) + v(ret_a, xid) + v(pay_a, xid)
         c["opening"] = c["closing"] - c["bought"] + c["returned"] + c["paid"]
         for k in ("opening", "closing"):
             if abs(c[k]) < 0.5:
@@ -1478,7 +1498,8 @@ def debt_aging(sale=None, ym=None):
         c["term"], c["term_custom"], c["term_note"] = (t["days"], True, t["note"] or "") if t and t["days"] is not None else (term, False, "")
         c["limit"] = (t["limit_amount"] or None) if t else None              # hạn mức tiền được nợ (nếu đặt)
         c.update(b0=0, b1=0, b2=0, b3=0, oldest_days=None, oldest_date=None, due_date=None, overdue=0, overdue_days=0,
-                 older=False, open_invoices=[], last_pay=((last_pay.get(c["id"]) or {}).get("v") or "")[:10] or None)
+                 older=False, open_invoices=[], last_pay=((last_pay.get(c["id"]) or {}).get("v") or "")[:10] or None,
+                 ok=0, o30=0, o90=0, o90p=0, older_amt=0, due_soon=0, next_due=None)
         left = c["debt"]
         mine = invs.get(c["id"], [])
         c["last_purchase"] = mine[0]["d"] if mine else None
@@ -1488,18 +1509,26 @@ def debt_aging(sale=None, ym=None):
                 break
             take = min(left, i["total"])
             age = (today - date.fromisoformat(i["d"])).days
+            late = age - c["term"]                   # số ngày quá hạn của HĐ (≤ 0: chưa tới hạn, 0 = đến hạn hôm nay)
+            due = (date.fromisoformat(i["d"]) + timedelta(days=c["term"])).isoformat()
             c["b0" if age <= 30 else "b1" if age <= 60 else "b2" if age <= 90 else "b3"] += take
+            c["ok" if late <= 0 else "o30" if late <= 30 else "o90" if late <= 90 else "o90p"] += take
             if age > c["term"]:
                 c["overdue"] += take
+            else:
+                c["next_due"] = due                  # đi từ HĐ mới về cũ: dừng ở HĐ cũ nhất chưa quá hạn = hạn gần nhất
+                if late >= -DEBT_SOON:
+                    c["due_soon"] += take
             c["oldest_days"], c["oldest_date"] = age, i["d"]
             c["open_invoices"].append({"code": i["code"], "date": i["d"], "total": i["total"], "owed": take, "age": age,
-                                       "due": (date.fromisoformat(i["d"]) + timedelta(days=c["term"])).isoformat(),
-                                       "late": max(0, age - c["term"])})
+                                       "due": due, "late": max(0, late)})
             left -= take
         if left > 0.5:                       # nợ có từ trước khoảng dữ liệu CRM đang giữ
             c["b3"] += left
+            c["o90p"] += left
             c["overdue"] += left
             c["older"] = True
+            c["older_amt"] = left
         if c["oldest_date"]:
             c["due_date"] = (date.fromisoformat(c["oldest_date"]) + timedelta(days=c["term"])).isoformat()
             c["overdue_days"] = max(0, c["oldest_days"] - c["term"]) if c["overdue"] > 0 else 0
@@ -1516,6 +1545,9 @@ def debt_aging(sale=None, ym=None):
             g[k] += c[k]
         g["debt"] += max(c["debt"], 0)
     pre = db.one(f"SELECT COUNT(*) n, COALESCE(SUM(c.debt),0) v FROM customers c WHERE c.debt < 0 {sf}", sp)
+    prepaid_rows = [dict(r, last_pay=((last_pay.get(r["id"]) or {}).get("v") or "")[:10] or None) for r in db.rows(
+        f"""SELECT c.id, c.code, c.name, {sale_expr()} sale, c.debt FROM customers c WHERE c.debt < 0 {sf}
+            ORDER BY c.debt, c.id LIMIT {PREPAID_MAX}""", sp)]        # không lấy SĐT
     tot = lambda k: sum(c[k] for c in custs)
     return {"term": term, "ym": ym, "months": debt_months(), "is_current": ym == today.strftime("%Y-%m"),
             "rows": custs, "by_sale": sorted(by_sale.values(), key=lambda g: -g["debt"]),
@@ -1526,7 +1558,7 @@ def debt_aging(sale=None, ym=None):
             "month": {"opening": tot("opening"), "bought": tot("bought"), "returned": tot("returned"), "paid": tot("paid"),
                       "closing": tot("closing"), "payers": sum(1 for c in custs if c["paid"] > 0)},
             "has_payments": bool(db.one("SELECT 1 x FROM cashflow LIMIT 1")),
-            "prepaid": {"n": pre["n"], "v": -pre["v"]}, "as_of": db.get_meta("last_sync")}
+            "prepaid": {"n": pre["n"], "v": -pre["v"]}, "prepaid_rows": prepaid_rows, "as_of": db.get_meta("last_sync")}
 
 
 DEBT_BUCKETS = ("ok", "o30", "o90", "o90p")       # trong hạn · quá hạn tới 30 ngày · 31–90 ngày · trên 90 ngày
@@ -1620,12 +1652,101 @@ def debt_at(day):
     return out
 
 
-def debt_ratio(sale=None, ym=None, n=6):
+DEBT_TREND = {"rel": 0.05, "least_sale": 5e6, "least_co": 10e6}   # nhãn nợ: lệch từ 5% và 5 tr (sale / team) · 10 tr (cả công ty) — như dash.TH
+DEBT_KIND_RANK = {"team": 0, "none": 2, "skip": 3, "rest": 4}     # thứ tự nhóm ở bảng Team → sale (team ngoài team_order: +1)
+
+
+def _rhu(x, n):
+    """Làm tròn n chữ số thập phân, số đúng giữa hai mức thì làm tròn LÊN — y như toFixed của trình duyệt (cnvK ở trang Công nợ). Định dạng
+    f"{x:.1f}" của Python làm tròn về số chẵn (12,25 → 12,2 trong khi trang ghi 12,3): câu lý do nhãn và ô số trên cùng trang sẽ lệch nhau."""
+    return str(Decimal(x).quantize(Decimal(1).scaleb(-n), rounding=ROUND_HALF_UP))
+
+
+def _vnd(v):
+    """2,15 tỷ / 120 tr / 12,5 tr / 850 k / 500 đ (dấu phẩy thập phân — như dash._money; làm tròn như cnvK của trang Công nợ: _rhu)."""
+    a = abs(float(v or 0))
+    trim = lambda x: x.rstrip("0").rstrip(".") if "." in x else x      # noqa: E731
+    if a >= 999.5e6:
+        t = trim(_rhu(a / 1e9, 2)) + " tỷ"
+    elif a >= 99.95e6:
+        t = _rhu(a / 1e6, 0) + " tr"
+    elif a >= 999.5e3:
+        t = trim(_rhu(a / 1e6, 1)) + " tr"
+    elif a >= 999.5:
+        t = _rhu(a / 1e3, 0) + " k"
+    else:
+        t = _rhu(a, 0) + " đ"
+    return ("−" if float(v or 0) < 0 and t.split(" ")[0] != "0" else "") + t.replace(".", ",")
+
+
+def debt_trend(cur, prev, least):
+    """Nhãn nợ của một sale / team / cả phạm vi so cuối tháng trước (hàm thuần, có bài kiểm tra) — bảng Team → sale trang Công nợ.
+    cur / prev = {ok, o30, o90, o90p} (prev None = không có tháng trước để so). Một số chỉ coi là đổi khi lệch từ DEBT_TREND["rel"] (5%)
+    và từ `least` đồng (như nợ quá hạn ở Tổng quan, dash.TH); tháng trước chưa có mà nay từ `least` là tăng.
+    Trả (status, why): bad = nợ quá hạn (o30 + o90 + o90p) hoặc phần quá hạn trên 90 ngày (o90p) tăng; good = nợ quá hạn giảm và
+    o90p không tăng; flat = còn lại; na = không có tháng trước."""
+    if prev is None:
+        return "na", ["Chưa có số cuối tháng trước để so"]
+    rel = DEBT_TREND["rel"]
+    over = lambda x: sum(float(x.get(k) or 0) for k in ("o30", "o90", "o90p"))      # noqa: E731
+
+    def move(a, b):
+        if abs(a - b) < least:
+            return 0, ""
+        if b > 0.5:
+            c = (a - b) / b
+            if abs(c) < rel:
+                return 0, ""
+            if b < least:        # cuối tháng trước gần như không có (dưới ngưỡng): % rất lớn khó đọc ("tăng 23583%") — ghi số tiền tăng thêm
+                return 1, f"tăng thêm {_vnd(a - b)} ({_vnd(a)}, cuối tháng trước {_vnd(b)})"
+            return (1 if c > 0 else -1), f"{'tăng' if c > 0 else 'giảm'} {_rhu(abs(c) * 100, 0)}% ({_vnd(a)}, cuối tháng trước {_vnd(b)})"
+        if a > 0.5:
+            return 1, f"{_vnd(a)} (cuối tháng trước chưa có)"
+        return 0, ""
+    a, b = over(cur), over(prev)
+    mo, to = move(a, b)
+    m9, t9 = move(float(cur.get("o90p") or 0), float(prev.get("o90p") or 0))
+    if mo > 0 or m9 > 0:
+        why = (["▼ Nợ quá hạn " + to] if mo > 0 else []) + (["▼ Nợ quá hạn trên 90 ngày " + t9] if m9 > 0 else [])
+        if mo < 0:
+            why.append("• Nợ quá hạn " + to)                  # tổng quá hạn giảm nhưng phần trên 90 ngày tăng: vẫn xấu đi
+        return "bad", why
+    if mo < 0:
+        return "good", ["▲ Nợ quá hạn " + to] + (["▲ Nợ quá hạn trên 90 ngày " + t9] if m9 < 0 else [])
+    if a <= 0.5 and b <= 0.5:
+        return "flat", ["Không có nợ quá hạn"]
+    return "flat", [f"Nợ quá hạn {_vnd(a)}, cuối tháng trước {_vnd(b)} — lệch chưa tới {rel * 100:.0f}% và {_vnd(least)}"]
+
+
+def _team_order():
+    """Thứ tự team như Cài đặt (vị trí nhỏ nhất của các sale trong team, rồi tên) — Chia khách, Tổng quan, bảng Team → sale Công nợ."""
+    return [r["team"] for r in db.rows("""SELECT TRIM(team) team, MIN(COALESCE(position,0)) p FROM teams
+                                          WHERE TRIM(COALESCE(team,''))<>'' GROUP BY 1 ORDER BY 2, 1""")]
+
+
+def _debt_kind(sale, team):
+    """Nhóm của một sale ở bảng Team → sale (như dash.business_view): team | skip (team Kế toán / Khác, không chấm) | none (chưa xếp
+    team) | rest (khách chưa gán sale, không chấm)."""
+    from .todo import SKIP_TEAMS                                   # nạp muộn: todo → main_auth, tránh vòng nạp
+    return "rest" if sale == "(Chưa gán)" else ("skip" if team in SKIP_TEAMS else "team") if team else "none"
+
+
+def debt_ratio(sale=None, ym=None, n=6, full=False, least_total=None):
     """Tỉ lệ công nợ / doanh số theo sale và team: nợ cuối tháng ÷ doanh số trong tháng, kèm n tháng gần nhất.
 
     * Chia theo sale phụ trách khách (cùng cách chia với bảng công nợ), cả doanh số lẫn công nợ.
     * Doanh số = tổng hoá đơn hoàn thành trong tháng (như "Khách theo sale").
     * Nợ cuối tháng = phần khách còn nợ (khách trả trước không trừ vào), chia trong hạn / quá hạn theo _debt_by_month.
+    * full (bảng Team → sale → khách của trang Công nợ — không full thì trả y như trước):
+      - giữ cả sale tháng trước còn nợ mà nay đã hết nợ (Σ prev_debt các team = prev_total.debt);
+      - mỗi dòng sale / team thêm kind (_debt_kind), over_n / prev_over_n (số khách quá hạn cuối tháng này / tháng trước),
+        prev_ok / prev_o30 / prev_o90 / prev_o90p, status / why (debt_trend, ngưỡng DEBT_TREND["least_sale"]; kind skip / rest
+        không chấm: status None);
+      - teams chia theo nhóm (key "t:<team>" | "s:<team>" | "none" | "rest"; khách chưa gán sale tách khỏi "chưa xếp team"),
+        xếp theo team_order → team khác A→Z → chưa xếp team → team không chấm → chưa gán sale;
+      - series (cả total / prev_total) thêm over_n; kèm total_status / total_why (debt_trend cả phạm vi, ngưỡng least_total —
+        mặc định least_co khi xem cả công ty, least_sale khi lọc sale / team) và team_order (cùng câu SQL với handover; trong phạm vi
+        sale / team chỉ gồm team có trong kết quả).
     """
     sf, sp = _sale_filter(sale)
     _, _, ym = _month_range(ym)
@@ -1635,12 +1756,14 @@ def debt_ratio(sale=None, ym=None, n=6):
         months.append(ym)
     custs, st = _debt_by_month(sf, sp, months)
     keys = ("debt",) + DEBT_BUCKETS
-    agg = {}                                         # (sale, tháng) -> nợ + từng phần + số khách nợ
+    agg, on = {}, {}                                 # (sale, tháng) -> nợ + từng phần + số khách nợ · số khách quá hạn (full)
     for (cid, m), s in st.items():
         a = agg.setdefault((custs[cid]["sale"], m), dict.fromkeys(keys + ("owing",), 0))
         for k in keys:
             a[k] += s[k]
         a["owing"] += 1
+        if full and s["o30"] + s["o90"] + s["o90p"] > 0.5:
+            on[(custs[cid]["sale"], m)] = on.get((custs[cid]["sale"], m), 0) + 1
     rev = {(r["sale"], r["m"]): r["v"] or 0 for r in db.rows(
         f"""SELECT {sale_expr()} sale, substr(i.purchase_date,1,7) m, SUM(COALESCE(i.net_total, i.total)) v
             FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} AND i.purchase_date >= ? {sf} GROUP BY 1,2""",
@@ -1649,23 +1772,43 @@ def debt_ratio(sale=None, ym=None, n=6):
     zero = dict.fromkeys(keys + ("owing",), 0)
     prev = months[-2] if len(months) > 1 else None
     team = {r["sale"]: (r["team"] or "").strip() for r in db.rows("SELECT sale, team FROM teams")}
+    least = DEBT_TREND["least_sale"]
+    pk = tuple("prev_" + k for k in DEBT_BUCKETS)
     rows = []
     for s in sorted({s for s, m in list(agg) + list(rev) if m in (ym, prev)}):
         a, r = agg.get((s, ym), zero), rev.get((s, ym), 0)
-        if a["debt"] <= 0.5 and r <= 0.5:
-            continue
         pa, pr = (agg.get((s, prev), zero), rev.get((s, prev), 0)) if prev else (zero, 0)
-        rows.append({"sale": s, "team": team.get(s, ""), "revenue": r, **a, "ratio": ratio(a["debt"], r),
-                     "prev_debt": pa["debt"], "prev_revenue": pr, "prev_ratio": ratio(pa["debt"], pr) if prev else None})
+        if a["debt"] <= 0.5 and r <= 0.5 and not (full and pa["owing"]):     # full: giữ sale tháng trước còn nợ, nay hết nợ
+            continue
+        x = {"sale": s, "team": team.get(s, ""), "revenue": r, **a, "ratio": ratio(a["debt"], r),
+             "prev_debt": pa["debt"], "prev_revenue": pr, "prev_ratio": ratio(pa["debt"], pr) if prev else None}
+        if full:
+            x.update(kind=_debt_kind(s, x["team"]), over_n=on.get((s, ym), 0), prev_over_n=on.get((s, prev), 0),
+                     **{"prev_" + k: pa[k] for k in DEBT_BUCKETS})
+            x["status"], x["why"] = debt_trend(a, pa if prev else None, least) if x["kind"] in ("team", "none") else (None, [])
+        rows.append(x)
     rows.sort(key=lambda x: -x["debt"])
     teams = {}
     for x in rows:
-        t = teams.setdefault(x["team"], dict({"team": x["team"], "revenue": 0, "prev_revenue": 0, "prev_debt": 0}, **zero))
+        if full:
+            gk = {"team": "t:", "skip": "s:"}.get(x["kind"], "") + (x["team"] if x["kind"] in ("team", "skip") else x["kind"])
+            t = teams.get(gk)
+            if t is None:
+                t = teams[gk] = dict({"team": x["team"] if x["kind"] in ("team", "skip") else "", "key": gk, "kind": x["kind"],
+                                      "revenue": 0, "prev_revenue": 0, "prev_debt": 0, "over_n": 0, "prev_over_n": 0},
+                                     **zero, **dict.fromkeys(pk, 0))
+            for k in ("over_n", "prev_over_n") + pk:
+                t[k] += x[k]
+        else:
+            t = teams.setdefault(x["team"], dict({"team": x["team"], "revenue": 0, "prev_revenue": 0, "prev_debt": 0}, **zero))
         for k in keys + ("owing", "revenue", "prev_revenue", "prev_debt"):
             t[k] += x[k]
     for t in teams.values():
         t["ratio"] = ratio(t["debt"], t["revenue"])
         t["prev_ratio"] = ratio(t["prev_debt"], t["prev_revenue"]) if prev else None
+        if full:
+            pt = {k: t["prev_" + k] for k in DEBT_BUCKETS} if prev else None
+            t["status"], t["why"] = debt_trend(t, pt, least) if t["kind"] in ("team", "none") else (None, [])
     series = []
     for m in months:
         a = dict(zero)
@@ -1675,9 +1818,26 @@ def debt_ratio(sale=None, ym=None, n=6):
                     a[k] += v[k]
         r = sum(v for (s, mm), v in rev.items() if mm == m)
         series.append({"ym": m, "revenue": r, **a, "ratio": ratio(a["debt"], r)})
-    return {"ym": ym, "prev": prev, "is_current": ym == date.today().strftime("%Y-%m"), "months": allm,
-            "term": debt_term(), "rows": rows, "teams": sorted(teams.values(), key=lambda t: (t["team"] == "", -t["debt"])),
-            "series": series, "total": series[-1], "prev_total": series[-2] if len(series) > 1 else None}
+        if full:
+            series[-1]["over_n"] = sum(v for (s, mm), v in on.items() if mm == m)
+    if full:
+        order = _team_order()
+        if sale:                 # đang trong phạm vi sale / team (hoặc lọc sale): chỉ tên team có trong kết quả, không lộ tên team khác
+            have = {t["team"] for t in teams.values() if t["team"]}
+            order = [t for t in order if t in have]
+        pos = {t: i for i, t in enumerate(order)}
+        tl = sorted(teams.values(), key=lambda t: (DEBT_KIND_RANK[t["kind"]] + (1 if t["kind"] == "team" and t["team"] not in pos else 0),
+                                                   pos.get(t["team"], 10 ** 6), t["team"]))
+    else:
+        tl = sorted(teams.values(), key=lambda t: (t["team"] == "", -t["debt"]))
+    out = {"ym": ym, "prev": prev, "is_current": ym == date.today().strftime("%Y-%m"), "months": allm,
+           "term": debt_term(), "rows": rows, "teams": tl,
+           "series": series, "total": series[-1], "prev_total": series[-2] if len(series) > 1 else None}
+    if full:
+        lt = least_total if least_total is not None else (DEBT_TREND["least_sale"] if sale else DEBT_TREND["least_co"])
+        out["total_status"], out["total_why"] = debt_trend(out["total"], out["prev_total"], lt)
+        out["team_order"] = order
+    return out
 
 
 def debt_ratio_customers(sale=None, ym=None):
@@ -1803,8 +1963,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
     rev_x_p = {r["s"]: r["v"] or 0 for r in db.rows(rx_sql, (pf, pt))}
     sales = {r["s"] for r in db.rows("""SELECT TRIM(sale_name) s FROM crm_users WHERE role IN ('sale','lead') AND COALESCE(active,1)=1
                                         AND COALESCE(sale_name,'')<>''""")}
-    team_order = [r["team"] for r in db.rows("""SELECT TRIM(team) team, MIN(COALESCE(position,0)) p FROM teams
-                                                WHERE TRIM(COALESCE(team,''))<>'' GROUP BY 1 ORDER BY 2, 1""")]
+    team_order = _team_order()
     logs = {}
     for r in db.rows("SELECT customer_id cid, old_sale, new_sale, substr(at,1,10) d FROM cust_sale_log ORDER BY at, id"):
         logs.setdefault(r["cid"], []).append(r)
@@ -1992,12 +2151,12 @@ def debt_detail(cid, ym=None):
         if e["d"] < m1:
             rows.append(e)
     closing = rows[-1]["balance"] if rows else opening
-    info = next((r for r in debt_aging(None, ym)["rows"] if r["id"] == cid), None) or {}
+    info = next((r for r in debt_aging(None, ym, cid=cid)["rows"] if r["id"] == cid), None) or {}     # chỉ tính khách này
     return {"customer": c, "ym": ym, "opening": opening if abs(opening) >= 0.5 else 0, "closing": closing if abs(closing) >= 0.5 else 0,
             "rows": rows, "open_invoices": info.get("open_invoices", []), "term": info.get("term", debt_term()),
             "term_custom": info.get("term_custom", False), "term_note": info.get("term_note", ""),
             "overdue": info.get("overdue", 0), "overdue_days": info.get("overdue_days", 0), "due_date": info.get("due_date"),
-            "limit": info.get("limit")}
+            "limit": info.get("limit"), **{k: info.get(k, 0) for k in DEBT_BUCKETS}}
 
 
 # ---------------------------------------------------------------------------

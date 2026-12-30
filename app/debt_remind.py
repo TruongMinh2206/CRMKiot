@@ -223,10 +223,17 @@ def run(auto=False):
     return res
 
 
-def summary(user):
-    """Khối cài đặt ở trang Công nợ. Người không có quyền quản lý dữ liệu chỉ nhận trạng thái bật / tắt và ngày bắt đầu."""
+def summary(user, lite=False):
+    """Khối cài đặt ở trang Công nợ. Người không có quyền quản lý dữ liệu chỉ nhận trạng thái bật / tắt và ngày bắt đầu.
+    lite: dòng trạng thái ở chân bảng trang Công nợ (bật / tắt, lần chạy gần nhất) — không chạy plan() (không tính công nợ cả công ty).
+    Lần chạy gần nhất (last) có số toàn công ty (tạo / đóng / chuyển bao nhiêu việc, bao nhiêu khách chưa có người nhận): chỉ quản lý dữ liệu
+    nhận đủ; người khác chỉ nhận giờ chạy {at}."""
     c = cfg()
     out = {"on": c["on"], "from": c["from"], "started": work.now().date().isoformat() >= c["from"], "can_edit": is_mgr(user)}
+    if lite:
+        last = dict(_last) or None
+        out["last"] = last if out["can_edit"] or not last else {"at": last.get("at")}
+        return out
     if not out["can_edit"]:
         return out
     p = plan(c)
@@ -243,8 +250,10 @@ def summary(user):
 
 
 @router.get("/debts/remind")
-def remind_get(user=Depends(current_user)):
-    return summary(user)
+def remind_get(lite: int = 0, user=Depends(current_user)):
+    """lite=1: {on, from, started, can_edit, last} — chân bảng trang Công nợ (last đủ số chỉ cho quản lý dữ liệu, người khác chỉ {at});
+    khối cài đặt (đủ số) chỉ tải khi mở."""
+    return summary(user, lite=bool(lite))
 
 
 @router.post("/debts/remind")

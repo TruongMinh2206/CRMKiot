@@ -241,6 +241,7 @@ def t_debts(sale=None, month=None, limit=40):
     d = reports.debt_aging(_sale(sale), ym)
     rows = sorted(d.get("rows") or [], key=lambda r: -(r.get("debt") or 0))
     d = {k: v for k, v in d.items() if k != "rows"}
+    d["prepaid_rows"] = (d.get("prepaid_rows") or [])[:20]      # khách trả trước nhiều nhất (đủ danh sách ở trang Công nợ)
     d["customers_with_debt"] = len(rows)
     d["rows"] = _drop(rows[:max(1, min(int(limit or 40), 300))], {"open_invoices"})
     return d

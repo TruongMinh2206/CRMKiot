@@ -584,15 +584,12 @@ def tasks_people(user=Depends(current_user)):
 
 # ---------------------------------------------------------------------------
 # Việc cần làm hôm nay: gom việc của chính người đang đăng nhập từ các nơi — việc được giao / nhắc (kế toán, trưởng nhóm,
-# hồ sơ khách, trợ lý ảo), to-do list chưa báo, sinh nhật khách, Hỗ trợ khách (lịch hôm nay + lần sắp hết hạn chưa đạt),
-# đề xuất chờ mình duyệt / bị trả lại, Data khách mới (lead_data.inbox_box); quản lý thấy thêm việc mình đã nhắc người khác mà chưa xong.
+# hồ sơ khách, trợ lý ảo), to-do list chưa báo, sinh nhật khách, Hỗ trợ khách (lịch hôm nay + lần sắp hết hạn chưa đạt + lần đã duyệt chi phí
+# đang theo dõi doanh số — pos.inbox), đề xuất chờ mình duyệt / bị trả lại, Data khách mới (lead_data.inbox_box); quản lý thấy thêm việc mình
+# đã nhắc người khác mà chưa xong.
 # ---------------------------------------------------------------------------
 BD_AHEAD = 2                 # sinh nhật hôm nay, ngày mai, ngày kia
-POS_SOON = 7                 # lần hỗ trợ còn ≤ 7 ngày là hết hạn mà chưa đạt doanh số
-
-
-def _fold(s):
-    return " ".join(str(s or "").casefold().split())
+POS_SOON = 7                 # lần hỗ trợ còn ≤ 7 ngày là hết hạn theo dõi (pos.deadline) mà chưa đạt doanh số
 
 
 def inbox(user):
@@ -617,7 +614,7 @@ def inbox(user):
         for r in sent:
             r["overdue"] = bool(r["due_date"] and r["due_date"] < t)
     sale = (user.get("sale_name") or "").strip()
-    todo_box, bds, pos_today, pos_soon = None, [], [], []
+    todo_box, bds, pos_today, pos_soon, pos_track = None, [], [], [], []
     if sale:
         if today.weekday() != 6 and sale in {s["sale"] for s in todo._sales(None)} and sale not in todo.auto_sales():
             from . import zalo
@@ -632,19 +629,7 @@ def inbox(user):
             if not {key, f"bd:{b['id']}:{today.year}", f"bd:{b['id']}:{b['next_birthday'][:4]}"} & wished:
                 bds.append({"id": b["id"], "code": b["code"], "name": b["name"], "phone": b["contact_number"] if sees_customers(user) else None, "days": b["days_until"],
                             "age": b["age"], "key": key, "last": b["last_purchase"]})
-        names = {_fold(sale), _fold(user.get("display_name"))} - {""}
-        soon = (today + timedelta(days=POS_SOON)).isoformat()
-        cand = [r for r in db.rows("""SELECT * FROM pos_support WHERE COALESCE(stopped,0)=0 AND (day=? OR (COALESCE(end_day,'')<>'' AND end_day BETWEEN ? AND ?))""",
-                                   (t, t, soon)) if _fold(r["owner"]) in names]
-        for r in pos.compute(cand) if cand else []:
-            row = {"id": r["id"], "kind": r["kind"], "kind_vn": r["kind_vn"], "customers": [c.get("name") or c.get("code") for c in r["customers"]],
-                   "title": r.get("title") or "", "end_day": r.get("end_day") or "", "target": r["target"], "revenue": r["revenue"],
-                   "missing": r["missing"], "pct": r["pct"]}
-            if r["day"] == t:
-                pos_today.append(row)
-            elif r["status"] == "run" and r["target"]:
-                row["days_left"] = (date.fromisoformat(r["end_day"]) - today).days
-                pos_soon.append(row)
+        pos_today, pos_soon, pos_track = pos.inbox(user, today, POS_SOON)     # người phụ trách khớp như KPI tổng hợp (pos.is_owner)
     wait = rq.count(user)["todo"]
     back = db.rows("""SELECT r.id, r.code, r.title, r.updated, r.grp, p.id pos_id FROM rq_requests r LEFT JOIN pos_support p ON p.rq_id=r.id
                       WHERE r.created_by=? AND r.status='returned' ORDER BY r.updated DESC LIMIT 50""", (user["username"],))
@@ -654,7 +639,7 @@ def inbox(user):
     count = (due + (1 if todo_box and todo_box["left"] else 0) + sum(1 for b in bds if b["days"] == 0) + len(pos_today) + len(pos_soon) + wait + len(back)
              + lead_data.inbox_count(nd))
     return {"today": t, "me": me, "count": count, "tasks": rows, "sent": sent, "todo": todo_box, "birthdays": bds,
-            "pos_today": pos_today, "pos_soon": pos_soon, "rq_wait": wait, "rq_back": back, "newdata": nd,
+            "pos_today": pos_today, "pos_soon": pos_soon, "pos_track": pos_track, "rq_wait": wait, "rq_back": back, "newdata": nd,
             "can_assign": _is_mgr(user) or user.get("scope") == "team" or task_names(user) is None}
 
 
@@ -1014,15 +999,22 @@ def debts_get(sale: str = None, ym: str = None, user=Depends(current_user)):
 
 
 @router.get("/debts/ratio")
-def debts_ratio(sale: str = None, ym: str = None, user=Depends(current_user)):
-    """Tỉ lệ công nợ / doanh số theo sale + team và 6 tháng gần nhất (khối trên trang Công nợ)."""
-    return reports.debt_ratio(scope(user, sale), ym)
+def debts_ratio(sale: str = None, ym: str = None, full: int = 0, user=Depends(current_user)):
+    """Tỉ lệ công nợ / doanh số theo sale + team và 6 tháng gần nhất. full=1: bảng Team → sale trang Công nợ — thêm số khách quá hạn,
+    số cuối tháng trước từng phần, nhãn nợ xấu đi / giữ mức / tốt lên (reports.debt_ratio); ngưỡng nhãn cả phạm vi 10 tr khi xem
+    cả công ty, 5 tr khi trong phạm vi sale / team. Không full: y như trước."""
+    s = scope(user, sale)
+    if not full:
+        return reports.debt_ratio(s, ym)
+    T = reports.DEBT_TREND
+    return reports.debt_ratio(s, ym, full=True, least_total=T["least_co"] if s is None else T["least_sale"])
 
 
 @router.get("/debts/ratio/customers")
-def debts_ratio_customers(sale: str = None, ym: str = None, user=Depends(current_user)):
-    """Từng khách của một sale (bấm vào sale trong khối tỉ lệ công nợ / doanh số)."""
-    if not sale:
+def debts_ratio_customers(sale: str = None, ym: str = None, all_: int = Query(0, alias="all"), user=Depends(current_user)):
+    """Từng khách của một sale (bấm vào sale trong khối tỉ lệ công nợ / doanh số). all=1: mọi khách trong phạm vi người xem
+    (trang Công nợ khi xem tháng cũ: số cuối tháng từng khách) — vẫn đi qua scope()."""
+    if not sale and not all_:
         raise HTTPException(400, "Chọn sale")
     return reports.debt_ratio_customers(scope(user, sale), ym)
 

@@ -13,7 +13,7 @@ Doanh số sau hỗ trợ lấy từ hoá đơn KiotViet của các khách đó,
 import json
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -26,6 +26,13 @@ router = APIRouter(prefix="/api/pos")
 KINDS = {"store": "Đi điểm bán", "gift": "Tặng quà trải nghiệm", "office": "Khách lên VP ký HĐ"}
 STATUS = {"run": "Đang theo dõi", "done": "Đạt", "expired": "Hết hạn", "stopped": "Đã dừng"}
 FACTOR = 100
+# Hạn theo dõi khi để trống ô "Hạn đạt": None = không có hạn, theo dõi đến khi đạt (đúng như ô nhập ghi). Đặt số ngày (vd 60) thì hạn =
+# ngày hỗ trợ + số ngày đó — đổi cả trạng thái Hết hạn, doanh số tính tới hạn và mục "sắp hết hạn" ở Việc cần làm (deadline());
+# đổi thì sửa cả câu "Hạn theo dõi" trong ai_view.SO_TAY và chữ gợi ý ô Hạn đạt ở giao diện.
+DEFAULT_DAYS = None
+# Việc cần làm › "Hỗ trợ khách đang theo dõi" của sale phụ trách: chỉ lần có đề xuất chi phí đã duyệt xong (kế toán bán hàng + sếp).
+# False: lần không có đề xuất (nhập từ sheet cũ, tạo trước khi có duyệt, không chi phí) không vào khối này. True = thêm cả các lần đó.
+POS_TRACK_OLD = False
 COUNTED = (1, 3)                   # hoá đơn hoàn thành (giống Thưởng chiến dịch)
 # Nhóm hàng hay tặng: giao diện tự gợi ý từ tên mã hàng tặng (khớp theo tên hàng, giống Thưởng chiến dịch)
 BRANDS = ["Dermaxilic", "Wonder Bath", "Krlab", "Eundan", "Nghệ"]
@@ -142,6 +149,19 @@ def _match(line, brands, dqm, cmap):
     return bool(dqm) and cmap.get(line["tm"] or "") == "excl_new"
 
 
+def deadline(r):
+    """Hạn theo dõi của một lần hỗ trợ (chuỗi ngày hoặc None): ô Hạn đạt đã nhập; để trống thì ngày hỗ trợ + DEFAULT_DAYS
+    (DEFAULT_DAYS = None: không có hạn, theo dõi đến khi đạt)."""
+    if r.get("end_day"):
+        return str(r["end_day"])[:10]
+    if DEFAULT_DAYS and r.get("day"):
+        try:
+            return (date.fromisoformat(str(r["day"])[:10]) + timedelta(days=DEFAULT_DAYS)).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
 def compute(rows, with_lines=False):
     """Tính doanh số sau hỗ trợ, % đạt, ngày đạt và trạng thái cho từng lần hỗ trợ."""
     rows = [_load(dict(r)) for r in rows]
@@ -154,6 +174,7 @@ def compute(rows, with_lines=False):
     cmap = reports.cat_map()
     today = date.today().isoformat()
     for r in rows:
+        dl = deadline(r)
         mine, sales = set(), set()
         for c in r["customers"]:
             k = cust.get(c.get("code"))
@@ -169,7 +190,7 @@ def compute(rows, with_lines=False):
         r["sales"] = sorted(x for x in sales if x)
         got, run, reached, per = [], 0, None, {}
         for ln in lines:
-            if ln["cid"] not in mine or (ln["d"] or "")[:10] < r["day"] or (r.get("end_day") and (ln["d"] or "")[:10] > r["end_day"]):
+            if ln["cid"] not in mine or (ln["d"] or "")[:10] < r["day"] or (dl and (ln["d"] or "")[:10] > dl):
                 continue
             if not _match(ln, r["brands"], r.get("dqm"), cmap):
                 continue
@@ -188,22 +209,25 @@ def compute(rows, with_lines=False):
         r["pct"] = round(run / r["target"] * 100, 1) if r["target"] else None
         r["missing"] = max(0, r["target"] - r["revenue"])
         r["reached_at"] = reached if r["target"] and run >= r["target"] else None
+        r["deadline"] = dl                       # hạn theo dõi (deadline()); None = theo dõi đến khi đạt
+        r["days_left"] = (date.fromisoformat(dl) - date.fromisoformat(today)).days if dl else None
         r["status"] = ("stopped" if r.get("stopped") else "done" if r["reached_at"] else
-                       "expired" if r.get("end_day") and today > r["end_day"] else "run")
+                       "expired" if dl and today > dl else "run")
         r["status_vn"] = STATUS[r["status"]]
         if with_lines:
             r["lines"] = got
     return rows
 
 
-def _visible(user, r, sc):
-    """Người xem thấy lần hỗ trợ này không: phạm vi sale của khách, hoặc chính mình tạo / phụ trách."""
+def _visible(user, r, sc, book=None):
+    """Người xem thấy lần hỗ trợ này không: phạm vi sale của khách, hoặc chính mình tạo / phụ trách. "Mình phụ trách" khớp tên như
+    Việc cần làm (is_owner) để lần hỗ trợ hiện ở Việc cần làm của sale luôn bấm mở được (ô ghi khác hoa thường / dấu cách, tên hiển thị)."""
     if r.get("created_by") == user["username"]:
         return True
     if sc is None:
         return True
     names = [sc] if isinstance(sc, str) else list(sc)
-    return any(s in names for s in r["sales"]) or (r.get("owner") or "") in names
+    return any(s in names for s in r["sales"]) or (r.get("owner") or "") in names or is_owner(user, r.get("owner"), book)
 
 
 def _can_edit(user, r):
@@ -222,12 +246,146 @@ def _attach_rq(rows):
 def _list(user, sale=None):
     sc = scope(user, sale)
     rows = compute(db.rows("SELECT * FROM pos_support ORDER BY day DESC, id DESC"))
+    book = owner_book() if sc is not None and (user.get("sale_name") or "").strip() else {}
     out = []
     for r in rows:
-        if _visible(user, r, sc):
+        if _visible(user, r, sc, book):
             r["can_edit"] = _can_edit(user, r)
             out.append(r)
     return _attach_rq(out)
+
+
+# ---------------------------------------------------------------------------
+# Việc cần làm của sale phụ trách (extras.inbox): lịch hôm nay · sắp hết hạn chưa đạt · đang theo dõi (đề xuất chi phí đã duyệt)
+# ---------------------------------------------------------------------------
+def owner_book():
+    """Tên ghi ở ô Người phụ trách (đã gọn: chữ thường, bỏ dấu cách thừa) → tên sale, đúng như KPI tổng hợp đếm Hỗ trợ khách
+    (kpi_total._known_sales: tên sale ở Xếp team / tài khoản). KHÔNG dùng bí danh sale (sale_aliases) vì KPI không dùng: ô ghi bí danh / viết tắt
+    là "không khớp tên sale nào" ở KPI tổng hợp — quản lý gán tên ở đó (owner_fix ghi lại ô đúng tên sale) thì KPI, trang Sự kiện và
+    Việc cần làm cùng nhận."""
+    from . import kpi_total
+    return kpi_total._known_sales()
+
+
+def is_owner(user, owner, book=None):
+    """Tài khoản này có phải sale phụ trách lần hỗ trợ không (chỉ tài khoản có tên sale): tên ở ô Người phụ trách khớp một sale (owner_book)
+    thì đúng sale đó; không khớp sale nào thì so với tên hiển thị của chính tài khoản (như trước). Người khác không thấy."""
+    from .kpi_total import _fold as F
+    me, k = F(user.get("sale_name")), F(owner)
+    if not me or not k:
+        return False
+    s = (owner_book() if book is None else book).get(k)
+    return F(s) == me if s is not None else k == F(user.get("display_name"))
+
+
+def owner_users(owner, book=None):
+    """Tài khoản đang mở là sale phụ trách của tên này (để báo khi đề xuất chi phí duyệt xong)."""
+    book = owner_book() if book is None else book
+    return [u["username"] for u in db.rows("SELECT username, sale_name, display_name FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY username")
+            if is_owner(u, owner, book)]
+
+
+def _tracked(r, approved):
+    """Lần hỗ trợ vào khối "đang theo dõi": đề xuất chi phí đã duyệt xong; lần không có đề xuất theo POS_TRACK_OLD. Chờ duyệt / bị trả lại /
+    từ chối / đã rút thì không (chờ duyệt, bị trả lại đã có ở mục Đề xuất)."""
+    return r.get("rq_id") in approved if r.get("rq_id") else POS_TRACK_OLD
+
+
+def _custs_of(r):
+    """Khách của một lần hỗ trợ đã tính (compute): [{name, code, sale}] — khách có mã KiotViet, khách ghi bằng tên thì từng khách đã ghép."""
+    out = []
+    for c in r["customers"]:
+        if c.get("linked"):
+            out.append({"name": c.get("name") or c.get("code"), "code": c.get("code"), "sale": c.get("sale")})
+        elif c.get("group"):
+            out += [{"name": g["name"], "code": g["code"], "sale": g.get("sale")} for g in c["group"]]
+        else:
+            out.append({"name": c.get("name") or c.get("code"), "code": None, "sale": None})
+    return out
+
+
+def _track_custs(user, rows):
+    """Khách của các dòng Việc cần làm: {id lần hỗ trợ: [{name, id}]} — id hồ sơ khách chỉ khi người xem mở được hồ sơ đó (có trang về khách,
+    khách thuộc phạm vi sale được xem), không thì chỉ tên. Một truy vấn cho mọi dòng, phạm vi sale tính một lần (không N+1)."""
+    from .main_auth import sees_customers, team_names
+    got = {r["id"]: _custs_of(r) for r in rows}
+    see = sees_customers(user)
+    codes = sorted({c["code"] for L in got.values() for c in L if c["code"]}) if see else []
+    ids = {x["code"]: x["id"] for x in db.rows(f"SELECT id, code FROM customers WHERE code IN ({','.join('?' * len(codes))})", tuple(codes))} if codes else {}
+    names = team_names(user) if codes else None
+    ok = (lambda s: True) if names is None else (lambda s: s in names)          # noqa: E731 — như main_auth.allowed
+    return {k: [{"name": c["name"], "id": ids.get(c["code"]) if c["code"] and ok(c["sale"]) else None} for c in L] for k, L in got.items()}
+
+
+def inbox(user, today, soon_days=7):
+    """Hỗ trợ khách ở Việc cần làm của sale phụ trách → (pos_today, pos_soon, pos_track):
+      * pos_today: lịch hỗ trợ hôm nay; pos_soon: còn ≤ soon_days ngày là hết hạn theo dõi (deadline) mà chưa đạt — hai loại này cộng vào số việc;
+      * pos_track: đề xuất chi phí đã duyệt xong (kế toán bán hàng + sếp), đang theo dõi doanh số (chưa đạt, chưa hết hạn, chưa dừng) — thanh
+        tiến độ Đã bán / Cần bán, KHÔNG cộng vào số việc (ngày nào cũng có thì số việc cần làm mất nghĩa).
+    Tính lại mỗi lần mở, không tạo dòng trong bảng tasks: đạt / hết hạn / dừng là tự biến mất, không cần đóng tay."""
+    t, soon = today.isoformat(), (today + timedelta(days=soon_days)).isoformat()
+    book = owner_book()
+    raw = [r for r in db.rows("SELECT * FROM pos_support WHERE COALESCE(stopped,0)=0 ORDER BY day DESC, id DESC") if is_owner(user, r["owner"], book)]
+    rq_ids = [r["rq_id"] for r in raw if r.get("rq_id")]
+    approved = {x["id"] for x in db.rows(f"SELECT id FROM rq_requests WHERE status='approved' AND id IN ({','.join('?' * len(rq_ids))})",
+                                         tuple(rq_ids))} if rq_ids else set()
+    def want(r):                                  # lọc trước khi tính doanh số: lần đã quá hạn theo dõi (Hết hạn) không vào khối nào
+        dl = deadline(r)
+        if r["day"] == t:
+            return True
+        if dl and dl < t:
+            return False
+        return _tracked(r, approved) or bool(dl and dl <= soon)
+    cand = [r for r in raw if want(r)]
+    p_today, p_soon, track = [], [], []
+    for r in compute(cand) if cand else []:
+        row = {"id": r["id"], "kind": r["kind"], "kind_vn": r["kind_vn"], "customers": [c.get("name") or c.get("code") for c in r["customers"]],
+               "title": r.get("title") or "", "end_day": r.get("end_day") or "", "deadline": r["deadline"] or "", "target": r["target"],
+               "revenue": r["revenue"], "missing": r["missing"], "pct": r["pct"]}
+        run = r["status"] == "run" and r["target"]
+        if r["day"] == t:
+            p_today.append(row)
+        elif run and r["deadline"] and t <= r["deadline"] <= soon:
+            p_soon.append(dict(row, days_left=r["days_left"]))
+        if run and _tracked(r, approved):
+            track.append((r, {**row, "day": r["day"], "days_left": r["days_left"], "today": r["day"] == t,
+                              "soon": r["days_left"] is not None and r["days_left"] <= soon_days,
+                              "status": r["status"], "status_vn": r["status_vn"]}))
+    custs = _track_custs(user, [r for r, _ in track])
+    p_track = [dict(x, customers=custs[r["id"]]) for r, x in track]
+    # lần đang được đếm vào số việc (hôm nay / sắp hết hạn) lên đầu, rồi hạn gần trước, không hạn cuối; cùng hạn: lần mới trước (thứ tự raw)
+    p_track.sort(key=lambda x: (not (x["today"] or x["soon"]), x["days_left"] is None, x["days_left"] or 0))
+    return p_today, p_soon, p_track
+
+
+def on_approved(q, user, told=()):
+    """Đề xuất chi phí q (id, code, title) của một lần hỗ trợ vừa duyệt xong (request.decide): lần đó vào Việc cần làm của sale phụ trách
+    (inbox tính lại mỗi lần mở). Báo các tài khoản sale phụ trách qua live (khu vực 'postrack', chỉ người được báo nhận): chuông + thông báo
+    đẩy (notify._record → push.send, bản thử không đẩy) mở Công việc › Việc cần làm, ai đang mở trang Công việc thấy nút nhỏ "Có cập nhật
+    mới" (không tự tải lại). Sale phụ trách đã có trong told (người tạo / người theo dõi, sắp nhận "đã được chấp thuận") thì chuông đó gộp vào
+    đây — một chuông, mở Việc cần làm thay vì trang Đề xuất. Trả các tài khoản đã báo để request.decide bỏ họ khỏi chuông của đề xuất."""
+    r = db.one("SELECT * FROM pos_support WHERE rq_id=?", (q["id"],))
+    if not r or r.get("stopped"):
+        return set()
+    x = compute([r])[0]
+    if x["status"] != "run" or not x["target"]:      # đã đạt / hết hạn trước khi duyệt xong: không vào khối đang theo dõi
+        return set()
+    me = user["username"]
+    who = [u for u in owner_users(r["owner"]) if u != me]
+    if not who:
+        return set()
+    names = [c.get("name") or c.get("code") for c in x["customers"]]
+    cust = (names[0] if names else "") + (f" +{len(names) - 1}" if len(names) > 1 else "")
+    track = "cần bán " + f"{x['target']:,}".replace(",", ".") + "đ, theo dõi tiến độ ở Công việc › Việc cần làm"
+    new, old = [u for u in who if u not in told], [u for u in who if u in told]
+    from . import live
+    if new:                                          # sale phụ trách khác người tạo: chưa biết đề xuất này
+        live.emit("postrack", me, user.get("display_name"), f"Hỗ trợ khách đã duyệt chi phí: {x['kind_vn']} · {cust} — {track}",
+                  notify=new, data={"link": "#tasks"})
+    if old:                                          # người tạo chính là sale phụ trách (thường gặp): chuông "đã được chấp thuận" mở Việc cần làm
+        live.emit("postrack", me, user.get("display_name"), f"{q.get('code') or ''}: đã được chấp thuận · {(q.get('title') or '')[:80]} — {track}",
+                  notify=old, data={"link": "#tasks"})
+    return set(who)
 
 
 @router.get("")

@@ -46,7 +46,7 @@ AREA_PAGES = {
     "leads": {"leads"}, "events": {"events"}, "campaign": {"campaign"},
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"}, "gifts": {"gifts"},
-    "newdata": {"newdata"},
+    "newdata": {"newdata"}, "postrack": {"tasks"},
     "debtspv": {"debts"},
 }
 PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"), ("/api/todolead", "todolead"),
@@ -59,6 +59,8 @@ PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/
 # Chấm công nợ › Xem trước (debtspv): chuông "Gửi cho sale" / "đã có danh sách xem trước" mang số tiền phạt dự kiến của từng sale / cả công
 # ty → chỉ đúng người được báo (notify / target) nhận sự kiện, không ai khác (kể cả người có trang Công nợ)
 AREA_WHO = {"todolead": lambda u: u.get("role") == "admin" or bool({"manage", "task_all"} & set(u.get("perms") or [])),
+            # Hỗ trợ khách vừa duyệt xong chi phí → vào Việc cần làm của sale phụ trách (pos.on_approved): chỉ người trong notify nhận
+            "postrack": lambda u: False,
             "debtspv": lambda u: False}
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/notif", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export",
         "/api/push", "/api/leaddata/preview",         # Xem trước bảng dán Data khách mới: chỉ đọc
