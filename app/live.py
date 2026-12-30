@@ -47,6 +47,7 @@ AREA_PAGES = {
     "customers": {"customers", "sales", "debts", "birthdays", "board", "overview", "trend", "journey"},
     "debts": {"debts"}, "kpi": {"kpi", "board"}, "birthdays": {"birthdays"}, "gifts": {"gifts"},
     "newdata": {"newdata"},
+    "debtspv": {"debts"},
 }
 PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/zalo", "zalo"), ("/api/rooms", "rooms"), ("/api/ts", "ts"), ("/api/wkgoal", "wkgoal"), ("/api/work", "work"), ("/api/tasks", "tasks"), ("/api/camnghi", "camnghi"), ("/api/todolead", "todolead"),
              ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/events", "events"), ("/api/campaign", "campaign"), ("/api/customers", "customers"),
@@ -55,7 +56,10 @@ PATH_AREA = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/
              ("/api/leaddata", "newdata"))
 # khu vực chỉ một nhóm người được nhận (ngoài người được báo trong notify / target), dù có trang: To-do leader — lời BGĐ chấm, nhắc việc
 # của trưởng nhóm không gửi tới sale / trưởng nhóm khác (sale cũng có trang Công việc, KPI sale), chỉ BGĐ / quản lý (todo.full)
-AREA_WHO = {"todolead": lambda u: u.get("role") == "admin" or bool({"manage", "task_all"} & set(u.get("perms") or []))}
+# Chấm công nợ › Xem trước (debtspv): chuông "Gửi cho sale" / "đã có danh sách xem trước" mang số tiền phạt dự kiến của từng sale / cả công
+# ty → chỉ đúng người được báo (notify / target) nhận sự kiện, không ai khác (kể cả người có trang Công nợ)
+AREA_WHO = {"todolead": lambda u: u.get("role") == "admin" or bool({"manage", "task_all"} & set(u.get("perms") or [])),
+            "debtspv": lambda u: False}
 SKIP = ("/api/login", "/api/logout", "/api/me", "/api/notif", "/api/ai/ask", "/api/ai/feedback", "/api/ai/action", "/api/live", "/api/export",
         "/api/push", "/api/leaddata/preview",         # Xem trước bảng dán Data khách mới: chỉ đọc
         "/api/debts/score/terms/preview",             # Xem trước nhập hạn nợ (Chấm công nợ): chỉ đọc

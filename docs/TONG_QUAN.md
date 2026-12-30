@@ -345,10 +345,13 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   file đăng ký (tiêu đề NGÀY NỢ SẾP DUYỆT / GIỚI HẠN TIỀN ĐƯỢC NỢ, hoặc ≥ 5 cột) vào nút đó thì chuyển sang "Nhập hạn chấm phạt (file đăng ký)"
   (máy chủ cũng từ chối). Xem trước nhập hạn có cảnh báo (trên 10 tỷ, dưới 1 triệu, dòng lỗi) thì phải tích "đã kiểm tra đơn vị" mới lưu được.
   Ô tiền (⚙, hạn mức, điều chỉnh) hiện ngay số CRM đọc được ("= 50.000 đ — dưới 1 triệu, kiểm tra đơn vị").
-  **Sửa tay sau ân hạn**: ân hạn chỉ 7 ngày, nhưng ở đợt NHÁP kế toán vẫn bấm "✎ Sửa" một dòng → ô Điều chỉnh ("Khách đã trả thêm / tiền chưa
+  **Sửa tay sau ân hạn**: ân hạn chỉ vài ngày (`grace_days`, mặc định 7), nhưng ở đợt NHÁP kế toán vẫn bấm "✎ Sửa" một dòng → ô Điều chỉnh ("Khách đã trả thêm / tiền chưa
   lên KiotViet (kể cả trả sau ân hạn) — trừ vào nợ thực tế, tính lại phạt ngay", bắt buộc ghi chú) — gõ số thấy ngay nợ thực tế / số tiền quá
   hạn sau điều chỉnh; cửa sổ gợi ý số khách đã trả trên KiotViet SAU ân hạn (`after_pay`: phiếu thu + trả hàng từ ngày hết ân hạn + 1, chỉ kế
-  toán thấy, CRM không tự trừ) với nút "Điền số này vào Điều chỉnh"; lưu xong bảng cập nhật tại chỗ, giữ vị trí cuộn, báo tiền phạt cũ → mới.
+  toán thấy, CRM không tự trừ). Tiền trả sau ân hạn có thể là cho HĐ mới mua sau mốc: `after_pay.new_inv` = HĐ hoàn thành sau mốc, gợi ý trừ
+  = `net` (tiền trả − HĐ mới sau mốc, giao diện giới hạn ở nợ thực tế) kèm câu "kiểm trước khi trừ"; nút "Thêm vào Điều chỉnh" — ô đang trống
+  thì điền, đang có số thì hỏi "Thay bằng …" / "Cộng thêm → …" (không ghi đè lặng lẽ), ghi chú luôn nối thêm câu mô tả khoản này. Dòng "Sau
+  điều chỉnh…" nói cả nợ lẻ / chưa quá hạn (`debtScAdjTxt`). Lưu xong bảng cập nhật tại chỗ, giữ vị trí cuộn, báo tiền phạt cũ → mới.
   Đợt đã chốt: cửa sổ nhắc "Mở lại (ghi lý do) để sửa".
 - **Xem trước đợt sắp chấm** (`debt_score.preview_view` / `_pv_compute`; mục con của tab Chấm công nợ): ngày xuất chính thức vẫn là mốc 15 /
   cuối tháng; trước đó kế toán gửi sale danh sách "nếu chốt tại mốc với nợ như bây giờ" để sale đòi kịp. Đợt sắp chấm = đợt có mốc chưa tới
@@ -356,14 +359,21 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   (`customers.debt` sau lượt đồng bộ gần nhất), thanh toán ân hạn = 0, ngày HĐ gần nhất = HĐ có tiền mới nhất tới hiện tại (HĐ 0đ không làm
   mới hạn), số ngày quá hạn tính TỚI NGÀY MỐC; cùng bậc %, 6.2, nợ lẻ, phạm vi sale, (Chưa gán), khách sếp, khách thiếu hạn (tính như 0 ngày /
   hạn mức 0, nhãn "chưa đăng ký hạn — nhờ kế toán bổ sung"). Mỗi dòng thêm `late_now` (quá hạn hôm nay), `need` = CẦN THU TỐI THIỂU để khỏi
-  phạt (đưa nợ về ≤ hạn mức; hạn mức 0 thì về dưới ngưỡng nợ lẻ — lấy số nhỏ hơn của hai cách), hạn chót thu = hết ngày mốc + ân hạn.
+  phạt (đưa nợ về ≤ hạn mức; hạn mức 0 thì về dưới ngưỡng nợ lẻ — lấy số nhỏ hơn của hai cách; làm tròn LÊN tới nghìn đồng, `need_kind`
+  limit / tiny / all), hạn chót thu = hết ngày mốc + ân hạn. **Qua mốc mà còn ân hạn** (`pv_phase` = grace, đúng lúc sale đòi nợ tới hạn chót
+  ghi trong chuông): trang vẫn mở cho đợt đó (mặc định khi không chọn đợt; ô chọn đợt `choices`), tính như đợt thật tới hôm nay — nợ tại mốc
+  (`debt_at`) trừ tiền đã về trong ân hạn tới nay, áp sửa tay nếu kế toán đã tính nháp, sale tại mốc như nháp; cần thu = phần còn thiếu; kế
+  toán vẫn Tính lại / Gửi lại được (chuông "đã qua mốc … còn dự kiến bị phạt"). Hết ân hạn (`passed`) → số ở mục Đợt chấm.
   Không lưu bản chụp: mỗi lần xem tính lại (bộ nhớ đệm 60 giây, xoá khi đồng bộ / đổi hạn / quy tắc / gửi), khách trả bớt là số giảm. Kế toán
   (quyền `manage`) mở lúc nào cũng được, bấm "Tính lại xem trước", "Gửi cho sale" (hộp xác nhận từng sale: số khách, dự kiến phạt, cần thu, tài
   khoản nhận chuông): mỗi sale có khách dự kiến bị phạt nhận chuông "Chấm công nợ {đợt} (mốc dd/mm): N khách của bạn dự kiến bị phạt X — thu
-  trước hết ngày dd/mm để được trừ" (đẩy qua `push.send`, bản thử không đẩy); gửi lại được, mỗi lần ghi `debt_score_log` action `preview_send`
+  trước hết ngày dd/mm để được trừ" (đẩy qua `push.send`, bản thử không đẩy; sự kiện live khu vực riêng `debtspv` — `live.AREA_WHO` chỉ cho
+  người được báo nhận, số tiền phạt từng sale / tổng cả công ty không tới sale khác qua /api/live; người nhận ghép theo ĐÚNG tên sale của tài
+  khoản như `team_names`, tài khoản còn đứng tên cũ đã gộp chỉ ghi ở danh sách kiểm); gửi lại được, mỗi lần ghi `debt_score_log` action `preview_send`
   (sale, số khách, tiền, sale chưa có tài khoản). Sale / trưởng nhóm chỉ xem được SAU lần gửi đầu (trước đó "kế toán chưa gửi danh sách xem
   trước"), theo phạm vi (sale: khách mình, trưởng nhóm: team), số luôn mới nhất. Đợt thử (trước `start`) xem được, không gửi, không tự báo;
-  đợt đã qua mốc → dùng Đợt chấm. Danh sách kiểm của kế toán: khách chưa đăng ký hạn, (Chưa gán), hạn mức nghi sai đơn vị, khách sếp, sale
+  đợt đã hết ân hạn → dùng Đợt chấm. Bộ nhớ đệm có số thế hệ (`_PV_GEN`): bản tính bắt đầu trước lần xoá (đổi hạn / sửa tay giữa chừng) không
+  được ghi vào bộ nhớ. Danh sách kiểm của kế toán: khách chưa đăng ký hạn, (Chưa gán), hạn mức nghi sai đơn vị, khách sếp, sale
   chưa có tài khoản CRM, khách của sale ngoài diện chấm. Excel theo phạm vi người xem (`xem-truoc-cham-cong-no-<đợt>.xlsx`). ⚙ Quy tắc có
   `pre1` (1–15) / `pre2` (16–31) — ngày bắt đầu lập danh sách (đổi có nhật ký; đổi riêng hai số này không tính lại các đợt nháp).
   File đăng ký hạn nợ **khớp theo Mã KH**: tên khách và sale phụ trách lấy từ CRM — tên / "Người phụ trách" ghi trong file không dùng,
