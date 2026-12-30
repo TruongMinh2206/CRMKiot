@@ -243,3 +243,24 @@ location.hash='#customers';CAN=false;H();R.dang_do=[reloads,renders];      // đ
 state.page='workflow';location.hash='#customers';CAN=true;H();R.chuyen=reloads;   // chuyển sang trang khác: nạp bản mới
 console.log(JSON.stringify(R));""", tmp_path)
     assert r == {"trong_trang": [0, 1], "dang_do": [0, 1], "chuyen": 1}
+
+
+@NODE
+def test_cong_no_tao_viec_nhac_chi_doi_nut_tai_cho(tmp_path):
+    """Tab Công nợ (không thuộc LIVE_AUTO: sự kiện mới chỉ hiện nút nhỏ): bấm "+ Nhắc nợ" chỉ đổi nút thành "đã có việc nhắc" tại chỗ, không
+    loadPage; mở từ Tổng quan (chưa có window._debts) thì dùng tên / sale truyền vào."""
+    auto = SRC[SRC.index("const LIVE_AUTO="):]
+    assert "'debts'" not in auto[:auto.index("\n")]
+    code = _block("async function debtTask(id,info){", "cnvTaskDone(id)}") + _block("function cnvTaskDone(", "\n")
+    r = _node("""const R={};let loads=0,posts=[];const B=[{outerHTML:'<button>'},{outerHTML:'<button>'}];
+globalThis.window={_debts:[{id:5,name:'Khách 5',sale:'Sale A',risk:true}]};
+globalThis.document={querySelectorAll:s=>s==='[data-cnv-task="5"]'||s==='[data-cnv-task="9"]'?B:[]};
+const state={cnv:{made:{}}};const iso=d=>'2026-12-23',toast=()=>{};function loadPage(){loads++}
+async function api(u,o){posts.push(o.body);return {id:posts.length===1?7:null}}
+""" + code + """
+await debtTask(5);R.mot=[loads,state.cnv.made[5],B.map(b=>b.outerHTML),posts[0].assigned_to,posts[0].priority];
+window._debts=[];await debtTask(9,{name:'Khách 9',sale:'Sale B'});R.tq=[loads,state.cnv.made[9],posts[1].title,posts[1].assigned_to];
+console.log(JSON.stringify(R));""", tmp_path)
+    tag = '<span class="tag info">đã có việc nhắc</span>'
+    assert r["mot"] == [0, 1, [tag, tag], "Sale A", 2]
+    assert r["tq"] == [0, 1, "Nhắc công nợ: Khách 9", "Sale B"]

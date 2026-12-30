@@ -455,7 +455,11 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   nợ quá hạn hoặc phần quá hạn trên 90 ngày tăng; Nợ tốt lên khi nợ quá hạn giảm và phần trên 90 ngày không tăng; còn lại Giữ mức — lệch từ
   5% và từ 5 triệu (cả công ty 10 triệu), như Tổng quan; team Kế toán / Khác và khách chưa gán sale không chấm. Dòng tiền tháng: nợ đầu tháng
   + mua − trả hàng − đã thu + khách trả dư = còn nợ (chỉ khách có nợ đầu hoặc cuối tháng; tổng nợ không trừ khách trả trước). Tháng cũ:
-  số là cuối tháng đó; mục "hôm nay" (sắp đến hạn, vượt hạn mức…) chỉ có ở tháng này.
+  số là cuối tháng đó; mục "hôm nay" (sắp đến hạn, vượt hạn mức…) chỉ có ở tháng này. Bố cục tab Công nợ (chỉ đường cho người hỏi): Kết luận
+  nhanh → thẻ "Sức khoẻ công nợ" (Tổng nợ phải thu · Nợ quá hạn · Nợ / doanh số, thanh 4 phần theo số ngày quá hạn, dòng tiền tháng, Cần chú ý,
+  6 tháng) → một bảng Team → sale → khách (bấm một số / chip ở trên là bảng lọc đúng các khách tạo nên số đó, dòng Tổng = số vừa bấm; ô tìm
+  tên / mã / SĐT; "Đủ cột" hiện đủ các cột cũ; "Không gom" = danh sách khách) → "⚙ Cài đặt công nợ" (chỉ kế toán / quản lý: hạn nợ chung,
+  nhập hạn nợ & hạn mức, nhắc công nợ tự động) → "Cách tính & cách chấm". Bấm tên khách = cửa sổ chi tiết (có nút "+ Nhắc nợ").
 - Chấm công nợ (tab trong trang Công nợ, crm_view cham_cong_no): phạt sale theo nợ quá hạn của khách, 2 đợt / tháng — Lần 1 mốc ngày 15, Lần 2
   mốc ngày cuối tháng (23:59 giờ Việt Nam, ngày lịch, không dời khi trùng cuối tuần / lễ); chính thức từ Lần 1 tháng 01/2027 (đợt trước đó chỉ
   tính thử để so). Nợ tại mốc = nợ tính lùi về 23:59 ngày mốc (như "Còn nợ cuối tháng" trang Công nợ); ân hạn 7 ngày: phiếu thu và phiếu trả
@@ -532,10 +536,10 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   To-do leader (chỉ trưởng nhóm sale và BGĐ / quản lý thấy), Cảm nghĩ video.
   Hỗ trợ khách và Chiến dịch banner không còn là tab của Công việc: nằm ở trang Sự kiện → tab Lặp lại.
   Nhắc công nợ: CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi khách có nợ quá hạn (sau mỗi lần đồng bộ KiotViet);
-  khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở trang Công nợ (chưa chọn thì chưa tạo).
+  khách chưa gán sale / sale không có tài khoản CRM có trang Công việc → người nhận mặc định chọn ở khối "⚙ Cài đặt công nợ" trang Công nợ (chưa chọn thì chưa tạo).
   Mỗi khách 1 việc nhắc đang mở; làm xong thì tháng sau mới nhắc lại; khách hết nợ quá hạn thì CRM tự đóng việc; sale nghỉ / khách chuyển
   sale thì việc tự chuyển sang người nhận mới. Bắt đầu từ ngày đặt ở trang Công nợ (mặc định 25/12/2026); kế toán / quản lý bật tắt ở khối
-  "Nhắc công nợ tự động" (crm_view nhac_cong_no).
+  "Nhắc công nợ tự động" trong "⚙ Cài đặt công nợ" cuối trang Công nợ (crm_view nhac_cong_no); người khác thấy trạng thái ở chân bảng.
 - To-do leader (todo_leader, todo_leader_tuan, todo_leader_thang, báo cáo ngày của team todo_leader_bao_cao_ngay): việc riêng của trưởng nhóm sale theo 4 bước, ngày làm việc thứ Hai – thứ Bảy
   trừ ngày lễ và ngày trưởng nhóm nghỉ (Bảng công); hạn rơi vào ngày nghỉ thì lùi sang ngày làm việc kế tiếp trong kỳ (hết kỳ thì về ngày làm
   việc trước đó; hạn đặt chỉ tiêu về ngày làm việc trước ngày 05 vì sau ngày 05 trưởng nhóm không đặt được nữa). 1. Thiết lập mục tiêu: mọi sale trong

@@ -1556,6 +1556,94 @@ tr.dsc-row.dsc-hl td{background:color-mix(in srgb,var(--dsc) 32%,var(--surface))
 .dsc-card .t{display:flex;gap:8px;align-items:baseline;justify-content:space-between}.dsc-card .k{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px;margin-top:6px}
 .dsc-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media (max-width:760px){.dsc-ed{grid-template-columns:1fr}}
+/* Công nợ gọn (tab Công nợ, cnv…): Kết luận nhanh · thẻ Sức khoẻ công nợ · bảng Team → sale → khách · khối thu gọn. Ô bấm được viền xanh khi rê /
+   khi chọn; trạng thái tô màu phẳng nhạt + viền trái (không tô sọc) */
+.cnv-lk{cursor:pointer;text-decoration:underline dotted color-mix(in srgb,var(--brand) 60%,transparent);text-underline-offset:3px}
+.cnv-lk:hover,.cnv-lk:focus-visible{color:var(--brand);outline:none}
+.cnv-bad{color:var(--bad)}.cnv-good{color:var(--good)}.cnv-warn{color:var(--warn-ink)}
+.cnv-up{color:var(--bad);font-weight:700;white-space:nowrap}.cnv-dn{color:var(--good);font-weight:700;white-space:nowrap}.cnv-neu{color:var(--text-2);font-weight:700;white-space:nowrap}
+.cnv-note{margin-top:6px}
+.cnv-old{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border-left:4px solid var(--warn);background:var(--warn-2);color:var(--warn-ink);border-radius:var(--r-md);padding:8px 12px;margin-bottom:12px}
+.cnv-sum{margin-bottom:14px}
+.cnv-sh{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:12px}.cnv-sh h2{font-size:17px;margin:0}
+.cnv-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+.cnv-main{min-width:0}
+.cnv-big{display:grid;grid-template-columns:1.1fr 1.1fr .9fr;gap:12px}
+.cnv-kpi{border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface);cursor:pointer;transition:border-color .15s,box-shadow .15s;min-width:0}
+.cnv-kpi:hover,.cnv-kpi:focus-visible{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 15%,transparent);outline:none}
+.cnv-kpi.on{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:var(--brand-2)}
+.cnv-kpi .h{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cnv-kpi .v{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:2px 0;white-space:nowrap}
+.cnv-kpi .d{font-size:13px;color:var(--muted);line-height:1.5}
+.cnv-sec{margin-top:16px}.cnv-sec>.t,.cnv-six>.t{font-size:13px;font-weight:700;color:var(--text-2);margin-bottom:6px}
+.cnv-bar{display:flex;height:18px;border-radius:999px;overflow:hidden;background:var(--surface-2)}
+.cnv-bar i{display:block;height:100%;cursor:pointer}.cnv-bar i:hover{filter:brightness(1.08)}
+.cnv-leg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.cnv-leg button{font:inherit;color:inherit;text-align:left;border:1px solid var(--border);border-left:4px solid var(--c);background:var(--surface);border-radius:12px;padding:6px 9px;cursor:pointer;min-width:0}
+.cnv-leg button:hover,.cnv-leg button:focus-visible{border-color:var(--c);outline:none}.cnv-leg button.on{background:color-mix(in srgb,var(--c) 12%,var(--surface));border-color:var(--c)}
+.cnv-leg b{display:block;font-size:16px}.cnv-leg .small{display:block;font-size:12.5px}
+.cnv-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.cnv-flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}
+.cnv-flow .op{align-self:center;font-weight:800;color:var(--muted);font-size:18px;padding:0 2px}
+.cnv-flow .cnv-kpi{padding:7px 10px;min-width:118px;flex:1}.cnv-flow .cnv-kpi .v{font-size:18px}.cnv-flow .cnv-kpi.res{background:var(--surface-2)}.cnv-flow .cnv-kpi.res.on{background:var(--brand-2)}
+.cnv-watch{display:flex;flex-wrap:wrap;gap:8px}
+.cnv-wc{font:inherit;font-size:13.5px;text-align:left;border:1px solid var(--border);border-left:4px solid var(--c,var(--warn));background:color-mix(in srgb,var(--c,var(--warn)) 7%,var(--surface));border-radius:10px;padding:5px 10px;cursor:pointer;color:var(--text)}
+.cnv-wc:hover,.cnv-wc:focus-visible{border-color:var(--c,var(--warn));outline:none}.cnv-wc.on{box-shadow:inset 0 0 0 1px var(--c,var(--warn))}.cnv-wc b{margin-right:4px}
+.cnv-six{min-width:0}
+.cnv-sixc{display:flex;align-items:flex-end;gap:8px;height:150px;padding:4px 2px 0;border-bottom:1px solid var(--border)}
+.cnv-mc{flex:1;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer;border:0;padding:0;background:none;border-radius:6px 6px 0 0;overflow:hidden;outline-offset:2px;min-height:4px}
+.cnv-mc i{display:block}.cnv-mc.cur{outline:2px solid var(--text-2);cursor:default}.cnv-mc:focus-visible{outline:2px solid var(--brand)}
+.cnv-sixl,.cnv-sixp{display:flex;gap:8px}.cnv-sixl{margin-top:4px}.cnv-sixl span,.cnv-sixp span{flex:1;text-align:center;font-size:12px;color:var(--muted)}.cnv-sixp span{font-size:11.5px;font-weight:700;color:var(--bad)}
+.cnv-sixi{margin-top:8px;min-height:2.6em;color:var(--text-2)}
+.cnv-tc{margin-bottom:14px;scroll-margin-top:72px}
+.cnv-lens{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--brand) 7%,var(--surface));border-left:4px solid var(--brand);margin-bottom:10px}
+.cnv-lens.bad{background:color-mix(in srgb,var(--bad) 8%,var(--surface));border-left-color:var(--bad)}
+.cnv-hint{margin-bottom:10px}
+.cnv-sp{flex:1}
+.cnv-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}.cnv-tools #cnvQ{width:220px;max-width:100%}
+.cnv-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cnv-chips .chip{font:inherit;font-size:13.5px;color:var(--text-2);gap:4px}.cnv-chips .chip.on{color:#fff}.cnv-chips .chip .n{opacity:.75;font-weight:500}
+.cnv-more{position:relative}.cnv-more>summary{list-style:none;display:inline-block}.cnv-more>summary::-webkit-details-marker{display:none}
+.cnv-menu{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:270px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:grid;gap:2px}
+.cnv-menu button{font:inherit;font-size:13.5px;display:flex;justify-content:space-between;gap:10px;text-align:left;border:0;background:none;padding:5px 8px;border-radius:8px;cursor:pointer;color:var(--text)}
+.cnv-menu button:hover,.cnv-menu button:focus-visible{background:var(--surface-2);outline:none}.cnv-menu button.on{background:var(--brand-2);color:var(--brand);font-weight:700}.cnv-menu .n{color:var(--muted)}
+.cnv-seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.cnv-seg button{font:inherit;font-size:13px;border:0;background:var(--surface);padding:4px 10px;cursor:pointer;color:var(--text-2)}.cnv-seg button.on{background:var(--surface-2);font-weight:700;color:var(--text)}
+#cnvTbl th.cnv-sorted{color:var(--brand)}
+#cnvTbl td.cnv-nm,#cnvTbl th.cnv-nm{position:sticky;left:0;z-index:1;background:var(--surface);white-space:normal;min-width:230px;max-width:340px}
+#cnvTbl th.cnv-nm{z-index:3;background:var(--surface-2)}
+#cnvTbl th.cnv-lc,#cnvTbl td.cnv-lc{background:color-mix(in srgb,var(--bad) 6%,var(--surface))}
+#cnvTbl tr.cnv-tot td{background:var(--surface-2);font-weight:700}
+#cnvTbl tr.cnv-team td{background:color-mix(in srgb,var(--text) 3%,var(--surface));font-weight:600;cursor:pointer}
+#cnvTbl tr.cnv-sale td{cursor:pointer}#cnvTbl tr.cnv-sale td.cnv-nm{padding-left:26px}
+#cnvTbl tr.cnv-team:hover td,#cnvTbl tr.cnv-sale:hover td{background:color-mix(in srgb,var(--brand) 5%,var(--surface))}
+#cnvTbl tr.cnv-team:focus-visible td,#cnvTbl tr.cnv-sale:focus-visible td{background:color-mix(in srgb,var(--brand) 9%,var(--surface))}#cnvTbl tr:focus-visible{outline:none}
+#cnvTbl tr.cnv-sale.sel td{background:color-mix(in srgb,var(--brand) 8%,var(--surface))}#cnvTbl tr.cnv-sale.sel td.cnv-nm{box-shadow:inset 4px 0 0 var(--brand)}
+#cnvTbl tr.cnv-k-rest td.cnv-nm b.cnv-bad{color:var(--bad)}
+#cnvTbl tr.cnv-cust td.cnv-nm{padding-left:46px}#cnvTbl tr.cnv-cust.cnv-d1 td.cnv-nm{padding-left:26px}#cnvTbl.cnv-flat tr.cnv-cust td.cnv-nm{padding-left:10px}
+#cnvTbl tr.cnv-cust.late td{background:color-mix(in srgb,var(--bad) 5%,var(--surface))}#cnvTbl tr.cnv-cust.late td.cnv-nm{box-shadow:inset 4px 0 0 var(--bad)}
+#cnvTbl tr.cnv-cust.soon td.cnv-nm{box-shadow:inset 4px 0 0 var(--warn)}
+#cnvTbl tr.cnv-cust:hover td{background:var(--surface-2)}
+#cnvTbl tr.cnv-none td{color:var(--muted);font-size:13px;padding-left:46px;white-space:normal}
+#cnvTbl .cnv-car{display:inline-block;width:14px;color:var(--muted)}
+#cnvTbl .cnv-why{font-size:12.5px;color:var(--muted);font-weight:500;line-height:1.4;margin-top:2px}
+#cnvTbl .cnv-tags{margin-top:2px;display:flex;flex-wrap:wrap;gap:4px}#cnvTbl .cnv-tags .tag,#cnvTbl td .tag{font-size:12px;padding:1px 7px}
+.cnv-thin{display:flex;height:8px;width:110px;border-radius:999px;overflow:hidden;background:var(--surface-2);margin-top:6px}.cnv-thin i{display:block;height:100%}
+.cnv-foot{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:13px;color:var(--muted)}
+details.cnv-fold{margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+details.cnv-fold>summary{cursor:pointer;padding:12px 16px;font-weight:700;list-style:none}details.cnv-fold>summary::-webkit-details-marker{display:none}
+details.cnv-fold>summary::before{content:"▸ ";color:var(--muted)}details.cnv-fold[open]>summary::before{content:"▾ "}
+details.cnv-fold .cnv-in{padding:0 16px 14px}
+.cnv-set{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 12px}
+.cnv-set .cnv-warn{font-size:13px;color:var(--warn-ink);background:var(--warn-2);border-left:4px solid var(--warn);border-radius:8px;padding:6px 10px;flex:1;min-width:240px}
+.cnv-how{margin:0;padding-left:20px;display:grid;gap:5px;line-height:1.5}
+.cnv-det{margin:0 0 12px}.cnv-det .cnv-bar{height:12px}.cnv-det .cnv-dl{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px}
+@media (max-width:1100px){.cnv-grid{grid-template-columns:1fr}.cnv-leg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.cnv-big{grid-template-columns:1fr 1fr}.cnv-big .cnv-kpi:last-child{grid-column:1/-1}.cnv-kpi .v{font-size:22px}
+  .cnv-flow .op{display:none}.cnv-flow .cnv-kpi{min-width:calc(50% - 3px)}
+  #cnvTbl .cnv-hm{display:none}#cnvTbl td.cnv-nm,#cnvTbl th.cnv-nm{min-width:170px;max-width:210px}#cnvTbl tr.cnv-cust td.cnv-nm{padding-left:22px}#cnvTbl tr.cnv-sale td.cnv-nm{padding-left:14px}
+  .cnv-tools #cnvQ{width:100%}.cnv-menu{min-width:240px}}
+@media (max-width:420px){.cnv-big{grid-template-columns:1fr}.cnv-big .cnv-kpi:last-child{grid-column:auto}}
 </style>
 </head>
 <body>
@@ -1795,7 +1883,7 @@ const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overv
 window.addEventListener('hashchange',()=>{if(LIVE.newVer&&hashPage()!==state.page&&appCanReload(true))return appReload();state._keepY=0;pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
 // Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) và Data khách mới (bộ lọc, dòng đã chọn, bản nháp dán Excel
 // có dữ liệu khách, kết quả xem trước), Chấm công nợ (tiền phạt từng khách) để không lẫn sang người sau
-async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.debtSc=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;state.ndPopA=state.ndEd=state.nd=state.ndD=state.ndR=state.ndImp=null;state.ldTab=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),state.user&&wfFull()?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
+async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.debtSc=null;state.cnv=state.cnvD=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;state.ndPopA=state.ndEd=state.nd=state.ndD=state.ndR=state.ndImp=null;state.ldTab=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),state.user&&wfFull()?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
 
 // ============================================================================
 // Pages
@@ -1923,7 +2011,7 @@ function ovkDebtTop(){const D=(state.ovkD||{}).debt;if(!D)return;const L=(D.top|
   evModal(`<div class="row"><h2 style="margin:0;flex:1">Khách nợ quá hạn nhiều nhất</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
    <p class="small muted" style="margin:6px 0 10px">Tháng ${ovkMm(D.ym)} · quá hạn ${D.is_current?'tính tới hôm nay':'tính tới cuối tháng'} · bấm khách để xem từng lần mua – trả</p>
    ${L.length?`<div class="tablewrap"><table><thead><tr><th>Khách</th><th>Sale</th><th class="r">Quá hạn</th><th class="r">Tổng nợ</th><th class="r">Quá hạn (ngày)</th></tr></thead><tbody>${L.map(x=>`<tr class="ovclick" data-id="${+x.id||0}" onclick="window._debtYm=(state.ovkD.debt||{}).ym||'';debtDetail(+this.dataset.id)" tabindex="0" data-ovkey><td class="name"><b>${esc(x.name)}</b> <span class="small muted">${esc(x.code||'')}</span></td><td>${esc(x.sale||'')}</td><td class="r" style="color:var(--bad)"><b>${fmt(x.over)}</b></td><td class="r">${fmt(x.debt)}</td><td class="r">${x.late?fmt(x.late)+' ngày':'–'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Không có khách nợ quá hạn</p>'}
-   ${canPage('debts')?'<p class="ovk-links"><a href="#debts" onclick="closeModal()">Xem tất cả ở trang Công nợ ›</a></p>':''}`);
+   ${canPage('debts')?'<p class="ovk-links"><a href="#debts?xem=qua-han" onclick="closeModal()">Xem tất cả ở trang Công nợ ›</a></p>':''}`);
   $('#modalBody').style.width='min(900px,100%)'}
 function ovkCharts(d){const s=d.series||{},M=ovkMain(d),D=d.debt,tip={label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'};
   chart('ovkC1',{type:'bar',data:{labels:s.labels||[],datasets:[{label:'Kỳ này',data:s.cur||[],backgroundColor:css('--s1'),borderRadius:4,borderSkipped:'bottom',order:2},
@@ -7308,39 +7396,394 @@ function bdForm(id){const r=window._bd.rows.find(x=>x.id===id);if(!r)return;cons
   $('#bgSave').onclick=async()=>{if(fBusy('bgPhoto')||fBusy('bgInv')){toast('Đợi tải file lên xong rồi lưu');return}await api('/report/birthdays/gift',{method:'POST',body:bdBody(r,{gift:$('#bgGift').checked?1:0,gift_name:$('#bgName').value,budget:+$('#bgBudget').value||0,spent:+$('#bgSpent').value||0,vat:$('#bgVat').checked?1:0,photo:fVal('bgPhoto'),invoice_link:fVal('bgInv'),note:$('#bgNote').value})});closeModal();toast('Đã lưu');bdRefresh()}}
 
 async function debts(){const S=debtScParse();debtScUrl();if(S.tab==='cham')return debtScLoad();   // tab Chấm công nợ
-  const d=await api('/debts?sale='+encodeURIComponent(state.user.scope==='own'?'':state.sale)+(state.debtYm?'&ym='+state.debtYm:''));const m=$('#main');const B=d.buckets,M=d.month;window._debts=d.rows;window._debtYm=d.ym;
-  const BK=[['b0','0–30 ngày','--s3'],['b1','31–60 ngày','--s4'],['b2','61–90 ngày','--s2'],['b3','Trên 90 ngày','--s8']];
-  const share=v=>d.total?Math.round(v/d.total*100)+'%':'–';const z=v=>v?fmt(v):'<span class="muted">–</span>';const mm=d.ym.slice(5)+'/'+d.ym.slice(0,4);
-  const endLab=d.is_current?'Còn nợ hiện tại':'Còn nợ cuối tháng';
-  m.innerHTML=topbar('Công nợ',{dates:false,exportKey:'debts',extra:`<input class="f" id="fQ" placeholder="Tìm tên / mã / SĐT"><select class="f" id="fYm" title="Tháng xem biến động công nợ">${d.months.map(x=>`<option value="${x}" ${x===d.ym?'selected':''}>Tháng ${x.slice(5)}/${x.slice(0,4)}</option>`).join('')}</select><select class="f" id="fKind"><option value="">Tất cả (${d.rows.length})</option><option value="owe">Đang còn nợ (${d.owing})</option><option value="over">Có nợ quá hạn (${d.overdue_customers})</option><option value="lim">Nợ vượt hạn mức (${d.rows.filter(r=>r.limit&&r.debt>r.limit+0.5).length})</option><option value="risk">Nợ quá hạn, đã ngừng mua (${d.risk_customers})</option><option value="b3">Có nợ trên 90 ngày</option><option value="paid">Có thanh toán trong tháng (${M.payers})</option><option value="clear">Đã trả hết nợ</option></select>${isMgr()?`<select class="f" id="fTerm" title="Hạn nợ chung: cho nợ bao nhiêu ngày thì tính là quá hạn. Khách có hạn riêng thì theo hạn riêng.">${[30,60,90].map(x=>`<option value="${x}" ${x===d.term?'selected':''}>Hạn nợ chung ${x} ngày</option>`).join('')}</select><button class="btn" onclick="debtTermsImport()" title="Hạn nợ (ngày) + hạn mức của tab Công nợ — file Đăng ký thời hạn thu công nợ (chấm phạt) nhập ở tab Chấm công nợ">Nhập hạn nợ tab Công nợ</button>`:''}${can('export')?'<button class="btn" id="bDebtGs">⬇ Google Sheet</button>':''}`})+debtScTabBar()+
-  `${d.has_payments?'':'<div class="card" style="margin-bottom:14px;border-color:var(--warn)">CRM chưa tải phiếu thu công nợ từ KiotViet nên cột “Đã thanh toán” và “Nợ đầu tháng” chưa đúng. Phiếu thu được tải ở lần đồng bộ kế tiếp (tự chạy định kỳ, hoặc bấm Đồng bộ).</div>'}
-  <div class="grid g4"><div class="card tile"><h3>Nợ đầu tháng ${mm}</h3><div class="v">${fmtK(M.opening)}</div><div class="d">số nợ chuyển từ tháng trước sang</div></div>
-   <div class="card tile"><h3>Mua trong tháng</h3><div class="v">${fmtK(M.bought)}</div><div class="d">${M.returned?'trả hàng '+fmtK(M.returned):'không có hàng trả'}</div></div>
-   <div class="card tile"><h3>Đã thanh toán trong tháng</h3><div class="v" style="color:var(--good)">${fmtK(M.paid)}</div><div class="d">${fmt(M.payers)} khách có trả tiền</div></div>
-   <div class="card tile"><h3>${endLab}</h3><div class="v">${fmtK(d.is_current?d.total:M.closing)}</div><div class="d">${d.is_current?fmt(d.owing)+' khách đang nợ':'= nợ đầu + mua − trả hàng − đã thanh toán'}</div></div></div>
-  <div class="grid g4" style="margin-top:14px"><div class="card tile"><h3>Quá hạn (tính đến hôm nay)</h3><div class="v" style="color:var(--bad)">${fmtK(d.overdue)}</div><div class="d">${share(d.overdue)} tổng nợ · ${fmt(d.overdue_customers)} khách</div></div>
-   <div class="card tile"><h3>Trên 90 ngày</h3><div class="v" style="color:var(--bad)">${fmtK(B.b3)}</div><div class="d">${share(B.b3)} tổng nợ · khó đòi nhất</div></div>
-   <div class="card tile"><h3>Nợ quá hạn, đã ngừng mua</h3><div class="v" style="color:var(--warn)">${fmt(d.risk_customers)}</div><div class="d">không mua trên 60 ngày</div></div>
-   <div class="card tile"><h3>Khách trả trước</h3><div class="v">${fmt(d.prepaid.n)}</div><div class="d">${d.prepaid.n?'đang dư '+fmtK(d.prepaid.v):'không có'}</div></div></div>
-  <div class="card" id="dRemind" style="margin-top:14px"><div class="small muted">Nhắc công nợ tự động: đang tải…</div></div>
-  <section class="ovblk ov-debt"><div class="ovsec"><h2><span class="ovico">${ic('card')}</span>Tỉ lệ công nợ / doanh số</h2><span class="small muted">nợ cuối tháng ÷ doanh số trong tháng · trong hạn – quá hạn theo sale và từng khách</span></div><div id="dRatio"><div class="empty">Đang tải…</div></div></section>
-  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Tuổi nợ theo sale <span class="x">top 10</span></h3><div class="legend">${BK.map(b=>`<span><i style="background:${css(b[2])}"></i>${b[1]}</span>`).join('')}</div><div class="chart tall"><canvas id="c1"></canvas></div></div>
-   <div class="card"><h3>Theo sale <span class="x">tháng ${mm}</span></h3><div class="tablewrap" style="max-height:380px"><table id="ts"><thead><tr><th>Sale</th><th class="r">KH nợ</th><th class="r">Nợ đầu tháng</th><th class="r">Mua</th><th class="r">Đã thanh toán</th><th class="r">Còn nợ</th><th class="r">Quá hạn</th><th class="r">% quá hạn</th></tr></thead><tbody>${d.by_sale.map(g=>`<tr><td><b>${esc(g.sale)}</b></td><td class="r">${g.customers}</td><td class="r">${z(g.opening)}</td><td class="r">${z(g.bought)}</td><td class="r" style="color:var(--good)">${z(g.paid)}</td><td class="r"><b>${fmt(d.is_current?g.debt:g.closing)}</b></td><td class="r" style="color:${g.overdue?'var(--bad)':'var(--muted)'}">${z(g.overdue)}</td><td class="r">${g.debt?Math.round(g.overdue/g.debt*100)+'%':'–'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Không có khách nợ</td></tr>'}</tbody></table></div></div></div>
-  <div class="card" style="margin-top:14px"><h3>Chi tiết từng khách <span class="x">số nợ lấy từ KiotViet lúc ${d.as_of?dmy(d.as_of)+' '+d.as_of.slice(11,16):'chưa đồng bộ'} · bấm tên khách để xem từng lần mua và trả</span></h3><div class="tablewrap"><table id="t"><thead><tr><th>Mã</th><th>Khách hàng</th><th>Sale</th><th class="r">Nợ đầu tháng</th><th class="r">Mua</th><th class="r">Trả hàng</th><th class="r">Đã thanh toán</th><th class="r">${endLab}</th><th>Ngày nợ</th><th class="r">Hạn nợ</th><th class="r" title="Số tiền khách được nợ (kế toán đặt: bấm tên khách hoặc Nhập hạn nợ từ sheet). Chữ đỏ ⚠ = đang nợ vượt hạn mức">Hạn mức</th><th>Đến hạn</th><th class="r">Quá hạn (tiền)</th><th class="r">Quá hạn (ngày)</th><th>Trả gần nhất</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
-   <p class="small muted"><b>Ngày nợ</b> là ngày của hoá đơn cũ nhất còn nợ; <b>đến hạn</b> = ngày nợ + hạn nợ; <b>quá hạn</b> là phần nợ nằm ở các hoá đơn đã quá hạn (tính đến hôm nay). KiotViet không cho biết khách trả cho hoá đơn nào, nên CRM coi tiền trả là trả cho hoá đơn cũ trước. Dấu <b>*</b> là khách có phần nợ từ trước khoảng dữ liệu CRM đang giữ. <b>Đã thanh toán</b> lấy từ phiếu thu của khách trên sổ quỹ KiotViet.</p></div>`;
+  // Tab Công nợ (Công nợ gọn, cnv…): tải song song MỘT lần rồi vẽ một lần (trang không nhảy) — công nợ từng khách · bảng Team → sale (full=1) ·
+  // số cuối tháng từng khách (chỉ khi xem tháng cũ) · trạng thái nhắc nợ (lite: không tính công nợ cả công ty). Lọc / nhóm mở / cách sắp ở state.cnv
+  cnvParse();const own=state.user.scope==='own',sl=encodeURIComponent(own?'':state.sale),ym=state.debtYm||'',old=!!ym&&ym!==iso(new Date()).slice(0,7);
+  const cust=m=>api('/debts/ratio/customers?all=1&sale='+sl+'&ym='+m);
+  let [d,r,O,rm]=await Promise.all([api('/debts?sale='+sl+(ym?'&ym='+ym:'')),api('/debts/ratio?full=1&sale='+sl+'&ym='+ym),old?cust(ym):null,
+    api('/debts/remind?lite=1',{mute:true}).catch(e=>{if(e.message==='stale')throw e;return null})]);
+  if(!d.is_current&&!O)O=await cust(d.ym);                    // máy chủ đã sang tháng khác máy này (quanh nửa đêm cuối tháng)
+  window._debts=d.rows;window._debtYm=d.ym;cnvData(d,r,d.is_current?null:O,rm);
+  $('#main').innerHTML=topbar('Công nợ',{dates:false,extra:`<select class="f" id="fYm" title="Tháng xem công nợ">${d.months.map(x=>`<option value="${x}" ${x===d.ym?'selected':''}>Tháng ${x.slice(5)}/${x.slice(0,4)}</option>`).join('')}</select>${can('export')?'<button class="btn" id="btnExport">⬇ Excel</button><button class="btn" id="bDebtGs">⬇ Google Sheet</button>':''}${isMgr()?'<button class="btn" onclick="cnvSetGo()" title="Hạn nợ chung, nhập hạn nợ & hạn mức, nhắc công nợ tự động">⚙ Cài đặt công nợ</button>':''}`})+debtScTabBar()+cnvHtml();
   bindTopbar('debts',()=>({ym:d.ym}));
-  const draw=()=>{const q=($('#fQ').value||'').toLowerCase();const k=$('#fKind').value;
-    const f=d.rows.filter(r=>(!q||(r.name||'').toLowerCase().includes(q)||(r.code||'').toLowerCase().includes(q)||(r.contact_number||'').includes(q))&&(!k||(k==='owe'&&r.debt>0.5)||(k==='over'&&r.overdue>0)||(k==='lim'&&r.limit&&r.debt>r.limit+0.5)||(k==='risk'&&r.risk)||(k==='b3'&&r.b3>0)||(k==='paid'&&r.paid>0)||(k==='clear'&&r.opening>0.5&&r.closing<=0.5)));
-    $('#tb').innerHTML=f.slice(0,600).map(r=>`<tr><td class="muted">${esc(r.code)}</td><td class="name"><a href="#" onclick="debtDetail(${r.id});return false"><b>${esc(r.name)}</b></a>${r.is_boss?' <span class="tag">Khách sếp</span>':''}${r.risk?' <span class="tag warn">đã ngừng mua</span>':''}</td><td>${esc(r.sale)}</td><td class="r">${z(r.opening)}</td><td class="r">${z(r.bought)}</td><td class="r">${z(r.returned)}</td><td class="r" style="color:var(--good)">${z(r.paid)}</td><td class="r"><b>${fmt(d.is_current?r.debt:r.closing)}</b></td><td>${r.oldest_date?dmy(r.oldest_date)+(r.older?'*':''):(r.older?'trước dữ liệu*':'<span class="muted">–</span>')}</td><td class="r">${r.term} ngày${r.term_custom?' <span class="tag info" title="Hạn nợ riêng của khách này">riêng</span>':''}</td>${debtLimCell(r,d.is_current?r.debt:r.closing)}<td>${r.due_date?dmy(r.due_date):'<span class="muted">–</span>'}</td><td class="r" style="color:${r.overdue?'var(--bad)':'var(--muted)'}">${r.overdue?'<b>'+fmt(r.overdue)+'</b>':'–'}</td><td class="r" style="color:${r.overdue_days?'var(--bad)':'var(--muted)'}">${r.overdue_days?r.overdue_days+' ngày':'–'}</td><td>${dmy(r.last_pay)||'<span class="muted">–</span>'}</td><td><button class="btn small" onclick="debtTask(${r.id})">+ Nhắc nợ</button></td></tr>`).join('')||'<tr><td colspan="16" class="empty">Không có khách nào</td></tr>'};
-  $('#fQ').oninput=draw;$('#fKind').onchange=draw;draw();sortable('#t',draw);sortable('#ts');
-  $('#fYm').onchange=e=>{state.debtYm=e.target.value;loadPage()};
-  const ft=$('#fTerm');if(ft)ft.onchange=async()=>{await api('/debts/term',{method:'POST',body:{days:+ft.value}});toast('Đã đổi hạn nợ chung');loadPage()};
-  const gs=$('#bDebtGs');if(gs)gs.onclick=()=>debtSheet();
-  const top=d.by_sale.slice(0,10);
-  chart('c1',{type:'bar',data:{labels:top.map(g=>g.sale),datasets:BK.map(b=>({label:b[1],data:top.map(g=>g[b[0]]),backgroundColor:css(b[2]),borderRadius:2}))},
-    options:{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false}},x:{stacked:true,beginAtZero:true,grid:{color:css('--border')},ticks:{callback:v=>fmtK(v)}}},plugins:{tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fmt(c.raw)+' đ'}}}}});
-  debtDash('dRatio',{ym:d.ym});debtRm();
-}
+  $('#fYm').onchange=e=>cnvYm(e.target.value);const gs=$('#bDebtGs');if(gs)gs.onclick=()=>debtSheet();
+  cnvTbl();cnvAfter()}
+// ---- Công nợ gọn (tab Công nợ, cnv…): Kết luận nhanh → thẻ "Sức khoẻ công nợ" → MỘT bảng Team → sale → khách → ⚙ Cài đặt / Cách tính thu gọn.
+// Số nào cũng bấm được: bấm là bảng dưới lọc đúng các khách tạo nên số đó, dòng Tổng = số vừa bấm. Lọc / tìm / sắp xếp ngay trên dữ liệu đã tải
+// (không gọi máy chủ). Trên trang chỉ một cách chia tuổi nợ: theo SỐ NGÀY QUÁ HẠN (ok / o30 / o90 / o90p, màu DB_K). Tháng cũ: nợ + 4 phần + số
+// ngày quá hạn là số cuối tháng (/debts/ratio/customers?all=1, ghép theo id), dòng tiền vẫn của /debts, chip "hôm nay" ẩn. Trạng thái ở state.cnv
+// (giữ qua loadPage: đổi tháng / sale, bấm nút cập nhật); Gom / Đủ cột / khối đang mở nhớ ở localStorage 'crm-cnv:<tài khoản>' (không thêm khoá meta)
+const CNV_PAGE=300;
+// Chip lọc: c = chữ trên chip · t = tên lọc ở thanh "Đang xem" · h = tiêu đề cột giá trị (null: không có cột giá trị) · src = ô cho ra số đó
+// (dòng Tổng khớp ô này khi không lọc thêm) · m = chip chính (còn lại trong "Thêm ▾") · now = chỉ có ở tháng này (tính tới hôm nay)
+const CNV_L=[
+  {k:'owe',c:'Còn nợ',t:'Khách đang nợ',h:'Tổng nợ',src:'ô Tổng nợ phải thu',m:1},
+  {k:'over',c:'Quá hạn',t:'Khách nợ quá hạn',h:'Quá hạn',src:'ô Nợ quá hạn',m:1},
+  {k:'o90p',c:'Quá hạn trên 90 ngày',t:'Khách có nợ quá hạn trên 90 ngày',h:'Quá hạn > 90 ngày',src:'ô chú giải “Quá hạn trên 90 ngày”',m:1},
+  {k:'soon',c:'Sắp đến hạn 7 ngày',t:'Khách có nợ đến hạn trong 7 ngày',h:'Sắp đến hạn',src:'mục Sắp đến hạn 7 ngày',m:1,now:1,s:{k:'st',d:-1}},
+  {k:'lim',c:'Vượt hạn mức',t:'Khách nợ vượt hạn mức',h:'Vượt hạn mức',src:'mục Vượt hạn mức',m:1},
+  {k:'risk',c:'Đã ngừng mua',t:'Khách quá hạn, đã ngừng mua trên 60 ngày',h:'Quá hạn',src:'mục Quá hạn, đã ngừng mua',m:1,now:1},
+  {k:'ok',c:'Trong hạn',t:'Khách có nợ trong hạn',h:'Trong hạn',src:'ô chú giải “Trong hạn”'},
+  {k:'o30',c:'Quá hạn ≤ 30 ngày',t:'Khách có nợ quá hạn đến 30 ngày',h:'Quá hạn ≤ 30 ngày',src:'ô chú giải “Quá hạn đến 30 ngày”'},
+  {k:'o90',c:'Quá hạn 31–90 ngày',t:'Khách có nợ quá hạn 31–90 ngày',h:'Quá hạn 31–90 ngày',src:'ô chú giải “Quá hạn 31–90 ngày”'},
+  {k:'open',c:'Nợ đầu tháng',t:'Khách có nợ đầu tháng',h:'Nợ đầu tháng',src:'ô Nợ đầu tháng'},
+  {k:'buy',c:'Mua',t:'Khách có nợ đã mua trong tháng',h:'Mua',src:'ô Mua'},
+  {k:'ret',c:'Trả hàng',t:'Khách có trả hàng trong tháng',h:'Trả hàng',src:'ô Trả hàng'},
+  {k:'paid',c:'Đã thu',t:'Khách có trả tiền trong tháng',h:'Đã thu',src:'ô Đã thu'},
+  {k:'xs',c:'Khách trả dư',t:'Khách trả quá số nợ',h:'Trả dư',src:'ô Khách trả dư'},
+  {k:'clear',c:'Đã trả hết nợ',t:'Khách đã trả hết nợ trong tháng',h:null},
+  {k:'pre',c:'Trả trước',t:'Khách đang trả trước',h:'Đang dư',src:'mục Khách đang trả trước',now:1},
+  {k:'rest',c:'Chưa gán sale',t:'Khách đang nợ chưa có sale phụ trách',h:null,src:'mục Chưa có sale phụ trách'},
+  {k:'boss',c:'Khách sếp',t:'Khách sếp',h:null},
+  {k:'older',c:'Nợ trước dữ liệu CRM',t:'Khách có nợ từ trước dữ liệu CRM*',h:'Nợ trước dữ liệu',src:'mục Nợ trước dữ liệu CRM*',now:1},
+  {k:'b3',c:'HĐ trên 90 ngày tuổi',t:'Khách còn nợ ở hoá đơn trên 90 ngày tuổi',h:'HĐ > 90 ngày tuổi',now:1},
+  {k:'all',c:'Tất cả',t:'Tất cả khách có nợ hoặc có phát sinh trong tháng',h:null}];
+// [điều kiện, giá trị của dòng] từng chip — tổng giá trị các dòng khớp = số trên ô (bài kiểm tra tests/test_debt_view_ui.py)
+const CNV_F={owe:[v=>v.debt>0.5,v=>v.debt],over:[v=>v.over>0.5,v=>v.over],o90p:[v=>v.o90p>0.5,v=>v.o90p],soon:[v=>v.soon>0.5,v=>v.soon],
+  lim:[v=>!!v.limit&&v.debt>v.limit+0.5,v=>v.debt-v.limit],risk:[v=>!!v.risk,v=>v.over],ok:[v=>v.ok>0.5,v=>v.ok],o30:[v=>v.o30>0.5,v=>v.o30],o90:[v=>v.o90>0.5,v=>v.o90],
+  open:[v=>v.opening>0.5,v=>Math.max(v.opening,0)],buy:[v=>v.bought>0.5,v=>v.bought],ret:[v=>v.returned>0.5,v=>v.returned],paid:[v=>Math.abs(v.paid)>0.5,v=>v.paid],
+  xs:[v=>Math.min(v.opening,v.closing)<-0.5,v=>v.xs],clear:[v=>v.opening>0.5&&v.closing<=0.5,null],pre:[v=>v.pre>0.5,v=>v.pre],
+  rest:[v=>v.sale==='(Chưa gán)'&&v.debt>0.5,null],boss:[v=>!!v.is_boss,null],older:[v=>!!v.older,v=>v.olderAmt],b3:[v=>v.b3>0.5,v=>v.b3],all:[()=>true,null]};
+// #debts?xem=… (liên kết từ trang khác, vd Tổng quan → "Xem tất cả ở trang Công nợ"): mở thẳng chip đó, áp một lần mỗi khi địa chỉ đổi
+const CNV_XEM={'qua-han':'over','con-no':'owe','tren-90':'o90p','sap-den-han':'soon','vuot-han-muc':'lim','ngung-mua':'risk','tra-truoc':'pre'};
+const CNV_ST={bad:['Nợ xấu đi','bad'],good:['Nợ tốt lên','good'],flat:['Giữ mức',''],na:['Chưa so','']};
+const CNV_DATE={last:1,odate:1,due:1};
+// tiền gọn, dấu phẩy thập phân như máy chủ (reports._vnd): 21,57 tỷ · 424 tr · 87,8 tr · 850 k
+const cnvK=v=>{const n=+v||0,a=Math.abs(n),tr=x=>x.includes('.')?x.replace(/0+$/,'').replace(/\.$/,''):x;
+  const t=a>=999.5e6?tr((a/1e9).toFixed(2))+' tỷ':a>=99.95e6?(a/1e6).toFixed(0)+' tr':a>=999.5e3?tr((a/1e6).toFixed(1))+' tr':a>=999.5?(a/1e3).toFixed(0)+' k':a.toFixed(0)+' đ';
+  return (n<0&&!/^0 /.test(t)?'−':'')+t.replace('.',',')};
+const cnvPc=v=>v==null||!isFinite(v)?'–':String(Math.round(v*1000)/10).replace('.',',')+'%';
+const cnvMm=ym=>ym?String(ym).slice(5,7)+'/'+String(ym).slice(0,4):'';
+const cnvDd=s=>!s?'':String(s).slice(8,10)+'/'+String(s).slice(5,7)+(String(s).slice(0,4)===String(new Date().getFullYear())?'':'/'+String(s).slice(2,4));
+const cnvOv=x=>(x.o30||0)+(x.o90||0)+(x.o90p||0);
+// ▲▼ so cuối tháng trước: tăng đỏ / giảm xanh (nợ, quá hạn) · o.neu: màu trung tính · o.pc: kèm %
+function cnvDl(a,b,o={}){if(a==null||b==null)return '';const x=a-b;if(Math.abs(x)<0.5)return '<span class="cnv-neu">không đổi</span>';
+  return `<span class="${o.neu?'cnv-neu':x>0?'cnv-up':'cnv-dn'}">${x>0?'▲':'▼'} ${cnvK(Math.abs(x))}${o.pc&&Math.abs(b)>0.5?' ('+Math.round(Math.abs(x)/Math.abs(b)*100)+'%)':''}</span>`}
+function cnvParse(){const own=state.user.scope==='own';let S=state.cnv;
+  if(!S){let p={};try{p=JSON.parse(localStorage.getItem(cnvLsKey())||'{}')||{}}catch(e){}
+    S=state.cnv={lens:own?'owe':'',q:'',sale:'',team:'',group:p.group==='team'||p.group==='flat'?p.group:own?'flat':'team',cols:p.cols==='du'?'du':'gon',
+      open:{},fopen:{},sort:own?{k:'over',d:-1}:null,more:CNV_PAGE,ratio:0,made:{},set:!!p.set,how:!!p.how,_h:null,_go:0}}
+  if(S._h!==location.hash){S._h=location.hash;const k=CNV_XEM[new URLSearchParams(location.hash.split('?')[1]||'').get('xem')];
+    if(k){S.lens=k;S.q=S.sale=S.team='';S.ratio=0;S.fopen={};S.more=CNV_PAGE;S._go=1}}
+  return S}
+// chỉ nhớ lựa chọn người dùng đã bấm (Gom / Đủ cột / khối đang mở), riêng từng tài khoản trên máy — chưa bấm thì theo mặc định của phạm vi (own: Không gom)
+const cnvLsKey=()=>'crm-cnv:'+((state.user||{}).username||'');
+function cnvSave(k,v){let p={};try{p=JSON.parse(localStorage.getItem(cnvLsKey())||'{}')||{}}catch(e){}p[k]=v;try{localStorage.setItem(cnvLsKey(),JSON.stringify(p))}catch(e){}}
+function cnvBlank(x){return {id:x.id,code:x.code||'',name:x.name||'',sale:x.sale||'(Chưa gán)',tel:'',is_boss:false,debt:0,now:0,ok:0,o30:0,o90:0,o90p:0,over:0,late:0,older:false,
+  olderAmt:0,soon:0,next_due:null,risk:false,b3:0,limit:0,term:null,term_custom:false,opening:0,bought:0,returned:0,paid:0,closing:0,xs:0,last_pay:x.last_pay||null,
+  last_purchase:null,days_since_last:null,oldest_date:null,due_date:null,revenue:null,ratio:null,pre:0,po:false}}
+// Một dòng mỗi khách (số của tháng đang xem). O = /debts/ratio/customers?all=1 khi xem tháng cũ (null: tháng này). po = khách trả trước không có
+// phát sinh (chỉ ở chip Trả trước). now = nợ hiện tại (nút Nhắc nợ)
+function cnvView(d,O){const cur=!O,om=new Map((O?O.rows:[]).map(x=>[x.id,x])),M=new Map(),V=[];
+  for(const r of d.rows){const o=om.get(r.id),e=cur?r:(o||{}),v=Object.assign(cnvBlank(r),{tel:String(r.contact_number||''),is_boss:!!r.is_boss,
+      debt:cur?r.debt:o?o.debt:Math.min(r.closing||0,0),now:r.debt,ok:e.ok||0,o30:e.o30||0,o90:e.o90||0,o90p:e.o90p||0,
+      late:cur?(r.overdue_days||0):Math.max(0,(o&&o.late)||0),older:!!e.older,olderAmt:cur?(r.older_amt||0):0,soon:cur?(r.due_soon||0):0,
+      next_due:cur?r.next_due||null:null,risk:cur&&!!r.risk,b3:cur?(r.b3||0):0,limit:r.limit||0,term:r.term,term_custom:!!r.term_custom,
+      opening:r.opening||0,bought:r.bought||0,returned:r.returned||0,paid:r.paid||0,closing:r.closing||0,last_purchase:r.last_purchase||null,
+      days_since_last:r.days_since_last==null?null:r.days_since_last,oldest_date:r.oldest_date||null,due_date:r.due_date||null,revenue:o?o.revenue:null,ratio:o?o.ratio:null});
+    V.push(v);M.set(v.id,v)}
+  for(const o of (O?O.rows:[]))if(!M.has(o.id)&&o.debt>0.5){const v=Object.assign(cnvBlank(o),{debt:o.debt,ok:o.ok||0,o30:o.o30||0,o90:o.o90||0,o90p:o.o90p||0,
+    late:Math.max(0,o.late||0),older:!!o.older,revenue:o.revenue,ratio:o.ratio});V.push(v);M.set(v.id,v)}
+  if(cur)for(const p of d.prepaid_rows||[]){let v=M.get(p.id);if(!v){v=Object.assign(cnvBlank(p),{debt:p.debt,now:p.debt,po:true});V.push(v);M.set(v.id,v)}v.pre=-p.debt}
+  for(const v of V){v.over=v.o30+v.o90+v.o90p;v.xs=Math.max(-v.closing,0)-Math.max(-v.opening,0);v.na=evNoAcc(v.name+' '+v.code)}
+  return V}
+function cnvHit(v,k){const f=CNV_F[k];return !!f&&(!v.po||k==='pre')&&!!f[0](v)}
+function cnvVal(v,k){const f=CNV_F[k];return f&&f[1]?f[1](v):null}
+// số khách (n), tổng giá trị (s), tổng quá hạn (o), tổng nợ (d) của từng chip — tính một lần mỗi lần tải
+function cnvCount(V){const N={};for(const L of CNV_L)N[L.k]={n:0,s:0,o:0,d:0};
+  for(const v of V)for(const L of CNV_L)if(cnvHit(v,L.k)){const x=N[L.k];x.n++;x.s+=cnvVal(v,L.k)||0;x.o+=v.over;x.d+=Math.max(v.debt,0)}
+  return N}
+const cnvGk=x=>x.kind==='team'?'t:'+x.team:x.kind==='skip'?'s:'+x.team:x.kind;
+// nhóm của bảng theo đúng thứ tự máy chủ (team_order → chưa xếp team → team Kế toán / Khác → chưa gán sale); sale không có dòng ở bảng tỉ lệ
+// (vd chỉ có khách trả trước) vào nhóm phụ "Sale khác", số 0
+function cnvGroups(r,V){const G=[],gm=new Map(),s2g=new Map(),nm=t=>t.kind==='none'?'Chưa xếp team':t.kind==='rest'?'Chưa có sale phụ trách':t.team;
+  for(const t of r.teams){const g={key:t.key,kind:t.kind,name:nm(t),x:t,sales:[]};G.push(g);gm.set(g.key,g)}
+  for(const x of r.rows){const g=gm.get(cnvGk(x));if(g){g.sales.push(x);s2g.set(x.sale,g)}}
+  for(const v of V){if(s2g.has(v.sale))continue;const k=v.sale==='(Chưa gán)'?'rest':'x';let g=gm.get(k);
+    if(!g){g={key:k,kind:k,name:k==='rest'?'Chưa có sale phụ trách':'Sale khác — không có nợ cuối tháng',x:null,sales:[]};G.push(g);gm.set(k,g)}
+    g.sales.push({sale:v.sale,team:'',kind:g.kind,debt:0,ok:0,o30:0,o90:0,o90p:0,owing:0,over_n:0,revenue:0,ratio:null,status:null,why:[],_z:1});s2g.set(v.sale,g)}
+  G.sort((a,b)=>(a.kind==='rest')-(b.kind==='rest'));return {G,s2g}}
+function cnvData(d,r,O,rm){const V=cnvView(d,O),{G,s2g}=cnvGroups(r,V),A=new Map(),S=state.cnv;
+  for(const v of V){if(v.po)continue;const a=A.get(v.sale)||{opening:0,bought:0,returned:0,paid:0,closing:0};for(const k in a)a[k]+=v[k];A.set(v.sale,a)}
+  const D=state.cnvD={d,r,rm,cur:!!d.is_current,V,M:new Map(V.map(v=>[v.id,v])),N:cnvCount(V),G,s2g,A};
+  if(S.sale&&!s2g.has(S.sale))S.sale='';if(S.team&&!G.some(g=>g.key===S.team))S.team='';
+  const L=cnvLens();if(L&&L.now&&!D.cur)S.lens='';                     // chip "hôm nay" không có ở tháng cũ
+  return D}
+function cnvLens(){const S=state.cnv;return S&&CNV_L.find(L=>L.k===S.lens)||null}
+function cnvFiltering(){const S=state.cnv;return !!(S.lens||S.q.trim()||S.sale||S.team)}
+// cách sắp đang dùng: người dùng bấm tiêu đề cột (S.sort) — không thì cột giá trị của chip giảm dần, không có chip thì quá hạn giảm dần
+function cnvSortKey(){const S=state.cnv,L=cnvLens();return S.sort||(cnvFiltering()&&L&&CNV_F[L.k][1]?L.s||{k:'lens',d:-1}:{k:'over',d:-1})}
+function cnvSv(v,k){const S=state.cnv;switch(k){case 'name':return v.na;case 'lens':return S.lens?cnvVal(v,S.lens):null;case 'open':return v.opening;case 'buy':return v.bought;
+  case 'ret':return v.returned;case 'close':return v.closing;case 'last':return v.last_pay;case 'odate':return v.oldest_date;case 'due':return v.due_date;case 'rev':return v.revenue;
+  case 'limit':return v.limit||null;case 'st':return v.over>0.5?1e5+v.late:v.next_due?-Date.parse(v.next_due)/864e5:null;default:return v[k]==null?null:v[k]}}
+// trống (null) luôn xuống cuối, cả khi đảo chiều; ngày ISO so như chữ
+function cnvCmp(f,d){return (a,b)=>{const x=f(a),y=f(b);if(x==null||y==null)return x==null?(y==null?0:1):-1;return (typeof x==='string'?(x<y?-1:x>y?1:0):x-y)*d}}
+// sắp trên dữ liệu: thứ tự gốc (quá hạn ↓, nợ ↓, tên) rồi sắp ổn định theo cột đang chọn — đổi lọc vẫn giữ đúng thứ tự
+function cnvSorted(L){const {k,d}=cnvSortKey(),b=L.slice().sort((p,q)=>q.over-p.over||q.debt-p.debt||(p.na<q.na?-1:p.na>q.na?1:0)||p.id-q.id);
+  return k==='over'&&d===-1?b:b.sort(cnvCmp(v=>cnvSv(v,k),d))}
+function cnvSaleSort(X,sub){const {k,d}=cnvSortKey(),A=state.cnvD.A,b=X.slice().sort((p,q)=>cnvOv(q)-cnvOv(p)||q.debt-p.debt||(p.sale<q.sale?-1:p.sale>q.sale?1:0));
+  const F={open:'opening',buy:'bought',ret:'returned',paid:'paid',close:'closing'};
+  const f=x=>k==='name'?evNoAcc(x.sale):k==='lens'?((sub&&sub.get(x.sale))||{}).s:k==='over'?cnvOv(x):k==='rev'?x.revenue:F[k]?(A.get(x.sale)||{})[F[k]]:['debt','ok','o30','o90','o90p','ratio'].includes(k)?x[k]:null;
+  return k==='over'&&d===-1?b:b.sort(cnvCmp(f,d))}
+// khách khớp lọc đang chọn (không có chip: mọi khách có nợ hoặc có phát sinh), đã sắp
+function cnvList(){const S=state.cnv,D=state.cnvD,q=evNoAcc(S.q),qd=S.q.replace(/\D/g,''),k=S.lens||'all',tk=S.team;
+  return cnvSorted(D.V.filter(v=>cnvHit(v,k)&&(!S.sale||v.sale===S.sale)&&(!tk||(D.s2g.get(v.sale)||{}).key===tk)&&(!q||v.na.includes(q)||(qd.length>=3&&v.tel.replace(/\D/g,'').includes(qd)))))}
+function cnvLabel(){const S=state.cnv,D=state.cnvD,L=cnvLens(),g=S.team&&D.G.find(x=>x.key===S.team);
+  return [L?L.t:'Khách có nợ hoặc có phát sinh',S.sale?S.sale:'',g?g.name:'',S.q.trim()?'tìm “'+S.q.trim()+'”':''].filter(Boolean).join(' · ')}
+// 1. Kết luận nhanh (giao diện .ovk-concl như Tổng quan): câu xấu trước, tối đa 5 câu, mỗi câu / tên bấm được
+function cnvConcl(){const D=state.cnvD,{r,N}=D,T=r.total,P=r.prev_total,own=state.user.scope==='own',pm=r.prev?cnvMm(r.prev):'',a=cnvOv(T),b=P?cnvOv(P):null,I=[];
+  const lk=(h,on,at='')=>`<span class="cnv-lk" role="button" tabindex="0" data-ovkey ${at} onclick="${on}">${h}</span>`;
+  if(a<=0.5)I.push({lv:'good',h:lk('Không có nợ quá hạn'+(b>0.5?` (cuối tháng ${pm}: ${cnvK(b)})`:''),"cnvGo('owe')")});
+  else{const x=b==null?null:a-b,M=D.G.filter(g=>(g.kind==='team'||g.kind==='none')&&g.x&&cnvOv(g.x)>0.5).sort((p,q)=>cnvOv(q.x)-cnvOv(p.x));
+    const t=`Nợ quá hạn ${cnvK(a)}`+(x==null?' — chưa có số cuối tháng trước để so':Math.abs(x)<0.5?`, không đổi so cuối tháng ${pm}`:`, ${x>0?'tăng':'giảm'} ${cnvK(Math.abs(x))}${b>0.5?' ('+Math.round(Math.abs(x)/b*100)+'%)':''} so cuối tháng ${pm} (${cnvK(b)})`);
+    // nhãn cả công ty xấu đi dù quá hạn giảm (vd phần quá hạn trên 90 ngày tăng): nói rõ lý do của máy chủ (debt_trend)
+    const tw=r.total_status==='bad'&&x!=null&&x<0.5?(r.total_why||[]).find(s=>s[0]==='▼'):null,tws=tw?String(tw).replace(/^▼\s*/,''):'';
+    I.push({lv:{bad:'bad',good:'good'}[r.total_status]||'info',h:lk(esc(t),"cnvGo('over')")+(M.length>=2?` — ${Math.round(cnvOv(M[0].x)/a*100)}% ở ${lk(esc(M[0].name),'cnvTeamGo(this.dataset.k)',`data-k="${esc(M[0].key)}"`)}`:'')+(tws?'; nhưng '+lk(esc(tws.charAt(0).toLowerCase()+tws.slice(1)),/trên 90/.test(tws)?"cnvGo('o90p')":"cnvGo('over')"):'')})}
+  const many=D.G.filter(g=>g.kind==='team').length>1;
+  const nm=x=>{const g=D.s2g.get(x.sale);return lk(esc(x.sale),'cnvSaleGo(this.dataset.s)',`data-s="${esc(x.sale)}"`)+(many&&g?` <span class="muted">(${esc(g.kind==='none'?'chưa xếp team':g.name)})</span>`:'')};
+  const dv=x=>cnvOv(x)-cnvOv({o30:x.prev_o30,o90:x.prev_o90,o90p:x.prev_o90p});
+  const top=D.V.filter(v=>v.over>0.5&&!v.po).sort((p,q)=>q.over-p.over).slice(0,3).map(v=>lk(`<b>${esc(v.name)}</b>`,`cnvCust(${v.id})`)+` ${cnvK(v.over)}${v.late>0?' (quá '+v.late+' ngày)':''}`).join(', ');
+  if(own){if(top)I.push({lv:'warn',h:'Khách cần đòi trước: '+top});
+    if(D.cur&&N.soon.n)I.push({lv:'warn',h:lk(`Sắp đến hạn trong 7 ngày: ${fmt(N.soon.n)} khách · ${cnvK(N.soon.s)}`,"cnvGo('soon')")})}
+  else{const S2=r.rows.filter(x=>x.kind==='team'||x.kind==='none'),ppl=(L,lab,lv)=>{if(L.length)I.push({lv,h:`${lab}: ${L.slice(0,3).map(nm).join(', ')}${L.length>3?` và ${L.length-3} sale khác`:''}`})};
+    ppl(S2.filter(x=>x.status==='bad').sort((p,q)=>dv(q)-dv(p)),'Nợ xấu đi','bad');
+    ppl(S2.filter(x=>x.status==='good').sort((p,q)=>dv(p)-dv(q)),'Nợ tốt lên','good');
+    if(top)I.push({lv:'warn',h:'Khách quá hạn nhiều nhất: '+top})}
+  if(D.cur&&N.risk.n)I.push({lv:'warn',h:lk(`${fmt(N.risk.n)} khách quá hạn đã ngừng mua trên 60 ngày — quá hạn ${cnvK(N.risk.s)}`,"cnvGo('risk')")+' <span class="muted">(khó đòi nhất)</span>'});
+  if(!own&&N.rest.o>0.5)I.push({lv:'bad',h:lk(`${fmt(N.rest.n)} khách chưa có sale phụ trách đang nợ ${cnvK(N.rest.d)}, quá hạn ${cnvK(N.rest.o)}`,"cnvGo('rest')")});
+  I.sort((p,q)=>(q.lv==='bad')-(p.lv==='bad'));
+  return `<section class="card ovk-concl cnv-concl" aria-label="Kết luận nhanh"><h3>Kết luận nhanh</h3><ul>${I.slice(0,5).map(i=>`<li class="${i.lv}"><span class="ovk-dot" role="img" aria-label="${OVK_LV[i.lv]||'Ghi chú'}"></span><span>${i.h}</span></li>`).join('')}</ul></section>`}
+// 2. Thẻ "Sức khoẻ công nợ": 3 số lớn · thanh chia theo số ngày quá hạn + chú giải · dòng tiền tháng cộng khớp · Cần chú ý hôm nay · 6 tháng
+function cnvHealth(){const D=state.cnvD,{d,r,N}=D,S=state.cnv,T=r.total,P=r.prev_total,cur=D.cur,a=cnvOv(T),pa=P?cnvOv(P):null,pT=r.prev?'T'+(+r.prev.slice(5)):'',now=new Date();
+  const on=k=>k==='ratio'?!!S.ratio&&!cnvFiltering():S.lens===k&&!S.sale&&!S.team;
+  const tile=(k,h,v,sub,cls='',fn='')=>`<div class="cnv-kpi${cls}${on(k)?' on':''}" role="button" tabindex="0" data-ovkey data-cnv-k="${k}" aria-pressed="${on(k)}" onclick="${fn||`cnvGo('${k}')`}"><div class="h">${h}</div><div class="v">${v}</div><div class="d">${sub}</div></div>`;
+  const dim=new Date(+d.ym.slice(0,4),+d.ym.slice(5,7),0).getDate(),pc=v=>T.debt>0.5?Math.round(v/T.debt*100)+'%':'–';
+  const head=`${cur?'hôm nay '+cnvDd(iso(now)):'cuối tháng '+cnvMm(d.ym)}${r.prev?' so cuối tháng '+cnvMm(r.prev):''}${d.as_of?' · số KiotViet lúc '+String(d.as_of).slice(11,16)+' '+cnvDd(d.as_of):''} · hạn nợ chung ${d.term} ngày (khách có hạn riêng theo hạn riêng)`;
+  const big=`<div class="cnv-big">${tile('owe','Tổng nợ phải thu',cnvK(T.debt),`${P?cnvDl(T.debt,P.debt,{neu:1})+` (cuối ${pT} ${cnvK(P.debt)})<br>`:''}${fmt(N.owe.n)} khách đang nợ`)}
+    ${tile('over','Nợ quá hạn',`<span${a>0.5?' class="cnv-bad"':''}>${cnvK(a)}</span>`,`${P?cnvDl(a,pa,{pc:1})+` (cuối ${pT} ${cnvK(pa)})<br>`:''}${pc(a)} tổng nợ · ${fmt(N.over.n)} khách${P&&P.over_n!=null?` (${pT}: ${fmt(P.over_n)})`:''}`)}
+    ${tile('ratio','Nợ / doanh số',cnvPc(T.ratio),`doanh số tháng ${cnvK(T.revenue)}<br>${cur?`<span class="muted">tháng đang chạy (${now.getDate()}/${dim} ngày) — chưa so</span>`:P?ddDv(T.ratio,P.ratio)+` <span class="muted">(cuối ${pT} ${cnvPc(P.ratio)})</span>`:''}`,'','cnvRatioGo()')}</div>`;
+  const bar=`<div class="cnv-sec"><div class="t">Nợ chia theo số ngày quá hạn</div><div class="cnv-bar" role="group" aria-label="Cơ cấu nợ">${DB_K.map(([k,l,c])=>T[k]>0.5?`<i style="width:${T[k]/T.debt*100}%;background:var(${c})" title="${esc(l)}: ${cnvK(T[k])} — bấm để xem khách" onclick="cnvGo('${k}',1)"></i>`:'').join('')}</div>
+    <div class="cnv-leg">${DB_K.map(([k,l,c])=>`<button type="button" style="--c:var(${c})" class="${on(k)?'on':''}" data-cnv-k="${k}" aria-pressed="${on(k)}" onclick="cnvGo('${k}',1)"><span class="small"><span class="cnv-sw" style="background:var(${c})"></span>${esc(l)}${k==='o90p'?' · khó đòi':''}</span><b>${cnvK(T[k])}</b><span class="small muted">${pc(T[k])} · ${fmt(N[k].n)} khách${P?' · '+cnvDl(T[k],P[k],{neu:k==='ok'}):''}</span></button>`).join('')}</div>
+    <div class="small muted cnv-note">Ba phần quá hạn cộng lại = ô Nợ quá hạn. Bấm một ô (hoặc một đoạn thanh) → bảng dưới chỉ còn khách có phần nợ đó; bấm lại để bỏ.</div></div>`;
+  const E=D.V.reduce((s,v)=>s+(v.po?0:Math.max(v.closing,0)),0),op=(k,h,v,sub,cls)=>tile(k,h,v,sub,cls?' '+cls:'');
+  const flow=`<div class="cnv-sec"><div class="t">Tiền vào – ra công nợ tháng ${cnvMm(d.ym)} (01/${d.ym.slice(5)} → ${cur?'hôm nay':dim+'/'+d.ym.slice(5)}) — cộng khớp</div><div class="cnv-flow">
+    ${op('open','Nợ đầu tháng',cnvK(N.open.s),`${P&&Math.abs(N.open.s-P.debt)<0.5?'= cuối '+pT+' · ':''}${fmt(N.open.n)} khách`)}<span class="op" aria-hidden="true">+</span>
+    ${op('buy','Mua',cnvK(N.buy.s),fmt(N.buy.n)+' khách')}<span class="op" aria-hidden="true">−</span>
+    ${op('ret','Trả hàng',cnvK(N.ret.s),fmt(N.ret.n)+' khách')}<span class="op" aria-hidden="true">−</span>
+    ${op('paid','Đã thu',`<span class="cnv-good">${cnvK(N.paid.s)}</span>`,fmt(N.paid.n)+' khách')}<span class="op" aria-hidden="true">+</span>
+    ${op('xs','Khách trả dư',cnvK(N.xs.s),'trả quá số nợ')}<span class="op" aria-hidden="true">=</span>
+    ${op('owe','Còn nợ',cnvK(E),Math.abs(E-T.debt)<0.5?'= Tổng nợ phải thu':fmt(N.owe.n)+' khách','res')}</div>
+    <div class="small muted cnv-note">Chỉ tính khách có nợ đầu hoặc cuối tháng — khác doanh số (doanh số tháng ${cnvK(T.revenue)}): khách mua trả ngay không tính. "Đã thu" gồm cả tiền trả ngay lúc mua; phiếu hoàn tiền là số âm.</div></div>`;
+  const W=cur?[['soon','Sắp đến hạn 7 ngày','--warn',x=>cnvK(x.s)],['lim','Vượt hạn mức','--bad',x=>'vượt '+cnvK(x.s)],['risk','Quá hạn, đã ngừng mua','--bad',x=>cnvK(x.s)],
+    ['older','Nợ trước dữ liệu CRM*','--muted',x=>cnvK(x.s)],['rest','Chưa có sale phụ trách','--bad',x=>'nợ '+cnvK(x.d)+(x.o>0.5?' · quá hạn '+cnvK(x.o):'')],
+    ['pre','Khách đang trả trước','--s1',()=>'dư '+cnvK(d.prepaid.v)]].filter(w=>N[w[0]].n).map(([k,l,c,f])=>`<button type="button" class="cnv-wc${on(k)?' on':''}" style="--c:var(${c})" data-cnv-k="${k}" aria-pressed="${on(k)}" onclick="cnvGo('${k}')"><b>${l}</b>${fmt(k==='pre'?d.prepaid.n:N[k].n)} khách · ${f(N[k])}</button>`):[];
+  const watch=cur?`<div class="cnv-sec"><div class="t">Cần chú ý · tính tới hôm nay</div>${W.length?`<div class="cnv-watch">${W.join('')}</div>`:'<div class="small muted">Không có mục nào cần chú ý.</div>'}</div>`:'';
+  return `<section class="card cnv-sum" aria-label="Sức khoẻ công nợ"><div class="cnv-sh"><h2>Sức khoẻ công nợ</h2><span class="small muted">${head}</span></div>
+   <div class="cnv-grid"><div class="cnv-main">${big}${bar}${flow}${watch}</div>${cnvSix()}</div></section>`}
+// 2e. 6 tháng: cột chồng 4 màu (nợ cuối tháng theo mức quá hạn), trên cột là % quá hạn; rê / chạm: số của tháng; bấm cột = xem tháng đó
+function cnvSix(){const {r}=state.cnvD,X=r.series||[];if(!X.length)return '';const mx=Math.max(1,...X.map(x=>x.debt||0)),H=130,K=DB_K.slice().reverse();
+  const tt=x=>`Tháng ${cnvMm(x.ym)}${x.ym===iso(new Date()).slice(0,7)?' (tới hôm nay)':''}: nợ ${cnvK(x.debt)} · quá hạn ${cnvK(cnvOv(x))} · doanh số ${cnvK(x.revenue)} · nợ / DS ${cnvPc(x.ratio)}`;
+  return `<div class="cnv-six"><div class="t">${X.length} tháng: nợ cuối tháng theo mức quá hạn</div>
+   <div class="cnv-sixp">${X.map(x=>`<span>${x.debt>0.5?cnvPc(cnvOv(x)/x.debt):''}</span>`).join('')}</div>
+   <div class="cnv-sixc">${X.map((x,i)=>`<button type="button" class="cnv-mc${x.ym===r.ym?' cur':''}"${x.ym===r.ym?' aria-current="true"':''} title="${esc(tt(x))}" aria-label="${esc(tt(x))}" onmouseenter="cnvSixI(${i})" onfocus="cnvSixI(${i})" onclick="${x.ym===r.ym?'':`cnvYm('${x.ym}')`}">${K.map(([k,,c])=>x[k]>0.5?`<i style="height:${Math.max(2,x[k]/mx*H)}px;background:var(${c})"></i>`:'').join('')}</button>`).join('')}</div>
+   <div class="cnv-sixl">${X.map(x=>`<span>${x.ym===r.ym?'<b>':''}T${+x.ym.slice(5)}${x.ym===r.ym?'</b>':''}</span>`).join('')}</div>
+   <div class="small cnv-sixi" id="cnvSixI" aria-live="polite">${esc(tt(X[X.length-1]))}</div>
+   <div class="small muted cnv-note">Số đỏ = % quá hạn. Rê / chạm cột: tổng nợ, quá hạn, doanh số, nợ / DS. Bấm cột = xem tháng đó.</div></div>`}
+function cnvSixI(i){const X=state.cnvD.r.series||[],x=X[i],el=$('#cnvSixI');if(x&&el)el.textContent=`Tháng ${cnvMm(x.ym)}: nợ ${cnvK(x.debt)} · quá hạn ${cnvK(cnvOv(x))} · doanh số ${cnvK(x.revenue)} · nợ / DS ${cnvPc(x.ratio)}`}
+// chip có số đếm (đếm trên mọi khách của trang, khớp số trên ô); chip phụ trong "Thêm ▾"
+function cnvChips(){const S=state.cnv,D=state.cnvD,N=D.N,ok=L=>D.cur||!L.now,M=CNV_L.filter(L=>L.m&&ok(L)),X=CNV_L.filter(L=>!L.m&&ok(L)),xo=X.find(L=>L.k===S.lens);
+  const ch=L=>`<button type="button" class="chip${S.lens===L.k?' on':''}" data-cnv-k="${L.k}" aria-pressed="${S.lens===L.k}" onclick="cnvGo('${L.k}',2)">${esc(L.c)} <span class="n">${fmt(N[L.k].n)}</span></button>`;
+  return M.map(ch).join('')+`<details class="cnv-more" ontoggle="cnvMenuPos(this)"><summary class="chip${xo?' on':''}">${xo?esc(xo.c)+' <span class="n">'+fmt(N[xo.k].n)+'</span>':'Thêm'} ▾</summary><div class="cnv-menu">${X.map(L=>`<button type="button" class="${S.lens===L.k?'on':''}" data-cnv-k="${L.k}" onclick="this.closest('details').open=false;cnvGo('${L.k}',2)"><span>${esc(L.c)}${L.k==='all'?' <span class="small muted">(khách có nợ hoặc có phát sinh)</span>':''}</span><span class="n">${fmt(N[L.k].n)}</span></button>`).join('')}</div></details>`}
+// "Thêm ▾": menu mở sang trái khi chip nằm sát mép phải (không tràn khỏi màn hình)
+function cnvMenuPos(d){const m=d.querySelector('.cnv-menu');if(!d.open||!m)return;const r=d.getBoundingClientRect(),w=Math.min(300,innerWidth-16);
+  m.style.minWidth=w+'px';const right=r.left+w>innerWidth-8;m.style.left=right?'auto':'0';m.style.right=right?'0':'auto';
+  if(right&&r.right-w<8){m.style.right='auto';m.style.left=(8-r.left)+'px'}}
+function cnvHtml(){const {d}=state.cnvD,S=state.cnv,cur=state.cnvD.cur;
+  const seg=(k,L)=>`<span class="cnv-seg" role="group">${L.map(([v,l])=>`<button type="button" class="${S[k]===v?'on':''}" data-cnv-o="${k}" data-v="${v}" aria-pressed="${S[k]===v}" onclick="cnvOpt('${k}','${v}')">${l}</button>`).join('')}</span>`;
+  return `${d.has_payments?'':'<div class="card" style="margin-bottom:14px;border-color:var(--warn)">CRM chưa tải phiếu thu công nợ từ KiotViet nên số “Đã thu” và “Nợ đầu tháng” chưa đúng. Phiếu thu được tải ở lần đồng bộ kế tiếp (tự chạy định kỳ, hoặc bấm Đồng bộ).</div>'}
+  ${cur?'':`<div class="cnv-old" role="status"><span>Đang xem <b>cuối tháng ${cnvMm(d.ym)}</b> — số tính tới ngày cuối tháng; mục “hôm nay” chỉ có ở tháng này</span><button class="btn small" onclick="cnvYm('')">Về tháng này</button></div>`}
+  ${cnvConcl()}${cnvHealth()}
+  <section class="card cnv-tc" id="cnvCard" aria-label="Bảng team, sale, khách"><div id="cnvLens"></div>
+   <div class="cnv-tools"><input class="f" id="cnvQ" type="search" placeholder="Tìm tên / mã / SĐT" value="${esc(S.q)}" oninput="cnvSearch(this.value)" aria-label="Tìm khách theo tên, mã hoặc số điện thoại"><span class="cnv-chips" id="cnvChips">${cnvChips()}</span><span class="cnv-sp"></span>
+    ${seg('group',[['team','Team → sale'],['flat','Không gom']])}${seg('cols',[['gon','Gọn'],['du','Đủ cột']])}</div>
+   <div class="tablewrap" id="cnvTW"><table id="cnvTbl"></table></div><div class="cnv-foot" id="cnvFoot"></div></section>
+  ${cnvSetHtml()}${cnvHowHtml()}`}
+// 5. ⚙ Cài đặt công nợ (thu gọn, chỉ kế toán / quản lý dữ liệu — isMgr): hạn nợ chung, nhập hạn nợ & hạn mức, khối Nhắc công nợ tự động (debtRm,
+// chỉ tải lần đầu mở khối: bớt một lượt tính công nợ cả công ty). Người khác chỉ thấy dòng trạng thái nhắc nợ ở chân bảng
+function cnvSetHtml(){const S=state.cnv,d=state.cnvD.d;if(!isMgr())return '';
+  return `<details class="cnv-fold" id="cnvSet"${S.set?' open':''} ontoggle="cnvSetTgl(this.open)"><summary>⚙ Cài đặt công nợ <span class="small muted">· hạn nợ chung, nhập hạn nợ & hạn mức, nhắc công nợ tự động</span></summary><div class="cnv-in">
+   <div class="cnv-set"><label><b>Hạn nợ chung</b> <select class="f" id="cnvTerm" onchange="cnvTerm(this)">${[30,60,90].map(x=>`<option value="${x}" ${x===d.term?'selected':''}>${x} ngày</option>`).join('')}</select></label><span class="cnv-warn">Đây là cài đặt cả công ty, không phải bộ lọc: đổi sẽ đổi số quá hạn ở KPI % Công nợ, nhắc nợ tự động và Tổng quan (có hỏi lại trước khi lưu). Khách có hạn riêng theo hạn riêng.</span></div>
+    <div class="cnv-set"><button class="btn" onclick="debtTermsImport()">Nhập hạn nợ tab Công nợ</button><span class="small muted">hạn nợ (ngày) + hạn mức tiền từng khách, khớp theo mã khách — file Đăng ký thời hạn thu công nợ (chấm phạt) nhập ở tab Chấm công nợ</span></div>
+   <div class="card" id="dRemind"><div class="small muted">Nhắc công nợ tự động: đang tải…</div></div>
+   <p class="small muted cnv-note">Số ở khối nhắc nợ là số toàn công ty (không theo ô lọc sale).</p></div></details>`}
+// 6. Cách tính & cách chấm (thu gọn)
+function cnvHowHtml(){const S=state.cnv;return `<details class="cnv-fold"${S.how?' open':''} ontoggle="cnvHowTgl(this.open)"><summary>Cách tính & cách chấm</summary><div class="cnv-in small"><ul class="cnv-how">
+  <li>KiotViet không cho biết khách trả cho hoá đơn nào: CRM coi tiền trả là trả cho hoá đơn cũ trước, nợ còn lại nằm ở các hoá đơn mới nhất.</li>
+  <li>Quá hạn = phần nợ ở hoá đơn đã quá số ngày được nợ (hạn chung, hoặc hạn riêng của khách). “Trên 90 ngày” = <b>quá hạn hơn 90 ngày</b>, không phải hoá đơn hơn 90 ngày tuổi (tuổi theo ngày hoá đơn chỉ còn ở Excel / Google Sheet và chip “HĐ trên 90 ngày tuổi”).</li>
+  <li>Dấu * = nợ có từ trước dữ liệu CRM, tính vào quá hạn trên 90 ngày — nên đối chiếu với kế toán.</li>
+  <li>Sắp đến hạn = phần nợ chưa quá hạn sẽ đến hạn trong 7 ngày tới (kể cả hôm nay).</li>
+  <li>Tổng nợ phải thu chỉ cộng khách còn nợ; khách trả dư / trả trước không trừ vào. Vì vậy dòng tiền tháng có mục “Khách trả dư” để cộng khớp.</li>
+  <li>Mua / Đã thu chỉ gồm khách có nợ đầu hoặc cuối tháng; doanh số tháng (mọi khách) chỉ dùng cho Nợ / doanh số. Tháng đang chạy không so ▲▼ Nợ / doanh số.</li>
+  <li>Xem tháng cũ: số là cuối tháng đó; các mục “Cần chú ý · tính tới hôm nay” chỉ có ở tháng này.</li>
+  <li>Nhãn sale / team: <b>Nợ xấu đi</b> khi nợ quá hạn hoặc phần quá hạn trên 90 ngày tăng từ 5% và 5 triệu so cuối tháng trước; <b>Nợ tốt lên</b> khi nợ quá hạn giảm cùng ngưỡng và phần trên 90 ngày không tăng; còn lại <b>Giữ mức</b>. Câu kết luận cả công ty: ngưỡng 5% và 10 triệu (đang lọc sale / team: 5 triệu) — như Tổng quan. Team Kế toán / Khác và khách chưa gán sale không chấm. Hai tháng đều tính theo sale đang phụ trách nên chia lại khách không làm số nhảy giả.</li></ul></div></details>`}
+// 3. Bảng Team → sale → khách: cột theo Gọn / Đủ cột và chip đang chọn (cột giá trị của chip tô đỏ nhạt, đứng đầu)
+function cnvCols(L,F){const S=state.cnv,k=F&&L?L.k:'',C=[{k:'name',h:S.group==='flat'?'Khách':'Team / sale / khách',cls:'cnv-nm'}];
+  if(F&&L&&CNV_F[L.k][1])C.push({k:'lens',h:esc(L.h),cls:'r cnv-lc'});
+  if(k!=='owe')C.push({k:'debt',h:'Tổng nợ',cls:'r'});
+  if(k!=='over'&&k!=='risk')C.push({k:'over',h:'Nợ quá hạn',cls:'r'});
+  C.push({k:'bar',h:'Cơ cấu',ns:1},{k:'st',h:'Tình trạng hạn'});
+  if(S.cols==='du')C.push({k:'open',h:'Nợ đầu tháng',cls:'r'},{k:'buy',h:'Mua',cls:'r'},{k:'ret',h:'Trả hàng',cls:'r'},{k:'paid',h:'Đã thu',cls:'r'},{k:'close',h:'Còn nợ cuối tháng',cls:'r'},
+    {k:'odate',h:'Ngày nợ'},{k:'term',h:'Hạn nợ',cls:'r'},{k:'limit',h:'Hạn mức',cls:'r'},{k:'due',h:'Đến hạn'},...DB_K.map(([x,l])=>({k:x,h:esc(l),cls:'r'})),
+    {k:'rev',h:'Doanh số tháng',cls:'r'},{k:'ratio',h:'Nợ / DS',cls:'r'});
+  else if(S.ratio)C.push({k:'ratio',h:'Nợ / DS',cls:'r'});
+  C.push({k:'last',h:'Trả / mua gần nhất',cls:'cnv-hm'},{k:'act',h:'',ns:1});return C}
+const cnvM=v=>v==null||Math.abs(v)<0.5?'<span class="muted">–</span>':state.cnv.cols==='du'?fmt(v):`<span title="${fmt(v)} đ">${cnvK(v)}</span>`;
+function cnvThin(x){const t=(x.ok||0)+(x.o30||0)+(x.o90||0)+(x.o90p||0);if(t<=0.5)return '';
+  return `<div class="cnv-thin" title="${esc(DB_K.filter(([k])=>x[k]>0.5).map(([k,l])=>l+': '+cnvK(x[k])).join(' · '))}">${DB_K.map(([k,,c])=>x[k]>0.5?`<i style="width:${x[k]/t*100}%;background:var(${c})"></i>`:'').join('')}</div>`}
+const cnvTag=st=>st&&CNV_ST[st]?`<span class="tag ${CNV_ST[st][1]}">${CNV_ST[st][0]}</span>`:'';
+// một câu lý do của nhãn (máy chủ debt_trend): xấu đi → câu ▼ đầu tiên, tốt lên → câu ▲ đầu tiên; bỏ dấu ▲▼ (nhãn đã có màu)
+function cnvWhy(x){const W=x.why||[],w=(x.status==='bad'&&W.find(s=>s[0]==='▼'))||(x.status==='good'&&W.find(s=>s[0]==='▲'))||W[0]||'';return esc(String(w).replace(/^[▲▼•]\s*/,''))}
+// ô của dòng team / sale: luôn là số ĐỦ của sale (bảng tỉ lệ, full=1), không đổi theo lọc; ls = tổng phụ của cột giá trị (khách khớp lọc)
+function cnvCellA(c,x,a,ls,name,g){const z=x._z,ov=cnvOv(x),pv=!z&&state.cnvD.r.prev,F={open:'opening',buy:'bought',ret:'returned',paid:'paid',close:'closing'};
+  switch(c.k){case 'name':return `<td class="cnv-nm">${name}</td>`;
+    case 'lens':{const k=(cnvLens()||{}).k,q=!state.cnv.q.trim()&&pv,dl=q&&k==='over'&&x.prev_o30!=null?cnvDl(ls||0,cnvOv({o30:x.prev_o30,o90:x.prev_o90,o90p:x.prev_o90p})):q&&k==='owe'&&x.prev_debt!=null?cnvDl(ls||0,x.prev_debt,{neu:1}):'';
+      return `<td class="r cnv-lc"><b>${cnvM(ls)}</b>${dl?'<div class="small">'+dl+'</div>':''}</td>`}
+    case 'debt':return `<td class="r">${z?'<span class="muted">–</span>':cnvM(x.debt)}${pv&&x.prev_debt!=null?'<div class="small">'+cnvDl(x.debt,x.prev_debt,{neu:1})+'</div>':''}</td>`;
+    case 'over':return `<td class="r">${z?'<span class="muted">–</span>':`<b${ov>0.5?' class="cnv-bad"':''}>${cnvM(ov)}</b>`}${pv&&x.prev_o30!=null?'<div class="small">'+cnvDl(ov,cnvOv({o30:x.prev_o30,o90:x.prev_o90,o90p:x.prev_o90p}))+'</div>':''}</td>`;
+    case 'bar':return `<td>${cnvThin(x)}</td>`;
+    case 'st':return `<td class="small muted">${g&&x.debt>0.5&&ov>0.5?cnvPc(ov/x.debt)+' tổng nợ của '+(g.kind==='team'||g.kind==='skip'?'team':'nhóm')+' quá hạn':''}</td>`;
+    case 'ok':case 'o30':case 'o90':case 'o90p':return `<td class="r">${cnvM(x[c.k])}</td>`;
+    case 'rev':return `<td class="r">${cnvM(x.revenue)}</td>`;
+    case 'ratio':return `<td class="r"><b>${cnvPc(x.ratio)}</b>${!state.cnvD.cur&&x.ratio!=null&&x.prev_ratio!=null?'<div>'+ddDv(x.ratio,x.prev_ratio)+'</div>':''}</td>`;   // tháng đang chạy: không so
+    case 'act':return `<td>${g&&g.kind!=='rest'?`<button type="button" class="btn small" data-k="${esc(g.key)}" onclick="event.stopPropagation();cnvTeamF(this.dataset.k)">Khách của ${g.kind==='team'||g.kind==='skip'?'team':'nhóm'}</button>`:''}</td>`;
+    default:return F[c.k]?`<td class="r">${cnvM(a[F[c.k]])}</td>`:'<td></td>'}}
+function cnvRowG(g,C,op,ls,F){const x=g.x||{_z:1,debt:0,ok:0,o30:0,o90:0,o90p:0,owing:0},n=g.sales.filter(s=>!s._z).length,A=state.cnvD.A,a={};
+  g.sales.forEach(s=>{const y=A.get(s.sale);if(y)for(const k in y)a[k]=(a[k]||0)+y[k]});
+  const sub=[g.kind!=='rest'&&n?fmt(n)+' sale':'',x.owing?`${fmt(x.over_n||0)}/${fmt(x.owing)} khách quá hạn`:'',g.kind==='rest'&&((state.cnvD.rm||{}).last||{}).no_owner?'nhắc tự động: chưa có người nhận':''].filter(Boolean).join(' · '),why=x.status?cnvWhy(x):'';
+  const name=`<span class="cnv-car" aria-hidden="true">${op?'▾':'▸'}</span><b${g.kind==='rest'&&cnvOv(x)>0.5?' class="cnv-bad"':''}>${esc(g.name)}</b> ${g.kind==='skip'?'<span class="tag">không chấm</span>':cnvTag(x.status)}<div class="cnv-why">${sub}${why?'<br>'+why:''}</div>`;
+  return `<tr class="cnv-team cnv-k-${g.kind}" data-k="g:${esc(g.key)}" tabindex="0" data-ovkey aria-expanded="${op}" onclick="cnvTgl(this.dataset.k)" title="Bấm để ${op?'thu gọn':'mở'}">${C.map(c=>cnvCellA(c,x,a,ls,name,g)).join('')}</tr>`}
+function cnvRowS(x,C,op,ls){const S=state.cnv,why=x.status?cnvWhy(x):'',sub=[why,x.owing?`${fmt(x.over_n||0)}/${fmt(x.owing)} khách quá hạn`:''].filter(Boolean).join(' · ');
+  const name=`<span class="cnv-car" aria-hidden="true">${op?'▾':'▸'}</span><b>${esc(x.sale)}</b> ${cnvTag(x.status)}${sub?`<div class="cnv-why">${sub}</div>`:''}`;
+  return `<tr class="cnv-sale${S.sale===x.sale?' sel':''}" data-k="s:${esc(x.sale)}" tabindex="0" data-ovkey aria-expanded="${op}" onclick="cnvTgl(this.dataset.k)" title="Bấm để ${op?'thu gọn':'xem từng khách'}">${C.map(c=>cnvCellA(c,x,state.cnvD.A.get(x.sale)||{},ls,name,null)).join('')}</tr>`}
+// Tình trạng hạn của một khách: quá N ngày (đỏ) · đến hạn dd/mm (vàng) · trong hạn tới dd/mm (xám) · vượt hạn mức x%
+function cnvSt(v){const cur=state.cnvD.cur,L=[];
+  if(v.debt<=0.5)L.push(`<span class="muted">${v.debt<-0.5?'đang trả trước':'không còn nợ'}</span>`);
+  else if(v.over>0.5)L.push(`<span class="cnv-bad">${v.late>0?'quá '+fmt(v.late)+' ngày':'nợ trước dữ liệu CRM*'}</span>${v.late>0&&!v.term_custom&&v.term!=null?' <span class="small muted">· hạn '+fmt(v.term)+' ngày</span>':''}`);
+  else if(cur&&v.soon>0.5&&v.next_due)L.push(`<span class="cnv-warn">${v.next_due===iso(new Date())?'đến hạn hôm nay':'đến hạn '+cnvDd(v.next_due)}</span>`);
+  else L.push(`<span class="muted">${cur&&v.next_due?'trong hạn tới '+cnvDd(v.next_due):'trong hạn'}</span>`);
+  if(v.limit&&v.debt>v.limit+0.5)L.push(`<span class="tag bad">vượt hạn mức ${Math.round((v.debt-v.limit)/v.limit*100)}%</span>`);
+  return L.join(' ')}
+function cnvLast(v){const p=v.last_pay?'trả '+cnvDd(v.last_pay):'chưa có phiếu thu';if(v.po)return p;const d=v.days_since_last;
+  return p+' · '+(d==null?'chưa có HĐ trong CRM':d>30?fmt(d)+' ngày chưa mua':'mua '+cnvDd(v.last_purchase))}
+function cnvCellC(c,v,L){const S=state.cnv,F={open:'opening',buy:'bought',ret:'returned',close:'closing'};
+  switch(c.k){case 'name':{const tg=[v.is_boss?'<span class="tag">Khách sếp</span>':'',v.risk?'<span class="tag warn">đã ngừng mua</span>':'',v.term_custom?`<span class="tag">hạn riêng ${fmt(v.term)} ngày</span>`:'',
+      v.older?'<span class="tag">nợ trước dữ liệu*</span>':'',S.lens==='paid'&&v.paid<-0.5?'<span class="tag warn">hoàn tiền</span>':''].join('');
+      return `<td class="cnv-nm"><a href="#" onclick="cnvCust(${v.id});return false"><b>${esc(v.name)}</b></a> <span class="small muted">${esc(v.code)}</span>${S.group==='flat'?` <span class="small muted">· ${esc(v.sale)}</span>`:''}${tg?`<div class="cnv-tags">${tg}</div>`:''}</td>`}
+    case 'lens':return `<td class="r cnv-lc"><b${['over','o30','o90','o90p','risk','lim','soon'].includes(L.k)?' class="'+(L.k==='soon'?'cnv-warn':'cnv-bad')+'"':''}>${cnvM(cnvVal(v,L.k))}</b></td>`;
+    case 'debt':return `<td class="r">${v.debt<-0.5?`<span class="cnv-dn" title="${fmt(-v.debt)} đ">dư ${cnvK(-v.debt)}</span>`:cnvM(v.debt)}</td>`;
+    case 'over':return `<td class="r">${v.over>0.5?`<b class="cnv-bad">${cnvM(v.over)}</b>`:'<span class="muted">–</span>'}</td>`;
+    case 'bar':return `<td>${v.debt>0.5?cnvThin(v):''}</td>`;
+    case 'st':return `<td>${cnvSt(v)}</td>`;
+    case 'paid':return `<td class="r cnv-good">${cnvM(v.paid)}</td>`;
+    case 'odate':return `<td>${v.oldest_date?dmy(v.oldest_date)+(v.older?'*':''):v.older?'trước dữ liệu*':'<span class="muted">–</span>'}</td>`;
+    case 'term':return `<td class="r">${v.term==null?'<span class="muted">–</span>':fmt(v.term)+' ngày'}</td>`;
+    case 'limit':return !v.limit?'<td class="r"><span class="muted">–</span></td>':v.debt>v.limit+0.5?`<td class="r cnv-bad" title="Đang nợ vượt hạn mức ${fmt(v.debt-v.limit)} đ"><b>${fmt(v.limit)}</b> ⚠</td>`:`<td class="r">${fmt(v.limit)}</td>`;
+    case 'due':return `<td>${v.due_date?dmy(v.due_date):'<span class="muted">–</span>'}</td>`;
+    case 'ok':case 'o30':case 'o90':case 'o90p':return `<td class="r">${cnvM(v[c.k])}</td>`;
+    case 'rev':return `<td class="r">${v.revenue==null?'<span class="muted" title="Doanh số từng khách: xem dòng sale / team, hoặc tháng đã qua">–</span>':cnvM(v.revenue)}</td>`;
+    case 'ratio':return `<td class="r">${v.ratio==null?'<span class="muted">–</span>':cnvPc(v.ratio)}</td>`;
+    case 'last':return `<td class="small cnv-hm">${esc(cnvLast(v))}</td>`;
+    case 'act':return `<td>${v.po||v.now<=0.5?'':S.made[v.id]?'<span class="tag info">đã có việc nhắc</span>':`<button type="button" class="btn small" data-cnv-task="${v.id}" data-n="${esc(v.name)}" data-s="${esc(v.sale)}" onclick="debtTask(${v.id},{name:this.dataset.n,sale:this.dataset.s})">+ Nhắc nợ</button>`}</td>`;
+    default:return F[c.k]?`<td class="r">${cnvM(v[F[c.k]])}</td>`:'<td></td>'}}
+function cnvRowC(v,C,L,dep){return `<tr class="cnv-cust cnv-d${dep}${v.over>0.5?' late':v.soon>0.5?' soon':''}" data-id="${v.id}">${C.map(c=>cnvCellC(c,v,L)).join('')}</tr>`}
+function cnvRowTot(X,C,L){const s=f=>X.reduce((a,v)=>a+(f(v)||0),0),F={open:'opening',buy:'bought',ret:'returned',paid:'paid',close:'closing',ok:'ok',o30:'o30',o90:'o90',o90p:'o90p'};
+  return `<tr class="cnv-tot">${C.map(c=>c.k==='name'?`<td class="cnv-nm">Tổng đang hiện · ${fmt(X.length)} khách</td>`:c.k==='lens'?`<td class="r cnv-lc">${cnvM(s(v=>cnvVal(v,L.k)))}</td>`
+    :c.k==='debt'?`<td class="r">${cnvM(s(v=>Math.max(v.debt,0)))}</td>`:c.k==='over'?`<td class="r">${cnvM(s(v=>v.over))}</td>`:c.k==='st'?'<td class="small muted">tổng các dòng = số vừa bấm</td>'
+    :F[c.k]?`<td class="r">${cnvM(s(v=>v[F[c.k]]))}</td>`:'<td></td>').join('')}</tr>`}
+function cnvLensBar(L,F,X){if(!F)return '<div class="cnv-hint small muted">Bấm một số ở trên, một chip hoặc gõ tên khách để xem danh sách khách · bấm dòng sale để xem từng khách của sale đó.</div>';
+  const S=state.cnv,D=state.cnvD,val=L&&CNV_F[L.k][1],sum=X.reduce((a,v)=>a+(val?cnvVal(v,L.k)||0:Math.max(v.debt,0)),0),ex=!!(S.sale||S.team||S.q.trim());
+  const bad=L&&['over','o30','o90','o90p','risk','lim','rest'].includes(L.k),cut=L&&L.k==='pre'&&!ex&&D.d.prepaid&&D.d.prepaid.n>X.length;
+  return `<div class="cnv-lens${bad?' bad':''}" role="status"><span>Đang xem: <b class="cnv-lt">${esc(cnvLabel())}</b></span><span><b>${fmt(X.length)} khách · ${val?'':'tổng nợ '}${cnvK(sum)}</b>${L&&L.src&&!ex?` <span class="small muted">— khớp ${esc(L.src)}</span>`:''}${cut?` <span class="small muted">(${fmt(X.length)} khách dư nhiều nhất / ${fmt(D.d.prepaid.n)})</span>`:''}</span><span class="cnv-sp"></span><button type="button" class="btn small" onclick="cnvClear()">✕ Bỏ lọc</button></div>`}
+function cnvFoot(tot,n){const rm=state.cnvD.rm,L=rm&&rm.last,a=[];
+  if(tot!=null)a.push(`Đang hiện ${fmt(n)} / ${fmt(tot)} khách`);
+  if(rm)a.push(`Nhắc công nợ tự động: ${!rm.on?'<b>đang tắt</b>':rm.started?'<b class="cnv-good">đang bật</b>':'<b>bắt đầu từ '+dmy(rm.from)+'</b>'}${L&&L.at?` · lần chạy ${String(L.at).slice(11,16)} ${cnvDd(L.at)}: tạo ${fmt(L.created||0)}, đóng ${fmt(L.closed||0)} việc`:''}`);
+  a.push('Nhãn sale / team: nợ quá hạn hoặc phần quá hạn trên 90 ngày lệch từ 5% và 5 triệu so cuối tháng trước');
+  return a.map(x=>`<span>${x}</span>`).join('')}
+const cnvIsOpen=(k,def)=>{const S=state.cnv,M=cnvFiltering()?S.fopen:S.open;return M[k]!=null?!!M[k]:def};
+// vẽ lại thanh "Đang xem", bảng và chân bảng (không vẽ lại cả trang). Đang lọc: dòng Tổng ở đầu = đúng số vừa bấm, khách khớp lọc mở sẵn dưới
+// từng sale, sale / team không có khách khớp thì ẩn. Không lọc: chỉ dòng team / sale, bấm dòng sale = mọi khách của sale. Quá 300 dòng khách: Hiện thêm
+function cnvTbl(){const D=state.cnvD,S=state.cnv,t=$('#cnvTbl');if(!D||!t)return;
+  const fa=document.activeElement,fk=fa&&t.contains(fa)&&fa.dataset?fa.dataset.k||null:null;
+  const L=cnvLens(),F=cnvFiltering(),C=cnvCols(L,F),X=cnvList(),sk=cnvSortKey(),lim=S.more||CNV_PAGE,val=F&&L&&!!CNV_F[L.k][1];
+  let h='',n=0,cut=false,hid=0;const cust=(v,dep)=>{if(n>=lim){cut=true;return ''}n++;return cnvRowC(v,C,L,dep)};
+  if(S.group==='flat')for(const v of X){h+=cust(v,0);if(cut)break}
+  else{const by=new Map(),sub=new Map();for(const v of X){const a=by.get(v.sale);a?a.push(v):by.set(v.sale,[v])}
+    if(val)by.forEach((a,s)=>sub.set(s,{s:a.reduce((x,v)=>x+(cnvVal(v,L.k)||0),0)}));
+    const main=D.G.filter(g=>g.kind==='team'||g.kind==='none').length,lead=state.user.scope==='team';
+    for(const g of D.G){if(cut)break;const SL=cnvSaleSort(g.sales,sub),vis=F?SL.filter(x=>by.has(x.sale)):SL;
+      if(F){hid+=SL.length-vis.length;if(!vis.length)continue}
+      const go=cnvIsOpen('g:'+g.key,F||((lead||main===1)&&(g.kind==='team'||g.kind==='none')));
+      h+=cnvRowG(g,C,go,val?vis.reduce((a,x)=>a+((sub.get(x.sale)||{}).s||0),0):null,F);if(!go)continue;
+      for(const x of vis){if(cut)break;const Y=by.get(x.sale)||[];
+        if(g.kind==='rest'){for(const v of Y){h+=cust(v,1);if(cut)break}continue}
+        const so=cnvIsOpen('s:'+x.sale,F);h+=cnvRowS(x,C,so,val?(sub.get(x.sale)||{}).s:null);if(!so)continue;
+        if(!Y.length)h+=`<tr class="cnv-none"><td colspan="${C.length}">Sale này không có khách nợ hoặc có phát sinh trong tháng</td></tr>`;
+        for(const v of Y){h+=cust(v,2);if(cut)break}}}}
+  if(F&&hid)h+=`<tr class="cnv-none"><td colspan="${C.length}">${fmt(hid)} sale không có khách trong lọc này</td></tr>`;
+  if(cut)h+=`<tr class="cnv-none"><td colspan="${C.length}"><button type="button" class="btn small" onclick="cnvMore()">Hiện thêm${S.group==='flat'||F?' (còn '+fmt(X.length-n)+')':''}</button> <span class="small muted">đang hiện ${fmt(n)}${S.group==='flat'||F?'/'+fmt(X.length):''} khách</span></td></tr>`;
+  if(!h)h=`<tr><td colspan="${C.length}" class="empty">${F?'Không có khách nào khớp lọc này':'Không có khách nợ'}</td></tr>`;
+  const th=C.map(c=>c.ns?`<th class="${c.cls||''}">${c.h}</th>`:`<th class="${c.cls||''}${sk.k===c.k?' cnv-sorted':''}" data-sk="${c.k}" tabindex="0" data-ovkey aria-sort="${sk.k===c.k?(sk.d>0?'ascending':'descending'):'none'}" onclick="cnvSortBy('${c.k}')" title="Bấm để sắp xếp">${c.h}${sk.k===c.k?(sk.d>0?' ▲':' ▼'):''}</th>`).join('');
+  t.className=S.group==='flat'?'cnv-flat':'';t.innerHTML=`<thead><tr>${th}</tr></thead><tbody>${F?cnvRowTot(X,C,L):''}${h}</tbody>`;
+  const lb=$('#cnvLens');if(lb)lb.innerHTML=cnvLensBar(L,F,X);const ft=$('#cnvFoot');if(ft)ft.innerHTML=cnvFoot(F||S.group==='flat'?X.length:null,n);
+  if(fk){const el=[...t.querySelectorAll('[data-k]')].find(e=>e.dataset.k===fk);if(el)el.focus({preventScroll:true})}}
+// trạng thái "đang chọn" của chip / ô số / nút Gom – Đủ cột (không vẽ lại thẻ tổng)
+function cnvMark(){const S=state.cnv,c=$('#cnvChips');if(c)c.innerHTML=cnvChips();const f=cnvFiltering();
+  document.querySelectorAll('#main [data-cnv-k]').forEach(el=>{if(el.closest('#cnvChips'))return;const k=el.dataset.cnvK,on=k==='ratio'?!!S.ratio&&!f:S.lens===k&&!S.sale&&!S.team;el.classList.toggle('on',on);el.setAttribute('aria-pressed',on)});
+  document.querySelectorAll('#main [data-cnv-o]').forEach(el=>{const on=S[el.dataset.cnvO]===el.dataset.v;el.classList.toggle('on',on);el.setAttribute('aria-pressed',on)})}
+function cnvTop(){const c=$('#cnvCard');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})}
+function cnvRow(k){const el=[...document.querySelectorAll('#cnvTbl [data-k]')].find(e=>e.dataset.k===k);if(el)el.scrollIntoView({block:'center',behavior:'smooth'});else cnvTop()}
+function cnvRefresh(top){cnvMark();cnvTbl();if(top)cnvTop()}
+const cnvReset=S=>{S.sale='';S.team='';S.ratio=0;S.more=CNV_PAGE;S.fopen={}};
+// bấm một số / ô / chip: lọc bảng theo chip k (bấm lại chip đang chọn thì bỏ). from 2 = chip ở ngay trên bảng (không cuộn)
+function cnvGo(k,from){const S=state.cnv;if(!S)return;const same=S.lens===k&&!S.sale&&!S.team;cnvReset(S);S.lens=same?'':k;cnvRefresh(from!==2)}
+function cnvClear(){const S=state.cnv;cnvReset(S);S.lens='';S.q='';const q=$('#cnvQ');if(q)q.value='';cnvRefresh()}
+function cnvSearch(v){clearTimeout(cnvSearch.t);cnvSearch.t=setTimeout(()=>{const S=state.cnv;if(!S)return;S.q=v;S.more=CNV_PAGE;S.fopen={};cnvTbl()},150)}
+function cnvOpt(k,v){const S=state.cnv;if(S[k]===v)return;S[k]=v;cnvSave(k,v);cnvMark();cnvTbl()}
+function cnvTgl(k){const S=state.cnv,M=cnvFiltering()?S.fopen:S.open,el=[...document.querySelectorAll('#cnvTbl [data-k]')].find(e=>e.dataset.k===k);
+  M[k]=!(el?el.getAttribute('aria-expanded')==='true':!!M[k]);cnvTbl()}
+function cnvSortBy(k){const S=state.cnv,c=cnvSortKey();S.sort={k,d:c.k===k?-c.d:k==='name'||CNV_DATE[k]?1:-1};cnvTbl()}
+function cnvMore(){state.cnv.more+=CNV_PAGE;cnvTbl()}
+// tên team trong Kết luận: chip Quá hạn, chỉ mở team đó
+function cnvTeamGo(k){const S=state.cnv,D=state.cnvD;cnvReset(S);S.lens='over';if(S.group==='flat')S.team=k;else D.G.forEach(g=>{if(g.key!==k)S.fopen['g:'+g.key]=false});cnvRefresh();cnvRow('g:'+k)}
+// nút "Khách của team" ở dòng team
+function cnvTeamF(k){const S=state.cnv,l=S.lens||'owe';cnvReset(S);S.lens=l;S.team=k;cnvRefresh(1)}
+// tên sale trong Kết luận: chip Quá hạn + chỉ khách của sale đó
+function cnvSaleGo(s){const S=state.cnv;cnvReset(S);S.lens='over';S.sale=s;cnvRefresh();if(S.group==='flat')cnvTop();else cnvRow('s:'+s)}
+// ô Nợ / doanh số: bỏ lọc, bật cột Nợ / DS, sắp giảm dần, mở các team (bấm lại để tắt)
+function cnvRatioGo(){const S=state.cnv,D=state.cnvD,on=!(S.ratio&&!cnvFiltering());cnvReset(S);S.lens='';S.q='';const q=$('#cnvQ');if(q)q.value='';S.ratio=on?1:0;
+  if(on){S.sort={k:'ratio',d:-1};D.G.forEach(g=>{if(g.kind==='team'||g.kind==='none')S.open['g:'+g.key]=true})}else if(S.sort&&S.sort.k==='ratio')S.sort=null;cnvRefresh(1)}
+// mở cửa sổ chi tiết khách (debtDetail, dùng chung với Tổng quan) kèm dòng "mở từ: {lọc} · {team / sale}"
+function cnvCust(id){const D=state.cnvD;if(!D)return;const v=D.M.get(id),g=v&&D.s2g.get(v.sale);window._debtYm=D.d.ym;
+  window._debtFrom=[cnvFiltering()?cnvLabel():'bảng Team → sale',v?(g&&(g.kind==='team'||g.kind==='skip')?g.name+' / ':'')+(v.sale==='(Chưa gán)'?'chưa có sale phụ trách':v.sale):''].filter(Boolean).join(' · ');
+  debtDetail(id)}
+function cnvYm(v){state.debtYm=v;loadPage()}
+function cnvSetGo(){const el=$('#cnvSet');if(!el)return;el.open=true;cnvSetTgl(true);el.scrollIntoView({behavior:'smooth',block:'start'})}
+function cnvSetTgl(o){const S=state.cnv;if(!S||!$('#cnvSet'))return;S.set=o;cnvSave('set',o?1:0);const el=$('#dRemind');if(o&&el&&!el.dataset.on){el.dataset.on='1';debtRm()}}
+function cnvHowTgl(o){const S=state.cnv;if(!S)return;S.how=o;cnvSave('how',o?1:0)}
+async function cnvTerm(sel){const v=+sel.value,d=state.cnvD.d;if(v===d.term)return;
+  if(!confirm(`Đổi hạn nợ chung từ ${d.term} sang ${v} ngày?\n\nĐây là cài đặt cả công ty, không phải bộ lọc: sẽ đổi số quá hạn ở KPI % Công nợ, nhắc nợ tự động và Tổng quan.`)){sel.value=d.term;return}
+  await api('/debts/term',{method:'POST',body:{days:v}});toast('Đã đổi hạn nợ chung sang '+v+' ngày');state._keepY=scrollY;loadPage()}
+// sau khi vẽ: khối Cài đặt đang mở thì tải khối nhắc nợ; ?xem=… thì cuộn tới bảng rồi bỏ khỏi địa chỉ (bấm lại liên kết vẫn áp)
+function cnvAfter(){const S=state.cnv;if(S.set)cnvSetTgl(true);if(S._go){S._go=0;requestAnimationFrame(cnvTop)}
+  if(state.page==='debts'&&/[?&]xem=/.test(location.hash)){history.replaceState(null,'',location.hash.replace(/([?&])xem=[^&]*&?/,'$1').replace(/[?&]$/,''));S._h=location.hash}}
+// tạo việc nhắc xong: chỉ đổi nút tại chỗ (không vẽ lại trang)
+function cnvTaskDone(id){const S=state.cnv;if(S)S.made[id]=1;document.querySelectorAll(`[data-cnv-task="${+id}"]`).forEach(b=>{b.outerHTML='<span class="tag info">đã có việc nhắc</span>'})}
+// cửa sổ chi tiết khách (debtDetail): nợ hôm nay của khách chia theo số ngày quá hạn (debt_detail trả ok / o30 / o90 / o90p, tính tới hôm nay)
+function cnvDet(d){const t=DB_K.reduce((a,[k])=>a+(d[k]||0),0);if(t<=0.5)return '';
+  return `<div class="cnv-det"><div class="small muted" style="margin-bottom:4px">Nợ hôm nay chia theo số ngày quá hạn</div><div class="cnv-bar">${DB_K.map(([k,l,c])=>d[k]>0.5?`<i style="width:${d[k]/t*100}%;background:var(${c});cursor:default" title="${esc(l)}: ${fmt(d[k])} đ"></i>`:'').join('')}</div>
+   <div class="cnv-dl">${DB_K.filter(([k])=>d[k]>0.5).map(([k,l,c])=>`<span><span class="cnv-sw" style="background:var(${c})"></span>${esc(l)}: <b title="${fmt(d[k])} đ">${cnvK(d[k])}</b></span>`).join('')}</div></div>`}
+document.addEventListener('click',e=>{document.querySelectorAll('details.cnv-more[open]').forEach(x=>{if(!x.contains(e.target))x.open=false})});
+// ---- hết Công nợ gọn
 // ---- Công nợ: 2 tab — Công nợ (#debts) · Chấm công nợ (#debts?tab=cham&rid=YYYY-MM-1|2 — app/debt_score.py: phạt sale theo nợ quá hạn,
 // Lần 1 mốc ngày 15, Lần 2 mốc cuối tháng). Tab / đợt / bộ lọc ở state.debtSc, ghi vào địa chỉ bằng history.replaceState như Tổng quan (không sinh
 // 'hashchange', không vẽ lại cả khung). Có số mới (đồng bộ, người khác sửa): chỉ hiện nút nhỏ (liveChip), không tự vẽ lại
@@ -7768,15 +8211,16 @@ async function debtDashSale(id,s,keep){const D=DD[id];if(!D)return;D.open[s]=kee
     D.cust[s]=rows;if(DD[id]===D)debtDashRows(id)}}
 function debtDashCust(id,cid){const D=DD[id];window._debtYm=D?D.r.ym:'';debtDetail(cid)}
 function debtDashYm(id,v){const D=DD[id];if(!D)return;D.o.ym=v;if(D.o.onYm)D.o.onYm(v);debtDash(id,D.o)}
-async function debtDetail(id){
+async function debtDetail(id){const from=window._debtFrom||'';window._debtFrom=null;   // "mở từ" (cnvCust ở tab Công nợ)
   const mb=$('#modalBody');mb.style.width='min(980px,100%)';mb.innerHTML='<div class="empty">Đang tải…</div>';$('#modal').classList.add('open');
   const d=await api('/debts/customer/'+id+'?ym='+(window._debtYm||''));const c=d.customer;const mm=d.ym.slice(5)+'/'+d.ym.slice(0,4);
   const KIND={inv:['Mua hàng','info'],ret:['Trả hàng','warn'],pay:['Thanh toán','good']};const sg=v=>(v>0?'+':'−')+fmt(Math.abs(v));
-  mb.innerHTML=`<div class="row"><h2 style="margin:0;flex:1">${esc(c.name)} <span class="tag">${esc(c.code)}</span></h2><button class="btn" onclick="closeModal();openCustomer(${c.id})">Hồ sơ khách</button><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
-  <p class="small muted">Sale: ${esc(c.sale)}${c.contact_number?' · '+esc(c.contact_number):''}</p>
+  mb.innerHTML=`<div class="row"><h2 style="margin:0;flex:1">${esc(c.name)} <span class="tag">${esc(c.code)}</span></h2>${c.debt>0.5?(state.cnv&&state.cnv.made[c.id]?'<span class="tag info">đã có việc nhắc</span>':`<button class="btn" id="dtTask" data-cnv-task="${c.id}">+ Nhắc nợ</button>`):''}<button class="btn" onclick="closeModal();openCustomer(${c.id})">Hồ sơ khách</button><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
+  <p class="small muted">Sale: ${esc(c.sale)}${c.contact_number?' · '+esc(c.contact_number):''}</p>${from?`<p class="small muted" style="margin-top:-6px">mở từ: ${esc(from)}</p>`:''}
   <div class="grid g4" style="margin:10px 0"><div class="card tile"><h3>Nợ đầu tháng ${mm}</h3><div class="v">${fmtK(d.opening)}</div></div><div class="card tile"><h3>Còn nợ cuối kỳ xem</h3><div class="v">${fmtK(d.closing)}</div></div>
    <div class="card tile"><h3>Quá hạn</h3><div class="v" style="color:${d.overdue?'var(--bad)':'inherit'}">${d.overdue?fmtK(d.overdue):'–'}</div><div class="d">${d.overdue_days?'quá '+d.overdue_days+' ngày':(d.due_date?'đến hạn '+dmy(d.due_date):'')}</div></div>
    <div class="card tile"><h3>Hạn nợ</h3><div class="v">${d.term} ngày</div><div class="d">${d.term_custom?'hạn riêng của khách'+(d.term_note?' · '+esc(d.term_note):''):'theo hạn chung'}</div></div></div>
+  ${cnvDet(d)}
   ${isMgr()?`<div class="row" style="margin-bottom:12px"><span class="small muted">Hạn nợ riêng cho khách này:</span><input class="f" id="dtDays" type="number" min="0" max="365" style="width:90px" value="${d.term_custom?d.term:''}" placeholder="số ngày"><input class="f" id="dtLim" inputmode="numeric" style="width:140px" value="${d.limit?fmt(d.limit):''}" placeholder="hạn mức tiền" title="Hạn mức tiền được nợ (dùng cho KPI công nợ)"><input class="f" id="dtNote" style="flex:1;min-width:160px" placeholder="Ghi chú (vd: thoả thuận với sếp)" value="${esc(d.term_note||'')}"><button class="btn" id="dtSave">Lưu hạn riêng</button>${d.term_custom?'<button class="btn" id="dtClr">Dùng hạn chung</button>':''}</div>`:''}
   <h3>Diễn biến trong tháng ${mm} <span class="x">${d.rows.length} lần phát sinh</span></h3>
   <div class="tablewrap" style="max-height:38vh"><table><thead><tr><th>Ngày</th><th>Loại</th><th>Mã phiếu</th><th class="r">Phát sinh</th><th class="r">Còn nợ sau đó</th><th>Ghi chú</th></tr></thead><tbody>
@@ -7784,8 +8228,9 @@ async function debtDetail(id){
    ${d.rows.map(e=>`<tr><td>${dmy(e.d)} ${String(e.d).slice(11,16)}</td><td><span class="tag ${KIND[e.kind][1]}">${KIND[e.kind][0]}</span></td><td>${esc(e.code||'')}</td><td class="r" style="color:${e.amount<0?'var(--good)':'inherit'}">${sg(e.amount)}</td><td class="r"><b>${fmt(e.balance)}</b></td><td class="small muted">${esc(e.note||'')}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Tháng này khách không mua và không trả</td></tr>'}</tbody></table></div>
   <h3 style="margin-top:14px">Các hoá đơn còn nợ hôm nay <span class="x">tiền trả tính cho hoá đơn cũ trước</span></h3>
   <div class="tablewrap" style="max-height:30vh"><table><thead><tr><th>Hoá đơn</th><th>Ngày</th><th class="r">Giá trị</th><th class="r">Còn nợ</th><th>Đến hạn</th><th class="r">Quá hạn</th></tr></thead><tbody>${d.open_invoices.map(i=>`<tr><td>${esc(i.code)}</td><td>${dmy(i.date)}</td><td class="r">${fmt(i.total)}</td><td class="r"><b>${fmt(i.owed)}</b></td><td>${dmy(i.due)}</td><td class="r" style="color:${i.late?'var(--bad)':'var(--muted)'}">${i.late?i.late+' ngày':'–'}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Khách không còn nợ</td></tr>'}</tbody></table></div>`;
-  const sv=$('#dtSave');if(sv)sv.onclick=async()=>{const v=$('#dtDays').value,lim=$('#dtLim').value;if(v===''&&lim===''){toast('Nhập số ngày hoặc hạn mức');return}await api('/debts/term',{method:'POST',body:{customer_id:id,days:v===''?null:+v,limit:lim,note:$('#dtNote').value}});toast('Đã lưu hạn nợ riêng');closeModal();loadPage()};
-  const cl=$('#dtClr');if(cl)cl.onclick=async()=>{await api('/debts/term',{method:'POST',body:{customer_id:id,days:null}});toast('Khách này dùng lại hạn chung');closeModal();loadPage()};
+  const sv=$('#dtSave');if(sv)sv.onclick=async()=>{const v=$('#dtDays').value,lim=$('#dtLim').value;if(v===''&&lim===''){toast('Nhập số ngày hoặc hạn mức');return}await api('/debts/term',{method:'POST',body:{customer_id:id,days:v===''?null:+v,limit:lim,note:$('#dtNote').value}});toast('Đã lưu hạn nợ riêng');closeModal();state._keepY=scrollY;loadPage()};
+  const tk=$('#dtTask');if(tk)tk.onclick=()=>debtTask(id,{name:c.name,sale:c.sale});
+  const cl=$('#dtClr');if(cl)cl.onclick=async()=>{await api('/debts/term',{method:'POST',body:{customer_id:id,days:null}});toast('Khách này dùng lại hạn chung');closeModal();state._keepY=scrollY;loadPage()};
 }
 async function debtSheet(){
   const mb=$('#modalBody');mb.style.width='min(720px,100%)';const st=await api('/debts/sheet');const ym=window._debtYm;
@@ -7799,9 +8244,9 @@ async function debtSheet(){
     mb.innerHTML=head+`<p>Đã ghi <b>${fmt(r.rows)}</b> khách vào tab <b>${esc(r.tab)}</b>${saleList().length?' (chỉ các sale đang lọc)':''}.</p><div class="row"><a class="btn primary" href="${r.url}" target="_blank">Mở file</a></div>`+cfg}
   catch(e){mb.innerHTML=head+`<p style="color:var(--bad)">${esc(e.message)}</p>`+cfg}
   bind()}
-async function debtTask(id){const r=(window._debts||[]).find(x=>x.id===id);if(!r)return;
+async function debtTask(id,info){const r=(window._debts||[]).find(x=>x.id===id)||info;if(!r)return;
   const res=await api('/tasks',{method:'POST',body:{customer_id:id,title:'Nhắc công nợ: '+r.name,type:'debt',due_date:iso(new Date()),assigned_to:r.sale==='(Chưa gán)'?'':r.sale,auto_key:'debt:'+id+':'+iso(new Date()).slice(0,7),priority:r.risk?2:1}});
-  toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Khách này đã có việc nhắc nợ (đang mở, hoặc đã nhắc trong tháng này)')}
+  toast(res.id?(r.sale&&r.sale!=='(Chưa gán)'?'Đã tạo việc nhắc nợ cho '+r.sale:'Đã tạo việc nhắc nợ (khách chưa gán sale)'):'Khách này đã có việc nhắc nợ (đang mở, hoặc đã nhắc trong tháng này)');cnvTaskDone(id)}
 // Nhắc công nợ tự động (khối trên trang Công nợ, debt_remind.py): CRM tự tạo việc "Nhắc công nợ" trong Việc cần làm của sale phụ trách khi
 // khách nợ quá hạn. Quản lý dữ liệu bật / tắt, chọn ngày bắt đầu và người nhận khách chưa có sale; lưu xong chỉ vẽ lại khối này
 async function debtRm(r){let el=document.getElementById('dRemind');if(!el)return;
