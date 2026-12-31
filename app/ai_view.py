@@ -213,7 +213,9 @@ VIEWS = {
                              "doanh số; pos_track = lần mình phụ trách đã duyệt chi phí đang theo dõi: target cần bán, revenue đã bán, missing còn "
                              "thiếu, pct %, deadline / days_left hạn theo dõi — trống = theo dõi đến khi đạt; pos_track không cộng vào count), "
                              "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
-                             "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn)", []),
+                             "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn), "
+                             "Ra mắt sản phẩm (launch.rows = việc ra mắt của mình chưa xong: hạn, state late / soon / wait / todo; launch.count = việc "
+                             "còn ≤ 3 ngày hoặc trễ, không đang chờ — cộng vào count)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
     "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
     # --- Nội bộ
@@ -269,6 +271,12 @@ VIEWS = {
     "de_xuat_chi_tiet": ("/api/rq/{id}", "Một đề xuất (id lấy từ de_xuat): các ô nhập, chuỗi duyệt từng bước và ý kiến từng người, nhật ký, thảo luận", []),
     "su_kien": ("/api/events", "Sự kiện liên phòng ban (trang Sự kiện → tab Sự Kiện Lớn, vd sự kiện Hàn Quốc): bước đang làm, tiến độ, ngân sách", []),
     "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
+    "ra_mat_san_pham": ("/api/launch", "Ra mắt sản phẩm (trang riêng): các lần ra mắt người hỏi xem được — ngày ra mắt D, còn bao nhiêu ngày, số sản "
+                        "phẩm, việc xong / tổng, số việc trễ (late), sắp tới hạn ≤ 3 ngày (soon), đang chờ việc trước (wait), mốc tới (next); "
+                        "mine = việc ra mắt của chính người hỏi. status = run (đang chạy, mặc định) | done (đã ra mắt) | stop (dừng) | all", ["status"]),
+    "ra_mat_san_pham_chi_tiet": ("/api/launch/{id}", "Một lần ra mắt (id lấy từ ra_mat_san_pham): sản phẩm, các mốc D-90 … D (ngày thật, việc xong / tổng, "
+                                 "mốc hiện tại current), từng việc (vai, người phụ trách, hạn due_dm / off_label D-x, state: done | skip | late | "
+                                 "soon | wait — wait_on = việc trước chưa xong của ai | todo; missing = tệp bắt buộc còn thiếu theo sản phẩm), tệp đã nộp, nhật ký", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
     "cong_cu": ("/api/tools", "Danh sách công cụ ngoại vi (link các công cụ công ty dùng)", []),
     "cam_nghi": ("/api/camnghi", "Cảm nghĩ video hằng tuần của nhân viên (week = YYYY-Www)", ["week"]),
@@ -279,7 +287,8 @@ VIEWS = {
 INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su", "dao_tao",
             "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi", "lich_dang_bai", "thong_ke_dang_bai",
-            "data_khach_moi", "data_khach_moi_bao_cao"}       # Data khách mới: MKT, HCNS… xem data mình nhập (máy chủ tự lọc phạm vi)
+            "data_khach_moi", "data_khach_moi_bao_cao",       # Data khách mới: MKT, HCNS… xem data mình nhập (máy chủ tự lọc phạm vi)
+            "ra_mat_san_pham", "ra_mat_san_pham_chi_tiet"}    # Ra mắt sản phẩm: Thu mua, MKT… xem lần mình tham gia (máy chủ tự lọc phạm vi)
 
 
 def tool_def(internal=False):
@@ -619,4 +628,12 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   hạn nào; lưu ý Quan trọng của việc phải tích Đã làm mới bấm Xong được; ai xem được sự kiện cũng góp ý ở từng bước được, người điều phối chốt góp ý
   thành lưu ý ở Chờ chốt; bước cuối chọn lưu ý nào mang sang sự kiện sau; ngân sách, khách sau sự kiện, bài đăng). Chiến dịch banner: mỗi
   chiến dịch một tab, chia theo team; sale ghi khách đã được gửi content (kèm ảnh minh chứng) và link bài khách đăng; số khách đã đăng (có link bài)
-  trong tháng tính vào KPI tổng hợp theo sale của khách. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng."""
+  trong tháng tính vào KPI tổng hợp theo sale của khách. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng.
+- Ra mắt sản phẩm (trang riêng, menu Ra mắt sản phẩm): mỗi lần ra mắt có NGÀY RA MẮT D, một hay nhiều sản phẩm, việc theo VAI — Thu mua (đầu
+  mối: nộp hồ sơ công bố, bảng thiết kế, bảng thành phần trước D-60) → Kinh doanh (người điều phối: nhận thông tin, đặt hình ảnh, chuyển Quà tặng,
+  đặt Sếp chương trình bán hàng, thông báo các phòng, giới thiệu sản phẩm cho sale D-15) → Quà tặng (chốt quà D-45, quà về đủ D-30) / Sếp (xong
+  chương trình bán hàng D-45) → Marketing (banner + tư liệu D-30, chiến dịch D-30 tới D-1). Hạn ghi "D-x" = x ngày trước ngày ra mắt; đổi ngày D
+  thì mọi hạn dời theo. D-90 và D-75 chỉ là MỐC NHẮC Thu mua chuẩn bị hồ sơ. Trạng thái việc: Xong / Bỏ qua / Trễ hạn / Sắp tới hạn (còn ≤ 3
+  ngày) / Đang chờ (việc trước chưa xong — không bị nhắc, việc chặn nó bị báo "đang làm chậm N việc sau") / Chưa làm. CRM nhắc người làm trước
+  hạn 3 ngày và đúng ngày hạn; trễ thì mỗi sáng nhắc lại, báo thêm người điều phối và Sếp của lần đó. Xong việc thì người làm việc sau nhận chuông
+  bàn giao. Mỗi người chỉ xem lần ra mắt mình tham gia (BGĐ / quản trị / người có quyền tạo xem hết)."""

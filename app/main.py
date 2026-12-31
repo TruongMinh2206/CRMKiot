@@ -25,6 +25,7 @@ from . import todo_lead  # noqa: E402
 from . import dangbai  # noqa: E402
 from . import zalo  # noqa: E402
 from . import lead_data  # noqa: E402
+from . import launch  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +116,7 @@ app.include_router(dangbai.router)
 app.include_router(zalo.router)
 app.include_router(zalo.post_router)
 app.include_router(lead_data.router)
+app.include_router(launch.router)
 
 
 def sale_scope(user, sale):

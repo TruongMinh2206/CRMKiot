@@ -178,6 +178,8 @@ def brief_text(box):
     if box.get("newdata"):
         from . import lead_data
         parts += lead_data.brief_parts(box["newdata"])
+    if (box.get("launch") or {}).get("count"):
+        parts.append(f"{box['launch']['count']} việc ra mắt sản phẩm sắp tới hạn / trễ")
     return f"Hôm nay bạn có {box['count']} việc cần làm: " + ", ".join(parts) + "."
 
 
@@ -226,6 +228,11 @@ def start():
                 events.remind()                       # việc sự kiện sắp đến hạn / trễ hạn: nhắc người phụ trách
             except Exception:
                 log.exception("nhắc việc sự kiện")
+            try:
+                from . import launch
+                launch.remind()                       # Ra mắt sản phẩm: sắp tới hạn / hôm nay / trễ (+ người điều phối, BGĐ), mốc nhắc D-90 / D-75
+            except Exception:
+                log.exception("nhắc việc ra mắt sản phẩm")
             try:
                 from . import todo_lead
                 todo_lead.settle()                    # To-do leader: chốt kết quả tự chấm vừa hết hạn (không đợi có người mở trang)

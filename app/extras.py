@@ -635,11 +635,14 @@ def inbox(user):
                       WHERE r.created_by=? AND r.status='returned' ORDER BY r.updated DESC LIMIT 50""", (user["username"],))
     # Data khách mới: chưa chia (người có quyền chia data) · chờ giao sale (trưởng nhóm) · chưa liên hệ (sale)
     nd = lead_data.inbox_box(user) if "newdata" in (user.get("pages") or []) else {}
+    # Ra mắt sản phẩm (ngoài khối sale — Thu mua / MKT / Sếp cũng có việc): việc của tôi chưa xong; chỉ việc còn ≤ 3 ngày / trễ, không đang chờ, được đếm
+    from . import launch
+    ln = launch.inbox_box(user)
     due = sum(1 for r in rows if r["overdue"] or r["today"])
     count = (due + (1 if todo_box and todo_box["left"] else 0) + sum(1 for b in bds if b["days"] == 0) + len(pos_today) + len(pos_soon) + wait + len(back)
-             + lead_data.inbox_count(nd))
+             + lead_data.inbox_count(nd) + (ln.get("count") or 0))
     return {"today": t, "me": me, "count": count, "tasks": rows, "sent": sent, "todo": todo_box, "birthdays": bds,
-            "pos_today": pos_today, "pos_soon": pos_soon, "pos_track": pos_track, "rq_wait": wait, "rq_back": back, "newdata": nd,
+            "pos_today": pos_today, "pos_soon": pos_soon, "pos_track": pos_track, "rq_wait": wait, "rq_back": back, "newdata": nd, "launch": ln,
             "can_assign": _is_mgr(user) or user.get("scope") == "team" or task_names(user) is None}
 
 

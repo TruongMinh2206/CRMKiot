@@ -33,7 +33,8 @@ _lock = threading.Lock()
 DENY_TABLES = {"meta", "ai_log", "sync_log", "ai_brief", "ai_actions",
                "ls_rounds", "ls_members", "ls_posts", "ls_drafts", "ls_ai", "ls_ideas", "ls_reviews", "ls_notes", "ls_audit", "ls_merges", "ls_replies", "ls_proposals",
                "ls_shares", "ls_to_event", "ls_useful", "ls_told", "ls_trash",      # bài chia sẻ: quyền xem theo người / phòng, chỉ đọc qua app/lessons.py
-               "event_ideas", "event_sugs"}      # góp ý đã bỏ và đề xuất chưa chốt chỉ người điều phối thấy (app/event_ideas.py)
+               "event_ideas", "event_sugs",      # góp ý đã bỏ và đề xuất chưa chốt chỉ người điều phối thấy (app/event_ideas.py)
+               "launches", "launch_products", "launch_tasks", "launch_files", "launch_log"}   # Ra mắt sản phẩm: phạm vi xem theo người, đọc qua /api/launch
 DENY_COLS = {("crm_users", "password"), ("crm_users", "ver")}
 HIDE_COLS = {"raw", "password", "ver"}
 

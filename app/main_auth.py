@@ -15,7 +15,7 @@ COOKIE = "crm_session"
 # Quản trị chỉnh trong Cài đặt → Phân quyền. Quyền đọc lại từ DB mỗi lần gọi API, nên đổi quyền /
 # khoá tài khoản có hiệu lực ngay, không phải chờ người dùng đăng nhập lại.
 # ---------------------------------------------------------------------------
-PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "leads", "newdata", "sales", "trend", "customers", "prices",
+PAGES = ["overview", "top10", "board", "tasks", "kpi", "campaign", "banner", "pos", "events", "launch", "leads", "newdata", "sales", "trend", "customers", "prices",
          "debts", "products", "gifts", "vat", "pack", "journey", "birthdays", "workflow", "training", "dangbai", "zalo", "settings"]          # khớp PAGES ở giao diện; "settings" chỉ Quản trị
 PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, khách sếp, sửa thưởng chiến dịch",
          "event_edit": "Điều phối sự kiện: tạo / sửa, chuyển bước, ngân sách, cổng duyệt",
@@ -42,6 +42,7 @@ PERMS = {"manage": "Quản lý dữ liệu: đặt KPI, gán sale, xếp team, k
          "lesson_all": "Bài Học, trọn gói mọi phòng: xem bài, tạo đợt và xét bài",
          "training_manage": "Đào tạo: tạo khoá học, đăng / sửa / xoá tài liệu",
          "data_assign": "Data khách mới: chia data cho team / sale, sửa xoá mọi data",
+         "launch_edit": "Ra mắt sản phẩm: tạo lần ra mắt, sửa khung mẫu và cài đặt vai, sửa mọi lần ra mắt (không tích: người điều phối / người tạo sửa lần của mình)",
          "export": "Xuất Excel",
          "sync": "Đồng bộ và kiểm tra dữ liệu KiotViet"}
 # Quy trình và Bài Học: bảng Phân quyền chỉ có hai ô chọn, mỗi mức là một gói các quyền ở trên (máy chủ vẫn kiểm theo từng quyền).
@@ -60,16 +61,16 @@ _ALL = [p for p in PAGES if p not in ("settings", "pack", "vat")]     # trang Kh
 DEFAULT_ROLES = [   # (mã, tên, trang, phạm vi dữ liệu, quyền thao tác)
     ("admin", "Quản trị", PAGES, "all", list(PERMS)),
     ("bgd", "Ban giám đốc", _ALL + ["pack", "vat"], "all", ["manage", "event_edit", "export", "task_all", "work_assign", "cashbook_all", "lesson_all", "training_manage",
-                                                    "data_assign"]),
+                                                    "data_assign", "launch_edit"]),
     # Kế toán: không có trang Zalo sale (nội dung tin nhắn khách — chỉ sale / trưởng nhóm / quản lý, BGĐ); KPI Trả lời KH vẫn ở trang KPI
     ("accountant", "Kế toán", [p for p in _ALL if p != "zalo"] + ["vat"], "all", ["manage", "event_edit", "export", "sync", "data_assign"]),
     ("lead", "Trưởng nhóm sale", _ALL, "team", ["event_edit", "export"]),
     ("sale", "Sale", _ALL, "own", ["export"]),
-    ("mkt", "Marketing", ["events", "banner", "workflow", "training", "dangbai", "newdata"], "all", ["export"]),
-    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow", "training", "newdata"], "all", ["export"]),
-    ("hcns", "Hành chính – Nhân sự", ["events", "workflow", "training", "newdata"], "all", ["export"]),
-    ("head", "Trưởng phòng", ["events", "workflow", "training", "newdata"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
-    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow", "training", "newdata"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
+    ("mkt", "Marketing", ["events", "banner", "workflow", "training", "dangbai", "newdata", "launch"], "all", ["export"]),
+    ("kho", "Kho / Thu mua", ["events", "products", "pack", "journey", "workflow", "training", "newdata", "launch"], "all", ["export"]),
+    ("hcns", "Hành chính – Nhân sự", ["events", "workflow", "training", "newdata", "launch"], "all", ["export"]),
+    ("head", "Trưởng phòng", ["events", "workflow", "training", "newdata", "launch"], "all", ["work_assign", "work_manage", "export", "lesson_manage"]),
+    ("leader_kho", "Leader Kho", ["events", "products", "pack", "journey", "workflow", "training", "newdata", "launch"], "all", ["work_assign", "work_manage", "export"]),   # duyệt việc phòng Kho
 ]
 ROLE_DEPT = {"admin": "BGD", "bgd": "BGD", "accountant": "KT", "lead": "SALE", "sale": "SALE", "mkt": "MKT", "kho": "KHO", "leader_kho": "KHO", "hcns": "HCNS"}
 # API → trang dùng nó; người không có trang nào trong danh sách bị chặn (403). API dùng chung (sale, trạng thái) không chặn; API khách xem pages_for.
@@ -78,7 +79,8 @@ API_PAGES = (("/api/training", "training"), ("/api/dangbai", "dangbai"), ("/api/
              ("/api/report/products/exclusive/top", "top10 products"), ("/api/report/products", "products"),
              ("/api/report/journey", "journey"), ("/api/report/birthdays", "birthdays"), ("/api/board", "board"),
              ("/api/tasks", "tasks debts leads customers"), ("/api/kpi", "kpi"), ("/api/campaign", "campaign"), ("/api/pos", "pos"),
-             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todolead", "tasks kpi"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/kpitotal", "kpi"), ("/api/prices", "prices"), ("/api/gifts", "gifts"), ("/api/vat", "vat"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/leaddata", "newdata"), ("/api/debts", "debts"), ("/api/wf", "workflow"))
+             ("/api/events", "events"), ("/api/kho/stock", "pack products"), ("/api/kho/pack", "pack"), ("/api/banner", "banner"), ("/api/todolead", "tasks kpi"), ("/api/todo", "tasks"), ("/api/kpiscore", "kpi"), ("/api/kpitotal", "kpi"), ("/api/prices", "prices"), ("/api/gifts", "gifts"), ("/api/vat", "vat"), ("/api/leads", "leads"), ("/api/care", "leads"), ("/api/leaddata", "newdata"), ("/api/debts", "debts"), ("/api/wf", "workflow"),
+             ("/api/launch", "launch"))
 EXPORT_PAGES = {"sales": "sales", "trend": "trend", "trend_list": "trend", "customers": "customers", "products": "products",
                 "journey": "journey", "campaign": "campaign", "debts": "debts", "board": "board", "birthdays": "birthdays",
                 "birthday_gifts": "birthdays", "expiry": "products", "exclusive": "products",
@@ -344,6 +346,18 @@ def seed_roles():
                 if "kpi_goal_all" not in cur:
                     con.execute("UPDATE roles SET perms=? WHERE code='hcns_lead'", (json.dumps(cur + ["kpi_goal_all"]),))
             con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('kpi_goal_all_v1','1')")
+        # Một lần (31/12/2026): trang Ra mắt sản phẩm (lộ trình D-90 … D theo vai, mindmap) cho mọi nhóm quyền đang có, kể cả nhóm tự tạo — ai
+        # cũng có thể được gán việc; mỗi người chỉ thấy lần ra mắt mình tham gia (launch.sees_all / _visible_ids). Quyền "launch_edit" (tạo lần
+        # ra mắt, khung mẫu, cài đặt vai) cho Ban giám đốc. Đặt cuối hàm: work_roles_v2 / tasks_page_v1 ở trên đặt lại trang của vài nhóm.
+        # Quản trị bỏ trang / quyền ở Phân quyền thì không tự thêm lại (dấu launch_v1, có trong backup.SETTING_KEYS)
+        if not con.execute("SELECT 1 FROM meta WHERE key='launch_v1'").fetchone():
+            for r in con.execute("SELECT code, pages, perms FROM roles WHERE code<>'admin'").fetchall():
+                pg, pm = json.loads(r["pages"] or "[]"), json.loads(r["perms"] or "[]")
+                if "launch" not in pg:
+                    con.execute("UPDATE roles SET pages=? WHERE code=?", (json.dumps(pg + ["launch"]), r["code"]))
+                if r["code"] == "bgd" and "launch_edit" not in pm:
+                    con.execute("UPDATE roles SET perms=? WHERE code=?", (json.dumps(pm + ["launch_edit"]), r["code"]))
+            con.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('launch_v1','1')")
 
 
 def roles_list():

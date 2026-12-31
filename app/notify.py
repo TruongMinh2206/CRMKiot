@@ -20,10 +20,11 @@ KEEP_DAYS = 30                       # thông báo giữ 30 ngày (không sao l�
 AREA_LINK = {"work": "#work", "wkgoal": "#work", "rooms": "#tools", "tasks": "#tasks", "wf": "#workflow", "ls": "#workflow/lessons/mine", "lsr": "#workflow/lessons/rev", "lsp": "#workflow/lessons/sum", "rq": "#request", "ts": "#timesheet",
              "events": "#events?tab=su-kien-lon", "leads": "#leads", "debts": "#debts", "campaign": "#campaign", "okr": "#okr", "banner": "#banner",
              "todo": "#tasks", "todolead": "#tasks?tab=tdl", "camnghi": "#tasks", "kpi": "#kpi", "brief": "#tasks", "pos": "#pos", "postrack": "#tasks", "dangbai": "#dangbai", "zalo": "#zalo",
-             "newdata": "#newdata?f="}
+             "newdata": "#newdata?f=", "launch": "#launch"}
 # Hỗ trợ khách, Chiến dịch banner là tab con của trang Sự kiện → Lặp lại: giao diện tự chuyển #pos / #banner tới đúng tab (posGo / bnGo);
 # sự kiện liên phòng ban ở tab Sự Kiện Lớn. Data khách mới là tab trong trang Khách tiềm năng: #newdata?f=… (ndGo; f trống = bỏ bộ lọc cũ).
 # Khớp UX_LINK trong index.html. Sự kiện có data.link (chuỗi bắt đầu bằng #) thì dùng link đó (vd chia / giao data: mở đúng bộ lọc; một việc của sự kiện).
+# Ra mắt sản phẩm: #launch; chuông của một lần ra mắt / một việc mang data.link #launch?id=…&task=… (app/launch.py).
 
 
 def _link(ev):
