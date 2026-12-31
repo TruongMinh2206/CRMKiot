@@ -457,6 +457,14 @@ CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', w
 CREATE TABLE IF NOT EXISTS kpi_close (ym TEXT PRIMARY KEY, data TEXT, closed_by TEXT, closed_by_name TEXT, closed_at TEXT, note TEXT);
 -- nhật ký chốt / mở lại (mở lại thì giữ bản chụp cũ ở cột data để đối chiếu khi có khiếu nại thưởng)
 CREATE TABLE IF NOT EXISTS kpi_close_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, action TEXT, by_user TEXT, by_name TEXT, at TEXT, note TEXT, data TEXT);
+-- KPI chấm điểm: kế toán sửa % cả tháng một phần của một sale (part = 'debt': "% Công nợ đạt", chép từ file kế toán tự chấm) — có dòng thì số
+-- này thay số CRM tính ở mọi chỗ dùng % tháng (kpi_score.month_report), số CRM vẫn trả kèm (debt_auto); lý do bắt buộc (app/kpi_score.py)
+CREATE TABLE IF NOT EXISTS kpi_month_manual (ym TEXT, sale TEXT, part TEXT, pct REAL, note TEXT, by_user TEXT, by_name TEXT, at TEXT,
+  PRIMARY KEY(ym, sale, part));
+-- nhật ký mỗi lần sửa / bỏ sửa: số cũ → số mới (NULL = dùng số CRM), số CRM tính lúc đó, lý do, ai, lúc nào
+CREATE TABLE IF NOT EXISTS kpi_month_manual_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, sale TEXT, part TEXT, old_pct REAL, new_pct REAL,
+  auto_pct REAL, note TEXT, by_user TEXT, by_name TEXT, at TEXT);
+CREATE INDEX IF NOT EXISTS ix_kpi_month_manual_log ON kpi_month_manual_log(ym, sale);
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
