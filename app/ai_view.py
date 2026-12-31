@@ -119,12 +119,26 @@ VIEWS = {
                      "(Lần 1, mốc ngày 15) | YYYY-MM-2 (Lần 2, mốc cuối tháng), trống = đợt mặc định; status draft = NHÁP (còn đổi) | closed = "
                      "ĐÃ CHỐT, trial = tính thử (trước đợt chính thức đầu tiên, không vào tổng chính thức); rows = từng khách: debt_mark nợ tại "
                      "mốc, grace_paid thanh toán trong ân hạn, adjust điều chỉnh tay, actual nợ thực tế, pen_days số ngày được nợ, limit_amount "
-                     "hạn mức, last_inv ngày HĐ gần nhất, due_d hạn trả, late_days số ngày quá hạn, over_amount số tiền quá hạn, tier_label "
+                     "hạn mức, last_inv ngày HĐ gần nhất, due_d hạn trả, late_days số ngày quá hạn (late_manual = 1: kế toán sửa số ngày "
+                     "quá hạn của đợt — late_auto = số CRM tính, lý do edit.late_note, fine_late_crm = tiền phạt nếu theo số CRM tính, late_stale = 1: "
+                     "căn cứ lúc sửa đã đổi — số CRM tính / HĐ cũ nhất còn nợ khác lúc sửa, kế toán cần kiểm lại), over_amount số tiền quá hạn, tier_label "
                      "mức, fine tiền phạt (fine_auto = CRM tính trước khi sửa tay), status fined | over | late | ok | paid | tiny (nợ lẻ dưới "
                      "cfg.min_debt — không tính) | exempt | unassigned (chữ ở statuses), exempt_label lý do miễn, noterm = bị phạt vì chưa đăng "
                      "ký hạn (0 ngày / hạn mức 0), warns = cảnh báo; total.fine_noterm / n_noterm; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
                      "tổng tháng (Lần 1 + Lần 2); checklist = danh sách kiểm trước khi chốt (chỉ kế toán / quản lý). Sale chỉ thấy dòng của "
                      "mình", ["rid", "sale"]),
+    "xem_truoc_cham_cong_no": ("/api/debts/score/preview", "Xem trước đợt chấm công nợ (mục con của tab Chấm công nợ). phase = before: đợt có "
+                               "mốc CHƯA tới, tính \"nếu chốt tại mốc với nợ như bây giờ\" (debt_mark = nợ HIỆN TẠI, late_now số ngày quá hạn hôm "
+                               "nay); phase = grace: đã qua mốc nhưng còn ân hạn — debt_mark = nợ tại mốc, grace_paid = tiền khách đã trả trong ân hạn "
+                               "tới nay, adjust = kế toán điều chỉnh, actual = nợ còn tính. rid trống = đợt còn ân hạn (nếu có) hoặc đợt sắp chấm; "
+                               "choices = các đợt mở được. rows: late_days số ngày quá hạn TỚI MỐC (late_manual = 1: kế toán sửa số ngày, "
+                               "late_auto = số CRM tính, late_stale = 1: căn cứ lúc sửa đã đổi; sale / trưởng nhóm không nhận lý do / người sửa), "
+                               "over_amount vượt hạn mức, fine tiền phạt DỰ KIẾN "
+                               "(chưa phải số phạt), need cần thu tối thiểu để khỏi bị phạt (làm tròn lên nghìn đồng; need_kind limit = về ≤ hạn mức, "
+                               "tiny = về dưới mức nợ lẻ), noreg = chưa đăng ký hạn; mark mốc, grace_end hạn chót thu (tiền về tới hết ngày đó được "
+                               "trừ); total (n_noreg = khách dự kiến bị phạt chưa đăng ký hạn) / sales / teams; sent = lúc / người kế toán gửi cho sale. "
+                               "Sale / trưởng nhóm chỉ xem được sau khi kế toán gửi (locked = chưa gửi), theo phạm vi; passed = đã hết ân hạn "
+                               "(xem cham_cong_no)", ["rid", "sale"]),
     "han_no_dang_ky": ("/api/debts/score/terms", "Hạn nợ đã đăng ký (mục con của tab Chấm công nợ): khách đã đăng ký số ngày được nợ "
                        "chấm phạt (pen_days; no_days = chưa có → tính 0 ngày) và hạn mức tiền (limit_amount đồng; no_limit = chưa có → hạn "
                        "mức 0; small = dưới 1 triệu, big = trên 10 tỷ — nghi sai đơn vị) — mã, tên khách và sale lấy từ CRM; at / by = cập nhật lúc / "
@@ -475,9 +489,9 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   tên / mã / SĐT; "Đủ cột" hiện đủ các cột cũ; "Không gom" = danh sách khách) → "⚙ Cài đặt công nợ" (chỉ kế toán / quản lý: hạn nợ chung,
   nhập hạn nợ & hạn mức, nhắc công nợ tự động) → "Cách tính & cách chấm". Bấm tên khách = cửa sổ chi tiết (có nút "+ Nhắc nợ").
 - Chấm công nợ (tab trong trang Công nợ, crm_view cham_cong_no): phạt sale theo nợ quá hạn của khách, 2 đợt / tháng — Lần 1 mốc ngày 15, Lần 2
-  mốc ngày cuối tháng (23:59 giờ Việt Nam, ngày lịch, không dời khi trùng cuối tuần / lễ); chính thức từ Lần 1 tháng 01/2027 (đợt trước đó chỉ
-  tính thử để so). Nợ tại mốc = nợ tính lùi về 23:59 ngày mốc (như "Còn nợ cuối tháng" trang Công nợ); ân hạn 7 ngày: phiếu thu và phiếu trả
-  hàng (không huỷ) trong 7 ngày sau mốc được trừ ("Thanh toán trong ân hạn"), hoá đơn mới sau mốc không cộng, tiền về sau ân hạn không trừ.
+  mốc ngày cuối tháng (23:59 giờ Việt Nam, ngày lịch, không dời khi trùng cuối tuần / lễ); chính thức từ đợt kế toán đặt ở ⚙ (start — mặc định Lần 1
+  tháng 01/2027; đợt trước đó chỉ tính thử để so). Nợ tại mốc = nợ tính lùi về 23:59 ngày mốc (như "Còn nợ cuối tháng" trang Công nợ); ân hạn
+  grace_days ngày (mặc định 7, kế toán đổi ở ⚙): phiếu thu và phiếu trả hàng (không huỷ) trong số ngày đó sau mốc được trừ ("Thanh toán trong ân hạn"), hoá đơn mới sau mốc không cộng, tiền về sau ân hạn không trừ.
   Nợ thực tế = nợ tại mốc − thanh toán trong ân hạn − điều chỉnh tay của kế toán (tiền đã nhận chưa lên KiotViet). Ngày HĐ gần nhất = hoá đơn
   hoàn thành > 0đ mới nhất tới mốc (hoá đơn 0đ không làm mới hạn); hạn trả = ngày đó + số ngày được nợ (đăng ký riêng cho chấm phạt: 3 / 7 / 15 /
   30 ngày — N3 / N7 / N15 / NT, nhập từ file "Đăng ký thời hạn thu công nợ"; khác hạn nợ của trang Công nợ); số ngày quá hạn = mốc − hạn trả. Số
@@ -494,7 +508,30 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   mốc giữ như lần tính đầu nếu không có lịch sử đổi sale sau mốc. Số nháp / thử chưa phải số phạt chính thức. Sale chỉ thấy dòng của mình,
   trưởng nhóm thấy team.
   Mục con "Hạn nợ đã đăng ký" (crm_view han_no_dang_ky): số ngày được nợ + hạn mức từng khách theo file đăng ký — khớp theo mã KH, tên khách
-  và sale lấy từ CRM (không theo tên / người phụ trách ghi trong file); kế toán sửa từng khách hoặc nhập lại file.
+  và sale lấy từ CRM (không theo tên / người phụ trách ghi trong file); kế toán sửa từng khách hoặc nhập lại file. Mỗi đợt CRM tự tính, không
+  cần nhập file — chỉ nhập lại khi hạn nợ / hạn mức thay đổi.
+  Mục con "Xem trước đợt sắp chấm" (crm_view xem_truoc_cham_cong_no): ngày xuất chính thức vẫn là mốc 15 / cuối tháng, nhưng từ ngày 10 (Lần 1)
+  / 25 (Lần 2) — kế toán đổi ở ⚙ — CRM lập danh sách "nếu chốt tại mốc với nợ như bây giờ" (nợ hiện tại, số ngày quá hạn tính tới ngày mốc,
+  cùng bậc % / 6.2 / nợ lẻ / phạm vi như đợt thật) và báo chuông kế toán; kế toán xem (bấm Tính lại xem trước lúc nào cũng được) rồi bấm
+  "Gửi cho sale" → mỗi sale có khách dự kiến bị phạt nhận chuông. Mỗi khách có "cần thu tối thiểu" (đưa nợ về ≤ hạn mức; hạn mức 0 thì về dưới
+  ngưỡng nợ lẻ; làm tròn lên nghìn đồng) và hạn chót thu = hết ngày mốc + số ngày ân hạn (grace_days, mặc định 7 — đọc grace_end trong dữ
+  liệu; tiền về tới lúc đó được trừ ở đợt thật). Qua mốc mà còn ân hạn: trang vẫn mở cho đợt đó (nợ tại mốc trừ tiền khách đã trả trong ân
+  hạn tới nay, cần thu = phần còn thiếu), kế toán gửi / gửi lại được tới hạn chót. Số luôn tính lại mới nhất — khách trả bớt là số giảm.
+  Sale / trưởng nhóm chỉ xem được sau khi kế toán gửi. Tiền phạt dự kiến chưa phải số phạt chính thức.
+  Sửa tay sau ân hạn: ân hạn chỉ vài ngày (grace_days), nhưng ở đợt NHÁP kế toán vẫn bấm ✎ Sửa một dòng → Điều chỉnh (tiền khách đã trả thêm
+  / chưa lên KiotViet, kể cả trả sau ân hạn — bắt buộc ghi chú) để giảm phạt, CRM tính lại ngay; cửa sổ sửa gợi ý số khách đã trả sau ân hạn
+  trừ HĐ mới sau mốc (tiền trả có thể là cho HĐ mới — kiểm trước khi trừ), ô đang có số thì hỏi thay hay cộng thêm. Đợt đã chốt thì Mở lại
+  (ghi lý do) rồi mới sửa.
+  Sửa số ngày quá hạn tới mốc (kế toán / quản lý dữ liệu): cửa sổ khách của Xem trước (cả khi đợt CHƯA có bản nháp) và của Đợt chấm (nháp) có
+  ô "Số ngày quá hạn tới mốc" + lý do bắt buộc — chỉ cho đợt đó (đợt sau CRM lại tự tính), áp cho cả xem trước lẫn đợt chính thức (nháp tạo
+  sau tự áp). Để trống = theo CRM, 0 = coi như chưa quá hạn (không phạt), tối đa 3650 ngày. Số sửa tay thay số CRM tính khi xét bậc % / mục
+  6.2 / công thức (xem trước: quá hạn hôm nay = số sửa tay − số ngày còn tới mốc); hạn trả vẫn là ngày thật; Miễn / Sửa tiền phạt / 6.1 vẫn
+  đè lên. Bảng, thẻ, công thức, Excel ghi dấu ✎ "kế toán sửa" kèm số CRM tính (late_auto); có nhật ký. Khách có cảnh báo "HĐ cũ nhất còn nợ:
+  N ngày": nút "Tính từ HĐ cũ nhất" điền sẵn N − số ngày được nợ (theo ô Số ngày được nợ đang gõ) và lý do mẫu (vẫn phải bấm Lưu). Số sửa
+  tay giữ tới khi chốt; CRM lưu căn cứ lúc sửa (số CRM tính, HĐ cũ nhất còn nợ, nợ) — căn cứ đã đổi (vd khách trả HĐ cũ trước mốc) thì
+  mục Kiểm (Xem trước và Đợt chấm) báo "căn cứ lúc sửa đã đổi — kiểm lại": giữ số thì mở khách bấm Lưu, theo CRM thì xoá số rồi Lưu.
+  Khách có số sửa mà không còn trong bản xem trước / đợt: mục Kiểm liệt kê, bấm Bỏ sửa. Nhật ký ở nút Nhật ký (Xem trước, cả khi đợt chưa
+  có nháp). Sale / trưởng nhóm chỉ xem kết quả, không sửa được; lý do sửa sale xem ở Đợt chấm khi đợt đã tính (Xem trước không có lý do).
 - Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn
