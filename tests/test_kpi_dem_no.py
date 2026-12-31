@@ -4,10 +4,11 @@ hằng ngày (snapshot) và tính bù (rebuild):
 - quá hạn chấm phạt = ngày − (HĐ có tiền gần nhất + hạn) > 0 (debt_score.late_of, cùng cách của đợt chấm): HĐ gần nhất làm mới hạn,
   HĐ 0đ thì không; hạn = số ngày được nợ chấm phạt đã đăng ký (pen_days), chưa đăng ký → hạn nợ của khách / hạn chung; không có HĐ
   nào → tính từ ngày đầu lịch sử; kết hợp hạn mức theo quy tắc "and" (chưa đặt hạn mức → không tính) / "or";
-- ngày trước mốc giữ cách cũ (snapshot, rebuild);
+- ngày trước mốc giữ cách cũ (snapshot, rebuild); tính bù lùi số ngày được nợ chấm phạt theo debt_terms_log;
 - ngày mà mọi dòng là số nhập từ file kế toán (src 'sheet'): sale không có dòng = không có số liệu (không phải 100%); ngày CRM chốt
-  (kể cả ngày lẫn số file và số CRM): sale không có dòng = 100%;
-- giao diện (Node): nhãn "số kế toán", dòng giải thích cách đếm từ 01/2027, bảng khách quá hạn có số ngày quá hạn chấm phạt.
+  (kể cả ngày lẫn số file và số CRM — debt_sheet_some): sale không có dòng = 100%;
+- giao diện (Node): nhãn "số kế toán" + chú thích cho sale không có trong file, dòng giải thích cách đếm từ 01/2027 (ngày gộp thành khoảng),
+  bảng khách quá hạn có số ngày quá hạn chấm phạt (chọn cột theo dạng dòng).
 Tên giả, dữ liệu giả."""
 import json
 import shutil
@@ -141,10 +142,10 @@ def test_chot_hang_ngay_tu_moc(client, clock):
     assert json.loads(r["Sale DA"]["detail"]) == kpi_score.debt_count(D, "and")["Sale DA"]["list"] and (r["Sale DA"]["src"] or "") == ""
     admin = login(client, "admin", "admin-test")
     det = admin.get("/api/kpiscore/sale?sale=Sale DA&ym=2027-01").json()
-    assert (det["overdue_d"], det["overdue_rule"], det["debt_from"], det["min_debt"]) == (D, "v2", "2027-01-01", 100_000)
+    assert (det["overdue_d"], det["debt_from"], det["min_debt"]) == (D, "2027-01-01", 100_000)
     assert [(x["code"], x["days"], x["last_inv"], x["term"]) for x in det["overdue_list"]] == [("KH2", 35, "2026-11-01", 30), ("KH4", 26, "2026-11-20", 20)]
     M = admin.get("/api/kpiscore?ym=2027-01").json()
-    assert (M["debt_from"], M["min_debt"], M["debt_sheet"]) == ("2027-01-01", 100_000, [])
+    assert (M["debt_from"], M["min_debt"], M["debt_sheet"], M["debt_sheet_some"]) == ("2027-01-01", 100_000, [], [])
     R = _rows(admin, "2027-01")
     assert (R["Sale DA"]["debt"], R["Sale DB"]["debt"], R["Sale DC"]["debt"]) == (50.0, round(2 / 3 * 100, 1), 100.0)
 
@@ -192,6 +193,31 @@ def test_tinh_bu_qua_moc(client, clock):
     assert json.loads(log["data"])["min_debt"] == 100_000
 
 
+def test_tinh_bu_lui_han_cham_phat(client, clock):
+    """Tính bù ngày từ mốc: số ngày được nợ chấm phạt (pen_days) lùi theo debt_terms_log như hạn nợ / hạn mức. Trưa 06/01 kế toán đăng ký
+    60 ngày cho KH1 (trước đó chưa đăng ký) và đổi KH2 từ 30 lên 60 ngày: ngày 05/01 tính theo hạn lúc đó, từ 06/01 theo 60 ngày."""
+    clock.set(datetime(2027, 1, 8, 10, 0))
+    _teams()
+    with db.cursor() as con:
+        _cust(con, 1, 2e6)
+        _inv(con, 1, "2026-11-01", 2e6)
+        _term(con, 1, pen=60, limit=5e5)
+        _cust(con, 2, 1.5e6)
+        _inv(con, 2, "2026-11-20", 1.5e6)
+        _term(con, 2, pen=60, limit=1e6)
+        con.execute("""INSERT INTO debt_terms_log(customer_id,field,old,new,src,at)
+                       VALUES(1,'pen_days',NULL,60,'tay','2027-01-06T12:00'),(2,'pen_days',30,60,'tay','2027-01-06T12:00')""")
+    p = kpi_score.rebuild("2027-01-05", "2027-01-06")
+    a5, a6 = p["days"]["2027-01-05"]["Sale DA"], p["days"]["2027-01-06"]["Sale DA"]
+    # 05/01: KH1 chưa đăng ký → hạn chung 30 ngày (65 − 30); KH2 hạn đã đăng ký lúc đó 30 ngày (46 − 30)
+    assert (a5["owing"], a5["overdue"]) == (2, 2)
+    assert {x["code"]: (x["days"], x["term"], x["term_src"]) for x in a5["list"]} == {"KH1": (35, 30, "term"), "KH2": (16, 30, "pen")}
+    # 06/01 (đăng ký trong ngày → hết ngày đã có): 60 ngày — KH1 66 − 60 = 6 ngày, KH2 47 − 60 < 0 chưa quá hạn
+    assert (a6["owing"], a6["overdue"]) == (2, 1)
+    assert [(x["code"], x["days"], x["term"], x["term_src"]) for x in a6["list"]] == [("KH1", 6, 60, "pen")]
+    assert p["days"]["2027-01-06"] == kpi_score.debt_count("2027-01-06", "and")
+
+
 def test_ngay_so_ke_toan_thang_moi(client, clock):
     clock.set(datetime(2027, 1, 8, 10, 0))
     _teams()
@@ -201,7 +227,7 @@ def test_ngay_so_ke_toan_thang_moi(client, clock):
     _row("2027-01-06", "Sale DB", 5, 1)
     admin = login(client, "admin", "admin-test")
     M = admin.get("/api/kpiscore?ym=2027-01").json()
-    assert M["debt_sheet"] == ["2027-01-04"]
+    assert (M["debt_sheet"], M["debt_sheet_some"]) == (["2027-01-04"], ["2027-01-06"])
     R = {r["sale"]: r for r in M["rows"]}
     assert (R["Sale DA"]["debt"], R["Sale DA"]["debt_days"]) == (round((80 + 75 + 50) / 3, 1), 3)
     assert (R["Sale DB"]["debt"], R["Sale DB"]["debt_days"]) == (90.0, 2)                    # 04/01 không có số liệu, không phải 100%
@@ -220,11 +246,15 @@ def test_ngay_so_ke_toan_thang_12(client, clock):
     _teams()
     _row("2026-12-07", "Sale DA", 10, 1, "sheet")
     _row("2026-12-08", "Sale DA", 10, 2)
+    _row("2026-12-09", "Sale DA", 10, 3, "sheet")                 # 09/12: số file cho Sale DA, Sale DB CRM chốt — như ngày CRM chốt
+    _row("2026-12-09", "Sale DB", 5, 1)
     admin = login(client, "admin", "admin-test")
     M = admin.get("/api/kpiscore?ym=2026-12").json()
     assert M["rules"] == "v1" and M["debt_sheet"] == ["2026-12-07"] and "2026-12-07" not in M["debt_no_data"]
+    assert M["debt_sheet_some"] == ["2026-12-09"]
     R = {r["sale"]: r for r in M["rows"]}
-    assert (R["Sale DA"]["debt"], R["Sale DA"]["debt_days"], R["Sale DB"]["debt"], R["Sale DB"]["debt_days"]) == (85.0, 2, 100.0, 1)
+    assert (R["Sale DA"]["debt"], R["Sale DA"]["debt_days"], R["Sale DB"]["debt"], R["Sale DB"]["debt_days"]) == (80.0, 3, 90.0, 2)
+    assert (R["Sale DC"]["debt"], R["Sale DC"]["debt_days"]) == (100.0, 2)                    # 07/12 không có số liệu; 08, 09/12 = 100%
     B = _days(admin, "Sale DB", "2026-12")
     assert B["2026-12-07"]["debt"] is None and B["2026-12-07"]["debt_src"] == "sheet" and B["2026-12-08"]["debt"] == 100.0
 
@@ -257,31 +287,46 @@ def test_giao_dien_dem_no(client, clock, tmp_path):
     B = admin.get("/api/kpiscore/sale?sale=Sale DB&ym=2027-01").json()
     M = admin.get("/api/kpiscore?ym=2027-01").json()
     M12 = dict(M, ym="2026-12", debt_sheet=["2026-12-07"])
+    dec = lambda a, b: [f"2026-12-{x:02d}" for x in range(a, b + 1) if date(2026, 12, x).weekday() != 6]   # noqa: E731
+    M12r = dict(M, ym="2026-12", debt_sheet=dec(1, 19), debt_sheet_some=dec(21, 30))   # như tháng 12 thật: 17 ngày toàn số file, 9 ngày lẫn
     code = "".join(_line(x) for x in ("const dmy=", "const esc=", "const fmt=", "const okrNum=", "const kpsPct=", "const kpiMM=",
                                       "const kpiV2=", "const kpiNa=", "const kpiNaT=")) + _until("// tháng trước 01/2027 (rules v1)", "function kpsCfg(")
     js = f"""let html='';const state={{kpiYm:'2027-01',kpsD:{{auto_hours:48}}}};const iso=d=>'2027-01-05';
 const A={json.dumps(A, ensure_ascii=False)};const B={json.dumps(B, ensure_ascii=False)};const M={json.dumps(M, ensure_ascii=False)};
-const M12={json.dumps(M12, ensure_ascii=False)};
-const api=async u=>JSON.parse(JSON.stringify(u.includes('Sale%20DB')?B:A));const evModal=h=>{{html=h}};const $=()=>({{style:{{}}}});const closeModal=()=>{{}};
+const M12={json.dumps(M12, ensure_ascii=False)};const M12r={json.dumps(M12r, ensure_ascii=False)};
+const B2=Object.assign({{}},B,{{rows:B.rows.concat([{{d:'2027-01-02',nodata:['debt'],debt_src:null,debt:null,reply:0,teamwork:0,list:0}}])}});
+const api=async u=>JSON.parse(JSON.stringify(u.includes('Sale%20DX')?B2:u.includes('Sale%20DB')?B:A));const evModal=h=>{{html=h}};const $=()=>({{style:{{}}}});const closeModal=()=>{{}};
 {code}
 const row=d=>{{const k=d.slice(8,10)+'/'+d.slice(5,7),m=html.match(new RegExp('<tr><td>[^<]* '+k+'.*?</tr>'));return m?m[0]:''}};
 await kpsSale('Sale DA');const a=html,a4=row('2027-01-04'),a5=row('2027-01-05');
-await kpsSale('Sale DB');const b4=row('2027-01-04');
-console.log(JSON.stringify({{a,a4,a5,b4,rule:kpsDebtRule(M,'2027-01','and'),ruleOr:kpsDebtRule(M,'2027-01','or'),old:kpsDebtRule(M12,'2026-12','and'),
-  zero:kpsDebtRule(dict0(M),'2027-01','and')}}));
+await kpsSale('Sale DB');const b=html,b4=row('2027-01-04');await kpsSale('Sale DX');const b2=html;
+console.log(JSON.stringify({{a,a4,a5,b,b2,b4,rule:kpsDebtRule(M,'2027-01','and'),ruleOr:kpsDebtRule(M,'2027-01','or'),old:kpsDebtRule(M12,'2026-12','and'),
+  zero:kpsDebtRule(dict0(M),'2027-01','and'),rng:kpsDebtRule(M12r,'2026-12','and'),
+  days:kpsDayRanges(['2027-01-05','2026-12-31','2027-01-02','2027-01-04','2027-01-06']),one:kpsDayRanges(['2027-01-04'])}}));
 function dict0(x){{return Object.assign({{}},x,{{min_debt:0}})}}"""
     out = _node_run(js, tmp_path)
-    a, a4, a5, b4 = out["a"], out["a4"], out["a5"], out["b4"]
+    a, a4, a5, b, b4 = out["a"], out["a4"], out["a5"], out["b"], out["b4"]
     assert "số kế toán" in a4 and "file KPI của kế toán" in a4 and "số kế toán" not in a5 and "tính bù" not in a4
-    assert '"Số kế toán": số công nợ nhập từ file KPI của kế toán' in a
+    assert '"Số kế toán": số công nợ nhập từ file KPI của kế toán.' in a and "không có sale này" not in a
     assert b4.count("không có số liệu") == 1 and "sale này không có trong file" in b4 and ">100%<" not in b4
-    assert "KH đang nợ: nợ từ 100.000đ. KH quá hạn: quá hạn chấm phạt — từ hoá đơn gần nhất + hạn đã đăng ký — <b>và</b> vượt hạn mức, như Chấm công nợ." in a
+    # sale không có trong file: lý do "không có số liệu" ở ngày chỉ có số kế toán nằm ở chú thích cuối bảng (điện thoại không có title)
+    assert '"Không có số liệu" ở ngày chỉ có số kế toán: file KPI của kế toán không có sale này — không tính vào % tháng (không phải 100%).' in b
+    assert '"Số kế toán":' not in b and '"Không có số liệu": ngày đó chưa có số' not in b    # chú thích chung chỉ cho ngày thật sự chưa có số
+    b2 = out["b2"]                                                # thêm một ngày thật sự chưa có số: cả hai chú thích
+    assert '"Không có số liệu": ngày đó chưa có số' in b2 and 'file KPI của kế toán không có sale này' in b2
+    assert ("<b>Công nợ</b>: KH đang nợ = khách nợ từ 100.000đ; KH quá hạn = quá hạn chấm phạt như Chấm công nợ (từ hoá đơn gần nhất + hạn đã "
+            "đăng ký) <b>và</b> vượt hạn mức (khách chưa đặt hạn mức không tính).") in a
     assert "Công nợ 04/01: <b>số kế toán</b>" not in a                    # cửa sổ sale: nhãn từng ngày + chú thích cuối bảng là đủ
     assert ">Quá hạn chấm phạt</th>" in a and ">HĐ gần nhất</th>" in a and "35 ngày" in a and "01/11/2026" in a and "(chưa đăng ký)" in a   # KH4: hạn nợ 20 ngày
     r = out["rule"]
     assert r.startswith('<span title="Hạn = số ngày được nợ chấm phạt đã đăng ký') and "Khách chưa đặt hạn mức: không tính quá hạn" in r
     assert "nợ từ 100.000đ" in r and "Công nợ 04/01: <b>số kế toán</b>" in r and "<b>hoặc</b> vượt hạn mức" in out["ruleOr"]
-    assert "chỉ xét quá hạn" in out["ruleOr"] and "mọi khách còn nợ" in out["zero"]
+    assert "(Chấm công nợ tính hạn mức 0)" in r and "Công nợ 04/01: <b>số kế toán</b> cho sale có trong file" not in r
+    assert "<b>hoặc</b> vượt hạn mức (khách chưa đặt hạn mức chỉ xét quá hạn)." in out["ruleOr"] and "mọi khách còn nợ" in out["zero"]
+    g = out["rng"]                                                 # ngày liền nhau (bỏ qua Chủ nhật) gộp thành khoảng, không cắt "…"
+    assert "Công nợ 01/12 – 19/12: <b>số kế toán</b> (nhập từ file KPI của kế toán) — sale không có trong file thì ngày đó không có số liệu." in g
+    assert "Công nợ 21/12 – 30/12: <b>số kế toán</b> cho sale có trong file, sale khác là số CRM." in g and "…" not in g
+    assert (out["days"], out["one"]) == ("31/12, 02/01 – 06/01", "04/01")    # 01/01 (thứ Sáu) không có: tách khoảng; Chủ nhật 03/01 bỏ qua
     o = out["old"]                                                 # tháng trước 01/2027: chữ cũ, kèm ngày số kế toán
     assert o.startswith("Khách quá hạn: nợ quá hạn (như trang Công nợ) <b>và</b> vượt giới hạn tiền được nợ đã đăng ký") and "Công nợ 07/12: <b>số kế toán</b>" in o
     assert "KH đang nợ" not in o
@@ -290,13 +335,20 @@ function dict0(x){{return Object.assign({{}},x,{{min_debt:0}})}}"""
 
 @NODE
 def test_giao_dien_danh_sach_cu(client, clock, tmp_path):
-    """Lần chốt trước mốc (danh sách khách quá hạn cũ, không có hạn / HĐ gần nhất): bảng giữ cột cũ."""
+    """Danh sách khách quá hạn kiểu cũ (không có hạn / HĐ gần nhất): bảng giữ cột cũ — chọn cột theo dạng dòng, không theo ngày chốt
+    (dòng kiểu cũ ở ngày sau mốc: code cũ còn chạy sau nửa đêm)."""
     code = "".join(_line(x) for x in ("const dmy=", "const esc=", "const fmt=")) + _until("// khách quá hạn của lần CRM tự chốt gần nhất", "async function kpsSale(")
     js = f"""{code}
-console.log(JSON.stringify({{old:kpsOdList({{overdue_rule:'v1',overdue_list:[{{code:'KH1',name:'Khách 1',debt:3e6,days:27,limit:1e6}}]}}),
+const O=[{{code:'KH1',name:'Khách 1',debt:3e6,days:27,limit:1e6}}];
+console.log(JSON.stringify({{old:kpsOdList({{overdue_d:'2026-12-30',overdue_list:O}}),
+  late:kpsOdList({{overdue_d:'2027-01-02',overdue_rule:'v2',overdue_list:O}}),
+  nw:kpsOdList({{overdue_d:'2027-01-05',overdue_list:[{{code:'KH2',name:'Khách 2',debt:2e6,days:35,limit:5e5,last_inv:'2026-11-01',term:30,term_src:'pen'}}]}}),
   none:kpsOdList({{overdue_list:[]}})}}))"""
     out = _node_run(js, tmp_path)
-    assert ">Quá hạn</th>" in out["old"] and "Quá hạn chấm phạt" not in out["old"] and ">27 ngày<" in out["old"] and "1.000.000" in out["old"]
+    for k in ("old", "late"):
+        o = out[k]
+        assert ">Quá hạn</th>" in o and "Quá hạn chấm phạt" not in o and ">27 ngày<" in o and "1.000.000" in o and "không có HĐ" not in o
+    assert ">Quá hạn chấm phạt</th>" in out["nw"] and ">35 ngày<" in out["nw"] and "01/11/2026" in out["nw"] and "(chưa đăng ký)" not in out["nw"]
     assert out["none"] == '<div class="small muted">Không có khách quá hạn.</div>'
 
 

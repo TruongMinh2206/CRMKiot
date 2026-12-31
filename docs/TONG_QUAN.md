@@ -402,7 +402,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   việc nhóm, List công việc) lấy từ to-do ĐẠT. Mọi tháng: mỗi phần một mẫu số = số ngày phần đó có số của sale (`*_days`) — ngày không có
   số liệu không tính, không phải 0% (Công nợ: ngày không có dòng `kpi_debt_daily` nào; ngày đã chốt mà sale không nợ ai = 100%; ngày mà
   mọi dòng là số nhập từ file KPI của kế toán — `src = 'sheet'`, file chỉ có một số sale — thì sale không có dòng là không có số liệu, không
-  phải 100%; trang ghi nhãn "số kế toán", tháng trả `debt_sheet`).
+  phải 100%; trang ghi nhãn "số kế toán", tháng trả `debt_sheet`; ngày lẫn số file và số CRM — `debt_sheet_some` — tính như ngày CRM chốt).
   **Cách đếm công nợ từ 01/01/2027** (`kpi_score.DEBT_RULE_FROM`, người dùng chọn "Đếm như kế toán"; ngày trước mốc giữ cách cũ):
   `kpi_score.debt_count` — một hàm cho chốt hằng ngày (`snapshot`, sale hiệu lực hiện tại) và tính bù (`rebuild`, sale lùi theo
   `cust_sale_log`), đọc `reports.debt_on`: KH đang nợ = nợ từ mức nợ lẻ của Chấm công nợ (`debt_score.cfg()["min_debt"]`, mặc định
@@ -411,7 +411,9 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   đăng ký → `debt_terms.days` / hạn chung; `pen_days` lùi theo `debt_terms_log` khi tính bù; không ân hạn) kết hợp hạn mức theo ⚙ Quy tắc
   ("and": quá hạn VÀ nợ > hạn mức đã đăng ký, chưa đặt hạn mức → không tính quá hạn; "or": một trong hai). `detail` mỗi khách quá hạn: mã,
   tên, nợ, số ngày quá hạn chấm phạt, hạn mức, ngày HĐ gần nhất, hạn đã dùng. Trước mốc: nợ quá hạn như trang Công nợ (tuổi hoá đơn cũ nhất
-  còn nợ, hạn chung 30 ngày) và vượt hạn mức; mọi khoản nợ > 0,5đ đều là khách đang nợ.
+  còn nợ, hạn nợ của khách / hạn chung) và vượt hạn mức; mọi khoản nợ > 0,5đ đều là khách đang nợ. Bảng khách quá hạn của cửa sổ sale chọn
+  cột theo dạng dòng chốt (có `term` = cách mới), không theo ngày. Giao diện Công nợ / Chấm công nợ ghi rõ số ngày được nợ chấm phạt và mức
+  nợ lẻ cũng là cách đếm KPI từ 01/2027 (chỉ chữ, cách tính hai trang không đổi).
   Tới 12/2026 (`rules` v1): to-do trước `kpi_score.TODO_CRM_FROM` (21/12/2026, ngày CRM bắt đầu nhận báo to-do) tính như sheet cũ (việc ĐẠT,
   số sheet KPI cũ `kpi_day_manual` ghi đè, chưa chấm = không đạt; sale không có số to-do ngày nào thì bỏ qua ngày đó); từ mốc đó tính như
   01/2027 (chờ soát / tự tính, không tính hôm nay, ngày nghỉ cả ngày của sale) nhưng trưởng nhóm sale vẫn tự ĐẠT to-do (`todo.LEAD_AUTO_FROM`).
