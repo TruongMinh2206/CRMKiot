@@ -456,6 +456,17 @@ def fine_rule(late, over, actual, c):
     return "f62", None, _fixed(c["f62"], actual), f"Mục 6.2 · từ {lo} ngày"
 
 
+def late_of(day, last_inv, days, hist=None):
+    """Số ngày quá hạn chấm phạt tại hết ngày `day` (date) = day − (ngày HĐ có tiền gần nhất `last_inv` + `days` ngày được nợ); ≤ 0 = chưa quá
+    hạn. Không có hoá đơn nào trong dữ liệu CRM: số tối thiểu tính từ ngày đầu lịch sử `hist` (reports.history_start()); không biết → None.
+    Dùng chung cho đợt chấm (_build) và KPI Công nợ từ kpi_score.DEBT_RULE_FROM (kpi_score.debt_count)."""
+    if last_inv:
+        return (day - (date.fromisoformat(last_inv) + timedelta(days=days or 0))).days
+    if hist and hist <= day.isoformat():
+        return (day - date.fromisoformat(hist)).days - (days or 0)
+    return None
+
+
 def _build(rid, c, keep=None, only=None, bal=None, grace=True):
     """Số gốc của từng khách trong đợt (chỉ đọc, chưa áp sửa tay): nợ tại mốc, thanh toán trong ân hạn, hạn, ngày HĐ gần nhất, quá hạn…
     → (dòng, thông tin đợt — sale_at = sale tại mốc của mọi khách đang nợ). only = chỉ một khách (đổi hạn một khách).
@@ -522,12 +533,9 @@ def _build(rid, c, keep=None, only=None, bal=None, grace=True):
                 cod = f"HĐ {r['code']}: {' '.join(r['note'].split())[:80]}"
             oldest = r["d"]
             left -= min(left, r["total"])
-        inv_old, due, late = not last_inv, None, None
-        if last_inv:
-            due = date.fromisoformat(last_inv) + timedelta(days=pen or 0)
-            late = (mk - due).days
-        elif hist and hist <= day:                    # không có hoá đơn nào trong dữ liệu CRM: quá hạn tối thiểu tính từ ngày đầu lịch sử
-            late = (mk - date.fromisoformat(hist)).days - (pen or 0)
+        inv_old = not last_inv
+        due = date.fromisoformat(last_inv) + timedelta(days=pen or 0) if last_inv else None
+        late = late_of(mk, last_inv, pen, hist)       # không có hoá đơn nào trong dữ liệu CRM: quá hạn tối thiểu tính từ ngày đầu lịch sử
         gp, gr = max(0, int(round(pay.get(cid, 0)))), max(0, int(round(ret.get(cid, 0))))
         out.append({"customer_id": cid, "code": cu["code"] or "", "name": cu["name"] or "", "is_boss": int(bool(cu["is_boss"])),
                     "sale_auto": sale.get(cid, UNASSIGNED), "debt_mark": debt, "grace_pay": gp, "grace_ret": gr, "grace_paid": gp + gr,

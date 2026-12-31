@@ -52,14 +52,14 @@ def _bao(sale, d, at, items=None, status="sent", values=None):
 
 
 def _seed(clock):
-    """Tháng 12 giả: 07–08/12 có số sheet cũ, 09/12 chỉ có to-do, 10–19/12 trống hoàn toàn, từ 21/12 CRM tự chốt và nhận báo to-do."""
+    """Tháng 12 giả: 07/12 có số sheet cũ, 08/12 CRM chốt, 09/12 chỉ có to-do, 10–19/12 trống hoàn toàn, từ 21/12 CRM tự chốt và nhận báo to-do."""
     clock.set(NOW)
     _team()
     pid = add_person("Người XA", username="sale.xa", dept="SALE")
     with db.cursor() as con:
         con.execute("INSERT INTO ts_days(person_id,d,kind) VALUES(?,'2026-12-23','P')", (pid,))     # XA nghỉ phép cả ngày 23/12
     _debt(["2026-12-07"], src="sheet")
-    _debt(["2026-12-08"], sales=("Leader X", "Sale XB"), src="sheet")     # 08/12: XA không nợ ai → 100%
+    _debt(["2026-12-08"], sales=("Leader X", "Sale XB"))                  # 08/12 CRM tự chốt: XA không nợ ai → 100% (ngày toàn số kế toán: test_kpi_dem_no)
     _debt(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"])
     for s in ("Sale XA", "Leader X"):
         _bao(s, "2026-12-07", "2026-12-07T17:00", status="pass")
