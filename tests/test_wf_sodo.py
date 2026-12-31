@@ -310,7 +310,11 @@ const M=()=>wfGalList().match(/\\{\\w\\}/g).join('');R.ghim=M();R.nhom=wfGalList
 
 def test_muc_phieu_gon():
     b = khoi("function wfBoardHTML(", "const wfKTicketCol=") + khoi("function wfKBody(", "// Vẽ lại phần thẻ")
-    assert "Lộ trình" not in SRC and "Cách dùng" not in b
+    # Quy trình đã bỏ mục "Lộ trình"; màn "Lộ trình" của trang Ra mắt sản phẩm (khối hàm lch… + CSS riêng) là trang khác
+    a = SRC.index("// Ra mắt sản phẩm (app/launch.py")
+    c = SRC.index("/* Ra mắt sản phẩm (trang 'launch'")
+    khac = SRC.replace(SRC[a:SRC.index("// Rê chuột vào số doanh số", a)], "").replace(SRC[c:SRC.index("</style>", c)], "")
+    assert "Lộ trình" not in khac and "Cách dùng" not in b
     assert b.index("'Phiếu',tk") < b.index("'flow','Hướng dẫn'") < b.index("'report','Báo cáo'") and "Lọc, sắp xếp" in b
     assert "W.mode=W.pm" in khoi("function wfOpenTpl(", "function wfGalCard(")     # mở quy trình là thấy phiếu
 
