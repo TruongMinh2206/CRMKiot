@@ -340,7 +340,14 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   chấm (nháp) và của Xem trước — **kể cả khi đợt chưa có bản nháp** (`_save_pv_edit`: chỉ ghi `debt_score_edits` theo rid, chỉ đợt sắp chấm /
   đợt còn ân hạn, khách phải có trong bản xem trước, đã hết ân hạn mà chưa có nháp → 409 "bấm Tính đợt ngay rồi sửa ở đó"; nháp tạo sau tự
   áp). Khách có cảnh báo "HĐ cũ nhất còn nợ": nút "Tính từ HĐ cũ nhất → X ngày" (X = N − số ngày được nợ) điền sẵn số + lý do mẫu, vẫn bấm
-  Lưu; gõ số là thấy bậc % / tiền phạt dự kiến theo quy tắc của đợt (`d.cfg`; đang sửa phần khác thì để máy chủ tính khi Lưu). **Vòng đời**: đợt tự tạo NHÁP khi ngày Việt Nam > mốc + ân hạn (sáng hôm sau ngày
+  Lưu; nút và số CRM tính theo ô Số ngày được nợ đang gõ (đọc như `parse_days`; đọc không được thì khoá nút), Lưu gửi hạn (`/term`) trước
+  rồi mới `/edit`; gõ số là thấy bậc % / tiền phạt dự kiến theo quy tắc của đợt (`d.cfg`; đang sửa phần khác — kể cả Sale chịu phạt, hạn
+  mức — thì để máy chủ tính khi Lưu); dòng có sửa trả `fine_late_crm` (tiền phạt nếu theo số CRM tính) để so. **Căn cứ lúc sửa**
+  (`late_base` trong `debt_score_edits.data`: số CRM tính, HĐ cũ nhất còn nợ, HĐ gần nhất, nợ, pha, ngày): số sửa tay giữ tới khi chốt, kể
+  cả khi khách trả HĐ cũ / mua thêm; số CRM tính hoặc HĐ cũ nhất còn nợ đã khác lúc sửa → `late_stale`, mục kiểm mức cần xem ở Đợt chấm
+  (`late_stale`) và Xem trước, cửa sổ khách ghi "Lúc sửa: nợ X · CRM tính Y" + khung "Căn cứ lúc sửa đã đổi"; giữ số = bấm Lưu (`late_ok`:
+  ghi căn cứ mới), theo CRM = xoá số rồi Lưu. Khách có số sửa mà rời bản xem trước / rời đợt: mục kiểm `late_gone` (Xem trước, nút Bỏ sửa)
+  / `gone` (Đợt chấm); gửi `late_set` trống vẫn bỏ được (có nhật ký). Lưu không đổi gì không ghi nhật ký. **Vòng đời**: đợt tự tạo NHÁP khi ngày Việt Nam > mốc + ân hạn (sáng hôm sau ngày
   hết ân hạn, sau một lượt đồng bộ; đợt lỡ làm bù tối đa 4 đợt / lượt, luôn gồm đợt mới nhất, một chuông); vòng nền tính lại 3 đợt nháp
   chính thức mới nhất sau mỗi lượt đồng bộ (mỗi đợt giữ khoá riêng, chờ tối đa 30 giây); đọc số trong MỘT giao dịch đọc (`db.snapshot`); kế toán
   bấm Tính lại / Chốt khi đang đồng bộ → 409; sửa / chốt / mở lại chờ lượt tính khác tối đa 20 giây rồi 409 "thử lại". Đổi hạn một khách
@@ -390,7 +397,10 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   toán vẫn Tính lại / Gửi lại được (chuông "đã qua mốc … còn dự kiến bị phạt"). Hết ân hạn (`passed`) → số ở mục Đợt chấm. Cả hai giai đoạn
   đều áp sửa tay của đợt (`_edits(rid)`) — trước mốc chỉ có số ngày quá hạn kế toán sửa ngay ở cửa sổ khách của Xem trước (mục "Sửa số ngày
   quá hạn (chỉ {đợt})", một nút Lưu: số ngày → `/edit`, hạn của khách → `/term`, chỉ phần đã đổi); quá hạn hôm nay của dòng đã sửa = số sửa tay
-  − số ngày còn tới mốc. `preview_view` trả `cfg` (bậc %, 6.2, 6.1, nợ lẻ) để cửa sổ khách tính trước tiền phạt khi gõ số ngày.
+  − số ngày còn tới mốc. `preview_view` trả `cfg` (bậc %, 6.2, 6.1, nợ lẻ) để cửa sổ khách tính trước tiền phạt khi gõ số ngày. Dòng xem
+  trước gửi cho sale / trưởng nhóm không có ghi chú / lý do sửa tay, người sửa, căn cứ (`_pv_hide` — giao diện, Excel, trợ lý ảo đều không
+  có); lý do sale xem ở Đợt chấm khi đợt đã tính (như các sửa tay khác — cửa sổ khách nhắc kế toán). Kế toán có nút Nhật ký ở Xem trước
+  (đọc theo mã đợt, cả khi đợt chưa có nháp) và lọc "Kế toán đã sửa số ngày quá hạn".
   Không lưu bản chụp: mỗi lần xem tính lại (bộ nhớ đệm 60 giây, xoá khi đồng bộ / đổi hạn / quy tắc / gửi), khách trả bớt là số giảm. Kế toán
   (quyền `manage`) mở lúc nào cũng được, bấm "Tính lại xem trước", "Gửi cho sale" (hộp xác nhận từng sale: số khách, dự kiến phạt, cần thu, tài
   khoản nhận chuông): mỗi sale có khách dự kiến bị phạt nhận chuông "Chấm công nợ {đợt} (mốc dd/mm): N khách của bạn dự kiến bị phạt X — thu

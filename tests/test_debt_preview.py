@@ -626,7 +626,12 @@ def test_sua_so_ngay_qua_han_o_xem_truoc_khi_chua_co_nhap(client, day):
     a = r.json()["row"]                                                             # 10tr × 15% ÷ 30 × 20; hôm nay 20 − 5 ngày còn tới mốc
     assert (a["late_days"], a["late_auto"], a["late_manual"], a["late_now"], a["tier"], a["fine"]) == (20, 7, 1, 15, "p15", 1_000_000)
     assert not db.one("SELECT 1 x FROM debt_score_rounds")                         # không tạo đợt — chỉ ghi phần sửa theo đợt
-    assert json.loads(db.one("SELECT data FROM debt_score_edits WHERE rid=? AND customer_id=1", (R1,))["data"]) == {"late_set": 20, "late_note": why}
+    ed = json.loads(db.one("SELECT data FROM debt_score_edits WHERE rid=? AND customer_id=1", (R1,))["data"])
+    assert set(ed) == {"late_set", "late_note", "late_base"} and (ed["late_set"], ed["late_note"]) == (20, why)
+    # căn cứ lúc sửa: số CRM tính, HĐ cũ nhất còn nợ, HĐ gần nhất, nợ, pha, ngày — để báo khi căn cứ đổi; tiền phạt theo số CRM tính để so
+    assert ed["late_base"] == {"crm": 7, "oldest_d": "2026-12-20", "last_inv": "2027-01-01", "debt": 20_000_000, "phase": "before",
+                               "d": "2027-01-10"}
+    assert (a["late_stale"], a["fine_late_crm"]) == (0, 186_667)
     d = _pv(kt)
     R = _rows(d)
     assert (R[1]["late_days"], R[1]["late_auto"], R[1]["late_now"], R[1]["fine"], R[1]["need"], R[1]["due_d"]) == \
@@ -639,8 +644,10 @@ def test_sua_so_ngay_qua_han_o_xem_truoc_khi_chua_co_nhap(client, day):
     log = kt.get(f"/api/debts/score/log?rid={R1}").json()["rows"]
     pe = [x for x in log if x["action"] == "edit" and x["customer_id"] == 1]
     assert len(pe) == 1 and pe[0]["note"] == "Sửa ở Xem trước (đợt chưa có bản nháp)"
-    assert (pe[0]["data"]["before"], pe[0]["data"]["after"], pe[0]["data"]["late_auto"], pe[0]["data"]["fine_before"], pe[0]["data"]["fine_after"]) == \
+    aft = {k: v for k, v in pe[0]["data"]["after"].items() if k != "late_base"}
+    assert (pe[0]["data"]["before"], aft, pe[0]["data"]["late_auto"], pe[0]["data"]["fine_before"], pe[0]["data"]["fine_after"]) == \
         ({}, {"late_set": 20, "late_note": why}, 7, 186_667, 1_000_000)
+    assert pe[0]["data"]["after"]["late_base"]["crm"] == 7
     # Excel xem trước: số sửa tay + số CRM tính; lý do ở bản kế toán xuất
     ws = load_workbook(BytesIO(kt.get(f"/api/debts/score/preview/export?rid={R1}").content))["Chi tiet"]
     head = [ws.cell(2, i).value for i in range(1, ws.max_column + 1)]
@@ -653,6 +660,12 @@ def test_sua_so_ngay_qua_han_o_xem_truoc_khi_chua_co_nhap(client, day):
     assert kt.post("/api/debts/score/preview/send", json={"rid": R1}).status_code == 200
     S = _rows(_pv(login(client, "pv.sale.a")))
     assert (S[1]["late_days"], S[1]["late_manual"], S[1]["late_auto"], S[1]["fine"], S[2]["fine"]) == (20, 1, 7, 1_000_000, 0)
+    # dữ liệu xem trước gửi cho sale / trưởng nhóm không có lý do, người sửa, căn cứ (cả trợ lý ảo đọc bằng phiên sale) — chỉ số đã sửa
+    assert S[1]["edit"] == {"late_set": 20} and S[2]["edit"] == {"late_set": 0} and S[1]["note"] == ""
+    assert why not in json.dumps(_pv(login(client, "pv.lead")), ensure_ascii=False)
+    kt = login(client, "pv.kt")
+    K = _rows(_pv(kt))
+    assert K[1]["edit"]["late_note"] == why and K[1]["edit"]["by_name"] == "Kế toán Xem trước" and _pv(kt)["reasons"]
     # qua mốc, còn ân hạn, chưa có nháp: xem trước (nợ tại mốc) vẫn áp
     day(date(2027, 1, 17))
     kt = login(client, "pv.kt")
@@ -678,11 +691,138 @@ def test_sua_so_ngay_qua_han_het_an_han_chua_co_nhap_bao_tinh_dot_truoc(client, 
     assert r.status_code == 409 and "Tính đợt ngay" in r.json()["detail"] and not db.one("SELECT 1 x FROM debt_score_edits")
 
 
+def _nlog():
+    return db.one("SELECT COUNT(*) n FROM debt_score_log")["n"]
+
+
+def test_sua_so_ngay_can_cu_doi_bao_kiem_lai(client, day):
+    """Số sửa tay lập TRƯỚC MỐC dựa trên nợ lúc sửa (vd nút "Tính từ HĐ cũ nhất"): CRM lưu căn cứ (late_base); khách trả xong HĐ cũ → số
+    sửa vẫn áp (giữ tới khi chốt) nhưng dòng có late_stale = 1, mục kiểm MỨC CẦN XEM ở Xem trước và ở Đợt chấm (nháp), Excel ghi "căn cứ
+    đã đổi", tiền phạt theo số CRM tính để so (fine_late_crm). Gửi lại đúng số cũ: không ghi, không thêm nhật ký, vẫn nhắc. Giữ số = Lưu
+    kèm late_ok (ghi căn cứ mới, hết nhắc; nhật ký chỉ đổi căn cứ)."""
+    _seed()
+    with db.cursor() as con:            # HĐ 20/11 4tr + HĐ 05/01 5tr, hạn 7 ngày, hạn mức 2tr: CRM tính 3 ngày; HĐ cũ nhất 56 ngày tới mốc
+        _cust(con, 20, debt=9_000_000)
+        _inv(con, 20, 20, "2026-11-20 10:00:00", 4_000_000)
+        _inv(con, 21, 20, "2027-01-05 10:00:00", 5_000_000)
+        _term(con, 20, 7, 2_000_000)
+    kt = login(client, "pv.kt")
+    r0 = _rows(_pv(kt))[20]
+    assert (r0["late_days"], r0["fine"], r0["oldest_days"]) == (3, 35_000, 56) and any(w[0] == "oldest" for w in r0["warns"])
+    why = "Tính từ HĐ cũ nhất còn nợ (ngày 20/11/2026): 56 ngày tới mốc − 7 ngày được nợ = 49 ngày"
+    E = lambda **b: kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 20, **b})       # noqa: E731
+    a = E(late_set=49, late_note=why).json()["row"]
+    assert (a["late_days"], a["tier"], a["fine"], a["fine_late_crm"], a["late_stale"]) == (49, "f62", 500_000, 35_000, 0)
+    ck = {x["key"]: x for x in _pv(kt)["checks"]}
+    assert ck["late_stale"]["level"] == "ok" and "late_gone" not in ck
+    # 12/01 khách trả hết HĐ cũ (còn nợ 5tr = HĐ 05/01): số sửa vẫn áp, cảnh báo HĐ cũ nhất mất — CRM báo căn cứ đã đổi
+    day(date(2027, 1, 12))
+    with db.cursor() as con:
+        con.execute("UPDATE customers SET debt=5000000 WHERE id=20")
+    ds._PV.clear()
+    d = _pv(kt)
+    b = _rows(d)[20]
+    assert (b["late_days"], b["late_auto"], b["fine"], b["fine_late_crm"], b["late_stale"]) == (49, 3, 200_000, 15_000, 1)
+    assert not any(w[0] == "oldest" for w in b["warns"])
+    ck = {x["key"]: x for x in d["checks"]}
+    assert ck["late_stale"]["level"] == "warn" and ck["late_stale"]["ids"] == [20] and "căn cứ lúc sửa đã đổi" in ck["late_stale"]["label"]
+    ws = load_workbook(BytesIO(kt.get(f"/api/debts/score/preview/export?rid={R1}").content))["Chi tiet"]
+    head = [ws.cell(2, i).value for i in range(1, ws.max_column + 1)]
+    row = {ws.cell(i, 1).value: i for i in range(3, ws.max_row + 1)}
+    assert "căn cứ lúc sửa số ngày đã đổi — kiểm lại" in ws.cell(row["KH20"], head.index("Ghi chú / nhãn") + 1).value
+    # gửi lại đúng số + lý do: không ghi gì, vẫn nhắc
+    n = _nlog()
+    r = E(late_set=49, late_note=why)
+    assert r.status_code == 200 and r.json()["row"]["late_stale"] == 1 and _nlog() == n
+    # hết ân hạn → Tính đợt: nháp áp số sửa, mục kiểm trước khi chốt báo căn cứ đã đổi
+    day(date(2027, 1, 23))
+    assert kt.post("/api/debts/score/compute", json={"rid": R1}).status_code == 200
+    D = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    x = _rows(D)[20]
+    assert (x["late_days"], x["late_auto"], x["fine"], x["fine_late_crm"], x["late_stale"]) == (49, 3, 200_000, 15_000, 1)
+    ck = {c["key"]: c for c in D["checklist"]}
+    assert ck["late_stale"]["level"] == "warn" and ck["late_stale"]["ids"] == [20]
+    n = _nlog()
+    assert E(late_set=49, late_note=why).json()["row"]["late_stale"] == 1 and _nlog() == n       # nháp: gửi lại đúng số cũng không ghi
+    # giữ số: Lưu kèm late_ok → ghi căn cứ mới (nháp), hết nhắc; nhật ký chỉ đổi căn cứ
+    x = E(late_set=49, late_note=why, late_ok=1).json()["row"]
+    assert (x["late_days"], x["fine"], x["late_stale"]) == (49, 200_000, 0)
+    e = json.loads(db.one("SELECT data FROM debt_score_edits WHERE rid=? AND customer_id=20", (R1,))["data"])
+    assert (e["late_base"]["crm"], e["late_base"]["oldest_d"], e["late_base"]["phase"], e["late_base"]["debt"]) == (3, "2027-01-05", "draft", 5_000_000)
+    D = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    sm = json.loads(db.one("SELECT sum FROM debt_score_rounds WHERE rid=?", (R1,))["sum"])
+    assert {c["key"]: c for c in D["checklist"]}["late_stale"]["level"] == "ok" and sm["fine"] == sum(r["fine"] for r in D["rows"])
+    lg = [y for y in kt.get(f"/api/debts/score/log?rid={R1}").json()["rows"] if y["action"] == "edit" and y["customer_id"] == 20]
+    rc = next(y for y in lg if y["data"]["before"])
+    B, A = rc["data"]["before"], rc["data"]["after"]
+    assert len(lg) == 2 and {k for k in set(B) | set(A) if B.get(k) != A.get(k)} == {"late_base"} and A["late_base"]["crm"] == 3
+
+
+def test_bo_sua_khach_roi_xem_truoc_va_khong_ghi_nhat_ky_rong(client, day):
+    """Khách có số ngày sửa tay mà trả hết trước mốc (rời bản xem trước): mục kiểm late_gone liệt kê, bỏ sửa được (late_set trống — có nhật
+    ký; số khác → 404), khách nợ lại thì không còn số cũ tự áp. Đợt đã có nháp mà khách không còn trong đợt: cũng bỏ sửa được. Bỏ sửa cho
+    khách chưa từng sửa: 200, không ghi dòng nhật ký rỗng (cả hai đường)."""
+    _seed()
+    kt = login(client, "pv.kt")
+    E = lambda cid, **b: kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": cid, **b})       # noqa: E731
+    n = _nlog()
+    r = E(3, late_set="", late_note="")
+    assert r.status_code == 200 and r.json()["row"]["customer_id"] == 3 and _nlog() == n and not db.one("SELECT 1 x FROM debt_score_edits")
+    assert E(2, late_set=10, late_note="đối chiếu với khách").status_code == 200
+    assert E(3, late_set=10, late_note="đối chiếu với khách").status_code == 200
+    # 11/01 khách 2 và 3 trả hết
+    day(date(2027, 1, 11))
+    with db.cursor() as con:
+        con.execute("UPDATE customers SET debt=0 WHERE id IN (2, 3)")
+    ds._PV.clear()
+    d = _pv(kt)
+    assert 2 not in _rows(d) and 3 not in _rows(d)
+    g = {x["key"]: x for x in d["checks"]}["late_gone"]
+    assert g["level"] == "info" and g["n"] == 2 and [(x["customer_id"], x["code"], x["late_set"]) for x in g["gone"]] == [(2, "KH2", 10), (3, "KH3", 10)]
+    assert "Bỏ sửa" in g["label"]
+    assert E(2, late_set=5, late_note="x").status_code == 404                     # chỉ bỏ sửa được, không sửa số khác
+    n = _nlog()
+    r = E(2, late_set="", late_note="")
+    assert r.status_code == 200 and r.json()["row"] == {"customer_id": 2, "gone": 1, "late_manual": 0} and _nlog() == n + 1
+    assert not db.one("SELECT 1 x FROM debt_score_edits WHERE customer_id=2")
+    lg = next(y for y in kt.get(f"/api/debts/score/log?rid={R1}").json()["rows"] if y["action"] == "edit" and y["customer_id"] == 2
+              and y["data"]["before"].get("late_set") == 10 and not y["data"]["after"])
+    assert "không còn trong bản xem trước" in lg["note"]
+    g = {x["key"]: x for x in _pv(kt)["checks"]}["late_gone"]
+    assert [x["customer_id"] for x in g["gone"]] == [3]
+    assert login(client, "pv.sale.a").post("/api/debts/score/edit", json={"rid": R1, "customer_id": 3, "late_set": "", "late_note": ""}).status_code == 403
+    kt = login(client, "pv.kt")
+    # 12/01 khách 2 mua HĐ mới (hạn tới 19/01 — chưa quá hạn tới mốc): không còn số sửa cũ tự áp
+    day(date(2027, 1, 12))
+    with db.cursor() as con:
+        con.execute("UPDATE customers SET debt=2000000 WHERE id=2")
+        _inv(con, 30, 2, "2027-01-12 10:00:00", 2_000_000)
+    ds._PV.clear()
+    k2 = _rows(_pv(kt))[2]
+    assert "late_manual" not in k2 and k2["late_days"] == -4 and k2["fine"] == 0
+    # đợt đã có nháp, khách 3 không còn trong đợt: vẫn bỏ sửa được (đường nháp); bỏ sửa khách chưa sửa trong nháp: không ghi nhật ký
+    day(date(2027, 1, 17))
+    assert kt.post("/api/debts/score/compute", json={"rid": R1}).json()["created"] is True
+    D = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    assert 3 not in _rows(D) and {c["key"]: c for c in D["checklist"]}["gone"]["n"] == 1
+    n = _nlog()
+    r = E(1, late_set="", late_note="")
+    assert r.status_code == 200 and r.json()["row"]["customer_id"] == 1 and _nlog() == n
+    assert E(3, late_set=5, late_note="x").status_code == 404
+    r = E(3, late_set="", late_note="")
+    assert r.status_code == 200 and r.json()["row"]["gone"] == 1 and _nlog() == n + 1 and not db.one("SELECT 1 x FROM debt_score_edits")
+    D = kt.get(f"/api/debts/score?rid={R1}&_={time.time_ns()}").json()
+    assert "gone" not in {c["key"] for c in D["checklist"]}
+
+
 @pytest.mark.skipif(not __import__("shutil").which("node"), reason="Máy chưa cài Node.js")
 def test_giao_dien_sua_so_ngay_qua_han_bang_node(client, day, tmp_path):
     """Chạy hàm giao diện thật bằng Node với dữ liệu thật của máy chủ: hai cửa sổ khách (Xem trước + Đợt chấm) có ô số ngày quá hạn tới mốc +
-    lý do và nút "Tính từ HĐ cũ nhất"; gõ số là thấy bậc % / tiền phạt khớp máy chủ; một nút Lưu chỉ gửi phần đã đổi (/edit cho số ngày,
-    /term cho hạn); dấu ✎ ở bảng / thẻ / công thức khi kế toán sửa."""
+    lý do và nút "Tính từ HĐ cũ nhất"; gõ số là thấy bậc % / tiền phạt khớp máy chủ; một nút Lưu chỉ gửi phần đã đổi (/term cho hạn TRƯỚC,
+    /edit cho số ngày); dấu ✎ ở bảng / thẻ / công thức khi kế toán sửa. Theo góp ý soát: nút "Tính từ HĐ cũ nhất" và số CRM tính theo ô Số
+    ngày được nợ đang gõ; ô Sale chịu phạt đổi → gợi ý để máy chủ tính; thiếu lý do → báo ngay ô Lý do; căn cứ đã đổi → khung nhắc, Lưu giữ
+    số gửi late_ok; Xem trước: mục Hạn trước mục sửa số ngày, tiền phạt trước → sau đọc từ bản xem trước vừa tính lại, báo khi khách ra khỏi
+    lọc; lọc "Kế toán đã sửa số ngày quá hạn"."""
     _seed()
     kt = login(client, "pv.kt")
     xt = _pv(kt)                                                                    # Xem trước (trước mốc, đợt chưa có nháp)
@@ -693,20 +833,22 @@ def test_giao_dien_sua_so_ngay_qua_han_bang_node(client, day, tmp_path):
     b1 = _rows(xt)[1]
     ns = (1, 3, 6, 15, 16, 30, 31, 45)
     exp = {str(n): f"{ds._finish(b1, {'late_set': n}, c, {})['fine']:,}".replace(",", ".") + " đ" for n in ns}
-    js = "\n".join([_dong("const fmt="), _dong("const dmy="), _dong("const esc="), _dong("const debtScStL="), _dong("const debtScTag="),
+    js = "\n".join([_dong("const fmt="), _dong("const dmy="), _dong("const esc="), _dong("const evNoAcc="), _dong("const debtScStL="), _dong("const debtScTag="),
                     _dong("const DEBT_SC_LMAX="), _khoi("function debtScParseM(", "// dưới ô tiền"), _dong("const debtScLateA="),
                     _dong("const debtScLateEd="), _dong("const debtScLateM="), _dong("const debtScLate="), _dong("const debtScXtLate="),
                     _khoi("function debtScCalc(", "// ô “số ngày quá hạn"), _khoi("function debtScLateCalc(", "// gõ số Điều chỉnh"),
                     _khoi("function debtScAdjTxt(", "// cửa sổ chi tiết một dòng"), _khoi("function debtScRow(", "// một nút Lưu: chỉ gửi phần đã đổi"),
-                    _khoi("async function debtScSave(", "async function debtScCfg("), _khoi("function debtScXtRow(", "function debtScXtCompute(")])
+                    _khoi("async function debtScSave(", "async function debtScCfg("), _khoi("function debtScXtRow(", "function debtScXtCompute("),
+                    _khoi("function debtScXtFilter(", "const debtScXtLate=")])
     js += f"\nconst XT={json.dumps(xt, ensure_ascii=False)},DOT={json.dumps(dot, ensure_ascii=False)},NS={json.dumps([str(n) for n in ns])};\n" + r"""
-const EL={},CALLS=[],TOASTS=[];let HTML='';
+const EL={},CALLS=[],TOASTS=[],ERRS=[];let HTML='',NEXT=null;
 const mk=()=>({value:'',checked:false,style:{},innerHTML:'',textContent:'',_ev:{},addEventListener(t,f){(this._ev[t]=this._ev[t]||[]).push(f)},
   fire(t){(this._ev[t]||[]).forEach(f=>f())},focus(){},scrollIntoView(){},dispatchEvent(){}});
 const $=s=>EL[s]||(EL[s]=mk());
 const unq=v=>v.replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 function evModal(h){HTML=h;for(const k in EL)delete EL[k];for(const m of h.matchAll(/<input class="f" id="([^"]+)" value="([^"]*)"/g))$('#'+m[1]).value=unq(m[2])}
-const closeModal=()=>{},toast=(m,k)=>TOASTS.push([m,k||'']),debtScMHint=()=>{},debtScRefresh=async()=>{};
+const closeModal=()=>{},toast=(m,k)=>TOASTS.push([m,k||'']),debtScMHint=()=>{},evErr=(id,m)=>{ERRS.push([id,m]);return false};
+const debtScRefresh=async()=>{if(NEXT){state.debtSc.xt=NEXT;NEXT=null}};
 async function evRun(b,f){await f()}
 async function api(u,o){CALLS.push([u,o&&o.body]);return u.endsWith('/edit')?{ok:true,row:{fine:1}}:{ok:true}}
 const state={debtSc:{xt:XT,d:DOT}},R={};
@@ -715,26 +857,51 @@ R.calc=Object.fromEntries(NS.map(n=>[n,debtScLateCalc(r1,XT.cfg,+n)]));R.zero=de
 R.txt={empty:debtScLateTxt(r1,XT.cfg,'',false),bad:debtScLateTxt(r1,XT.cfg,'-2',false),big:debtScLateTxt(r1,XT.cfg,'3651',false),dirty:debtScLateTxt(r1,XT.cfg,'20',true)};
 R.old=debtScLateOld(r1);R.old7=debtScLateOld(XT.rows.find(r=>r.customer_id===2));
 // cửa sổ Xem trước: gõ số → thấy tiền phạt; nút Tính từ HĐ cũ nhất; một nút Lưu
-const run=async(f)=>{CALLS.length=0;TOASTS.length=0;f();await $('#dxSave').onclick();return {calls:JSON.parse(JSON.stringify(CALLS)),toasts:TOASTS.slice()}};
+const run=async(f)=>{CALLS.length=0;TOASTS.length=0;ERRS.length=0;f();await $('#dxSave').onclick();return {calls:JSON.parse(JSON.stringify(CALLS)),toasts:TOASTS.slice(),errs:ERRS.slice()}};
+const nx=o=>Object.assign({},XT,{rows:XT.rows.map(r=>r.customer_id===1?Object.assign({},r,o):r)});
 debtScXtRow(1);R.xtHtml=HTML;$('#dxLD').value='16';$('#dxLD').fire('input');R.xtLive=$('#dxLR').innerHTML;
 $('#dxLO').onclick();R.xtOld=[$('#dxLD').value,$('#dxLN').value];
 R.xt={};
 debtScXtRow(1);R.xt.none=await run(()=>{});
 debtScXtRow(1);R.xt.noWhy=await run(()=>{$('#dxLD').value='20'});
 debtScXtRow(1);R.xt.bad=await run(()=>{$('#dxLD').value='4000';$('#dxLN').value='abc'});
-debtScXtRow(1);R.xt.days=await run(()=>{$('#dxLD').value='20';$('#dxLN').value='HĐ cũ còn nợ'});
+debtScXtRow(1);R.xt.days=await run(()=>{$('#dxLD').value='20';$('#dxLN').value='HĐ cũ còn nợ';NEXT=nx({fine:1000000,late_days:20,late_manual:1,late_auto:7})});
+state.debtSc.xt=XT;debtScXtRow(1);R.xt.zero=await run(()=>{$('#dxLD').value='0';$('#dxLN').value='sếp duyệt';NEXT=nx({fine:0,status:'over',late_days:0,late_manual:1,late_auto:7})});
+state.debtSc.xt=XT;
 debtScXtRow(1);R.xt.term=await run(()=>{$('#dxTD').value='15'});
 debtScXtRow(1);R.xt.both=await run(()=>{$('#dxLD').value='0';$('#dxLN').value='sếp duyệt';$('#dxTL').value='30TR'});
 const ed=Object.assign({},r1,{late_days:20,late_auto:7,late_manual:1,edit:{late_set:20,late_note:'HĐ cũ còn nợ',by_name:'Kế toán',at:'2027-01-10T09:00:00'}});
 state.debtSc.xt=Object.assign({},XT,{rows:[ed]});debtScXtRow(1);R.xtEdHtml=HTML;R.xt.clear=await run(()=>{$('#dxLD').value=''});
+// căn cứ lúc sửa đã đổi: khung nhắc; Lưu không đổi gì = giữ số (late_ok)
+const st1=Object.assign({},ed,{late_stale:1,oldest_d:'2027-01-01',edit:Object.assign({},ed.edit,{late_base:{crm:7,oldest_d:'2026-12-20',debt:20000000,d:'2027-01-10'}})});
+state.debtSc.xt=Object.assign({},XT,{rows:[st1]});debtScXtRow(1);R.xtStHtml=HTML;R.xt.keep=await run(()=>{});
+// lọc “Kế toán đã sửa số ngày quá hạn”
+state.debtSc.xt=Object.assign({},XT,{rows:[ed,Object.assign({},r1,{customer_id:2})]});state.debtSc.xst='led';R.ledF=debtScXtFilter().map(r=>r.customer_id);state.debtSc.xst='';
 state.debtSc.xt=XT;
+// ô Số ngày được nợ đang gõ: nút Tính từ HĐ cũ nhất + số CRM tính theo số mới; gõ sai thì khoá nút; số vừa điền từ nút tự điền lại
+debtScXtRow(1);R.ph0=$('#dxLD').placeholder;$('#dxTD').value='15';$('#dxTD').fire('input');R.pen={btn:$('#dxLO').textContent,hint:$('#dxLR').innerHTML,ph:$('#dxLD').placeholder};$('#dxLO').onclick();
+R.pen.fill=[$('#dxLD').value,$('#dxLN').value];$('#dxTD').value='abc';$('#dxTD').fire('input');R.pen.bad=[$('#dxLO').disabled,$('#dxLO').textContent];
+$('#dxTD').value='30';$('#dxTD').fire('input');R.pen.refill=[$('#dxLD').value,$('#dxLN').value,$('#dxLO').disabled];
+debtScXtRow(1);R.xt.penSave=await run(()=>{$('#dxTD').value='15';$('#dxTD').fire('input');$('#dxLO').onclick()});
+debtScXtRow(3);R.xt3=HTML;
 // ✎ ở bảng / thẻ / công thức
-R.led={xt:debtScXtLate(ed),xt0:debtScXtLate(r1),dot:debtScLate(ed),dot0:debtScLate(r1),calc:debtScCalc(Object.assign({},DOT.rows.find(r=>r.customer_id===1),{late_days:20,late_auto:7,late_manual:1}))};
+R.led={xt:debtScXtLate(ed),xt0:debtScXtLate(r1),dot:debtScLate(ed),dot0:debtScLate(r1),calc:debtScCalc(Object.assign({},DOT.rows.find(r=>r.customer_id===1),{late_days:20,late_auto:7,late_manual:1})),
+  lm:debtScLateM(Object.assign({},ed,{fine:1000000,fine_late_crm:186667})),lm0:debtScLateM(Object.assign({},ed,{fine:0,fine_late_crm:0}))};
 // cửa sổ Đợt chấm: ô số ngày + lý do trong lưới sửa tay, Lưu gửi /edit có late_set / late_note
-const runD=async(f)=>{CALLS.length=0;TOASTS.length=0;debtScRow(1,0);f();await $('#deSave').onclick();return {calls:JSON.parse(JSON.stringify(CALLS)),toasts:TOASTS.slice()}};
+const runD=async(f,cid)=>{CALLS.length=0;TOASTS.length=0;ERRS.length=0;debtScRow(cid||1,0);f();await $('#deSave').onclick();return {calls:JSON.parse(JSON.stringify(CALLS)),toasts:TOASTS.slice(),errs:ERRS.slice()}};
 debtScRow(1,0);R.dotHtml=HTML;$('#deLate').value='31';$('#deLate').fire('input');R.dotLive=$('#deLateR').innerHTML;
 $('#deAdj').value='1.000.000';$('#deAdj').fire('input');R.dotDirty=$('#deLateR').innerHTML;
-R.dot={days:await runD(()=>{$('#deLate').value='16';$('#deLateN').value='lý do A'}),noWhy:await runD(()=>{$('#deLate').value='16'}),none:await runD(()=>{})};
+R.dot={days:await runD(()=>{$('#deLate').value='16';$('#deLateN').value='lý do A'}),noWhy:await runD(()=>{$('#deLate').value='16'}),none:await runD(()=>{}),
+  both:await runD(()=>{$('#deTD').value='15';$('#deTD').fire('input');$('#deLateO').onclick()})};
+debtScRow(1,0);$('#deTD').value='15';$('#deTD').fire('input');R.dotPen={btn:$('#deLateO').textContent,hint:$('#deLateR').innerHTML};
+// khách (Chưa gán): đổi Sale chịu phạt trong cùng cửa sổ → không đoán “chưa gán sale”, để máy chủ tính khi Lưu (cả chiều ngược lại)
+const u=DOT.rows.find(r=>r.status==='unassigned');R.una=!!u;
+if(u){debtScRow(u.customer_id,0);$('#deLate').value='10';$('#deLate').fire('input');R.unaA=$('#deLateR').innerHTML;$('#deSale').value='Sale A';$('#deSale').fire('change');
+  R.unaB=$('#deLateR').innerHTML;$('#deSale').value='';$('#deSale').fire('change');R.unaC=$('#deLateR').innerHTML}
+// Đợt chấm: căn cứ đã đổi → khung nhắc; Lưu không đổi gì = giữ số (late_ok)
+const d1=DOT.rows.find(r=>r.customer_id===1),dst=Object.assign({},d1,{late_days:20,late_auto:7,late_manual:1,late_stale:1,
+  edit:{late_set:20,late_note:'HĐ cũ còn nợ',late_base:{crm:7,oldest_d:'2026-12-20',debt:20000000,d:'2027-01-10'}}});
+state.debtSc.d=Object.assign({},DOT,{rows:[dst]});R.dot.keep=await runD(()=>{});R.dotStHtml=HTML;state.debtSc.d=DOT;
 console.log(JSON.stringify(R));"""
     r = _node(js, tmp_path)
     assert set(r["calc"]) == set(exp) and all(exp[k] in r["calc"][k] for k in exp), (r["calc"], exp)   # khớp tiền máy chủ tính
@@ -749,18 +916,42 @@ console.log(JSON.stringify(R));"""
     assert "800.000 đ" in r["xtLive"] and r["xtOld"][0] == "19" and "HĐ cũ nhất" in r["xtOld"][1]
     X = r["xt"]
     assert X["none"]["calls"] == [] and X["none"]["toasts"][0][0] == "Chưa có gì thay đổi"
-    assert X["noWhy"]["calls"] == [] and X["noWhy"]["toasts"] == [["Sửa số ngày quá hạn cần ghi lý do", "err"]]
+    assert X["noWhy"]["calls"] == [] and X["noWhy"]["toasts"] == [] and X["noWhy"]["errs"] == [["dxLN", "Sửa số ngày quá hạn cần ghi lý do"]]
     assert X["bad"]["calls"] == [] and X["bad"]["toasts"][0][1] == "err"
     assert X["days"]["calls"] == [["/debts/score/edit", {"rid": R1, "customer_id": 1, "late_set": "20", "late_note": "HĐ cũ còn nợ"}]]
     assert X["term"]["calls"] == [["/debts/score/term", {"customer_id": 1, "pen_days": "15"}]]
-    assert X["both"]["calls"] == [["/debts/score/edit", {"rid": R1, "customer_id": 1, "late_set": "0", "late_note": "sếp duyệt"}],
-                                  ["/debts/score/term", {"customer_id": 1, "limit": "30TR"}]]
+    assert X["both"]["calls"] == [["/debts/score/term", {"customer_id": 1, "limit": "30TR"}],          # hạn trước: căn cứ theo hạn mới
+                                  ["/debts/score/edit", {"rid": R1, "customer_id": 1, "late_set": "0", "late_note": "sếp duyệt"}]]
+    # tiền phạt trước → sau đọc từ bản xem trước vừa tính lại; khách ra khỏi lọc mặc định thì nói xem ở đâu
+    assert "dự kiến phạt 186.667 → 1.000.000 đ" in X["days"]["toasts"][-1][0] and "ra khỏi lọc" not in X["days"]["toasts"][-1][0]
+    assert "dự kiến phạt 186.667 → 0 đ" in X["zero"]["toasts"][-1][0] and "xem ở “Kế toán đã sửa số ngày quá hạn”" in X["zero"]["toasts"][-1][0]
+    assert r["ledF"] == [1]
+    # căn cứ đã đổi: khung nhắc + Lưu giữ số gửi late_ok
+    assert "Căn cứ lúc sửa đã đổi — kiểm lại." in r["xtStHtml"] and "Lúc sửa (10/01): nợ 20.000.000 đ · CRM tính 7 ngày" in r["xtStHtml"]
+    assert X["keep"]["calls"] == [["/debts/score/edit", {"rid": R1, "customer_id": 1, "late_set": "20", "late_note": "HĐ cũ còn nợ", "late_ok": 1}]]
+    assert "Đã giữ số ngày quá hạn sửa tay" in X["keep"]["toasts"][-1][0]
+    # số ngày được nợ đang gõ (26 ngày tới mốc): nút + số CRM tính theo số mới; gõ sai → khoá nút; điền lại theo số mới; Lưu: hạn rồi số ngày
+    P = r["pen"]
+    assert P["btn"] == "Tính từ HĐ cũ nhất → 11 ngày" and "chưa quá hạn theo số ngày được nợ mới" in P["hint"]
+    assert r["ph0"] == "trống = theo CRM (7 ngày)" and P["ph"] == "trống = theo CRM (chưa quá hạn)"       # chữ mờ trong ô cũng theo số mới
+    assert P["fill"][0] == "11" and "26 ngày tới mốc − 15 ngày được nợ = 11 ngày" in P["fill"][1]
+    assert P["bad"] == [True, "Tính từ HĐ cũ nhất: nhập đúng số ngày được nợ trước"]
+    assert P["refill"][0] == "0" and "− 30 ngày được nợ = 0 ngày" in P["refill"][1] and P["refill"][2] is False
+    assert [c[0] for c in X["penSave"]["calls"]] == ["/debts/score/term", "/debts/score/edit"] and X["penSave"]["calls"][0][1]["pen_days"] == "15"
+    assert X["penSave"]["calls"][1][1]["late_set"] == "11" and "− 15 ngày được nợ = 11 ngày" in X["penSave"]["calls"][1][1]["late_note"]
+    # khách chưa đăng ký hạn: câu nhắc trỏ đúng mục Hạn, mục Hạn đứng trước mục sửa số ngày (không để gõ nhầm số ngày được nợ vào ô quá hạn)
+    h3 = r["xt3"]
+    assert "Bổ sung ở mục Hạn chấm phạt của khách ngay dưới:" in h3 and "Bổ sung bên dưới:" not in h3
+    assert h3.index("Bổ sung ở mục Hạn") < h3.index('id="dxTD"') < h3.index('id="dxLD"')
     assert 'value="20"' in r["xtEdHtml"] and "Sửa lần cuối: Kế toán" in r["xtEdHtml"]
+    assert '<span class="dsc-led" aria-hidden="true">✎</span> kế toán sửa · CRM tính 7 ngày' in r["xtEdHtml"]
     assert X["clear"]["calls"] == [["/debts/score/edit", {"rid": R1, "customer_id": 1, "late_set": "", "late_note": ""}]]
     assert "theo CRM" in X["clear"]["toasts"][-1][0]
     L = r["led"]
     assert 'class="dsc-led"' in L["xt"] and "Kế toán sửa — CRM tính 7 ngày" in L["xt"] and "dsc-led" not in L["xt0"]
-    assert 'class="dsc-led"' in L["dot"] and "dsc-led" not in L["dot0"] and "✎ Số ngày quá hạn kế toán sửa: <b>20 ngày</b> · CRM tính 7 ngày" in L["calc"]
+    assert 'class="dsc-led"' in L["dot"] and "dsc-led" not in L["dot0"]
+    assert '<span class="dsc-led" aria-hidden="true">✎</span> Số ngày quá hạn kế toán sửa: <b>20 ngày</b> · CRM tính 7 ngày' in L["calc"]
+    assert "(theo số CRM tính: phạt 186.667 đ)" in L["lm"] and "(theo số CRM tính: tiền phạt như nhau)" in L["lm0"] and "theo số CRM tính" not in L["calc"]
     # Đợt chấm: ô mới trong lưới sửa tay, gõ số thấy tiền phạt, đang sửa phần khác thì để máy chủ tính
     h = r["dotHtml"]
     assert 'id="deLate"' in h and 'id="deLateN"' in h and "Số ngày quá hạn tới mốc (sửa tay)" in h and "Tính từ HĐ cũ nhất → 19 ngày" in h
@@ -769,8 +960,59 @@ console.log(JSON.stringify(R));"""
     assert len(D["days"]["calls"]) == 1 and D["days"]["calls"][0][0] == "/debts/score/edit"
     body = D["days"]["calls"][0][1]
     assert (body["rid"], body["customer_id"], body["late_set"], body["late_note"], body["adjust"], body["exempt"]) == (R1, 1, "16", "lý do A", "", "")
-    assert D["noWhy"]["calls"] == [] and D["noWhy"]["toasts"] == [["Sửa số ngày quá hạn cần ghi lý do", "err"]]
+    assert D["noWhy"]["calls"] == [] and D["noWhy"]["toasts"] == [] and D["noWhy"]["errs"] == [["deLateN", "Sửa số ngày quá hạn cần ghi lý do"]]
+    assert [c[0] for c in D["both"]["calls"]] == ["/debts/score/term", "/debts/score/edit"] and D["both"]["calls"][1][1]["late_set"] == "11"
+    assert r["dotPen"]["btn"] == "Tính từ HĐ cũ nhất → 11 ngày" and "theo số ngày được nợ mới" in r["dotPen"]["hint"]
+    assert r["una"] and "khách chưa gán sale — chưa tính" in r["unaA"]
+    assert "CRM tính lại tiền phạt khi Lưu" in r["unaB"] and "chưa gán sale" not in r["unaB"] and "khách chưa gán sale — chưa tính" in r["unaC"]
+    assert D["keep"]["calls"][0][0] == "/debts/score/edit" and D["keep"]["calls"][0][1]["late_ok"] == 1 and D["keep"]["calls"][0][1]["late_set"] == "20"
+    assert "Căn cứ lúc sửa đã đổi — kiểm lại." in r["dotStHtml"]
     assert D["none"]["calls"] == [] and D["none"]["toasts"][0][0] == "Chưa có gì thay đổi"
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="Máy chưa cài Node.js")
+def test_nhat_ky_so_ngay_qua_han_bang_node(tmp_path):
+    """Nhật ký (hàm thật, chạy bằng Node): "(CRM tính …)" đứng ngay sau số ngày quá hạn (không sau lý do); căn cứ lúc sửa không hiện như một
+    phần sửa; lần chỉ đổi căn cứ ghi "Giữ số …"; mở được từ Xem trước theo mã đợt khi đợt chưa có nháp (chưa có state.debtSc.d)."""
+    js = "\n".join([_dong("const fmt="), _dong("const dmy="), _dong("const esc="), _khoi("const DEBT_SC_EK=", "const DEBT_SC_LMAX="), _dong("const debtScLateA="),
+                    _khoi("async function debtScLog(", "// ---- Chấm công nợ › Xem trước")]) + r"""
+let HTML='',URL='';const EL={};const $=s=>EL[s]||(EL[s]={style:{}});const evModal=h=>{HTML=h};
+const LB={crm:24,oldest_d:'2026-12-01',debt:20000000,phase:'before',d:'2027-01-10'};
+async function api(u){URL=u;return {rows:[
+  {at:'2027-01-10T09:00:00',by_name:'KT',action:'edit',code:'KH1',name:'Khách 1',note:'Sửa ở Xem trước (đợt chưa có bản nháp)',
+   data:{before:{},after:{late_set:31,late_note:'lý do A',late_base:LB},late_auto:24,fine_before:2799000,fine_after:1000000,preview:'before'}},
+  {at:'2027-01-12T09:00:00',by_name:'KT',action:'edit',code:'KH1',name:'Khách 1',
+   data:{before:{late_set:31,late_note:'lý do A',late_base:LB},after:{late_set:31,late_note:'lý do A',late_base:Object.assign({},LB,{crm:20})},fine_before:1000000,fine_after:1000000}}]}}
+const state={debtSc:{xt:{rid:'2027-01-1',label:'Lần 1 · tháng 01/2027',reasons:[]}}};
+await debtScLog('2027-01-1');
+console.log(JSON.stringify({HTML,URL}));"""
+    r = _node(js, tmp_path)
+    h = r["HTML"]
+    assert r["URL"].startswith("/debts/score/log?rid=2027-01-1&") and "Nhật ký · Lần 1 · tháng 01/2027" in h
+    assert ("Số ngày quá hạn (sửa tay): theo CRM → 31 ngày (CRM tính 24 ngày) · Lý do sửa số ngày quá hạn: – → lý do A · tiền phạt dự kiến "
+            "2.799.000 → 1.000.000") in h
+    assert "Giữ số ngày quá hạn sửa tay 31 ngày (căn cứ mới: CRM tính 20 ngày)" in h and "late_base" not in h
+
+
+def test_giao_dien_sua_so_ngay_cho_tinh(client):
+    """Chỗ khó chạy bằng Node: dấu ✎ dùng phông ký hiệu (Windows không hiện hình con nhện); dòng gợi ý giữ chỗ cố định (nút Lưu không nhảy);
+    nút Nhật ký ở Xem trước (cả khi đợt chưa có nháp) và ở Đợt chấm không cần đợt đã có; mục kiểm khách rời bản xem trước có nút Bỏ sửa."""
+    i = SRC.index(".dsc-led{")
+    css = SRC[i:SRC.index("}", i)]
+    assert '"Segoe UI Emoji"' in css and "font-weight:700" not in css
+    assert ".dsc-lr{display:block;min-height:2.9em}" in SRC
+    xh = SRC[SRC.index("function debtScXtHead("):SRC.index("function debtScXtDraw(")]
+    assert "debtScLog('${esc(d.rid)}')" in xh
+    hd = SRC[SRC.index("function debtScHead("):SRC.index("function debtScRules(")]
+    assert "d.can_edit&&d.exists)B.push('<button class=\"btn\" onclick=\"debtScLog()\"" not in hd and 'onclick="debtScLog()"' in hd
+    ck = SRC[SRC.index("function debtScXtChk("):SRC.index("function debtScXtPick(")]
+    assert "x.gone" in ck and "debtScXtUnlate(" in ck and "Bỏ sửa" in ck
+    un = SRC[SRC.index("function debtScXtUnlate("):SRC.index("function debtScXtPick(")]
+    assert "late_set:''" in un and "debtScRefresh()" in un
+    # các ✎ chèn thẳng vào chữ của cửa sổ khách đều bọc phông ký hiệu
+    for f in ("function debtScRow(", "function debtScXtRow("):
+        part = SRC[SRC.index(f):SRC.index("\n", SRC.index("kế toán sửa · CRM tính", SRC.index(f)))]
+        assert '<span class="dsc-led" aria-hidden="true">✎</span> kế toán sửa · CRM tính' in part, f
 
 
 def test_so_ngay_qua_han_hang_so_nhan_va_so_tay():

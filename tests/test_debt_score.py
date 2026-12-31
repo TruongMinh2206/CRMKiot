@@ -944,7 +944,13 @@ def test_sua_so_ngay_qua_han_doi_bac_62_cong_thuc_va_giu_so_crm(client, day):
     sale = lambda d: {g["sale"]: g["fine"] for g in d["sales"]}["Sale A"]                  # noqa: E731
     assert sale(d1) == sale(d0) - 93_333 + 500_000
     log = [x for x in kt.get(f"/api/debts/score/log?rid={R1}").json()["rows"] if x["action"] == "edit"]
-    assert log[0]["customer_id"] == 1 and log[0]["data"]["before"] == {} and log[0]["data"]["after"] == {"late_set": 20, "late_note": why}
+    aft = log[0]["data"]["after"]
+    assert log[0]["customer_id"] == 1 and log[0]["data"]["before"] == {} and set(aft) == {"late_set", "late_note", "late_base"}
+    assert (aft["late_set"], aft["late_note"]) == (20, why)
+    # căn cứ lúc sửa (late_base): số CRM tính, HĐ gần nhất, nợ còn tính, pha, ngày sửa — để báo khi căn cứ đổi
+    assert {k: aft["late_base"][k] for k in ("crm", "last_inv", "debt", "phase", "d")} == \
+        {"crm": 7, "last_inv": "2027-01-01", "debt": 15_000_000, "phase": "draft", "d": "2027-01-23"}
+    assert (a["late_stale"], a["fine_late_crm"]) == (0, 93_333)               # căn cứ chưa đổi; tiền phạt nếu theo số CRM tính
     assert (log[0]["data"]["late_auto"], log[0]["data"]["fine_before"], log[0]["data"]["fine_after"]) == (7, 93_333, 500_000)
     # 31 ngày → mục 6.2 theo nợ thực tế 15tr (1.000.000); 3 ngày → 5%
     assert [(x["tier"], x["fine"]) for x in (_E(kt, customer_id=1, late_set=n, late_note=why).json()["row"] for n in (31, "3"))] == \
