@@ -1652,6 +1652,81 @@ def debt_at(day):
     return out
 
 
+def debt_on(day):
+    """Công nợ từng khách lúc 23:59 ngày `day` ('YYYY-MM-DD' hoặc date, ngày đã qua hoặc hôm nay) tính như debt_aging() nhưng tại ngày đó —
+    KPI chấm điểm tính bù ngày thiếu số chốt công nợ (kpi_score.rebuild). Chỉ đọc DB, không gọi KiotViet.
+    * Nợ = debt_at(day): nợ hiện tại − hoá đơn hoàn thành sau ngày đó + trả hàng không huỷ sau ngày đó + phiếu thu sau ngày đó.
+    * Tuổi nợ như debt_aging nhưng tính tới ngày đó: đi từ hoá đơn mới về cũ (chỉ hoá đơn tới hết ngày đó); nợ có từ trước dữ liệu CRM
+      tính là quá hạn (older); overdue_days = tuổi hoá đơn cũ nhất còn nợ − hạn nợ, khi có phần quá hạn.
+    * Hạn nợ (debt_terms.days, trống = debt_term()) và hạn mức (debt_terms.limit_amount) là số hiện tại lùi theo debt_terms_log: có lần
+      ghi sau ngày đó thì lấy giá trị cũ (old) của lần ghi đầu tiên sau ngày đó.
+    * Sale = sale hiệu lực hiện tại (sale_expr) lùi theo cust_sale_log: khách đổi sale sau ngày đó thì về sale cũ (old_sale) của lần đổi
+      đầu tiên sau ngày đó; tên đã gộp ở Cài đặt (sale_map) tính theo tên mới, tên đã bỏ → "(Chưa gán)" (như debt_score._sale_at).
+      Lượt đổi hàng loạt (> sync.SALE_LOG_MAX khách) và lượt về "(Chưa gán)" không có trong nhật ký nên không lùi được.
+    Trả [{id, code, name, sale, debt, term, limit, overdue, overdue_days, older}] của khách nợ > 0,5đ (limit: None = chưa đặt hạn mức).
+    Tính tại hôm nay ra đúng như các dòng debt_aging() (nợ, hạn nợ, hạn mức, overdue_days, sale)."""
+    day = date.fromisoformat(str(day)[:10])
+    after, end = (day + timedelta(days=1)).isoformat(), f"{day.isoformat()} 23:59:59"
+    bal = {cid: v for cid, v in debt_at(day).items() if v > 0.5}
+    if not bal:
+        return []
+    terms = {r["customer_id"]: {"days": r["days"], "limit_amount": r["limit_amount"]}
+             for r in db.rows("SELECT customer_id, days, limit_amount FROM debt_terms")}
+    seen = set()
+    for r in db.rows("""SELECT customer_id, field, old FROM debt_terms_log WHERE field IN ('days','limit_amount')
+                        AND replace(at,'T',' ') > ? ORDER BY at, id""", (end,)):
+        if (r["customer_id"], r["field"]) not in seen:     # lần ghi đầu tiên sau ngày đó: giá trị cũ = giá trị tại ngày đó
+            seen.add((r["customer_id"], r["field"]))
+            terms.setdefault(r["customer_id"], {"days": None, "limit_amount": None})[r["field"]] = r["old"]
+    mg, hid = merged_sales(), set(hidden_sales())
+
+    def canon(n):
+        n = (n or "").strip()
+        n = mg.get(n, n)
+        return "(Chưa gán)" if not n or n in hid else n
+    moved = {}
+    for r in db.rows("SELECT customer_id, old_sale FROM cust_sale_log WHERE replace(at,'T',' ') > ? ORDER BY at, id", (end,)):
+        moved.setdefault(r["customer_id"], canon(r["old_sale"]))
+    ids = sorted(bal)
+    custs, invs = {}, {}
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        q = ",".join("?" * len(part))
+        for c in db.rows(f"SELECT c.id, c.code, c.name, {sale_expr()} sale FROM customers c WHERE c.id IN ({q})", tuple(part)):
+            custs[c["id"]] = c
+        for r in db.rows(f"""SELECT i.customer_id cid, substr(i.purchase_date,1,10) d, i.total FROM invoices i
+            WHERE {INV_OK} AND i.total > 0 AND i.purchase_date < ? AND i.customer_id IN ({q})
+            ORDER BY i.customer_id, i.purchase_date DESC""", (after, *part)):
+            invs.setdefault(r["cid"], []).append(r)
+    dflt = debt_term()
+    out = []
+    for cid in ids:
+        c = custs.get(cid)
+        if not c:
+            continue
+        t = terms.get(cid) or {}
+        term = int(t["days"]) if t.get("days") is not None else dflt
+        lim = t.get("limit_amount") or None
+        left = debt = bal[cid]
+        overdue, oldest = 0, None
+        for i in invs.get(cid, ()):
+            if left <= 0.5:
+                break
+            take = min(left, i["total"])
+            age = (day - date.fromisoformat(i["d"])).days
+            if age > term:
+                overdue += take
+            oldest = age
+            left -= take
+        older = left > 0.5                              # nợ có từ trước khoảng dữ liệu CRM đang giữ: quá hạn
+        if older:
+            overdue += left
+        out.append({"id": cid, "code": c["code"], "name": c["name"], "sale": moved.get(cid, c["sale"]), "debt": debt, "term": term,
+                    "limit": lim, "overdue": overdue, "older": older,
+                    "overdue_days": max(0, oldest - term) if oldest is not None and overdue > 0 else 0})
+    return out
+
+
 DEBT_TREND = {"rel": 0.05, "least_sale": 5e6, "least_co": 10e6}   # nhãn nợ: lệch từ 5% và 5 tr (sale / team) · 10 tr (cả công ty) — như dash.TH
 DEBT_KIND_RANK = {"team": 0, "none": 2, "skip": 3, "rest": 4}     # thứ tự nhóm ở bảng Team → sale (team ngoài team_order: +1)
 

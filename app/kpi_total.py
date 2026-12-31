@@ -542,10 +542,15 @@ def close_check(ym):
     people = [p for p in scored() if p["team"] != NO_TEAM]
     tw = kpi_score.todo_waiting([p["sale"] for p in people], ym)
     n_sent, n_wait = sum(x["sent"] for x in tw.values()), sum(x["wait"] for x in tw.values())
-    det = [f"{s}: {x['sent']} việc" + (f" ({x['wait']} còn trong hạn chờ soát)" if x["wait"] else "") for s, x in sorted(tw.items())]
-    if v2:
-        sc = kpi_score.cfg()
-        rule = "đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT" if sc["auto_rule"] == "kpi" else "mọi việc đã báo đều ĐẠT"
+    n_old = sum(x.get("old") or 0 for x in tw.values())
+    tf = kpi_score.todo_from(ym)
+    tf_d = f"{tf[8:10]}/{tf[5:7]}" if tf else ""
+    mixed = not v2 and bool(tf)                                    # tháng 12/2026: trước TODO_CRM_FROM cách cũ, từ đó tự tính
+    det = [f"{s}: {x['sent']} việc" + (f" ({x['old']} việc trước {tf_d} tính 0%)" if mixed and x.get("old") else "")
+           + (f" ({x['wait']} còn trong hạn chờ soát)" if x["wait"] else "") for s, x in sorted(tw.items())]
+    sc = kpi_score.cfg()
+    rule = "đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT" if sc["auto_rule"] == "kpi" else "mọi việc đã báo đều ĐẠT"
+    if v2 or (mixed and not n_old):
         if not n_sent:
             add("todo_wait", "ok", "To-do chờ soát: 0 việc")
         elif n_wait:
@@ -554,6 +559,14 @@ def close_check(ym):
         else:
             add("todo_wait", "ok", f"To-do chờ soát: 0 việc — {n_sent} việc đã báo chưa chấm đã quá {sc['auto_hours']} giờ, tự tính theo "
                                    f"quy tắc ({rule})", n_sent, det)
+    elif mixed:
+        n_new = n_sent - n_old
+        tail = ""
+        if n_new:
+            tail = (f"; {n_new} việc từ {tf_d}" + (f" ({n_wait} việc còn trong {sc['auto_hours']} giờ chờ soát)" if n_wait else "")
+                    + f" khi chốt tự tính theo quy tắc ({rule})")
+        add("todo_wait", "bad", f"To-do đã báo chưa chấm: {n_sent} việc — {n_old} việc trước {tf_d} tính theo cách cũ: việc chưa chấm "
+                                f"tính 0%, chấm trước khi chốt{tail}", n_sent, det)
     else:
         add("todo_wait", "bad" if n_sent else "ok",
             f"To-do chờ soát: {n_sent} việc — tháng {mm} tính theo cách cũ: việc chưa chấm tính 0%, chấm trước khi chốt" if n_sent

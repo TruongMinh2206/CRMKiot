@@ -6,12 +6,21 @@
   (debt_terms.limit_amount); khách chưa đăng ký giới hạn tiền thì không tính. Quy tắc "or": một trong hai.
 * % ngày Trả lời KH / Làm việc nhóm / List công việc = số việc ĐẠT / số việc của nhóm đó trong To-do list sale (todo.py,
   mỗi việc có trường group = reply | team | list).
-* % tháng = tổng % các ngày làm việc (thứ Hai – thứ Bảy) / số ngày làm việc có số liệu — như NETWORKDAYS.INTL của sheet,
-  nhưng bỏ ngày trống hoàn toàn (trước ngày bắt đầu dùng, máy chủ tắt, sheet cũ không điền).
-  Tháng đang chạy chia cho số ngày làm việc đã qua (tạm tính); tháng đã qua chia cho cả tháng.
+* % tháng mỗi phần = trung bình các ngày làm việc (thứ Hai – thứ Bảy) có số của phần đó cho sale đó (mỗi phần một mẫu số, trả kèm
+  *_days): ngày không có số liệu (trước ngày bắt đầu dùng, máy chủ tắt, sheet cũ không điền) không vào mẫu số — không tính 0%.
+  Công nợ: ngày không có dòng kpi_debt_daily nào = không có số; ngày đã chốt mà sale không có khách nợ = 100%.
+  Tháng đang chạy tính tới hôm nay (tạm tính).
+* Tháng trước RULES_FROM (tới 12/2026): to-do trước TODO_CRM_FROM (21/12/2026, ngày CRM bắt đầu nhận báo to-do) tính như cũ — việc
+  ĐẠT trong todo_checks, số nhập từ sheet KPI cũ (kpi_day_manual) ghi đè; sale không có việc nào đã báo / đã chấm và không có số sheet
+  ngày đó thì bỏ qua ngày đó (không tính 0). Từ TODO_CRM_FROM: việc đã báo chưa chấm tính như từ 01/2027 (chờ soát auto_hours giờ rồi
+  tự tính, không tính hôm nay, ngày sale nghỉ cả ngày theo Bảng công); trưởng nhóm sale vẫn tự ĐẠT to-do từ todo.LEAD_AUTO_FROM.
 * Tổng KPI tháng = Σ trọng số × % tháng. Trọng số ở meta kpi_score_cfg.
+* Tính bù công nợ (rebuild, POST /api/kpiscore/rebuild — chỉ quản lý, mặc định chỉ xem trước): ngày làm việc đã qua chưa có dòng
+  kpi_debt_daily nào thì CRM tính lùi từ lịch sử KiotViet (reports.debt_on: hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính
+  cho sale cũ; hạn nợ / hạn mức lùi theo debt_terms_log) rồi ghi dòng src = 'rebuild' — không bao giờ ghi đè ngày đã có số.
+  kpi_debt_daily.src: '' = CRM tự chốt (snapshot), 'rebuild' = tính bù, 'sheet' = nhập từ sheet KPI cũ (dòng nhập trước khi có cột: '').
 
-Từ tháng kpi_close.RULES_FROM (01/2027) — tháng trước đó tính đúng như cũ:
+Từ tháng kpi_close.RULES_FROM (01/2027) — tháng trước đó như trên (to-do từ TODO_CRM_FROM theo hai ý đầu dưới đây):
 * Việc to-do đã báo mà chưa ai chấm: trong auto_hours giờ (mặc định 48, tính từ lần báo / sửa cuối — cột updated) là "chờ soát",
   không tính vào mẫu số ngày đó; quá hạn thì tự tính theo auto_rule ("kpi": số đã làm ≥ KPI của việc → ĐẠT, thiếu → CHƯA ĐẠT,
   việc không có số KPI → ĐẠT; "all": mọi việc đã báo đều ĐẠT). Không ghi DB: người chấm vẫn chấm đè được. Lúc chốt tháng
@@ -40,6 +49,10 @@ TODO_PARTS = ("reply", "teamwork", "list")              # ba phần lấy từ t
 DEFAULT_CFG = {"weights": {"debt": 30, "reply": 20, "teamwork": 20, "list": 30}, "rule": "and", "auto_hours": 48, "auto_rule": "kpi"}
 AUTO_HOURS = (12, 168)                                  # [MẶC ĐỊNH] đã báo chưa chấm sau bao nhiêu giờ thì tự tính (giới hạn đặt được)
 OFF_KINDS = ("P", "KL", "L", "OFF")                     # Bảng công: nghỉ cả ngày → không tính to-do (KP, CT, nửa ngày vẫn tính)
+# [MẶC ĐỊNH] ngày đầu tiên CRM nhận báo to-do (todo_checks.status = 'sent' sớm nhất): từ ngày này tháng trước RULES_FROM chấm to-do như
+# luật 01/2027 (đã báo quá auto_hours giờ chưa ai chấm thì tự tính, không tính hôm nay / ngày nghỉ) — người dùng chọn 31/12/2026
+TODO_CRM_FROM = "2026-12-21"
+REBUILD_MAX = 93                                        # tính bù công nợ: tối đa 93 ngày một lần
 
 
 def cfg():
@@ -68,6 +81,17 @@ def started():
     return date.fromisoformat(r["d"]) if r and r["d"] else None
 
 
+def todo_from(ym):
+    """Ngày đầu tiên của tháng ym chấm to-do theo luật mới (đã báo chưa chấm: chờ soát auto_hours giờ rồi tự tính; không tính hôm nay,
+    ngày sale nghỉ cả ngày): tháng từ RULES_FROM → ngày 01; tháng trước đó → TODO_CRM_FROM nếu ngày đó không sau tháng ym (ngày 01 nếu
+    TODO_CRM_FROM ở tháng trước); None = cả tháng chấm như cũ."""
+    first = f"{str(ym)[:7]}-01"
+    if kpi_close.rules(ym) == "v2":
+        return first
+    nxt = (date.fromisoformat(first).replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()
+    return max(first, TODO_CRM_FROM) if TODO_CRM_FROM < nxt else None
+
+
 def workdays(y, m, upto=None, since=None):
     d, out = max(date(y, m, 1), since) if since else date(y, m, 1), []
     while d.month == m and (upto is None or d <= upto):
@@ -80,20 +104,13 @@ def workdays(y, m, upto=None, since=None):
 # ---------------------------------------------------------------------------
 # Chốt công nợ theo ngày
 # ---------------------------------------------------------------------------
-def snapshot(day=None, force=False):
-    """Ghi số khách đang nợ / quá hạn của từng sale cho ngày hôm nay (cập nhật lại tối đa mỗi giờ trong ngày)."""
-    day = day or _now().date()
-    d = day.isoformat()
-    last = db.one("SELECT MAX(at) at FROM kpi_debt_daily WHERE d=?", (d,))
-    if not force and last and last["at"] and last["at"] > work._iso(_now() - timedelta(hours=1)):
-        return 0
-    rule = cfg()["rule"]
-    limits = {r["customer_id"]: r["limit_amount"] for r in db.rows("SELECT customer_id, limit_amount FROM debt_terms WHERE limit_amount > 0")}
+def _debt_agg(pairs, rule):
+    """[(khách, hạn mức | None)] → {sale: {owing, overdue, list}}: khách nợ > 0,5đ; quá hạn theo quy tắc rule ("and": quá ngày nợ VÀ vượt
+    hạn mức đã đăng ký; "or": một trong hai) — dùng chung cho chốt hằng ngày (snapshot) và tính bù (rebuild)."""
     agg = {}
-    for c in reports.debt_aging()["rows"]:
+    for c, lim in pairs:
         if c["debt"] <= 0.5:
             continue
-        lim = limits.get(c["id"])
         late = c["overdue_days"] > 0
         over = lim is not None and c["debt"] > lim
         bad = (late and over) if rule == "and" else (late or over)      # "and": quá hạn (30 ngày) VÀ vượt giới hạn tiền đã đăng ký
@@ -102,6 +119,18 @@ def snapshot(day=None, force=False):
         if bad:
             g["overdue"] += 1
             g["list"].append({"code": c["code"], "name": c["name"], "debt": round(c["debt"]), "days": c["overdue_days"], "limit": lim})
+    return agg
+
+
+def snapshot(day=None, force=False):
+    """Ghi số khách đang nợ / quá hạn của từng sale cho ngày hôm nay (cập nhật lại tối đa mỗi giờ trong ngày)."""
+    day = day or _now().date()
+    d = day.isoformat()
+    last = db.one("SELECT MAX(at) at FROM kpi_debt_daily WHERE d=?", (d,))
+    if not force and last and last["at"] and last["at"] > work._iso(_now() - timedelta(hours=1)):
+        return 0
+    limits = {r["customer_id"]: r["limit_amount"] for r in db.rows("SELECT customer_id, limit_amount FROM debt_terms WHERE limit_amount > 0")}
+    agg = _debt_agg(((c, limits.get(c["id"])) for c in reports.debt_aging()["rows"]), cfg()["rule"])
     now = work._iso(_now())
     with db.cursor() as con:
         con.execute("DELETE FROM kpi_debt_daily WHERE d=?", (d,))
@@ -119,6 +148,76 @@ def tick():
     except Exception:
         import logging
         logging.getLogger("kpi_score").exception("chốt công nợ KPI")
+
+
+SKIP_WHY = {"has": "đã có số (sheet cũ / CRM tự chốt)", "sunday": "Chủ nhật", "today": "hôm nay (CRM đang tự chốt)",
+            "future": "chưa tới ngày", "closed": "tháng đã chốt KPI"}
+
+
+def _day(s, what):
+    try:
+        return date.fromisoformat(str(s or "")[:10])
+    except ValueError:
+        raise HTTPException(400, f"{what} không hợp lệ (YYYY-MM-DD)")
+
+
+def rebuild(d_from, d_to, write=False, by="", by_name=None):
+    """Tính bù công nợ KPI cho các ngày làm việc (thứ Hai – thứ Bảy) đã qua trong [d_from, d_to] chưa có dòng kpi_debt_daily nào
+    (sheet KPI cũ chưa ghi / CRM chưa chạy): mỗi ngày tính lùi từ lịch sử KiotViet trong DB (reports.debt_on — nợ, tuổi nợ, hạn nợ /
+    hạn mức lùi theo debt_terms_log, sale lùi theo cust_sale_log), quá hạn theo quy tắc hiện tại (cfg rule) như snapshot().
+    Không bao giờ ghi đè ngày đã có số; bỏ Chủ nhật, hôm nay, ngày tương lai, tháng đã chốt KPI. write=False: chỉ xem trước.
+    write=True: ghi mọi ngày trong một giao dịch (src = 'rebuild', detail = khách quá hạn) + một dòng nhật ký kpi_close_log
+    (action rebuild_debt) mỗi tháng có ghi. Trả {from, to, write, days: {ngày: {sale: {owing, overdue, list}}}, skipped: [{d, why, text}],
+    rows: số dòng (đã ghi / sẽ ghi), written}."""
+    f, t = (x if isinstance(x, date) else _day(x, "Ngày") for x in (d_from, d_to))
+    if f > t:
+        raise HTTPException(400, "Ngày bắt đầu sau ngày kết thúc")
+    if (t - f).days >= REBUILD_MAX:
+        raise HTTPException(400, f"Tính bù tối đa {REBUILD_MAX} ngày một lần")
+    today = _now().date()
+    shut = {r["ym"] for r in db.rows("SELECT ym FROM kpi_close")}
+    rule = cfg()["rule"]
+    todo_days, skipped = [], []
+    with db.snapshot():                                  # đọc nhất quán: hoá đơn / phiếu thu / nhật ký cùng một thời điểm
+        have = {r["d"] for r in db.rows("SELECT DISTINCT d FROM kpi_debt_daily WHERE d BETWEEN ? AND ?", (f.isoformat(), t.isoformat()))}
+        d = f
+        while d <= t:
+            k = d.isoformat()
+            why = ("sunday" if d.weekday() == 6 else "future" if d > today else "today" if d == today else
+                   "closed" if k[:7] in shut else "has" if k in have else None)
+            if why:
+                skipped.append({"d": k, "why": why, "text": SKIP_WHY[why]})
+            else:
+                todo_days.append(d)
+            d += timedelta(days=1)
+        days = {}
+        for d in todo_days:
+            days[d.isoformat()] = _debt_agg(((c, c["limit"] if (c["limit"] or 0) > 0 else None) for c in reports.debt_on(d)), rule)
+    n = sum(len(v) for v in days.values())
+    out = {"from": f.isoformat(), "to": t.isoformat(), "write": bool(write), "rule": rule, "days": days, "skipped": skipped,
+           "rows": n, "written": 0}
+    if not write or not days:
+        return out
+    now, wrote, per_ym = work._iso(_now()), 0, {}
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        for k, agg in days.items():
+            if con.execute("SELECT 1 FROM kpi_debt_daily WHERE d=? LIMIT 1", (k,)).fetchone():
+                skipped.append({"d": k, "why": "has", "text": SKIP_WHY["has"]})        # vừa có số trong lúc tính: không ghi đè
+                continue
+            for s, g in agg.items():
+                con.execute("INSERT INTO kpi_debt_daily(d,sale,owing,overdue,detail,at,src) VALUES(?,?,?,?,?,?,'rebuild')",
+                            (k, s, g["owing"], g["overdue"], json.dumps(g["list"][:200], ensure_ascii=False), now))
+                wrote += 1
+            per_ym.setdefault(k[:7], []).append(k)
+        for ym, ds in per_ym.items():
+            n_ym = sum(len(days[x]) for x in ds)
+            con.execute("INSERT INTO kpi_close_log(ym,action,by_user,by_name,at,note,data) VALUES(?,'rebuild_debt',?,?,?,?,?)",
+                        (ym, by or None, by_name or by or None, now,
+                         f"Tính bù công nợ KPI {ds[0][8:10]}/{ds[0][5:7]} – {ds[-1][8:10]}/{ds[-1][5:7]}: {len(ds)} ngày, {n_ym} dòng",
+                         json.dumps({"from": f.isoformat(), "to": t.isoformat(), "days": ds, "rows": n_ym, "rule": rule}, ensure_ascii=False)))
+    out.update(written=wrote, skipped=sorted(skipped, key=lambda x: x["d"]))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -233,20 +332,50 @@ def _todo_na(sale, d, leads, in_team):
     return (sale in leads and d >= todo.LEAD_AUTO_FROM) or sale not in in_team
 
 
+def _snap_src(ds):
+    """{ngày đã có số chốt công nợ: nguồn} trong các ngày ds — 'rebuild' khi mọi dòng của ngày đó là CRM tính bù, '' còn lại."""
+    if not ds:
+        return {}
+    return {r["d"]: "rebuild" if r["rb"] else "" for r in db.rows(
+        f"SELECT d, MIN(COALESCE(src,'')='rebuild') rb FROM kpi_debt_daily WHERE d IN ({','.join('?' * len(ds))}) GROUP BY d", tuple(ds))}
+
+
+def _debt_days(sales, ds):
+    """Số chốt công nợ của các ngày ds: ({(sale, ngày): dòng}, _snap_src(ds))."""
+    q, qs = ",".join("?" * len(ds)), ",".join("?" * len(sales))
+    debt = {(r["sale"], r["d"]): r for r in db.rows(f"""SELECT d, sale, owing, overdue, COALESCE(src,'') src FROM kpi_debt_daily
+                                                       WHERE d IN ({q}) AND sale IN ({qs})""", (*ds, *sales))}
+    return debt, _snap_src(ds)
+
+
+def _debt_cell(row, dd, src):
+    """Phần Công nợ của một ngày: dòng của sale (dd) / ngày đã chốt mà sale không có khách nợ (100%) / chưa có số (None, nodata).
+    debt_src = 'rebuild' khi số của ngày đó do CRM tính bù."""
+    if dd:
+        row["owing"], row["overdue"] = dd["owing"], dd["overdue"]
+        row["debt"] = (1 - dd["overdue"] / dd["owing"]) if dd["owing"] else (0 if dd["overdue"] else 1)
+        src = dd["src"]
+    elif src is not None:
+        row["owing"], row["overdue"], row["debt"] = 0, 0, 1.0          # ngày đã chốt mà sale không có khách nợ
+    else:
+        row["debt"] = None                                              # chưa có số chốt ngày đó: không tính (không phải 0%)
+        row.setdefault("nodata", []).append("debt")
+    if src == "rebuild":
+        row["debt_src"] = "rebuild"
+
+
 def _daily_v2(sales, y, m, final=False):
     """daily() từ RULES_FROM. Mỗi ngày thêm: off = "holiday" | "leave", today, na (không chấm to-do), wait (số việc chờ soát),
-    auto (số việc tự tính). Phần không tính của ngày đó = None (không vào mẫu số)."""
+    auto (số việc tự tính), nodata (phần không có số liệu), debt_src. Phần không tính của ngày đó = None (không vào mẫu số)."""
     today = _now().date()
     days = workdays(y, m, upto=today, since=started())
     if not days or not sales:
         return {}, days
     ds = [d.isoformat() for d in days]
     q, qs = ",".join("?" * len(ds)), ",".join("?" * len(sales))
-    debt = {(r["sale"], r["d"]): r for r in db.rows(f"SELECT d, sale, owing, overdue FROM kpi_debt_daily WHERE d IN ({q}) AND sale IN ({qs})",
-                                                    (*ds, *sales))}
-    snap_days = {r["d"] for r in db.rows(f"SELECT DISTINCT d FROM kpi_debt_daily WHERE d IN ({q})", tuple(ds))}
+    debt, snap_days = _debt_days(sales, ds)
     hol, off = holidays(ds), off_days(sales, ds)
-    have = {d.isoformat() for d in data_days(days, sent=True)}
+    have = {d.isoformat() for d in data_days(days, sent=True, rebuilt=False)}     # ngày chỉ có công nợ tính bù: to-do không có số
     ev = _todo_eval(sales, ds, final)
     G = _groups()
     allk = {it["k"] for it in todo.items()}
@@ -266,14 +395,7 @@ def _daily_v2(sales, y, m, final=False):
                 row.update({k: None for k, _ in PARTS}, off="holiday")
                 out.setdefault(s, {})[d] = row
                 continue
-            dd = debt.get((s, d))
-            if dd:
-                row["owing"], row["overdue"] = dd["owing"], dd["overdue"]
-                row["debt"] = (1 - dd["overdue"] / dd["owing"]) if dd["owing"] else (0 if dd["overdue"] else 1)
-            elif d in snap_days:
-                row["owing"], row["overdue"], row["debt"] = 0, 0, 1.0      # ngày đã chốt mà sale không có khách nợ
-            else:
-                row["debt"] = None                                          # chưa có số chốt ngày đó: không tính (không phải 0%)
+            _debt_cell(row, debt.get((s, d)), snap_days.get(d))
             na = _todo_na(s, d, leads, in_team)
             e = ev.get((s, d)) or {}
             if na:
@@ -287,6 +409,8 @@ def _daily_v2(sales, y, m, final=False):
             if na or row.get("today") or row.get("off") or d not in have:
                 for k in G:
                     row[k] = None
+                if not (na or row.get("today") or row.get("off")):
+                    row.setdefault("nodata", []).extend(G)                  # ngày không có số liệu nào của to-do
             else:
                 wait = e.get("wait", set())
                 for k, items in G.items():
@@ -297,65 +421,119 @@ def _daily_v2(sales, y, m, final=False):
                 for k in G:
                     if (s, d, k) in manual:                                 # số cũ nhập từ sheet KPI
                         row[k] = manual[(s, d, k)]
+                        _has(row, k)
             if s in zs and not (na or row.get("today") or row.get("off")):
                 ok, n = zr.get((s, d), (0, 0))                              # % lượt khách trả lời đúng hạn (zalo.py); ngày không có lượt = None
                 nd, offm = zg.get((s, d), (0, 0))
                 row.update(reply=(ok / n) if n else None, reply_ok=ok, reply_n=n, reply_src="zalo", reply_nodata=nd, reply_off=offm)
+                _has(row, "reply")
             out.setdefault(s, {})[d] = row
     return out, days
 
 
-def daily(sales, y, m, final=False):
-    """{sale: {ngày: {debt, reply, teamwork, list, owing, overdue}}} cho các ngày làm việc đã qua của tháng."""
-    if f"{y:04d}-{m:02d}" >= kpi_close.RULES_FROM:
-        return _daily_v2(sales, y, m, final)
+def _has(row, k):
+    """Phần k của ngày đã có số (số sheet / Zalo): bỏ khỏi nodata."""
+    if k in row.get("nodata", ()):
+        row["nodata"] = [x for x in row["nodata"] if x != k]
+        if not row["nodata"]:
+            del row["nodata"]
+
+
+def _daily_v1(sales, y, m, final=False):
+    """daily() trước RULES_FROM (tới 12/2026). Phần không có số của sale ngày đó = None (không vào mẫu số, nodata):
+    * Công nợ: ngày không có dòng kpi_debt_daily nào; ngày đã chốt mà sale không có khách nợ = 100%; debt_src = 'rebuild' nếu CRM tính bù.
+    * To-do trước todo_from(): như cũ — việc ĐẠT trong todo_checks / số sheet KPI cũ (kpi_day_manual) ghi đè, trưởng nhóm sale tự ĐẠT
+      từ todo.LEAD_AUTO_FROM; sale không có việc nào đã báo / đã chấm và không có số sheet ngày đó → None cả ba phần (không tính 0).
+    * To-do từ todo_from() (TODO_CRM_FROM): như từ RULES_FROM — kết quả việc theo effective() (chờ soát auto_hours giờ, quá hạn / final
+      thì tự tính; wait, auto), không báo = 0, không tính hôm nay (trừ final) và ngày sale nghỉ cả ngày theo Bảng công (off = "leave",
+      Công nợ vẫn tính); trưởng nhóm sale vẫn tự ĐẠT (không theo To-do leader); ngày không có số liệu to-do nào → None."""
     today = _now().date()
     days = workdays(y, m, upto=today, since=started())
     if not days or not sales:
         return {}, days
     ds = [d.isoformat() for d in days]
+    tf = todo_from(f"{y:04d}-{m:02d}")
+    old, new = [d for d in ds if not tf or d < tf], [d for d in ds if tf and d >= tf]
     q, qs = ",".join("?" * len(ds)), ",".join("?" * len(sales))
-    debt = {(r["sale"], r["d"]): r for r in db.rows(f"SELECT d, sale, owing, overdue FROM kpi_debt_daily WHERE d IN ({q}) AND sale IN ({qs})",
-                                                    (*ds, *sales))}
-    snap_days = {r["d"] for r in db.rows(f"SELECT DISTINCT d FROM kpi_debt_daily WHERE d IN ({q})", tuple(ds))}
-    passed = {}
-    for r in db.rows(f"SELECT d, sale, item FROM todo_checks WHERE status='pass' AND d IN ({q}) AND sale IN ({qs})", (*ds, *sales)):
-        passed.setdefault((r["sale"], r["d"]), set()).add(r["item"])
+    debt, snap_days = _debt_days(sales, ds)
+    passed, has = {}, set()
+    if old:
+        for r in db.rows(f"""SELECT d, sale, item, status FROM todo_checks WHERE status IN ('pass','fail','sent')
+                             AND d IN ({','.join('?' * len(old))}) AND sale IN ({qs})""", (*old, *sales)):
+            has.add((r["sale"], r["d"]))                                    # sale có số to-do ngày đó (đã báo / đã chấm)
+            if r["status"] == "pass":
+                passed.setdefault((r["sale"], r["d"]), set()).add(r["item"])
+    ev, off, have = {}, set(), set()
+    if new:
+        ev, off = _todo_eval(sales, new, final), off_days(sales, new)
+        have = {d.isoformat() for d in data_days([date.fromisoformat(x) for x in new], sent=True, rebuilt=False)}
     G = _groups()
-    auto, allk = todo.auto_sales(), {it["k"] for it in todo.items()}      # trưởng nhóm sale: to-do tự ĐẠT
+    leads, allk = todo.auto_sales(), {it["k"] for it in todo.items()}     # trưởng nhóm sale: to-do tự ĐẠT
     manual = {(r["sale"], r["d"], r["part"]): r["pct"] for r in db.rows(
         f"SELECT d, sale, part, pct FROM kpi_day_manual WHERE d IN ({q}) AND sale IN ({qs})", (*ds, *sales))}
+    t0 = today.isoformat()
     out = {}
     for s in sales:
         for d in ds:
             row = {}
-            dd = debt.get((s, d))
-            if dd:
-                row["owing"], row["overdue"] = dd["owing"], dd["overdue"]
-                row["debt"] = (1 - dd["overdue"] / dd["owing"]) if dd["owing"] else (0 if dd["overdue"] else 1)
-            elif d in snap_days:
-                row["owing"], row["overdue"], row["debt"] = 0, 0, 1.0      # ngày đã chốt mà sale không có khách nợ
+            _debt_cell(row, debt.get((s, d)), snap_days.get(d))
+            lead = s in leads and d >= todo.LEAD_AUTO_FROM
+            mine = any((s, d, k) in manual for k in G)
+            if not tf or d < tf:
+                if lead or (s, d) in has or mine:
+                    p = allk if lead else passed.get((s, d), set())
+                    for k, items in G.items():
+                        row[k] = (len(p & set(items)) / len(items)) if items else None
+                else:
+                    row.update({k: None for k in G})                        # sale không có số to-do ngày đó: bỏ qua, không tính 0
+                    row.setdefault("nodata", []).extend(G)
             else:
-                row["debt"] = None                                          # chưa có số chốt ngày đó
-            p = allk if s in auto and d >= todo.LEAD_AUTO_FROM else passed.get((s, d), set())
-            for k, items in G.items():
-                row[k] = (len(p & set(items)) / len(items)) if items else None
+                e = ev.get((s, d)) or {}
+                if not lead:
+                    row["wait"] = len(e.get("wait", set()) & allk)
+                row["today"] = d == t0 and not final                        # hôm nay: chưa tính to-do (Công nợ vẫn tính)
+                if not row["today"] and (s, d) in off:
+                    row["off"] = "leave"                                    # sale nghỉ cả ngày (Bảng công): không tính to-do
+                if row["today"] or row.get("off"):
+                    row.update({k: None for k in G})
+                elif d not in have and not mine:
+                    row.update({k: None for k in G})                        # ngày không có số liệu to-do nào (máy chủ tắt…)
+                    row.setdefault("nodata", []).extend(G)
+                elif lead:
+                    for k, items in G.items():
+                        row[k] = 1.0 if items else None
+                else:
+                    wait = e.get("wait", set())
+                    for k, items in G.items():
+                        den = set(items) - wait                             # việc còn trong hạn chờ soát: chưa vào mẫu số
+                        row[k] = (len(e.get("pass", set()) & den) / len(den)) if den else None
+                    row["auto"] = len(e.get("auto", set()) & allk)
+            for k in G:
                 if (s, d, k) in manual:                                     # số cũ nhập từ sheet KPI
                     row[k] = manual[(s, d, k)]
+                    _has(row, k)
             out.setdefault(s, {})[d] = row
     return out, days
 
 
-def data_days(days, sent=False):
+def daily(sales, y, m, final=False):
+    """{sale: {ngày: {debt, reply, teamwork, list, owing, overdue, …}}} cho các ngày làm việc đã qua của tháng (xem _daily_v1 / _daily_v2)."""
+    if f"{y:04d}-{m:02d}" >= kpi_close.RULES_FROM:
+        return _daily_v2(sales, y, m, final)
+    return _daily_v1(sales, y, m, final)
+
+
+def data_days(days, sent=False, rebuilt=True):
     """Ngày làm việc có số liệu (đã chốt công nợ, có to-do đã chấm hoặc số nhập từ sheet) — ngày trống hoàn toàn
-    (máy chủ tắt, sheet cũ không điền) không đưa vào mẫu số; ngày có số mà sale không làm vẫn tính 0%.
-    sent=True (từ RULES_FROM): ngày có việc đã báo chờ soát cũng là ngày có số liệu."""
+    (máy chủ tắt, sheet cũ không điền). sent=True: ngày có việc đã báo chờ soát cũng là ngày có số liệu. rebuilt=False: ngày chỉ có
+    công nợ CRM tính bù không tính là ngày có số liệu (dùng cho to-do: tính bù công nợ không làm ngày đó thành ngày to-do 0%)."""
     if not days:
         return []
     ds = [d.isoformat() for d in days]
     q = ",".join("?" * len(ds))
     st = "'pass','fail','sent'" if sent else "'pass','fail'"
-    have = {r["d"] for r in db.rows(f"""SELECT DISTINCT d FROM kpi_debt_daily WHERE d IN ({q})
+    rb = "" if rebuilt else " AND COALESCE(src,'')<>'rebuild'"
+    have = {r["d"] for r in db.rows(f"""SELECT DISTINCT d FROM kpi_debt_daily WHERE d IN ({q}){rb}
                                          UNION SELECT DISTINCT d FROM todo_checks WHERE status IN ({st}) AND d IN ({q})
                                          UNION SELECT DISTINCT d FROM kpi_day_manual WHERE d IN ({q})""", (*ds, *ds, *ds))}
     return [d for d in days if d.isoformat() in have]
@@ -415,35 +593,48 @@ def _month_report_v2(sales, ym, final=False):
 
 
 def month_report(sales, ym, final=False):
+    """% tháng từng phần của từng sale. Trước RULES_FROM (v1): mỗi phần chia cho số ngày phần đó có số của sale đó (k_days, xem
+    _daily_v1); từ todo_from() (TODO_CRM_FROM) hàng có thêm wait / auto / off_days như từ RULES_FROM; tổng = Σ trọng số × % phần."""
     if kpi_close.rules(ym) == "v2":
         return _month_report_v2(sales, ym, final)
     y, m = int(ym[:4]), int(ym[5:7])
     today = _now().date()
     all_days = workdays(y, m, since=started())
     current = (y, m) == (today.year, today.month)
-    D, days = daily([s["sale"] for s in sales], y, m)
+    D, days = daily([s["sale"] for s in sales], y, m, final=final)
     have = data_days(days)
-    base = len(have)                                    # chỉ ngày có số liệu (xem data_days)
-    c = cfg()
+    c, tf = cfg(), todo_from(ym)
     rows = []
     for s in sales:
         per = D.get(s["sale"], {})
         r = {"sale": s["sale"], "team": s["team"]}
         for k, _ in PARTS:
             vals = [v[k] for v in per.values() if v.get(k) is not None]
-            r[k] = round(sum(vals) / base * 100, 1) if base and vals else None
+            r[k] = round(sum(vals) / len(vals) * 100, 1) if vals else None      # mẫu số riêng: ngày phần đó có số của sale
+            r[k + "_days"] = len(vals)
+        if tf:
+            r["wait"] = sum(v.get("wait") or 0 for v in per.values())
+            r["auto"] = sum(v.get("auto") or 0 for v in per.values())
+            r["off_days"] = sum(1 for v in per.values() if v.get("off") == "leave")
         r["total"] = round(sum(c["weights"][k] * (r[k] or 0) / 100 for k, _ in PARTS), 1) if any(r[k] is not None for k, _ in PARTS) else None
         rows.append(r)
     st = started()
-    return {"ym": ym, "rows": rows, "workdays": len(all_days), "elapsed": len(days), "current": current, "base": base,
+    ds = [d.isoformat() for d in days]
+    snap = _snap_src(ds)
+    return {"ym": ym, "rows": rows, "workdays": len(all_days), "elapsed": len(days), "current": current, "base": len(have),
             "no_data": [d.isoformat() for d in days if d not in have],
-            "since": st.isoformat() if st and st > date(y, m, 1) else None, "rules": "v1", "rules_from": kpi_close.RULES_FROM}
+            "debt_no_data": [d for d in ds if d not in snap], "debt_rebuild": [d for d in ds if snap.get(d) == "rebuild"],
+            "since": st.isoformat() if st and st > date(y, m, 1) else None, "rules": "v1", "rules_from": kpi_close.RULES_FROM,
+            "todo_from": tf, "lead_auto_from": todo.LEAD_AUTO_FROM, "auto_hours": c["auto_hours"], "auto_rule": c["auto_rule"],
+            "today": today.isoformat() if current and not final and tf else None, "final": bool(final)}
 
 
 def todo_waiting(sales, ym):
-    """Việc to-do đã báo mà chưa ai chấm của tháng ym: {sale: {"sent": số việc, "wait": số việc còn trong hạn chờ soát}} — dùng cho
-    danh sách kiểm tra trước khi chốt. Từ RULES_FROM chỉ đếm ngày được tính (bỏ ngày lễ, ngày nghỉ, trưởng nhóm, sale chưa xếp team);
-    tháng trước đó: mọi ngày thứ Hai – thứ Bảy (trừ ngày trưởng nhóm tự ĐẠT)."""
+    """Việc to-do đã báo mà chưa ai chấm của tháng ym: {sale: {"sent": số việc, "wait": số việc còn trong hạn chờ soát, "old": số việc
+    tính theo cách cũ (chưa chấm = không đạt)}} — dùng cho danh sách kiểm tra trước khi chốt. Ngày từ todo_from() (cả tháng từ
+    RULES_FROM; tháng 12/2026 từ TODO_CRM_FROM): chỉ đếm ngày được tính — bỏ ngày sale nghỉ cả ngày, ngày trưởng nhóm tự ĐẠT; từ
+    RULES_FROM bỏ thêm ngày lễ, trưởng nhóm, sale chưa xếp team; việc chưa chấm khi chốt tự tính theo quy tắc. Ngày trước đó (old):
+    mọi ngày thứ Hai – thứ Bảy (trừ ngày trưởng nhóm tự ĐẠT)."""
     if not sales:
         return {}
     y, m = int(ym[:4]), int(ym[5:7])
@@ -451,21 +642,27 @@ def todo_waiting(sales, ym):
     ds = [d.isoformat() for d in days]
     if not ds:
         return {}
-    v2 = kpi_close.rules(ym) == "v2"
+    v2, tf = kpi_close.rules(ym) == "v2", todo_from(ym)
+    new = [d for d in ds if tf and d >= tf]
     leads, in_team = todo.auto_sales(), {s["sale"] for s in todo._sales(None)}
-    hol, off = (holidays(ds), off_days(sales, ds)) if v2 else (set(), set())
+    hol, off = (holidays(ds) if v2 else set()), (off_days(sales, new) if new else set())
     c, kpi, now_iso = cfg(), _kpi_of(), work._iso(_now())
     out = {}
     for r in db.rows(f"""SELECT d, sale, item, status, value, updated FROM todo_checks WHERE status='sent'
                          AND d IN ({','.join('?' * len(ds))}) AND sale IN ({','.join('?' * len(sales))})""", (*ds, *sales)):
         s, d = r["sale"], r["d"]
-        if v2 and (d in hol or (s, d) in off or _todo_na(s, d, leads, in_team)):
+        if v2 and (d in hol or _todo_na(s, d, leads, in_team)):
             continue
-        if not v2 and s in leads and d >= todo.LEAD_AUTO_FROM:
+        if s in leads and d >= todo.LEAD_AUTO_FROM:
+            continue                                     # ngày trưởng nhóm tự ĐẠT (tháng trước RULES_FROM)
+        auto = bool(tf) and d >= tf
+        if auto and (s, d) in off:
             continue
-        a = out.setdefault(s, {"sent": 0, "wait": 0})
+        a = out.setdefault(s, {"sent": 0, "wait": 0, "old": 0})
         a["sent"] += 1
-        if v2 and effective(r, kpi.get(r["item"]), now_iso, c["auto_hours"], c["auto_rule"])[0] == "wait":
+        if not auto:
+            a["old"] += 1
+        elif effective(r, kpi.get(r["item"]), now_iso, c["auto_hours"], c["auto_rule"])[0] == "wait":
             a["wait"] += 1
     return out
 
@@ -484,8 +681,13 @@ def _view(ym, see, final=False):
     r["all_sales"] = [s["sale"] for s in all_sales]
     r.update(cfg=cfg(), parts=[{"k": k, "name": n} for k, n in PARTS],
              teams=list(dict.fromkeys(s["team"] for s in sales)),
-             snap_at=(db.one("SELECT MAX(at) at FROM kpi_debt_daily") or {}).get("at"))
+             snap_at=last_snap_at())
     return r
+
+
+def last_snap_at():
+    """Lần CRM tự chốt công nợ gần nhất (bỏ dòng tính bù / nhập từ sheet — không thì "chốt lần cuối" là giờ chạy tính bù)."""
+    return (db.one("SELECT MAX(at) at FROM kpi_debt_daily WHERE COALESCE(src,'')=''") or {}).get("at")
 
 
 def close_view(ym):
@@ -530,29 +732,28 @@ def sale_detail(sale: str, ym: str = None, user=Depends(current_user)):
         raise HTTPException(404, "Không thấy sale")
     D, days = daily([sale], int(ym[:4]), int(ym[5:7]))
     c = cfg()
-    v2 = kpi_close.rules(ym) == "v2"
+    v2, tf = kpi_close.rules(ym) == "v2", todo_from(ym)
     rows = []
     for d in days:
         v = D.get(sale, {}).get(d.isoformat(), {})
-        if v2:                                      # KPI ngày = trung bình có trọng số các phần có số của ngày đó
-            ws = [(c["weights"][k], v[k]) for k, _ in PARTS if v.get(k) is not None and c["weights"][k] > 0]
-            kd = sum(w * x for w, x in ws) / sum(w for w, _ in ws) if ws else None
-            rows.append({"d": d.isoformat(), **{k: (None if v.get(k) is None else round(v[k] * 100, 1)) for k, _ in PARTS},
-                         "owing": v.get("owing"), "overdue": v.get("overdue"), "kpi": None if kd is None else round(kd * 100, 1),
-                         "off": v.get("off"), "today": bool(v.get("today")), "na": bool(v.get("na")),
-                         "wait": v.get("wait") or 0, "auto": v.get("auto") or 0,
-                         **({"reply_ok": v["reply_ok"], "reply_n": v["reply_n"], "reply_nodata": v.get("reply_nodata") or 0,
-                             "reply_off": v.get("reply_off") or 0} if v.get("reply_src") == "zalo" else {})})
-            continue
-        kd = sum(c["weights"][k] * (v.get(k) or 0) / 100 for k, _ in PARTS)
-        rows.append({"d": d.isoformat(), **{k: (None if v.get(k) is None else round(v[k] * 100, 1)) for k, _ in PARTS},
-                     "owing": v.get("owing"), "overdue": v.get("overdue"), "kpi": round(kd * 100, 1)})
-    last = db.one("SELECT d, detail FROM kpi_debt_daily WHERE sale=? ORDER BY d DESC LIMIT 1", (sale,))
+        # KPI ngày = trung bình có trọng số các phần có số của ngày đó
+        ws = [(c["weights"][k], v[k]) for k, _ in PARTS if v.get(k) is not None and c["weights"][k] > 0]
+        kd = sum(w * x for w, x in ws) / sum(w for w, _ in ws) if ws else None
+        row = {"d": d.isoformat(), **{k: (None if v.get(k) is None else round(v[k] * 100, 1)) for k, _ in PARTS},
+               "owing": v.get("owing"), "overdue": v.get("overdue"), "kpi": None if kd is None else round(kd * 100, 1),
+               "nodata": v.get("nodata") or [], "debt_src": v.get("debt_src")}
+        if v2 or (tf and d.isoformat() >= tf):         # ngày chấm to-do theo luật mới: chờ soát / tự tính / hôm nay / nghỉ
+            row.update(off=v.get("off"), today=bool(v.get("today")), na=bool(v.get("na")), wait=v.get("wait") or 0, auto=v.get("auto") or 0)
+        if v.get("reply_src") == "zalo":
+            row.update(reply_ok=v["reply_ok"], reply_n=v["reply_n"], reply_nodata=v.get("reply_nodata") or 0, reply_off=v.get("reply_off") or 0)
+        rows.append(row)
+    last = db.one("SELECT d, detail FROM kpi_debt_daily WHERE sale=? AND COALESCE(src,'')<>'rebuild' ORDER BY d DESC LIMIT 1", (sale,))
     closed = kpi_close.closed(ym)
     rep = next((x for x in (_closed_score(ym) or {}).get("rows") or [] if x.get("sale") == sale), None) if closed else None
     out = {"sale": sale, "ym": ym, "rows": rows, "cfg": c, "parts": [{"k": k, "name": n} for k, n in PARTS],
            "overdue_list": json.loads(last["detail"] or "[]") if last else [], "overdue_d": last["d"] if last else None,
-           "report": rep or month_report(sales, ym)["rows"][0], "closed": closed, "rules": kpi_close.rules(ym)}
+           "report": rep or month_report(sales, ym)["rows"][0], "closed": closed, "rules": kpi_close.rules(ym),
+           "todo_from": tf, "auto_hours": c["auto_hours"], "lead_auto_from": todo.LEAD_AUTO_FROM}
     if closed:
         out["note"] = ("Đã chốt KPI tháng — % tháng lấy theo bản chốt" if rep else "Sale này không có trong bản chốt — % tháng là số hiện tại") + \
             "; chi tiết từng ngày là số hiện tại (có thể khác bản chốt nếu dữ liệu đổi sau khi chốt)."
@@ -613,8 +814,9 @@ async def import_history(request: Request, user=Depends(current_user)):
                 locked += 1
                 continue
             if r.get("owing") not in (None, "") and r.get("overdue") not in (None, ""):
-                con.execute("""INSERT INTO kpi_debt_daily(d,sale,owing,overdue,detail,at) VALUES(?,?,?,?,'[]',?)
-                               ON CONFLICT(d,sale) DO UPDATE SET owing=excluded.owing, overdue=excluded.overdue, at=excluded.at""",
+                con.execute("""INSERT INTO kpi_debt_daily(d,sale,owing,overdue,detail,at,src) VALUES(?,?,?,?,'[]',?,'sheet')
+                               ON CONFLICT(d,sale) DO UPDATE SET owing=excluded.owing, overdue=excluded.overdue, at=excluded.at,
+                               src='sheet'""",
                             (d, sale, int(float(r["owing"])), int(float(r["overdue"])), now))
                 n_debt += 1
             for k in ("reply", "teamwork", "list"):
@@ -636,3 +838,17 @@ def snapshot_now(user=Depends(current_user)):
     if not todo.full(user):
         raise HTTPException(403, "Chỉ quản lý / BGĐ chốt lại công nợ")
     return {"ok": True, "sales": snapshot(force=True)}
+
+
+@router.post("/rebuild")
+async def rebuild_api(request: Request, user=Depends(current_user)):
+    """Tính bù công nợ KPI cho ngày chưa có số (chỉ quản lý — như /import): {from, to, write}. Mặc định chỉ xem trước (write=false);
+    write=true mới ghi (không ghi đè ngày đã có số). Không có nút trên giao diện."""
+    if not todo.full(user):
+        raise HTTPException(403, "Chỉ quản lý / BGĐ tính bù công nợ KPI")
+    b = await request.json()
+    if not isinstance(b, dict):
+        raise HTTPException(400, "Thiếu khoảng ngày")
+    f, t = _day(b.get("from"), "Ngày bắt đầu"), _day(b.get("to") or b.get("from"), "Ngày kết thúc")
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(rebuild, f, t, b.get("write") is True, user["username"], user.get("display_name") or user["username"])
