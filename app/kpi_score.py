@@ -19,7 +19,8 @@
   (ym, sale, part — giao diện chỉ làm part 'debt' = "% Công nợ đạt" cả tháng, chép từ file kế toán tự chấm). month_report() áp số sửa thay
   số CRM ở MỘT chỗ (_apply_manual) nên mọi nơi dùng % tháng đều theo: trang KPI theo sale, cửa sổ từng sale, KPI tổng hợp, bản chốt, trợ
   lý; dòng có sửa trả kèm debt_auto (số CRM tính, None = chưa có số) và debt_manual {pct, note, by, at}. Bảng từng ngày vẫn là số CRM.
-  Nhật ký mọi lần sửa / bỏ sửa: kpi_month_manual_log (GET /api/kpiscore/manual/log).
+  Nhật ký mọi lần sửa / bỏ sửa: kpi_month_manual_log (GET /api/kpiscore/manual/log). Sửa và chốt cùng lúc: lưu số sửa kiểm lại "đã chốt"
+  trong giao dịch ghi; chốt tháng so dấu nhật ký (manual_mark) trước khi tính bản chụp với trong giao dịch ghi — khác thì không chốt (409).
 * Tính bù công nợ (rebuild, POST /api/kpiscore/rebuild — chỉ quản lý, mặc định chỉ xem trước): ngày làm việc đã qua chưa có dòng
   kpi_debt_daily nào thì CRM tính lùi từ lịch sử KiotViet (reports.debt_on: hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính
   cho sale cũ; hạn nợ / hạn mức lùi theo debt_terms_log) rồi ghi dòng src = 'rebuild' — không bao giờ ghi đè ngày đã có số.
@@ -650,6 +651,14 @@ def manual_rows(ym):
                                      "by_user": r["by_user"], "at": r["at"]}
             for r in db.rows("SELECT sale, part, pct, note, by_user, by_name, at FROM kpi_month_manual WHERE ym=? AND pct IS NOT NULL",
                              (str(ym)[:7],))}
+
+
+def manual_mark(ym, con=None):
+    """Dấu số sửa tay của tháng ym = id lớn nhất trong nhật ký kpi_month_manual_log (mỗi lần sửa / bỏ sửa ghi một dòng, cùng giao dịch
+    với kpi_month_manual; id tự tăng không dùng lại). Chốt tháng (kpi_total.close_month) đọc dấu trước khi tính bản chụp rồi đọc lại trong
+    giao dịch ghi: khác nhau = có người sửa trong lúc tính, bản chụp thiếu số đó. con = kết nối đang giữ giao dịch ghi."""
+    q, a = "SELECT COALESCE(MAX(id), 0) m FROM kpi_month_manual_log WHERE ym=?", (str(ym)[:7],)
+    return (con.execute(q, a).fetchone() if con is not None else db.one(q, a))["m"]
 
 
 def score_total(r, rules, c=None):

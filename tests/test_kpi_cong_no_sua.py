@@ -12,8 +12,10 @@ import subprocess
 from datetime import datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
-from app import ai_view, backup, db, kpi_score, todo
+from app import ai_view, backup, db, kpi_close, kpi_score, kpi_total, todo
+from app.main import app
 from conftest import add_user, login
 from test_frontend import HTML
 
@@ -217,6 +219,64 @@ def test_crm_chua_co_so_cong_no(client, clock):
     assert I["manual_debt"]["detail"] == [f"Sale NA: 60% (CRM chưa có số) — {NOTE}"]
 
 
+def test_chot_thang_dung_luc_luu_so_sua(client, clock, monkeypatch):
+    """Lưu số sửa đúng lúc đang chốt tháng (máy chủ chạy nhiều tiến trình / luồng: bên này đã tính xong bản chụp, bên kia lưu số sửa
+    trước khi bản chụp được ghi): chốt trả 409, không lưu bản chụp thiếu số sửa; chốt lại thì bản chốt có số sửa mới."""
+    clock.set(DEC)
+    _team()
+    _debt(["2026-12-21", "2026-12-22", "2026-12-23"])
+    kt = login(client, "kt.m")
+    assert _post(kt, pct=75, note=NOTE).status_code == 200
+    clock.set(datetime(2027, 1, 5, 9, 0))
+    orig, other = kpi_total.build_snapshot, []
+
+    def snap_then_save(ym):
+        out = orig(ym)                                   # bản chụp đã tính xong — còn số sửa cũ 75%
+        cli = TestClient(app)                            # "tiến trình khác": phiên riêng, chạy trên vòng sự kiện riêng
+        login(cli, "kt.m")
+        other.append(_post(cli, pct=50, note=NOTE + " (bản 2)"))
+        return out
+
+    monkeypatch.setattr(kpi_total, "build_snapshot", snap_then_save)
+    r = kt.post("/api/kpitotal/close", json={"ym": "2026-12", "note": "Chốt KPI tháng 12"})
+    assert other[0].status_code == 200 and other[0].json()["pct"] == 50.0
+    assert r.status_code == 409 and "Vừa có người sửa % Công nợ đạt tháng 12/2026" in r.json()["detail"]
+    assert kpi_close.closed("2026-12") is None and not db.rows("SELECT 1 FROM kpi_close_log WHERE ym='2026-12'")
+    monkeypatch.setattr(kpi_total, "build_snapshot", orig)
+    assert kt.post("/api/kpitotal/close", json={"ym": "2026-12"}).status_code == 200      # chốt lại: bản chốt có số sửa mới
+    a = _rows(kt)["Sale MA"]
+    assert (a["debt"], a["debt_auto"], a["debt_manual"]["pct"]) == (50.0, 90.0, 50.0)
+    assert _kt(kt)["Sale MA"]["items"]["debt"]["actual"] == 50.0
+    r = _post(kt, pct=60, note="x")                                                          # sau khi chốt: không sửa được nữa
+    assert r.status_code == 409 and _rows(kt)["Sale MA"]["debt"] == 50.0
+
+
+def test_luu_so_sua_dung_luc_chot_thang(client, clock, monkeypatch):
+    """Tháng được chốt giữa lúc đang lưu số sửa (sau lần kiểm "đã chốt" đầu tiên, trước giao dịch ghi — lúc máy chủ đang tính số CRM để
+    ghi nhật ký): lần kiểm trong giao dịch trả 409, không ghi số sửa / nhật ký nào."""
+    clock.set(datetime(2027, 1, 5, 9, 0))
+    _team()
+    _debt(["2026-12-21", "2026-12-22", "2026-12-23"])
+    kt = login(client, "kt.m")
+    orig, hit = kpi_score._month_report, []
+
+    def close_meanwhile(sales, ym, final=False):
+        if not hit:                                      # người khác chốt tháng ngay lúc này (ghi thẳng như tiến trình khác)
+            hit.append(ym)
+            with db.cursor() as con:
+                con.execute("INSERT INTO kpi_close(ym,data,closed_by,closed_by_name,closed_at,note) VALUES(?,?,?,?,?,?)",
+                            (ym, "{}", "admin", "Quản trị", "2027-01-05T09:00", ""))
+        return orig(sales, ym, final)
+
+    assert kpi_close.closed("2026-12") is None
+    monkeypatch.setattr(kpi_score, "_month_report", close_meanwhile)
+    r = _post(kt, pct=80, note=NOTE)
+    assert hit == ["2026-12"]
+    assert r.status_code == 409 and "mở chốt KPI" in r.json()["detail"]
+    assert _n("kpi_month_manual") == _n("kpi_month_manual_log") == 0
+    assert kpi_close.closed("2026-12")["closed_by"] == "admin"                              # bản chốt của người kia giữ nguyên
+
+
 def test_sao_luu_tro_ly_va_tai_lieu():
     assert {"kpi_month_manual", "kpi_month_manual_log"} <= set(backup.TABLES)
     assert ai_view.VIEWS["kpi_cong_no_sua"][0] == "/api/kpiscore/manual/log" and "kpi_cong_no_sua" not in ai_view.INTERNAL
@@ -284,8 +344,8 @@ console.log(JSON.stringify({{main,w,num,ERR,CALLS,n0,mark:kpsManMark(J.tot),noma
     main, w = out["main"], out["w"]
     row = re.search(r'<tr class="ovclick" data-s="Sale MA".*?</tr>', main).group(0)
     team = re.search(r'<tr class="kpiteam"><td></td><td><b>TEAM TEAM M</b>.*?</tr>', main).group(0)
-    t = "Kế toán sửa % Công nợ đạt cả tháng — Kế toán M lúc 10:00 ngày 24/12/2026. Lý do: Theo file &quot;kế toán&quot; &lt;tự chấm&gt;. CRM tính 90%"
-    assert ">75%</b> <span class=\"kpsmark\"" in row and f'title="{t}"' in row and "CRM tính 90% · 3 ngày" in row
+    t = "Sửa tay % Công nợ đạt cả tháng — Kế toán M lúc 10:00 ngày 24/12/2026. Lý do: Theo file &quot;kế toán&quot; &lt;tự chấm&gt;. CRM tính 90%"
+    assert ">75%</b> <span class=\"kpsmark\"" in row and f'title="{t}"' in row and "CRM tính 90% · 3 ngày" in row and 'aria-label="Đã sửa tay"' in row
     assert "<tự chấm>" not in main and '"kế toán"' not in main                                   # lý do đã thoát HTML
     assert ">85%</b>" in team                                                               # trung bình team (90 + 75 + 90) / 3 dùng số sửa
     assert ">86,3%</b>" in main and "kế toán sửa % cả tháng của 1 sale" in main              # thẻ số: (90 + 75 + 90 + 90) / 4
@@ -296,14 +356,17 @@ console.log(JSON.stringify({{main,w,num,ERR,CALLS,n0,mark:kpsManMark(J.tot),noma
     assert "Sửa % Công nợ đạt tháng 12/2026" in kb and 'id="kpsManPct"' in kb and 'value="75"' in kb and 'placeholder="CRM 90"' in kb
     assert 'id="kpsManWhy"' in kb and 'value="Theo file &quot;kế toán&quot; &lt;tự chấm&gt;"' in kb and ">Bỏ sửa</button>" in kb
     assert "Sửa lần cuối: Kế toán M · 10:00 ngày 24/12/2026" in kb and "Nhật ký sửa (1)" in kb and 'data-had="1"' in kb
+    assert "Đang dùng <b>75%</b> sửa tay · CRM tính 90%" in kb and 'class="kpsmanbt"' in kb
     mb = w["mb"]["box"]
     assert 'value=""' in mb and 'placeholder="CRM 90"' in mb and "Bỏ sửa" not in mb and "Đang dùng số CRM tính: <b>90%</b>" in mb
     assert "Nhật ký sửa" not in mb and "✎" not in w["mb"]["html"] + mb
     sv = w["sale"]["box"]
     assert "<input" not in sv and "<button class=\"btn primary\"" not in sv and "Nhật ký sửa (1)" in sv
-    assert "% Công nợ đạt cả tháng: <b>75%</b> do kế toán sửa (CRM tính 90%) — lý do: Theo file &quot;kế toán&quot; &lt;tự chấm&gt;" in sv
+    assert "✎</span> % Công nợ đạt cả tháng: <b>75%</b> sửa tay · CRM tính 90% · lý do: Theo file &quot;kế toán&quot; &lt;tự chấm&gt;" in sv
+    assert "Sửa lần cuối: Kế toán M · 10:00 ngày 24/12/2026" in sv
     cl = w["closed"]["box"]
-    assert "<input" not in cl and "đã chốt — mở chốt KPI (tab KPI tổng hợp › Mở lại tháng)" in cl and "<b>75%</b> do kế toán sửa" in cl
+    assert "<input" not in cl and "đã chốt — mở chốt KPI (tab KPI tổng hợp › Mở lại tháng)" in cl and "<b>75%</b> sửa tay" in cl
+    assert "do kế toán sửa" not in main + kb + sv + cl                                     # người sửa có thể là BGĐ / quản trị
     assert out["num"] == [85, 85.5, 85.5, 85.5, 100, 0, 90, None, None, None, None, None, None]
     assert [e[0] for e in out["ERR"]] == ["kpsManPct", "kpsManWhy", "kpsManPct"] and out["n0"] == 0
     assert "tối đa 1 chữ số thập phân" in out["ERR"][0][1] and "lý do" in out["ERR"][1][1]
@@ -311,3 +374,74 @@ console.log(JSON.stringify({{main,w,num,ERR,CALLS,n0,mark:kpsManMark(J.tot),noma
     assert [c[1] for c in out["CALLS"]] == [{**body, "pct": 80.5, "note": "Theo file kế toán"}, {**body, "pct": None, "note": ""},
                                             {**body, "pct": None, "note": ""}] and {c[0] for c in out["CALLS"]} == {"/kpiscore/manual"}
     assert "✎" in out["mark"] and "CRM tính 90%" in out["mark"] and out["nomark"] == ""
+
+
+@NODE
+def test_giao_dien_nhat_ky_bo_sua_kpi_tong_hop(client, clock, tmp_path):
+    """Giao diện (Node): Nhật ký sửa (kpsManLog — mới nhất trước, bấm lần nữa thì đóng); dạng chỉ xem sau khi bỏ sửa (dòng số CRM đang dùng
+    + "Lần cuối bỏ sửa"); Bỏ sửa / xoá trống ô % khi ô Lý do còn điền sẵn lý do cũ thì không gửi lại lý do cũ (gõ lý do khác thì gửi);
+    KPI tổng hợp: Hiện từng mục (ktRender) và cửa sổ từng sale (ktSale) có ✎ + "CRM tính X%"."""
+    clock.set(DEC)
+    _team()
+    _debt(["2026-12-21", "2026-12-22", "2026-12-23"])
+    kt = login(client, "kt.m")
+    for body in ({"pct": "85,5", "note": "Lý do A"}, {"pct": None}, {"pct": 75, "note": NOTE},
+                 {"sale": "Sale MB", "pct": 80, "note": "Lý do B"}, {"sale": "Sale MB", "pct": None, "note": "Nhập nhầm sale"}):
+        assert _post(kt, **body).status_code == 200, body
+    J = {"log": kt.get("/api/kpiscore/manual/log?ym=2026-12&sale=Sale MA").json(), "tot": kt.get("/api/kpitotal?ym=2026-12").json(),
+         "kt": kt.get("/api/kpiscore/sale?sale=Sale MA&ym=2026-12").json()}
+    J["mb"] = login(client, "sale.mb").get("/api/kpiscore/sale?sale=Sale MB&ym=2026-12").json()       # sale chỉ xem, kế toán đã bỏ sửa
+    code = "".join(_line(x) for x in ("const dmy=", "const esc=", "const fmt=", "const fmtK=", "const okrNum=")) + \
+        _until("const kpsPct=", "// Lưu chỉ tiêu:") + _until("async function kpsLoad(", "function kpsCfg(") + \
+        _until("function ktVal(", "function ktPlan(")
+    js = f"""const EL={{}};const $=q=>EL[q]||(EL[q]={{style:{{}},dataset:{{}},classList:{{add(){{}},remove(){{}}}},innerHTML:'',value:''}});
+let html='';const state={{kpiYm:'2026-12',page:'kpi',kpiTab:'total'}};const iso=d=>'2026-12-24';
+const topbar=()=>'',bindTopbar=()=>{{}},closeModal=()=>{{}},toast=()=>{{}};const evModal=h=>{{html=h}};
+const ERR=[],CALLS=[],GETS=[];const evErr=(id,m)=>{{ERR.push([id,m])}};const evRun=async(b,f)=>{{await f()}};
+const J={json.dumps(J, ensure_ascii=False)};let SALE=null;
+const api=async(p,o)=>{{if(o&&o.method){{CALLS.push([p,o.body]);return {{ok:true}}}}GETS.push(p);
+  return JSON.parse(JSON.stringify(p.startsWith('/kpiscore/manual/log')?J.log:SALE))}};
+{code}
+const win=async(d,s)=>{{SALE=d;EL['#kpsMan']={{innerHTML:''}};await kpsSale(s);return EL['#kpsMan'].innerHTML}};
+// nhật ký: mở rồi đóng
+const kb=await win(J.kt,'Sale MA');EL['#kpsManHist']={{innerHTML:'',dataset:{{}}}};const LB={{dataset:{{s:'Sale MA',ym:'2026-12'}}}};
+await kpsManLog(LB);const log1=EL['#kpsManHist'].innerHTML,open1=EL['#kpsManHist'].dataset.open;
+await kpsManLog(LB);const log2=EL['#kpsManHist'].innerHTML,open2=EL['#kpsManHist'].dataset.open;
+// ô nhập như trình duyệt: value = defaultValue = thuộc tính value của ô vừa vẽ (lý do cũ điền sẵn)
+const unesc=s=>s.replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+const attr=(h,id)=>{{const m=h.match(new RegExp('id="'+id+'"[^>]*?\\\\svalue="([^"]*)"'));return m?unesc(m[1]):null}};
+const put=(h,o={{}})=>{{const p=attr(h,'kpsManPct'),n=attr(h,'kpsManWhy');EL['#kpsManPct']={{value:o.p??p,defaultValue:p}};EL['#kpsManWhy']={{value:o.n??n,defaultValue:n}};return [p,n]}};
+const B=o=>({{dataset:{{s:'Sale MA',ym:'2026-12',...o}}}});SALE=J.kt;
+const pre=put(kb);await kpsManSave(B({{clear:'1'}}));                       // Bỏ sửa, không đụng ô Lý do
+put(kb,{{n:'Nhập nhầm sale'}});await kpsManSave(B({{clear:'1'}}));           // Bỏ sửa, gõ lý do bỏ sửa
+put(kb,{{p:''}});await kpsManSave(B({{had:'1'}}));                         // xoá trống ô % rồi Lưu, không đụng ô Lý do
+put(kb,{{p:'85'}});await kpsManSave(B({{had:'1'}}));                       // chỉ đổi số: giữ lý do điền sẵn
+// dạng chỉ xem sau khi bỏ sửa
+const mb=await win(J.mb,'Sale MB');
+// KPI tổng hợp
+state.ktD=J.tot;state.ktDet=true;EL['#ktBody']={{innerHTML:''}};ktRender();const det=EL['#ktBody'].innerHTML;
+state.ktDet=false;ktRender();const grp=EL['#ktBody'].innerHTML;
+EL['#modalBody']={{style:{{}},innerHTML:''}};ktSale('Sale MA');const ks=EL['#modalBody'].innerHTML;
+console.log(JSON.stringify({{log1,open1,log2,open2,pre,CALLS,ERR,GETS,mb,det,grp,ks}}))"""
+    out = _node(js, tmp_path)
+    L = out["log1"]
+    assert out["open1"] == "1" and out["log2"] == "" and out["open2"] == ""
+    assert any(g.startswith("/kpiscore/manual/log?ym=2026-12&sale=Sale%20MA&_=") for g in out["GETS"])
+    a, b, c = (L.index(x) for x in ("số CRM → <b>75%</b> <span class=\"muted\">(CRM tính 90%)</span> — " + NOTE + "</li>",
+                                    "85,5% → bỏ sửa (về số CRM) <span class=\"muted\">(CRM tính 90%)</span></li>",
+                                    "số CRM → <b>85,5%</b> <span class=\"muted\">(CRM tính 90%)</span> — Lý do A</li>"))
+    assert a < b < c and L.count("<li>") == 3 and "10:00 ngày 24/12/2026 · <b>Kế toán M</b>: " in L          # mới nhất trước
+    assert out["pre"] == ["75", NOTE] and out["ERR"] == []
+    body = {"ym": "2026-12", "sale": "Sale MA", "part": "debt"}
+    assert [c[1] for c in out["CALLS"]] == [{**body, "pct": None, "note": ""}, {**body, "pct": None, "note": "Nhập nhầm sale"},
+                                            {**body, "pct": None, "note": ""}, {**body, "pct": 85, "note": NOTE}]
+    mb = out["mb"]
+    assert "<input" not in mb and "✎" not in mb and "% Công nợ đạt cả tháng: đang dùng số CRM tính <b>90%</b>" in mb
+    assert "Lần cuối bỏ sửa: Kế toán M · 10:00 ngày 24/12/2026" in mb and "Nhật ký sửa (2)" in mb and "Bỏ sửa lần cuối" not in mb
+    t = f"Sửa tay % Công nợ đạt cả tháng — Kế toán M lúc 10:00 ngày 24/12/2026. Lý do: {NOTE}. CRM tính 90%"
+    ra = re.search(r'<tr class="ovclick" data-s="Sale MA".*?</tr>', out["det"]).group(0)
+    rb = re.search(r'<tr class="ovclick" data-s="Sale MB".*?</tr>', out["det"]).group(0)
+    assert f'title="{t}" aria-label="Đã sửa tay">✎</span>' in ra and ">75%</b>" in ra and "✎" not in rb
+    assert 'class="kpsmark"' not in out["grp"] and "CRM tính 90%" in out["det"]             # dạng gộp nhóm: không có ô từng mục
+    ks = re.search(r"<tr><td class=\"small\">KPI chấm điểm</td><td><b>Công nợ</b></td>.*?</tr>", out["ks"]).group(0)
+    assert f'<td class="r">75% <span class="kpsmark" title="{t}" aria-label="Đã sửa tay">✎</span><div class="small muted">CRM tính 90%</div>' in ks

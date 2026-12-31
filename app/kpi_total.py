@@ -669,17 +669,25 @@ async def close_month(request: Request, user=Depends(current_user)):
         kpi_close.ensure_open(ym, "chốt lại")
     if not st["can_close"]:
         raise HTTPException(400, st["why"])
+    mark = kpi_score.manual_mark(ym)                 # số sửa tay % Công nợ đạt lúc bắt đầu tính bản chụp
     data = json.dumps(build_snapshot(ym), ensure_ascii=False, default=str)      # tính xong mới mở giao dịch ghi
     note = str(b.get("note") or "").strip()[:500]
     name, at = user.get("display_name") or user["username"], work._iso(work.now())
+    mm = kpi_close.mm(ym)
     with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        # có người sửa / bỏ sửa % Công nợ đạt trong lúc tính bản chụp (máy chủ chạy nhiều tiến trình / luồng): bản chụp thiếu số đó → không
+        # chốt (thoát khối = huỷ giao dịch). Lưu số sửa sau khi chốt xong thì kpi_score.manual_save tự trả 409 — hai chiều đều chặn.
+        if kpi_score.manual_mark(ym, con) != mark:
+            raise HTTPException(409, f"Vừa có người sửa % Công nợ đạt tháng {mm} trong lúc đang chốt — tháng chưa chốt. "
+                                     f"Bấm Chốt KPI tháng {mm} lại để chốt với số mới")
         n = con.execute("INSERT OR IGNORE INTO kpi_close(ym,data,closed_by,closed_by_name,closed_at,note) VALUES(?,?,?,?,?,?)",
                         (ym, data, user["username"], name, at, note)).rowcount
         if n:
             con.execute("INSERT INTO kpi_close_log(ym,action,by_user,by_name,at,note) VALUES(?,'close',?,?,?,?)", (ym, user["username"], name, at, note))
     if not n:
         kpi_close.ensure_open(ym, "chốt lại")       # người khác vừa chốt cùng lúc → 409
-    request.state.live = {"text": f"{name} chốt KPI tháng {kpi_close.mm(ym)}"}
+    request.state.live = {"text": f"{name} chốt KPI tháng {mm}"}
     return {"ok": True, "closed": kpi_close.closed(ym)}
 
 

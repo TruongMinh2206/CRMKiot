@@ -422,8 +422,11 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   KPI tổng hợp (`items.debt.manual` / `auto`), bản chốt (giữ cả số sửa lẫn `debt_auto`) và trợ lý đều theo; dòng có sửa trả kèm
   `debt_auto` (số CRM tính, `null` = CRM chưa có số) và `debt_manual {pct, note, by, at}`; ô hiện ✎ + "CRM tính X%". Bảng từng ngày vẫn
   là số CRM. Mỗi lần sửa / bỏ sửa ghi `kpi_month_manual_log` (số cũ → mới, số CRM lúc đó, lý do, ai, lúc nào; xem ở
-  `GET /api/kpiscore/manual/log?ym=&sale=`, ai xem được trang thì xem được sale trong phạm vi của mình). Danh sách kiểm tra trước khi chốt
-  ghi các sale đang có số sửa (`manual_debt`).
+  `GET /api/kpiscore/manual/log?ym=&sale=`, ai xem được trang thì xem được sale trong phạm vi của mình). Bỏ sửa: lý do không bắt buộc —
+  ô Lý do còn nguyên lý do điền sẵn của lần sửa trước thì giao diện không gửi lại (nhật ký không ghi lý do đặt số thành lý do bỏ sửa).
+  Danh sách kiểm tra trước khi chốt ghi các sale đang có số sửa (`manual_debt`). Sửa và chốt cùng lúc không lệch nhau: lưu số sửa kiểm lại
+  "đã chốt" trong giao dịch ghi (409); chốt tháng đọc dấu nhật ký sửa (`kpi_score.manual_mark`) trước khi tính bản chụp và đọc lại trong
+  giao dịch ghi — có người sửa / bỏ sửa trong lúc tính thì không chốt, trả 409 "bấm Chốt lại".
 - **To-do leader** (`todo_lead.py`, tab trong Công việc): việc riêng của trưởng nhóm sale theo 4 bước. Trưởng nhóm = tài khoản vai trò
   Trưởng nhóm sale có tên sale (`todo.auto_sales`); thành viên = sale cùng team ở Xếp team, trừ chính mình và trưởng nhóm khác.
   1. *Đặt chỉ tiêu tháng* — mọi thành viên (chấm KPI) có chỉ tiêu ở `kpi_targets` đặt trước hết hạn `lead_day` (mặc định 05) → tự chấm;

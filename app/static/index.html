@@ -1114,8 +1114,10 @@ body:has(#okrDrw.open) .okhelpfab{display:none}
 .tdlgo{border:0;cursor:pointer;font:inherit;font-size:12px}.tdlgo:hover{text-decoration:underline}td.tdlgocell{text-align:left}
 @media(max-width:640px){.tdlrow{flex-wrap:wrap;padding-left:8px}.tdlact{flex-basis:100%;justify-content:flex-start}.tdlst{min-width:0}}
 tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:var(--text)}.kpsex{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.kpsex label{font-weight:400;display:flex;gap:5px;align-items:center}.kpsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.bnhd{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}.bnhd h3{margin:0}.bnsales{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px}.bnsp{display:inline-flex;gap:10px;align-items:center;padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);font-size:13.5px}.bnsp-t{background:var(--brand-2);border-color:transparent}.bnsp b{font-size:14.5px}.bngood{color:var(--good)}.xtmix{display:flex;height:14px;border-radius:4px;overflow:hidden;background:var(--surface-2);min-width:140px}.xtmix i{display:block;height:100%}
-/* KPI theo sale: kế toán sửa % Công nợ đạt cả tháng (kpsMan…) — nền phẳng nhạt + viền trái, không tô sọc */
-.kpsman{border-left:3px solid var(--brand);background:var(--brand-2);border-radius:var(--r-sm);padding:8px 12px;margin:0 0 10px;font-size:14px}.kpsman h3{margin:0 0 4px;font-size:14.5px;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}.kpsman h3 .x{margin-left:0}.kpsmanf{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:flex-end}.kpsmanf label.lb{margin:0 0 4px}.kpsmanf .kpsmanp{width:120px}.kpsmanpl{max-width:260px}.kpsmanf .kpsmann{flex:1;min-width:min(240px,100%)}.kpsmanf .btn{margin-bottom:4px}.kpsmanl{margin:4px 0 0 18px;padding:0}.kpsmark{color:var(--brand-d);cursor:help}
+/* KPI theo sale: kế toán sửa % Công nợ đạt cả tháng (kpsMan…) — nền phẳng nhạt + viền trái, không tô sọc. Hàng ô nhập canh TRÊN: dòng lỗi
+   (evErr chèn dưới ô nhập, trong nhãn) chỉ làm cao cột của nó, không kéo lệch ô khác; .kpsmanbt có dòng trống cao bằng chữ nhãn để nút ngang ô nhập;
+   dòng lỗi không làm rộng nhãn (contain) — ô không xô ngang */
+.kpsman{border-left:3px solid var(--brand);background:var(--brand-2);border-radius:var(--r-sm);padding:8px 12px;margin:0 0 10px;font-size:14px}.kpsman h3{margin:0 0 4px;font-size:14.5px;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}.kpsman h3 .x{margin-left:0}.kpsmanf{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:flex-start}.kpsmanf label.lb{margin:0 0 4px}.kpsmanf label.lb .kpsmanp{width:120px}.kpsmanpl{max-width:260px}.kpsmanf .kpsmann{flex:1;min-width:min(240px,100%)}.kpsmanbt{display:flex;flex-direction:column;gap:4px;font-size:13.5px;margin:0 0 4px}.kpsmanbt>div{display:flex;flex-wrap:wrap;gap:6px;font-size:14px}.kpsmanf .ferr{contain:inline-size}.kpsmanl{margin:4px 0 0 18px;padding:0}.kpsmark{color:var(--brand-d);cursor:help}
 /* KPI sale: dải chốt tháng (đã chốt: xanh · chưa chốt / nhắc chốt: vàng · quá hạn: đỏ) và danh sách kiểm tra trước khi chốt (ktClose) */
 .kpcb{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:9px 14px;margin:0 0 12px;border:1px solid var(--good);background:var(--good-2);color:var(--good-ink);border-radius:var(--r-md);font-size:14.5px;line-height:1.5}.kpcb.warn{border-color:var(--warn);background:var(--warn-2);color:var(--warn-ink)}.kpcb.bad{border-color:var(--bad);background:var(--bad-2);color:var(--bad-ink)}.kpcbt{flex:1;min-width:min(240px,100%)}.kpcb .btn{flex:none}
 .kpck{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}.kpck>li{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--border);border-radius:var(--r-md);font-size:14.5px}.kpck>li.warn{border-color:var(--warn);background:var(--warn-2)}.kpck>li.bad{border-color:var(--bad);background:var(--bad-2)}.kpcki{flex:none;width:18px;text-align:center;font-weight:700}.kpck>li.ok .kpcki{color:var(--good)}.kpck>li.warn .kpcki{color:var(--warn-ink)}.kpck>li.bad .kpcki{color:var(--bad-ink)}.kpckb{flex:1;min-width:0;overflow-wrap:anywhere}.kpckb ul{margin:4px 0 0 18px;padding:0}.kpckb summary{cursor:pointer;color:var(--muted);margin-top:2px}
@@ -11179,33 +11181,40 @@ const kpsManA=v=>v==null?'chưa có số':okrNum(v)+'%';
 const kpsManC=v=>v==null?'CRM chưa có số':'CRM tính '+okrNum(v)+'%';         // số CRM tính kèm bên số kế toán sửa
 // "85" · "85,5" · "85.5%" · "85,50" → 85.5; chữ, ngoài 0–100, từ 2 chữ số thập phân → null
 const kpsManNum=s=>{s=String(s??'').trim().replace(/%$/,'').trim().replace(',','.');if(!/^\d{1,3}(\.\d0*)?$/.test(s))return null;const v=+s;return v<=100?Math.round(v*10)/10:null};
-function kpsManT(m,au){m=m||{};return `Kế toán sửa % Công nợ đạt cả tháng${m.by?' — '+m.by:''}${m.at?' lúc '+kpiAt(m.at):''}${m.note?'. Lý do: '+m.note:''}. ${kpsManC(au)}`}
+// chú thích ✎: người sửa có thể là kế toán, BGĐ hay quản trị — ghi "sửa tay" + tên người sửa, không ghi chung là "kế toán"
+function kpsManT(m,au){m=m||{};return `Sửa tay % Công nợ đạt cả tháng${m.by?' — '+m.by:''}${m.at?' lúc '+kpiAt(m.at):''}${m.note?'. Lý do: '+m.note:''}. ${kpsManC(au)}`}
 // ô "Công nợ đạt" (bảng KPI theo sale) đã sửa: số đang dùng + ✎, dòng nhỏ "CRM tính X%" (di chuột / giữ: lý do, người sửa, lúc sửa)
 function kpsManCell(r){const t=esc(kpsManT(r.debt_manual,r.debt_auto));
-  return `${kpsPct(r.debt)} <span class="kpsmark" title="${t}" aria-label="Kế toán đã sửa">✎</span><div class="small muted" title="${t}">${kpsManC(r.debt_auto)}${r.debt_days!=null?' · '+r.debt_days+' ngày':''}</div>`}
+  return `${kpsPct(r.debt)} <span class="kpsmark" title="${t}" aria-label="Đã sửa tay">✎</span><div class="small muted" title="${t}">${kpsManC(r.debt_auto)}${r.debt_days!=null?' · '+r.debt_days+' ngày':''}</div>`}
 // dòng tóm tắt đầu cửa sổ từng sale: "Công nợ: 90% ✎ CRM tính 85,3% (20 ngày)"
 function kpsManTag(r){return `${kpsPct(r.debt)} <span class="small muted" title="${esc(kpsManT(r.debt_manual,r.debt_auto))}"><span class="kpsmark">✎</span> ${kpsManC(r.debt_auto)}${r.debt_days!=null?' ('+r.debt_days+' ngày)':''}</span>`}
 // KPI tổng hợp: mục Công nợ đã sửa (máy chủ gửi kèm manual / auto)
-const kpsManMark=it=>it&&it.manual?` <span class="kpsmark" title="${esc(kpsManT(it.manual,it.auto))}" aria-label="Kế toán đã sửa">✎</span>`:'';
+const kpsManMark=it=>it&&it.manual?` <span class="kpsmark" title="${esc(kpsManT(it.manual,it.auto))}" aria-label="Đã sửa tay">✎</span>`:'';
 function kpsManNote(R){const n=(R||[]).filter(r=>r.debt_manual).length;
   return n?`<p class="small muted" style="margin:-4px 0 10px"><span class="kpsmark">✎</span> ở cột Công nợ đạt: kế toán sửa % cả tháng của ${n} sale — số sửa dùng cho trung bình team, KPI tổng hợp và bản chốt; dòng nhỏ là số CRM tính.</p>`:''}
 // mục "Sửa % Công nợ đạt tháng MM/YYYY" của cửa sổ từng sale — vẽ sau evModal để ô nhập không tự nhận con trỏ khi chỉ mở xem
 function kpsManFill(d,sale,ym){const b=$('#kpsMan');if(b)b.innerHTML=kpsManBox(d,sale,ym)}
+// người sửa (kế toán / BGĐ / quản trị) ghi ở dòng "Sửa lần cuối" — dòng số ghi "sửa tay", không ghi chung là "kế toán"
 function kpsManBox(d,sale,ym){const M=d.manual||{},R0=d.report||{},m=R0.debt_manual,au=m?R0.debt_auto:R0.debt,L=M.last,s=esc(sale);
-  const lastL=L?`${L.new_pct==null?'Bỏ sửa lần cuối':'Sửa lần cuối'}: ${esc(L.by||'')}${L.at?' · '+esc(kpiAt(L.at)):''}`:'';
+  const lastL=L?`${L.new_pct==null?'Lần cuối bỏ sửa':'Sửa lần cuối'}: ${esc(L.by||'')}${L.at?' · '+esc(kpiAt(L.at)):''}`:'';
   const logB=M.n?` <button type="button" class="btn small" data-s="${s}" data-ym="${ym}" onclick="kpsManLog(this)" aria-controls="kpsManHist">Nhật ký sửa (${M.n})</button>`:'';
-  const cur=m?`<b>${kpsManA(m.pct)}</b> do kế toán sửa (${kpsManC(au)})${m.note?' — lý do: '+esc(m.note):''}`:'';
+  const cur=m?`<span class="kpsmark">✎</span> % Công nợ đạt cả tháng: <b>${kpsManA(m.pct)}</b> sửa tay · ${kpsManC(au)}${m.note?' · lý do: '+esc(m.note):''}`
+    :`% Công nợ đạt cả tháng: ${au==null?'CRM chưa có số':`đang dùng số CRM tính <b>${kpsManA(au)}</b>`}`;
+  // người chỉ xem (sale, trưởng nhóm) / tháng đã chốt / tháng chưa tới: dòng số đang dùng (kể cả khi đã bỏ sửa: số CRM), vì sao không sửa được, lần sửa cuối
   if(!M.can){if(!m&&!M.why&&!M.n)return '';
-    return `<div class="kpsman">${m?`<div><span class="kpsmark">✎</span> % Công nợ đạt cả tháng: ${cur}</div>`:''}${M.why?`<div class="small muted">${esc(M.why)}</div>`:''}${lastL||logB?`<div class="small muted">${lastL}${logB}</div>`:''}<div id="kpsManHist"></div></div>`}
+    return `<div class="kpsman"><div>${cur}</div>${M.why?`<div class="small muted">${esc(M.why)}</div>`:''}${lastL||logB?`<div class="small muted">${lastL}${logB}</div>`:''}<div id="kpsManHist"></div></div>`}
   return `<div class="kpsman"><h3>Sửa % Công nợ đạt tháng ${kpiMM(ym)} <span class="x">thay số CRM ở bảng KPI theo sale, KPI tổng hợp và bản chốt — bảng từng ngày vẫn là số CRM</span></h3>
    <div class="kpsmanf"><label class="lb kpsmanpl">% Công nợ đạt (0–100)<input class="f kpsmanp" id="kpsManPct" title="Số 0–100, tối đa 1 chữ số thập phân (dấu phẩy hoặc chấm); xoá trống rồi Lưu = bỏ sửa" inputmode="decimal" autocomplete="off" maxlength="8" value="${m?kpsManP(m.pct):''}" placeholder="${au==null?'CRM chưa có số':'CRM '+kpsManP(au)}"></label>
     <label class="lb kpsmann">Lý do *<input class="f" id="kpsManWhy" maxlength="500" value="${m?esc(m.note||''):''}" placeholder="VD: theo file kế toán tự chấm tháng ${+ym.slice(5,7)}"></label>
-    <button class="btn primary" data-s="${s}" data-ym="${ym}" data-had="${m?1:0}" onclick="kpsManSave(this)">Lưu</button>${m?`<button class="btn" data-s="${s}" data-ym="${ym}" data-clear="1" onclick="kpsManSave(this)" title="Bỏ số sửa — dùng lại số CRM (${kpsManC(au)})">Bỏ sửa</button>`:''}</div>
-   <div class="small muted">${m?`Đang dùng <b>${kpsManA(m.pct)}</b> do kế toán sửa · ${kpsManC(au)}`:au==null?'CRM chưa có số công nợ tháng này':`Đang dùng số CRM tính: <b>${kpsManA(au)}</b>`}${lastL?' · '+lastL:''}${logB}</div><div id="kpsManHist"></div></div>`}
+    <div class="kpsmanbt"><span aria-hidden="true">&nbsp;</span><div><button class="btn primary" data-s="${s}" data-ym="${ym}" data-had="${m?1:0}" onclick="kpsManSave(this)">Lưu</button>${m?`<button class="btn" data-s="${s}" data-ym="${ym}" data-clear="1" onclick="kpsManSave(this)" title="Bỏ số sửa — dùng lại số CRM (${kpsManC(au)}). Muốn ghi lý do bỏ sửa thì gõ vào ô Lý do trước khi bấm (không bắt buộc)">Bỏ sửa</button>`:''}</div></div></div>
+   <div class="small muted">${m?`Đang dùng <b>${kpsManA(m.pct)}</b> sửa tay · ${kpsManC(au)}`:au==null?'CRM chưa có số công nợ tháng này':`Đang dùng số CRM tính: <b>${kpsManA(au)}</b>`}${lastL?' · '+lastL:''}${logB}</div><div id="kpsManHist"></div></div>`}
 async function kpsManSave(btn){const s=btn.dataset.s,ym=btn.dataset.ym,clr=btn.dataset.clear==='1',pi=$('#kpsManPct'),ni=$('#kpsManWhy');if(!pi||!ni)return;
-  const raw=clr?'':String(pi.value||'').trim(),note=String(ni.value||'').trim();let pct=null;
-  if(raw){pct=kpsManNum(raw);if(pct==null)return evErr('kpsManPct','Nhập số từ 0 đến 100, tối đa 1 chữ số thập phân — VD 85 hoặc 85,5');if(!note)return evErr('kpsManWhy','Ghi lý do sửa — VD: theo file kế toán tự chấm')}
-  else if(!clr&&btn.dataset.had!=='1')return evErr('kpsManPct','Nhập % Công nợ đạt (0–100) — VD 85 hoặc 85,5');
+  const raw=clr?'':String(pi.value||'').trim();let note=String(ni.value||'').trim(),pct=null;
+  if(raw){pct=kpsManNum(raw);if(pct==null)return evErr('kpsManPct','Nhập số 0–100, tối đa 1 chữ số thập phân — VD 85,5');if(!note)return evErr('kpsManWhy','Ghi lý do sửa — VD: theo file kế toán tự chấm')}
+  else if(!clr&&btn.dataset.had!=='1')return evErr('kpsManPct','Nhập % Công nợ đạt (0–100) — VD 85,5');
+  // bỏ sửa (nút Bỏ sửa / xoá trống ô % rồi Lưu): ô Lý do còn nguyên lý do điền sẵn của lần sửa trước thì không gửi — nhật ký không ghi
+  // lý do đặt số thành lý do bỏ sửa; người dùng gõ lý do khác thì gửi lý do đó
+  else if(ni.value===ni.defaultValue)note='';
   const op=state._opener;
   await evRun(btn,async()=>{await api('/kpiscore/manual',{method:'POST',body:{ym,sale:s,part:'debt',pct,note},done:pct==null?'Đã bỏ sửa — dùng lại số CRM tính':'Đã lưu % Công nợ đạt '+kpsManP(pct)+'%'});
     if(state.page==='kpi'&&state.kpiTab==='score')kpsLoad().catch(()=>{});      // bảng trang KPI theo sale vẽ lại tại chỗ, không tải lại trang
