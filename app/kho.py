@@ -5,7 +5,7 @@
   từ đó ra số đơn mỗi người, nhịp đóng (phút / đơn), các khoảng lâu không quét đơn nào, và hoá đơn giao hàng chưa quét đóng.
   Đơn mới tạo có thể chưa kịp đồng bộ: vẫn ghi theo mã, đồng bộ xong tự hiện thông tin hoá đơn.
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -98,7 +98,7 @@ def stock_export(branch: int = None, q: str = "", only: int = 1, user=Depends(cu
                 r[f"b{b['id']}"] = r["by"].get(str(b["id"]), 0)
     name = B[0]["name"] if branch is not None and B else "Tat ca kho"
     buf = excel.to_xlsx([("Ton theo kho", cols, d["rows"])])
-    fn = f"Ton-theo-kho-{date.today().strftime('%d%m%Y')}.xlsx"
+    fn = f"Ton-theo-kho-{_now().strftime('%d%m%Y')}.xlsx"                # ngày VN
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name + '-' + fn)}"})
 

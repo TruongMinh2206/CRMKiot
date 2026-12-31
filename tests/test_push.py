@@ -1,23 +1,18 @@
 """Thông báo đẩy (Web Push) và bản tin việc cần làm 8h: khoá tự sinh, đăng ký thiết bị, mỗi thông báo ở chuông được đẩy tới thiết bị
 của người nhận, thiết bị đã gỡ (410) thì xoá, bản thử không gửi; 8h sáng (thứ Hai – thứ Bảy) ai có việc nhận một tóm tắt. Không gọi
 dịch vụ đẩy thật. Tên giả."""
-from datetime import date, datetime
+from datetime import datetime
 
 import pytest
 
-from app import config, db, extras, push, reports
+from app import config, db, push
 
 from conftest import add_user, login
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 11)
-    for mod in (reports, extras):
-        monkeypatch.setattr(mod, "date", D)
+def hom_nay(monkeypatch, clock):
+    clock.set(datetime(2026, 12, 11, 9, 0))           # hôm nay theo giờ VN (work.today)
     monkeypatch.setattr(push, "_spawn", lambda fn, *a: fn(*a))           # gửi ngay trong bài kiểm tra, thay cho luồng nền
     monkeypatch.setattr(config, "TEST_MODE", False)
 

@@ -65,7 +65,9 @@ def weighted(items):
 
 
 def plan_pct(start_d, end_d, today=None):
-    today = today or date.today()
+    if today is None:                                 # okr.py luôn truyền ngày VN; mặc định cũng theo ngày VN (máy chủ chạy UTC)
+        from . import work
+        today = work.today()
     s, e = date.fromisoformat(start_d), date.fromisoformat(end_d)
     if today < s:
         return None

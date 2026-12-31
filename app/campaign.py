@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import config, db
+from . import config, db, work
 from .main_auth import current_user, is_mgr, is_admin, team_names
 
 log = logging.getLogger(__name__)
@@ -612,7 +612,7 @@ def schedule_export(by=""):
         t.daemon = True
         _auto["timer"] = t
         t.start()
-    db.set_meta("campaign_auto", json.dumps({"state": "pending", "at": datetime.now().isoformat(timespec="seconds"), "by": by}, ensure_ascii=False))
+    db.set_meta("campaign_auto", json.dumps({"state": "pending", "at": work.now_s().isoformat(timespec="seconds"), "by": by}, ensure_ascii=False))
     return True
 
 
@@ -625,7 +625,7 @@ def _run_export():
     except Exception as e:  # noqa
         log.exception("tự đổ thưởng chiến dịch thất bại")
         st = {"state": "error", "error": str(e)[:300]}
-    st.update(at=datetime.now().isoformat(timespec="seconds"), by=by)
+    st.update(at=work.now_s().isoformat(timespec="seconds"), by=by)
     db.set_meta("campaign_auto", json.dumps(st, ensure_ascii=False))
     try:
         from . import live

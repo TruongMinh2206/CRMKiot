@@ -1,11 +1,12 @@
 """Trang Doanh số KH: số khách tổng / có mua trong 1 năm / có mua kỳ này."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app import db
+from conftest import TODAY            # hôm nay của đồng hồ giả (work.today)
 
 
 def test_dem_khach_doanh_so_kh(admin):
-    today = date.today()
+    today = TODAY.date()
     old = (today - timedelta(days=400)).isoformat()
     recent = (today - timedelta(days=100)).isoformat()
     with db.cursor() as con:
@@ -22,7 +23,7 @@ def test_dem_khach_doanh_so_kh(admin):
 
 def test_doanh_so_khach_theo_nhom_hang(admin):
     """Doanh số từng khách chia theo nhóm hàng (theo nhãn hiệu); chiết khấu cả hoá đơn chia theo tỷ lệ cho khớp cột Doanh số."""
-    today = date.today().isoformat()
+    today = TODAY.date().isoformat()
     with db.cursor() as con:
         con.execute("INSERT INTO customers(id,code,name,is_active) VALUES(1,'KH1','Khách 1',1)")
         con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total,net_total) VALUES(1,'HD1',1,?,1,100,90)", (today + " 10:00:00",))
@@ -36,7 +37,7 @@ def test_doanh_so_khach_theo_nhom_hang(admin):
 
 def test_ty_trong_nhom_hang_o_cac_bao_cao(admin):
     """Khách theo sale, Tổng quan, Biến động KH trả thêm tỷ trọng 4 nhóm hàng để rê chuột xem doanh số từng nhóm."""
-    today = date.today().isoformat()
+    today = TODAY.date().isoformat()
     with db.cursor() as con:
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
         con.execute("INSERT INTO invoices(id,code,customer_id,purchase_date,status,total) VALUES(1,'HD1',1,?,1,100)", (today + " 10:00:00",))
@@ -52,7 +53,7 @@ def test_ty_trong_nhom_hang_o_cac_bao_cao(admin):
 
 def test_khach_theo_sale_co_team_va_khach_mua_60_ngay(admin):
     """Khách theo sale: mỗi sale kèm team (Xếp team) và số khách có mua 60 ngày gần nhất (ẩn người không còn khách mua)."""
-    today = date.today()
+    today = TODAY.date()
     with db.cursor() as con:
         con.execute("INSERT INTO teams(sale,team) VALUES('Sale A','Team 1')")
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
@@ -69,7 +70,7 @@ def test_khach_theo_sale_co_team_va_khach_mua_60_ngay(admin):
 def test_doanh_so_theo_nguoi_ban_tren_hoa_don(admin):
     """Cài đặt 'theo người bán trên hoá đơn': đơn của khách sale A do người khác lên thì doanh số tính cho người bán;
     quy tắc riêng (seller_rules) chuyển đơn của một người bán cụ thể khi vẫn tính theo khách."""
-    today = date.today()
+    today = TODAY.date()
     with db.cursor() as con:
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name) VALUES(1,'KH1','Khách 1',1,'Sale A')")
         for iid, by, amt in ((1, 'Sale A', 100), (2, 'Kế toán 1', 900)):

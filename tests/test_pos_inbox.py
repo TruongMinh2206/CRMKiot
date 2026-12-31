@@ -6,11 +6,11 @@ chuông "đã được chấp thuận" gộp vào đó).
 Tên giả, hôm nay cố định 11/12/2026."""
 import json
 import logging
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
-from app import config, db, extras, live, pos, push, reports, request as rq, workflow
+from app import config, db, live, pos, push, request as rq, workflow
 
 from conftest import add_user, login
 
@@ -18,13 +18,8 @@ HOM_NAY = date(2026, 12, 11)
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return HOM_NAY
-    for mod in (reports, extras, pos):
-        monkeypatch.setattr(mod, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(HOM_NAY.year, HOM_NAY.month, HOM_NAY.day, 9, 0))      # hôm nay theo giờ VN (work.today)
 
 
 def _seed():

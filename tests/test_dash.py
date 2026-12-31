@@ -9,7 +9,7 @@ from datetime import date
 
 import pytest
 
-from app import ai_view, dash, db, kpi_total, live, reports, work
+from app import ai_view, dash, db, kpi_total, live, work
 
 from conftest import add_user, login
 from test_frontend import HTML
@@ -53,12 +53,7 @@ def _fake_report(ym):
 
 
 @pytest.fixture(autouse=True)
-def co_dinh(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 11)
-    monkeypatch.setattr(reports, "date", D)
+def co_dinh(monkeypatch, clock):          # hôm nay 11/12/2026: đồng hồ giả (work.today) của conftest
     monkeypatch.setattr(kpi_total, "report", _fake_report)
     dash._MEMO.clear()
     CALLS.clear()

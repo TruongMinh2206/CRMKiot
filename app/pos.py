@@ -13,11 +13,11 @@ Doanh số sau hỗ trợ lấy từ hoá đơn KiotViet của các khách đó,
 import json
 import re
 import unicodedata
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db, excel, reports, pos_import
+from . import db, excel, reports, pos_import, work
 from .main_auth import current_user, is_mgr, can, scope
 APPROVAL_SINCE = "2026-12-24"     # bắt đầu duyệt chi phí: lần hỗ trợ tạo trước ngày này / nhập từ sheet cũ (src) giữ như cũ
 
@@ -172,7 +172,7 @@ def compute(rows, with_lines=False):
     ids = sorted({c["id"] for c in cust.values()} | {g["id"] for L in groups.values() for g in L})
     lines = _lines(ids, since) if since else []
     cmap = reports.cat_map()
-    today = date.today().isoformat()
+    today = work.today().isoformat()
     for r in rows:
         dl = deadline(r)
         mine, sales = set(), set()
@@ -512,7 +512,7 @@ async def pos_save(request: Request, user=Depends(current_user)):
     fixed = kpi_total.owner_ok(v["owner"])           # khác hoa thường / dấu cách: ghi đúng tên sale
     if fixed:
         v["owner"] = fixed
-    now = datetime.now().isoformat(timespec="seconds")
+    now = work.now_s().isoformat(timespec="seconds")
     pid = b.get("id")
     new = _load(dict(v))
     old, rq_old, st = None, None, None
@@ -612,6 +612,6 @@ def pos_export(sale: str = None, user=Depends(current_user)):
             ("revenue", "Doanh số sau hỗ trợ", M), ("pct", "Tỷ lệ chuyển đổi", P), ("missing", "Còn thiếu", M), ("status", "Trạng thái"),
             ("reached", "Ngày đạt")]
     buf = excel.to_xlsx([("Ho tro khach", cols, data)])
-    fn = f"Ho-tro-khach-{date.today().strftime('%d%m%Y')}.xlsx"
+    fn = f"Ho-tro-khach-{work.today().strftime('%d%m%Y')}.xlsx"
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"})

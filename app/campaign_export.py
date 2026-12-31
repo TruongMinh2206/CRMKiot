@@ -11,11 +11,11 @@ Mỗi lần xuất dựng lại toàn bộ file:
 """
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import json
 
-from . import campaign, campaign_sheet, db, gsheet
+from . import campaign, campaign_sheet, db, gsheet, work
 from .campaign_sheet import col, serial
 from .gsheet import API, ConfigError
 
@@ -517,7 +517,7 @@ def pull(c, sid, by=""):
     name_grp = {g.strip().lower(): g for g in grp_entries}
     first_grp = {es[0]["customer_code"]: g for g, es in grp_entries.items()}      # mã đứng đầu của từng khách / team
     known = {r["code"]: r["name"] for r in db.rows("SELECT code, name FROM customers WHERE code IS NOT NULL")}
-    now = datetime.now().isoformat(timespec="seconds")
+    now = work.now_s().isoformat(timespec="seconds")
     added, updated, skipped = [], [], []
     cur = None
     read = 0
@@ -685,9 +685,9 @@ def _batch(c, sid, reqs, what, limit=3_000_000):
 
 
 def _vn(ts):
-    """Giờ đồng bộ lưu theo giờ máy chủ (UTC) -> giờ Việt Nam."""
+    """Giờ đồng bộ (last_sync — đã là giờ Việt Nam, sync.py ghi work.now_s()) → dd/mm/yyyy HH:MM. Không cộng giờ."""
     try:
-        return (datetime.fromisoformat(ts) + timedelta(hours=7)).strftime("%d/%m/%Y %H:%M")
+        return datetime.fromisoformat(ts).strftime("%d/%m/%Y %H:%M")
     except (TypeError, ValueError):
         return ts or ""
 
@@ -729,7 +729,7 @@ def run(until=None, replace=False, by=""):
                 G, res = build_customer(titles[g["grp"]], g, by_grp.get(g["grp"], []), cust, lines, until, sep)
                 grids[titles[g["grp"]]] = G
                 results[g["grp"]] = res
-            stamp = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
+            stamp = work.now().strftime("%d/%m/%Y %H:%M")
             scope = (f"Chỉ tính hoá đơn đến {until[8:10]}/{until[5:7]}/{until[:4]} {until[11:16]}" if until
                      else "Tính đến lần đồng bộ KiotViet " + _vn(d.get("as_of")))
             grids[TONG] = build_tong(groups, titles, gids, results, stamp, scope, sep)

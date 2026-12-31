@@ -35,6 +35,7 @@ def clock(monkeypatch):
     c = Clock()
     for mod in (work, timesheet):
         monkeypatch.setattr(mod, "now", lambda: c.value)
+    monkeypatch.setattr(work, "now_s", lambda: c.value)       # giờ có giây (last_sync, nhật ký đồng bộ…) chạy cùng đồng hồ giả; work.today() theo work.now
     return c
 
 

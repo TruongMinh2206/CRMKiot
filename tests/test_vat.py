@@ -9,7 +9,7 @@ import json
 import openpyxl
 import pytest
 
-from app import backup, config, db, sync, vat
+from app import backup, config, db, sync, vat, work
 from conftest import add_user, login
 
 D1, D2 = "2026-12-01", "2026-12-05"
@@ -290,7 +290,7 @@ def test_dong_bo_luu_ton_cuoi_ngay(client, monkeypatch):
     for k, v in (("verified_v1", "1"), ("returns_filled", "1")):
         db.set_meta(k, v)
     assert sync.sync_all()["ok"]
-    today = vat._today()
+    today = work.today().isoformat()                              # ngày VN của CRM (bài kiểm tra: đồng hồ giả)
     assert db.rows("SELECT d, product_id, code, on_hand FROM kv_stock_daily") == [{"d": today, "product_id": 1, "code": "SP1", "on_hand": 12}]
     assert sync.sync_all()["ok"]                                  # lượt sau trong ngày ghi đè, không nhân đôi
     assert db.one("SELECT COUNT(*) n FROM kv_stock_daily")["n"] == 1

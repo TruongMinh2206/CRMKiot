@@ -2,7 +2,7 @@
 import re
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from . import db, config
+from . import db, config, work              # ngày / giờ VN: work.today(), work.now_s() (máy chủ chạy giờ UTC)
 
 INV_OK = "i.status = 1"  # hoá đơn hoàn thành
 # phiếu trả hàng không huỷ (KiotViet: 1 đã trả, 2 đã huỷ) — công nợ KiotViet không trừ phiếu trả đã huỷ, nên mọi chỗ tính lùi nợ (debt_at,
@@ -150,7 +150,8 @@ def _growth(a, b):
 # ---------------------------------------------------------------------------
 def customer_trend(months=12, sale=None):
     sf, sp = _sale_filter(sale)
-    start = (date.today().replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1).isoformat()
+    today = work.today()
+    start = (today.replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1).isoformat()
     sql = f"""
     WITH cust AS (SELECT c.id, c.created_date FROM customers c WHERE 1=1 {sf}),
     buys AS (SELECT i.customer_id, substr(i.purchase_date,1,7) ym, SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i
@@ -164,18 +165,18 @@ def customer_trend(months=12, sale=None):
       (SELECT COALESCE(SUM(rev),0) FROM buys WHERE buys.ym=m.ym) AS revenue,
       (SELECT COUNT(*) FROM cust WHERE created_date < m.ym||'-01') AS cumulative_customers,
       (SELECT COUNT(*) FROM buys b1 WHERE b1.ym = m.ym AND EXISTS (SELECT 1 FROM buys b2 WHERE b2.customer_id=b1.customer_id AND b2.ym < b1.ym)) AS returning_customers
-    FROM m WHERE m.ym <= strftime('%Y-%m','now') ORDER BY m.ym"""
-    rows = db.rows(sql, sp + (start, start))
+    FROM m WHERE m.ym <= ? ORDER BY m.ym"""
+    rows = db.rows(sql, sp + (start, start, today.strftime("%Y-%m")))      # tháng hiện tại theo giờ VN (giờ của SQLite là UTC)
     ret = {r["ym"]: r["v"] for r in db.rows(
         f"""SELECT substr(r.return_date,1,7) ym, SUM(r.total) v FROM returns r
             JOIN customers c ON c.id=r.customer_id WHERE 1=1 {sf} GROUP BY 1""", sp)}
-    cw = cat_weights("substr(i.purchase_date,1,7)", start, date.today().isoformat() + " 23:59:59",
+    cw = cat_weights("substr(i.purchase_date,1,7)", start, today.isoformat() + " 23:59:59",
                      "JOIN customers c ON c.id=i.customer_id", sf, sp)
     for r in rows:
         r["returned"] = ret.get(r["ym"], 0)
         r["cats"] = cw.get(r["ym"])
     # KH ngừng mua trong tháng m = khách có lần mua cuối + CHURN_DAYS rơi vào tháng m (và đã thực sự quá hạn tính đến hôm nay)
-    cutoff = (date.today() - timedelta(days=config.CHURN_DAYS)).isoformat()
+    cutoff = (today - timedelta(days=config.CHURN_DAYS)).isoformat()
     lost = {}
     for r in db.rows(f"""SELECT substr(date(MAX(i.purchase_date), '+{config.CHURN_DAYS} days'),1,7) ym, COUNT(*) n
                          FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE {INV_OK} {sf}
@@ -185,7 +186,7 @@ def customer_trend(months=12, sale=None):
     for r in rows:
         r["lost_customers"] = lost.get(r["ym"], 0)
         r["net_change"] = r["new_customers"] - r["lost_customers"]
-        r["churn_pending"] = r["ym"] == date.today().strftime("%Y-%m")
+        r["churn_pending"] = r["ym"] == today.strftime("%Y-%m")
     return rows
 
 
@@ -203,7 +204,8 @@ def trend_list(ym, kind, sale=None):
             "active": "m.cid IS NOT NULL",
             "returning": "m.cid IS NOT NULL AND substr(allb.first_d,1,7) < ?",
             "lost": f"allb.last_d < ? AND substr(date(allb.last_d, '+{config.CHURN_DAYS} days'),1,7) = ?"}[kind]
-    cutoff = (date.today() - timedelta(days=config.CHURN_DAYS)).isoformat()
+    today = work.today()
+    cutoff = (today - timedelta(days=config.CHURN_DAYS)).isoformat()
     cp = {"active": (), "lost": (cutoff, ym)}.get(kind, (ym,))
     order = "allb.rev DESC" if kind == "lost" else "COALESCE(m.rev,0) DESC, c.created_date DESC"
     return db.rows(f"""
@@ -216,7 +218,7 @@ def trend_list(ym, kind, sale=None):
       COALESCE(allb.rev,0) lifetime_revenue, COALESCE(allb.n,0) lifetime_invoices,
       CAST(julianday(?) - julianday(allb.last_d) AS INTEGER) AS days_since_last
     FROM customers c LEFT JOIN buys m ON m.cid=c.id AND m.ym=? LEFT JOIN allb ON allb.cid=c.id
-    WHERE {cond} {sf} ORDER BY {order}""", (date.today().isoformat(), ym) + cp + sp)
+    WHERE {cond} {sf} ORDER BY {order}""", (today.isoformat(), ym) + cp + sp)
 
 
 # ---------------------------------------------------------------------------
@@ -361,7 +363,7 @@ def _tf_stats(o, rev, orders):
 
 def trend_flow(sale=None, fm=None, tm=None, gran="month", boss="", prov="", cgroup=""):
     """Biến động khách chi tiết theo tháng / quý: từng kỳ, cả khoảng so với khoảng ngay trước, theo sale, giữ chân theo tháng mua đầu."""
-    today = date.today()
+    today = work.today()
     churn = config.CHURN_DAYS
     gran = "quarter" if gran == "quarter" else "month"
     ok = lambda v: bool(v and re.fullmatch(r"\d{4}-\d{2}", v))      # noqa: E731
@@ -452,7 +454,7 @@ def trend_flow_list(kind, start, end, sale=None, boss="", prov="", cgroup="", by
     """Danh sách khách đứng sau một con số của trang Biến động KH (cùng cách đếm với trend_flow)."""
     if kind not in TF_KINDS:
         raise ValueError(kind)
-    today = date.today()
+    today = work.today()
     custs, buys, _ = trend_base(sale, boss, prov, cgroup)
     o, _, _, cr = _flow(custs, buys, start, end, config.CHURN_DAYS, today, per_cust=True)
     out = []
@@ -478,7 +480,7 @@ def trend_flow_list(kind, start, end, sale=None, boss="", prov="", cgroup="", by
 def customer_revenue(from_d, to_d, sale=None, limit=4000):
     f, t, pf, pt = _period(from_d, to_d)
     sf, sp = _sale_filter(sale)
-    today = date.today().isoformat()
+    today = work.today().isoformat()
     sql = f"""
     WITH cur AS (SELECT customer_id, SUM(COALESCE(net_total,total)) rev, COUNT(*) n FROM invoices i WHERE {INV_OK} AND purchase_date BETWEEN ? AND ? GROUP BY 1),
     prev AS (SELECT customer_id, SUM(COALESCE(net_total,total)) rev, COUNT(*) n FROM invoices i WHERE {INV_OK} AND purchase_date BETWEEN ? AND ? GROUP BY 1),
@@ -495,7 +497,7 @@ def customer_revenue(from_d, to_d, sale=None, limit=4000):
       LEFT JOIN curr ON curr.cid=c.id LEFT JOIN prevr ON prevr.cid=c.id LEFT JOIN allr ON allr.cid=c.id
     WHERE c.is_active=1 AND (cur.customer_id IS NOT NULL OR prev.customer_id IS NOT NULL OR allb.last_d >= ?) {sf}
     ORDER BY revenue DESC, lifetime_revenue DESC LIMIT ?"""
-    year_ago = (date.today() - timedelta(days=365)).isoformat()
+    year_ago = (work.today() - timedelta(days=365)).isoformat()
     rows = db.rows(sql, (f, t, pf, pt, f, t, pf, pt, today, year_ago) + sp + (limit,))
     for r in rows:
         r["growth"] = _growth(r["revenue"], r["revenue_prev"])
@@ -543,7 +545,7 @@ def customer_counts(from_d, to_d, sale=None):
     """Số khách cho trang Doanh số KH: cùng điều kiện với customer_revenue nhưng không giới hạn số dòng."""
     f, t, pf, pt = _period(from_d, to_d)
     sf, sp = _sale_filter(sale)
-    year_ago = (date.today() - timedelta(days=365)).isoformat()
+    year_ago = (work.today() - timedelta(days=365)).isoformat()
     r = db.one(f"""
     WITH cur AS (SELECT DISTINCT customer_id FROM invoices i WHERE {INV_OK} AND purchase_date BETWEEN ? AND ?),
     prev AS (SELECT DISTINCT customer_id FROM invoices i WHERE {INV_OK} AND purchase_date BETWEEN ? AND ?),
@@ -622,7 +624,7 @@ def product_velocity(from_d, to_d, sale=None):
     WHERE p.is_active=1 AND (cur.product_id IS NOT NULL OR prev.product_id IS NOT NULL OR COALESCE(p.on_hand,0) > 0)"""
     rp = sp if sale else ()
     rows = db.rows(sql, (f, t) + sp + (pf, pt) + sp + (f, t) + rp + (pf, pt) + rp)
-    today = date.today()
+    today = work.today()
     for r in rows:
         r["qty_per_day"] = round(r["qty"] / days, 2) if days else 0
         r["days_of_stock"] = round(r["on_hand"] / r["qty_per_day"]) if r["qty_per_day"] and r["on_hand"] else None
@@ -664,7 +666,7 @@ def stock_watch():
     Với mỗi lô còn tồn: số ngày còn hạn, và theo tốc độ bán 30 ngày gần nhất thì có kịp bán hết trước hạn không
     (các lô của cùng mã hàng bán theo thứ tự hết hạn trước - xuất trước). Hạn từ năm 2040 trở đi là hạn nhập tạm,
     coi như chưa có hạn."""
-    today = date.today()
+    today = work.today()
     since = (today - timedelta(days=30)).isoformat()
     prods = {p["id"]: p for p in db.rows("""SELECT p.id, p.code, p.name, p.category_name, p.trade_mark, p.on_hand, p.cost, p.base_price,
         p.created_date FROM products p WHERE p.is_active=1 AND COALESCE(p.on_hand,0) > 0""")}
@@ -742,7 +744,7 @@ BIRTHDAY_PLAN_DAY = 20
 
 def birthday_month(ym=None, sale=None):
     """Khách có sinh nhật trong tháng (xem được cả tháng sắp tới), kèm theo dõi quà tặng và chi phí của năm đó."""
-    today = date.today()
+    today = work.today()
     try:
         y, m = (int(x) for x in (ym or "").split("-"))
         date(y, m, 1)
@@ -798,6 +800,7 @@ def order_journey(from_d, to_d, sale=None):
     sf, sp = _sale_filter(sale)
     join = "JOIN customers c ON c.id=o.customer_id" if sale else ""
     joini = "JOIN customers c ON c.id=i.customer_id" if sale else ""
+    now_vn = work.now_s().isoformat(sep=" ")      # tuổi đơn / hoá đơn tính tới giờ VN (máy chủ chạy UTC)
     orders = db.rows(f"SELECT o.status, COALESCE(o.status_value, '') sv, COUNT(*) n, COALESCE(SUM(o.total),0) total FROM orders o {join} WHERE o.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1,2 ORDER BY 1", (f, t) + sp)
     for r in orders:
         r["label"] = r["sv"] or ORDER_STATUS.get(r["status"], str(r["status"]))
@@ -807,8 +810,8 @@ def order_journey(from_d, to_d, sale=None):
     delivery = db.rows(f"SELECT COALESCE(i.delivery_status_value, 'Không giao hàng') label, COUNT(*) n, COALESCE(SUM(COALESCE(i.net_total, i.total)),0) total FROM invoices i {joini} WHERE i.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1 ORDER BY 2 DESC", (f, t) + sp)
     # Đơn đang kẹt: phiếu tạm / đã xác nhận / đang giao quá 3 ngày
     stuck = db.rows(f"""SELECT o.code, o.purchase_date, o.customer_name, o.sold_by_name, o.total, COALESCE(o.status_value,'') status,
-        CAST(julianday('now','localtime') - julianday(o.purchase_date) AS INTEGER) age_days, o.delivery_status_value
-        FROM orders o {join} WHERE o.status IN (1,2,5) {sf} ORDER BY o.purchase_date LIMIT 300""", sp)
+        CAST(julianday(?) - julianday(o.purchase_date) AS INTEGER) age_days, o.delivery_status_value
+        FROM orders o {join} WHERE o.status IN (1,2,5) {sf} ORDER BY o.purchase_date LIMIT 300""", (now_vn,) + tuple(sp))
     # Thời gian từ đơn -> hoá đơn
     lead = db.one(f"""SELECT AVG(julianday(i.purchase_date) - julianday(o.purchase_date)) * 24 AS hours, COUNT(*) n
         FROM invoices i JOIN orders o ON o.code = i.order_code {joini} WHERE i.purchase_date BETWEEN ? AND ? {sf}""", (f, t) + sp)
@@ -848,8 +851,8 @@ def order_journey(from_d, to_d, sale=None):
     by_dow = db.rows(f"""SELECT CAST(strftime('%w', i.purchase_date) AS INTEGER) d, COUNT(*) n, COALESCE(SUM(COALESCE(i.net_total, i.total)),0) total FROM invoices i {joini}
         WHERE {INV_OK} AND i.purchase_date BETWEEN ? AND ? {sf} GROUP BY 1 ORDER BY 1""", (f, t) + sp)
     unpaid_list = db.rows(f"""SELECT i.code, i.purchase_date, i.customer_name, i.sold_by_name, COALESCE(i.net_total,i.total) total, i.total_payment, COALESCE(i.net_total,i.total) - i.total_payment remain,
-        CAST(julianday('now','localtime') - julianday(i.purchase_date) AS INTEGER) age_days
-        FROM invoices i {joini} WHERE i.status=1 AND i.total_payment < COALESCE(i.net_total,i.total) - 1 {sf} ORDER BY remain DESC LIMIT 200""", sp)
+        CAST(julianday(?) - julianday(i.purchase_date) AS INTEGER) age_days
+        FROM invoices i {joini} WHERE i.status=1 AND i.total_payment < COALESCE(i.net_total,i.total) - 1 {sf} ORDER BY remain DESC LIMIT 200""", (now_vn,) + tuple(sp))
     base_data = None
     try:
         from . import base as base_wf
@@ -870,7 +873,7 @@ def order_journey(from_d, to_d, sale=None):
 # ---------------------------------------------------------------------------
 def birthdays(days_ahead=30, sale=None):
     sf, sp = _sale_filter(sale)
-    today = date.today()
+    today = work.today()
     sql = f"""SELECT c.id, c.code, c.name, c.contact_number, c.birth_date, c.gender, {sale_expr()} AS sale,
         (SELECT MAX(purchase_date) FROM invoices i WHERE i.customer_id=c.id AND {INV_OK}) last_purchase,
         (SELECT COALESCE(SUM(total),0) FROM invoices i WHERE i.customer_id=c.id AND {INV_OK}) lifetime_revenue
@@ -1387,8 +1390,8 @@ def debt_term():
 
 
 def _month_range(ym=None):
-    """(ngày đầu tháng, ngày đầu tháng sau, 'YYYY-MM') — mặc định tháng hiện tại."""
-    today = date.today()
+    """(ngày đầu tháng, ngày đầu tháng sau, 'YYYY-MM') — mặc định tháng hiện tại (giờ VN)."""
+    today = work.today()
     try:
         y, m = (int(x) for x in (ym or "").split("-"))
         first = date(y, m, 1)
@@ -1403,7 +1406,7 @@ def _month_range(ym=None):
 def debt_months():
     """Các tháng xem được biến động công nợ: từ tháng đầu tiên có đủ phiếu thu trong CRM tới nay."""
     lo = (db.one("SELECT MIN(trans_date) d FROM cashflow") or {}).get("d")
-    today = date.today()
+    today = work.today()
     out, cur = [], today.replace(day=1)
     lo_m = (date.fromisoformat(lo[:10]).replace(day=1) + timedelta(days=32)).replace(day=1) if lo else cur
     while cur >= lo_m and len(out) < 12:
@@ -1440,7 +1443,7 @@ def debt_aging(sale=None, ym=None, cid=None):
     if cid is not None:                          # một khách: mọi câu SQL lọc theo khách đó
         sf, sp = sf + " AND c.id = ?", tuple(sp) + (cid,)
     one = lambda col: (f" AND {col} = ?", (cid,)) if cid is not None else ("", ())     # noqa: E731
-    today = date.today()
+    today = work.today()                         # tuổi nợ theo ngày VN (máy chủ chạy UTC: 0h–7h giờ VN vẫn là hôm qua)
     term = debt_term()
     m0, m1, ym = _month_range(ym)
 
@@ -1579,7 +1582,7 @@ def _debt_by_month(sf, sp, months):
     nợ nằm ở các hoá đơn mới nhất tính tới cuối tháng đó; quá hạn = hoá đơn đã quá hạn nợ của khách tính tới cuối tháng
     (tháng hiện tại: tới hôm nay). Nợ cuối tháng trước tính lùi từ nợ hiện tại: trừ mua, cộng trả hàng và đã thanh toán.
     Trả về (khách {id: dòng}, {(id, tháng): {"debt", "ok", "o30", "o90", "o90p", "late", "older"}})."""
-    today = date.today()
+    today = work.today()
     walk, m = [], today.strftime("%Y-%m")            # mọi tháng từ tháng hiện tại lùi về tháng đầu cần xem
     while m >= months[0]:
         walk.append(m)
@@ -1830,7 +1833,7 @@ def debt_ratio(sale=None, ym=None, n=6, full=False, least_total=None):
                                                    pos.get(t["team"], 10 ** 6), t["team"]))
     else:
         tl = sorted(teams.values(), key=lambda t: (t["team"] == "", -t["debt"]))
-    out = {"ym": ym, "prev": prev, "is_current": ym == date.today().strftime("%Y-%m"), "months": allm,
+    out = {"ym": ym, "prev": prev, "is_current": ym == work.today().strftime("%Y-%m"), "months": allm,
            "term": debt_term(), "rows": rows, "teams": tl,
            "series": series, "total": series[-1], "prev_total": series[-2] if len(series) > 1 else None}
     if full:
@@ -1937,7 +1940,7 @@ def handover(sale=None, from_d=None, to_d=None, lead_only=False):
       bán chính: sau khi nhận khách vẫn mua nhưng sale bán dưới một nửa; tăng / giảm: lệch từ 10%; nhận chưa đủ 30 ngày: mới nhận.
     """
     sf, sp = _sale_filter(sale)
-    today = date.today()
+    today = work.today()
     t = (to_d or today.isoformat())[:10]
     f = (from_d or today.replace(day=1).isoformat())[:10]
     churn = config.CHURN_DAYS

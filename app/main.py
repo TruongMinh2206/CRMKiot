@@ -149,7 +149,7 @@ async def login(request: Request):
         if ok:
             with db.cursor() as con:
                 con.execute("UPDATE crm_users SET last_login=?" + (", password=?" if rehash else "") + " WHERE username=?",
-                            (datetime.now().isoformat(timespec="seconds"),) + ((hash_pw(p),) if rehash else ()) + (u,))
+                            (work.now_s().isoformat(timespec="seconds"),) + ((hash_pw(p),) if rehash else ()) + (u,))   # giờ VN
             user = resolve(u)
     if not user:
         n += 1
@@ -364,7 +364,7 @@ async def gsheet_export(request: Request, user=Depends(current_user)):
 # Reports
 # ---------------------------------------------------------------------------
 def _dates(from_d, to_d):
-    today = date.today()
+    today = work.today()                         # ngày VN (máy chủ chạy UTC: 0h–7h giờ VN, ngày của máy còn là hôm qua)
     if not to_d:
         to_d = today.isoformat()
     if not from_d:
@@ -376,7 +376,7 @@ def _dates(from_d, to_d):
 def overview(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), sale: str = None, user=Depends(current_user)):
     f, t = _dates(from_d, to_d)
     s = sale_scope(user, sale)
-    today = date.today().isoformat()
+    today = work.today().isoformat()
     tcond, tp = task_cond(user, "assigned_to")
     return {"summary": reports.revenue_summary(f, t, s), "birthdays": reports.birthdays(7, s)[:10],
             "journey": reports.order_journey(f, t, s)["funnel"],
@@ -399,7 +399,7 @@ def r_sales(from_d: str = Query(None, alias="from"), to_d: str = Query(None, ali
     rows = [r for r in reports.customers_by_sale(f, t) if allowed(user, r["sale"])]
     # Chia theo team (bảng Xếp team) và số khách có mua 60 ngày gần nhất (để ẩn người không còn khách mua)
     team = {r["sale"]: (r["team"] or "").strip() for r in db.rows("SELECT sale, team FROM teams")}
-    since = (date.today() - timedelta(days=60)).isoformat()
+    since = (work.today() - timedelta(days=60)).isoformat()
     act = {r["sale"]: r["n"] for r in db.rows(f"""SELECT {reports.sale_expr()} sale, COUNT(DISTINCT i.customer_id) n FROM invoices i
                                                  JOIN customers c ON c.id=i.customer_id WHERE {reports.INV_OK} AND i.purchase_date >= ? GROUP BY 1""", (since,))}
     basis = db.get_meta("report_basis") or "customer"
@@ -415,7 +415,7 @@ def r_sales_hot(sale: str, user=Depends(current_user)):
     """Data nóng của một sale: khách có mua trong 60 ngày gần nhất (lần mua gần nhất, số HĐ, doanh số 60 ngày)."""
     if not allowed(user, sale):
         raise HTTPException(403, "Không xem được khách của sale này")
-    since = (date.today() - timedelta(days=60)).isoformat()
+    since = (work.today() - timedelta(days=60)).isoformat()
     return db.rows(f"""SELECT c.id, c.code, c.name, c.contact_number, MAX(i.purchase_date) last, COUNT(*) n,
                        SUM(COALESCE(i.net_total, i.total)) rev FROM invoices i JOIN customers c ON c.id=i.customer_id
                        WHERE {reports.INV_OK} AND i.purchase_date >= ? AND {reports.sale_expr()} = ?
@@ -551,7 +551,7 @@ async def r_birthday_gift(request: Request, user=Depends(current_user)):
 
     vals = (1 if b.get("gift") else 0, (b.get("gift_name") or "").strip()[:200], money("budget"), money("spent"),
             1 if b.get("vat") else 0, link("photo"), link("invoice_link"), (b.get("note") or "").strip()[:1000],
-            datetime.now().isoformat(timespec="seconds"), user["display_name"])
+            work.now_s().isoformat(timespec="seconds"), user["display_name"])
     with db.cursor() as con:
         con.execute("""INSERT INTO birthday_gifts(customer_id,year,gift,gift_name,budget,spent,vat,photo,invoice_link,note,updated,updated_by)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(customer_id,year) DO UPDATE SET gift=excluded.gift, gift_name=excluded.gift_name,
@@ -660,7 +660,7 @@ async def c_note(cid: int, request: Request, user=Depends(current_user)):
     body = await request.json()
     with db.cursor() as con:
         con.execute("INSERT INTO notes(customer_id,created,author,content) VALUES(?,?,?,?)",
-                    (cid, datetime.now().isoformat(timespec="minutes"), user["display_name"], body.get("content", "")))
+                    (cid, work._iso(work.now()), user["display_name"], body.get("content", "")))
     return {"ok": True}
 
 
@@ -814,7 +814,7 @@ async def users_save(request: Request, user=Depends(current_user)):
                         vals + ((hash_pw(pw),) if pw else ()) + (name,))
         else:
             con.execute("INSERT INTO crm_users(display_name,role,dept,sale_name,active,username,password,ver,created) VALUES(?,?,?,?,?,?,?,0,?)",
-                        vals + (name, hash_pw(pw), datetime.now().isoformat(timespec="seconds")))
+                        vals + (name, hash_pw(pw), work.now_s().isoformat(timespec="seconds")))
     return {"ok": True}
 
 

@@ -4,8 +4,8 @@ import logging
 import re
 import threading
 import time
-from datetime import datetime, timedelta, timezone
-from . import config, db
+from datetime import datetime, timedelta
+from . import config, db, work            # giờ VN qua work.now_s() / work.today(): máy chủ VPS chạy giờ UTC
 from .kiot import KiotClient
 
 log = logging.getLogger("sync")
@@ -17,6 +17,12 @@ HEAVY_EVERY_MIN = 30                    # phần nặng (toàn bộ hàng hoá +
 _heavy_at = [0.0]                       # lúc bắt đầu lượt đủ phần nặng gần nhất đã xong (time.monotonic); 0 = chưa có từ lúc khởi động
 _last_fp = [None]                       # dấu số liệu lúc báo "kiot" lần trước: giao diện chỉ hiện "Có số liệu mới" khi số thật sự đổi
 WORK_EVERY_SEC = 300                    # việc định kỳ + việc giao từ Google Sheet: hỏi mỗi 5 phút (tự giới hạn), không theo chu kỳ KiotViet
+# Mốc "sửa từ lúc" gửi KiotViet (lastModifiedFrom, KiotViet hiểu là giờ VN) = lúc BẮT ĐẦU lượt trước (last_sync, giờ VN) lùi một khoảng,
+# phòng KiotViet ghi modifiedDate trễ / lệch đồng hồ. Bản cũ lưu last_sync bằng giờ máy chủ (UTC) nên thực tế mỗi lượt đã lùi ~7 giờ;
+# lần đầu sau khi lên bản giờ VN, giá trị cũ cứ đọc như giờ VN → lùi thêm 7 giờ đúng một lần (tải thừa, không sót).
+# KHÔNG cộng 7 giờ vào giá trị cũ: DB ghi trên máy chạy giờ VN (máy thử) sẽ bị đẩy mốc sang tương lai và sót chứng từ.
+LOOKBACK_MIN = 60                       # sync_all (lượt đủ / lượt nhanh)
+FAST_LOOKBACK_MIN = 30                  # sync_recent (đồng bộ nhanh của Quy trình, vài phút / lần)
 
 
 def interval():
@@ -30,7 +36,7 @@ def interval():
 
 def _fingerprint():
     """Dấu nhanh của số liệu KiotViet trên CRM: đổi khi có hoá đơn / đơn / trả hàng / khách / công nợ / phiếu thu mới hay vừa sửa.
-    (Số dòng tải về mỗi lượt không dùng được: lượt nào cũng tải lại 10 phút chồng lên lượt trước.)"""
+    (Số dòng tải về mỗi lượt không dùng được: lượt nào cũng tải lại LOOKBACK_MIN phút chồng lên lượt trước.)"""
     r = db.one("""SELECT (SELECT COUNT(*) || '/' || IFNULL(MAX(modified_date), '') FROM invoices) || '|' ||
                         (SELECT COUNT(*) || '/' || IFNULL(MAX(modified_date), '') FROM orders) || '|' ||
                         (SELECT COUNT(*) || '/' || IFNULL(MAX(created_date), '') FROM returns) || '|' ||
@@ -207,7 +213,7 @@ def sync_all(full=False, light=False):
     if not _lock.acquire(blocking=False):
         return {"ok": False, "message": "Đang đồng bộ, vui lòng chờ"}
     state.update(running=True, progress="Bắt đầu", last_error=None)
-    started = datetime.now()
+    started = work.now_s()                  # giờ VN (last_sync, stock_at, nhật ký đồng bộ, đợt chấm công nợ) — không dùng giờ máy (UTC)
     counts = {"customers": 0, "products": 0, "invoices": 0, "orders": 0}
     t_start = time.monotonic()
     # tính từ lúc BẮT ĐẦU lượt nặng trước, chừa 1 phút: chu kỳ 5 / 10 / 15 phút thì đúng lượt phút thứ 30 là lượt nặng
@@ -219,11 +225,10 @@ def sync_all(full=False, light=False):
         if full:
             with db.cursor() as con:
                 con.execute("DELETE FROM meta WHERE key LIKE 'win_done:%'")
-        # lùi 10 phút để tránh sót dữ liệu do lệch giờ
+        # lùi LOOKBACK_MIN phút để tránh sót dữ liệu do lệch giờ (giá trị cũ ghi giờ UTC: xem LOOKBACK_MIN)
         last_from = None
         if last:
-            last_from = _fmt_kiot(datetime.fromisoformat(last) - timedelta(minutes=10))
-        history_from = _fmt_kiot(datetime.now() - timedelta(days=config.SYNC_HISTORY_DAYS))
+            last_from = _fmt_kiot(datetime.fromisoformat(last) - timedelta(minutes=LOOKBACK_MIN))
 
         state["progress"] = "Chi nhánh & nhân viên"
         branches, users = list(k.branches()), list(k.users())      # tải xong rồi mới ghi, không giữ khoá ghi lúc gọi KiotViet
@@ -238,7 +243,7 @@ def sync_all(full=False, light=False):
         state["progress"] = "Khách hàng"
         # KiotViet không phải lúc nào cũng đổi ngày sửa của khách khi công nợ thay đổi,
         # nên mỗi ngày tải lại toàn bộ khách một lần để số nợ ở trang Công nợ đúng
-        day = datetime.now().strftime("%Y-%m-%d")
+        day = work.today().isoformat()          # ngày VN: lần tải đủ chạy ở lượt đầu tiên sau 0h giờ VN
         cust_from = last_from if db.get_meta("cust_full_day") == day else None
         cust_items = []                         # tải xong rồi mới ghi, để không giữ khoá ghi của DB suốt lúc tải
         for c in k.customers(cust_from):
@@ -303,7 +308,7 @@ def sync_all(full=False, light=False):
                 con.execute("DELETE FROM product_stock")
                 con.executemany("INSERT OR REPLACE INTO product_stock(product_id,branch_id,branch_name,on_hand,reserved,cost) VALUES(?,?,?,?,?,?)", stock)
                 # tồn cuối ngày cho Đối chiếu VAT (vat.py): lượt sau trong ngày ghi đè, lượt cuối ngày = tồn cuối ngày (ngày theo giờ VN)
-                day_vn = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+                day_vn = work.today().isoformat()
                 con.execute("DELETE FROM kv_stock_daily WHERE d=?", (day_vn,))
                 con.executemany("INSERT OR REPLACE INTO kv_stock_daily(d,product_id,code,on_hand) VALUES(?,?,?,?)", [(day_vn, *x) for x in snap])
         if counts["products"]:                           # tồn kho / lô tính tới lúc này (lượt nhanh không tải hàng hoá) — ghi sau khi nhả khoá ghi
@@ -343,7 +348,7 @@ def sync_all(full=False, light=False):
                 counts["orders"] += _sync_orders(k, from_date=wf, to_date=wt)
                 state["progress"] = f"Trả hàng tháng {wf[:7]}"
                 _sync_returns(k, from_date=wf, to_date=wt)
-                if wt < _fmt_kiot(datetime.now() - timedelta(days=1)):
+                if wt < _fmt_kiot(work.now_s() - timedelta(days=1)):
                     db.set_meta(key, "1")
 
         state["progress"] = "Phiếu thu công nợ"
@@ -420,7 +425,7 @@ def sync_all(full=False, light=False):
     finally:
         with db.cursor() as con:
             con.execute("INSERT INTO sync_log(started,finished,ok,message,customers,products,invoices,orders) VALUES(?,?,?,?,?,?,?,?)",
-                        (started.isoformat(timespec="seconds"), datetime.now().isoformat(timespec="seconds"), ok, msg,
+                        (started.isoformat(timespec="seconds"), work.now_s().isoformat(timespec="seconds"), ok, msg,
                          counts["customers"], counts["products"], counts["invoices"], counts["orders"]))
             con.execute("DELETE FROM sync_log WHERE id <= (SELECT MAX(id) FROM sync_log) - 3000")   # đồng bộ 5 phút / lần: giữ ~10 ngày gần nhất
         state.update(running=False, progress="")
@@ -451,9 +456,9 @@ def sync_recent():
         last = max(db.get_meta("wf_fast_from") or "", db.get_meta("last_sync") or "")
         if not last:
             return None
-        started = datetime.now()
+        started = work.now_s()
         k = _fast_k[0] = _fast_k[0] or KiotClient()          # giữ một client để dùng lại token
-        frm = _fmt_kiot(datetime.fromisoformat(last) - timedelta(minutes=2))
+        frm = _fmt_kiot(datetime.fromisoformat(last) - timedelta(minutes=FAST_LOOKBACK_MIN))
         n = _sync_invoices(k, last_modified_from=frm) + _sync_orders(k, last_modified_from=frm)   # tải từng lô rồi mới ghi
         from . import workflow
         workflow.ingest()
@@ -469,10 +474,12 @@ def _chunks(items, n=300):
 
 
 def _month_windows(days):
-    start = (datetime.now() - timedelta(days=days)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    """Cửa sổ từng tháng (giờ VN như KiotViet) từ `days` ngày trước tới tháng hiện tại."""
+    now = work.now_s()
+    start = (now - timedelta(days=days)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     out = []
     cur = start
-    while cur <= datetime.now():
+    while cur <= now:
         nxt = (cur.replace(day=28) + timedelta(days=4)).replace(day=1)
         out.append((_fmt_kiot(cur), _fmt_kiot(nxt - timedelta(seconds=1))))
         cur = nxt
@@ -539,10 +546,10 @@ def _sync_cashflow(k, days=40):
     """Phiếu thu / chi của khách hàng trên sổ quỹ. Lần đầu tải 120 ngày, sau đó mỗi lần tải lại `days` ngày gần nhất (lượt đủ 40 ngày:
     phiếu có thể bị sửa / huỷ sau khi lập; lượt nhanh 2 ngày) và thay toàn bộ phiếu trong khoảng đó. seen_at = lúc CRM thấy phiếu lần
     đầu (giờ VN), giữ nguyên khi tải lại; lần tải đầu để trống — Chấm công nợ dùng để nhận ra phiếu thu lập lùi ngày (sau khi hết ân hạn)."""
-    from . import work
     first = db.get_meta("cashflow_filled") != "1"
-    start = (datetime.now() - timedelta(days=120 if first else days)).strftime("%Y-%m-%d")
-    end = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    today = work.today()                    # ngày VN: 0h–7h giờ VN ngày máy (UTC) vẫn là hôm qua
+    start = (today - timedelta(days=120 if first else days)).isoformat()
+    end = (today + timedelta(days=1)).isoformat()
     got = [v for v in k.cashflow(start, end) if v.get("partnerType") == "C" and v.get("partnerId")]   # tải xong rồi mới mở giao dịch ghi
     now = None if first else work.now().strftime("%Y-%m-%d %H:%M:%S")
     with db.cursor() as con:
@@ -565,8 +572,9 @@ def _sync_cashbook(k):
     """Sổ quỹ đầy đủ: mọi phiếu thu / chi (khách, nhà cung cấp, nhân viên, đối tác giao hàng, khác) để số trên CRM khớp
     màn Sổ quỹ của KiotViet. Tải riêng, không đụng bảng cashflow (công nợ khách). Lần đầu 120 ngày, sau đó 40 ngày gần nhất."""
     first = db.get_meta("cashbook_filled") != "1"
-    start = (datetime.now() - timedelta(days=120 if first else 40)).strftime("%Y-%m-%d")
-    end = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    today = work.today()
+    start = (today - timedelta(days=120 if first else 40)).isoformat()
+    end = (today + timedelta(days=1)).isoformat()
     try:
         items = list(k.cashflow(start, end, partner_type=None, extra={"includeAccount": "true", "includeBranch": "true", "includeUser": "true"}))
     except Exception:
@@ -589,7 +597,7 @@ def _sync_cashbook(k):
         con.executemany("""INSERT OR REPLACE INTO cashbook(id,code,trans_date,amount,partner_type,partner_id,partner_name,method,cash_group,
                            description,branch_id,user_name,for_report,status,status_value,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
     db.set_meta("cashbook_filled", "1")
-    db.set_meta("cashbook_at", datetime.now(timezone(timedelta(hours=7))).replace(tzinfo=None).isoformat(timespec="seconds"))   # giờ VN
+    db.set_meta("cashbook_at", work.now_s().isoformat(timespec="seconds"))   # giờ VN
     return len(rows)
 
 
@@ -756,7 +764,7 @@ def verify_and_repair(full_history=True):
                     fn(k, from_date=wf, to_date=wt)
                 after = db.one(sql, (wf[:10], wt[:10] + " 23:59:59"))["n"]
                 report.append({"ym": ym, "loai": name, "truoc": local, "kiot": remote, "sau": after})
-    db.set_meta("last_verify", datetime.now().isoformat(timespec="seconds"))
+    db.set_meta("last_verify", work.now_s().isoformat(timespec="seconds"))
     return report
 
 
@@ -824,7 +832,7 @@ INACTIVE_DAYS = 45
 def active_sales(days=INACTIVE_DAYS):
     """Tên sale còn hoạt động trong `days` ngày gần đây: có khách của mình mua hàng, tự đứng bán hoá đơn,
     hoặc có khách mới tạo. Tên gắn với tài khoản đăng nhập CRM và tên đang xếp team luôn được giữ."""
-    since = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    since = (work.today() - timedelta(days=days)).isoformat()
     sale = "COALESCE(NULLIF(c.sale_manual,''), NULLIF(c.sale_name,''))"
     names = {r["s"] for r in db.rows(f"""SELECT DISTINCT {sale} s FROM customers c WHERE {sale} IS NOT NULL AND (
         c.created_date >= ? OR EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=c.id AND i.status=1 AND i.purchase_date >= ?))""",

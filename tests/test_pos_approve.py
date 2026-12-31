@@ -2,6 +2,7 @@
 thông báo; bị trả lại thì sale sửa lần hỗ trợ là gửi lại; đang chờ / đã duyệt thì không sửa được số tiền; đề xuất đổi trạng thái thì
 tab Hỗ trợ khách (Sự kiện › Lặp lại) cũng được báo cập nhật. Tên giả."""
 import json
+from datetime import datetime
 
 from app import dash, db, live, request as rq, workflow
 
@@ -90,8 +91,9 @@ def test_khong_chi_phi_va_lan_cu_khong_can_duyet(client):
     assert db.one("SELECT COUNT(*) n FROM rq_requests")["n"] == 0
 
 
-def test_them_chi_phi_sau_va_khong_sua_o_trang_de_xuat(client):
+def test_them_chi_phi_sau_va_khong_sua_o_trang_de_xuat(client, clock):
     """Lưu lúc chưa có chi phí rồi mới thêm → vẫn gửi duyệt; đề xuất tự tạo không sửa / gửi lại / tạo tay ở trang Đề xuất."""
+    clock.set(datetime(2026, 12, 26, 9, 0))          # lần hỗ trợ tạo sau ngày bắt đầu duyệt chi phí (pos.APPROVAL_SINCE): không phải lần cũ
     _seed()
     s = login(client, "sale.ap")
     r = s.post("/api/pos", json=_body(costs=[])).json()

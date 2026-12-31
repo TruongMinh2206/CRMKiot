@@ -31,9 +31,26 @@ DEFAULT_DEPTS = [("HCNS", "Hành chính – Nhân sự", "HCNS"), ("MKT", "Marke
 CYCLES = {"daily": "Hằng ngày", "weekly": "Hằng tuần", "monthly": "Hằng tháng"}
 
 
+def _utc():
+    """Điểm đồng hồ duy nhất của giờ nghiệp vụ (giờ UTC, có múi giờ): now_s / now / today đều suy ra từ đây.
+    Máy chủ (VPS, Docker) chạy giờ UTC: giờ / ngày nghiệp vụ không lấy từ giờ máy trần (datetime.now, date.today không múi giờ) —
+    tests/test_gio_vn.py dò mã và giả lập máy chủ UTC."""
+    return datetime.now(timezone.utc)
+
+
+def now_s():
+    """Giờ Việt Nam đến giây, không múi giờ — dấu giờ lưu DB cần giây (last_sync, nhật ký đồng bộ, đăng nhập…)."""
+    return _utc().astimezone(VN).replace(tzinfo=None, microsecond=0)
+
+
 def now():
-    """Giờ Việt Nam (máy chủ Render chạy giờ UTC)."""
-    return datetime.now(VN).replace(tzinfo=None, second=0, microsecond=0)
+    """Giờ Việt Nam đến phút, không múi giờ."""
+    return now_s().replace(second=0)
+
+
+def today():
+    """Ngày hôm nay theo giờ Việt Nam (00:00–07:00 giờ VN máy chủ UTC vẫn đang ở ngày hôm trước)."""
+    return now().date()
 
 
 def _iso(d):

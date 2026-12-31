@@ -1,6 +1,6 @@
 """Khách nghỉ quá 6 tháng, giao cho sale mới và sale đó bán được → tính là KHÁCH MỚI của sale đó (Biến động KH +1, Bảng doanh số:
 cả tháng bán lại là doanh số khách mới). Cùng người bán quay lại, hoặc nghỉ chưa tới 6 tháng → không tính. Tên giả."""
-from datetime import date
+from datetime import datetime
 
 import pytest
 
@@ -8,12 +8,8 @@ from app import config, db, reports
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 23)
-    monkeypatch.setattr(reports, "date", D)
+def hom_nay(monkeypatch, clock):
+    clock.set(datetime(2026, 12, 23, 9, 0))           # hôm nay theo giờ VN (work.today)
     monkeypatch.setattr(config, "CHURN_DAYS", 90)
 
 

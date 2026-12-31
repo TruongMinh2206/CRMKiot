@@ -164,13 +164,9 @@ def test_doc_so_ngay_va_han_muc():
             M(bad)
 
 
-def test_no_tai_moc_khop_so_cuoi_thang_trang_cong_no(client, monkeypatch):
+def test_no_tai_moc_khop_so_cuoi_thang_trang_cong_no(client, clock):
     """Lần 2 (mốc cuối tháng) = "Còn nợ cuối tháng" của trang Công nợ (debt_aging) và khối tỉ lệ công nợ (_debt_by_month)."""
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2027, 1, 23)
-    monkeypatch.setattr(reports, "date", D)
+    clock.set(datetime(2027, 1, 23, 9, 0))            # hôm nay theo giờ VN (work.today)
     _seed()
     at = reports.debt_at("2026-12-31")
     closing = {r["id"]: r["closing"] for r in reports.debt_aging(ym="2026-12")["rows"]}

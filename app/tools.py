@@ -3,11 +3,10 @@ gom về một tab trong CRM. Mọi tài khoản đều xem và dùng được; 
 Công cụ cho phép nhúng thì mở ngay trong CRM, công cụ chặn nhúng thì mở ở tab mới.
 """
 import re
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db
+from . import db, work
 from .main_auth import current_user, is_admin
 
 router = APIRouter(prefix="/api")
@@ -34,7 +33,7 @@ INTERNAL_URLS = {u for _, _, u, _, _ in INTERNAL_TOOLS}
 def seed():
     """Lần đầu (bảng trống) nạp sẵn các công cụ đang dùng; công cụ nội bộ mới thì thêm vào cả khi đã có danh sách."""
     with db.cursor() as con:
-        now = datetime.now().isoformat(timespec="seconds")
+        now = work.now_s().isoformat(timespec="seconds")
         if not con.execute("SELECT COUNT(*) FROM tools").fetchone()[0]:
             con.executemany("INSERT INTO tools(name,description,url,embed,category,position,created,updated) VALUES(?,?,?,?,?,?,?,?)",
                             [(n, d, u, e, c, i, now, now) for i, (n, d, u, e, c) in enumerate(DEFAULT_TOOLS)])
@@ -68,7 +67,7 @@ async def tools_save(request: Request, user=Depends(current_user)):
         except (TypeError, ValueError):
             pos = 0
         vals = (name, (b.get("description") or "").strip(), url, 1 if b.get("embed") else 0,
-                (b.get("category") or "").strip() or "Khác", pos, datetime.now().isoformat(timespec="seconds"), user.get("display_name") or "")
+                (b.get("category") or "").strip() or "Khác", pos, work.now_s().isoformat(timespec="seconds"), user.get("display_name") or "")
         if tid:
             con.execute("UPDATE tools SET name=?, description=?, url=?, embed=?, category=?, position=?, updated=?, updated_by=? WHERE id=?", vals + (tid,))
         else:

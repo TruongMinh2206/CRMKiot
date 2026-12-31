@@ -16,7 +16,7 @@ TASK_TYPES = {"call": "Gọi điện", "visit": "Ghé thăm", "message": "Nhắn
 
 
 def _now():
-    return datetime.now().isoformat(timespec="minutes")
+    return work._iso(work.now())                # giờ VN (máy chủ chạy UTC)
 
 
 def _is_mgr(user):
@@ -313,7 +313,7 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
     """
     from . import kpi_close
     target = date.fromisoformat(ym + "-01")
-    cur = date.today().replace(day=1)
+    cur = work.today().replace(day=1)
     h1 = _m_add(min(target, cur), -1)                   # tháng trọn gần nhất trước tháng đặt chỉ tiêu
     hs = [h1, _m_add(h1, -1), _m_add(h1, -2)]
     v2 = ym >= kpi_close.DEF_FROM
@@ -344,7 +344,7 @@ def kpi_suggest(ym, growth=0.10, cap=0.50):
             GROUP BY 1""", ((ref - timedelta(days=180)).isoformat(), ref.isoformat()))}
     targets = {r["sale"]: r for r in db.rows("SELECT * FROM kpi_targets WHERE ym=?", (ym,))}
     # sale mới chưa có doanh số 3 tháng trọn: lấy tốc độ bán của tháng đang chạy (khi đặt chỉ tiêu cho tháng sau, đã qua ≥ 7 ngày)
-    pace, today = {}, date.today()
+    pace, today = {}, work.today()
     if target > cur and (today - cur).days + 1 >= 7:
         passed, total = (today - cur).days + 1, (_m_add(cur, 1) - timedelta(days=1)).day
         pace = {s: (r["revenue"] or 0) / passed * total for s, r in get(cur.isoformat(), today.isoformat()).items()}
@@ -453,7 +453,7 @@ def tasks_list(status: str = "open", sale: str = None, days: int = 7, user=Depen
         rows = db.rows(f"""SELECT t.*, c.name customer_name, c.contact_number, c.code customer_code, l.name lead_name, l.phone lead_phone
             FROM tasks t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN leads l ON l.id=t.lead_id
             WHERE t.status<>'open' {cond} ORDER BY t.done_at DESC LIMIT 300""", p)
-    today = date.today().isoformat()
+    today = work.today().isoformat()
     _no_phone(user, rows)
     for r in rows:
         r["overdue"] = r["status"] == "open" and r["due_date"] and r["due_date"] < today
@@ -532,7 +532,7 @@ async def tasks_save(request: Request, user=Depends(current_user)):
         cur = con.execute("""INSERT OR IGNORE INTO tasks(customer_id,lead_id,title,type,due_date,assigned_to,status,created,created_by,auto_key,priority)
             VALUES(?,?,?,?,?,?,'open',?,?,?,?)""",
                           (b.get("customer_id"), b.get("lead_id"), title, b.get("type", "call"),
-                           b.get("due_date") or date.today().isoformat(), assigned, _now(), user["display_name"], b.get("auto_key"), int(b.get("priority") or 0)))
+                           b.get("due_date") or work.today().isoformat(), assigned, _now(), user["display_name"], b.get("auto_key"), int(b.get("priority") or 0)))
         if cur.rowcount and assigned not in (task_key(user), user.get("display_name")):     # giao cho người khác → báo người nhận
             from . import notify
             request.state.live = {"text": f"{user['display_name']} giao việc cho bạn: {title}", "notify": notify.users_of(assigned)}
@@ -594,7 +594,7 @@ POS_SOON = 7                 # lần hỗ trợ còn ≤ 7 ngày là hết hạn
 
 def inbox(user):
     from . import lead_data, pos, request as rq, todo
-    today = date.today()
+    today = work.today()
     t = today.isoformat()
     me = task_key(user)
     mine = {me, user.get("display_name") or ""} - {""}
@@ -679,7 +679,7 @@ def tasks_suggest(sale: str = None, user=Depends(current_user)):
         names = team_names(user)
     s = (sale or None) if names is None else (names[0] if len(names) == 1 else names)
     sf, sp = reports._sale_filter(s)
-    today = date.today()
+    today = work.today()
     out = []
     existing = {r["auto_key"] for r in db.rows("SELECT auto_key FROM tasks WHERE auto_key IS NOT NULL AND status='open'")}
 
@@ -701,7 +701,7 @@ def tasks_suggest(sale: str = None, user=Depends(current_user)):
         if cycle < 3:
             continue
         expected = l + timedelta(days=cycle)
-        overdue = (datetime.now() - expected).days
+        overdue = (work.now() - expected).days
         if 0 <= overdue <= 30:
             key = f"re:{r['id']}:{l.date().isoformat()}"
             out.append({"kind": "reorder", "customer_id": r["id"], "customer_name": r["name"], "phone": r["contact_number"], "sale": r["sale"],
@@ -760,8 +760,8 @@ def leads_list(status: str = None, sale: str = None, q: str = "", user=Depends(c
 
 @router.get("/leads/stats")
 def leads_stats(from_d: str = None, to_d: str = None, sale: str = None, user=Depends(current_user)):
-    f = from_d or (date.today() - timedelta(days=90)).isoformat()
-    t = (to_d or date.today().isoformat()) + "T23:59"
+    f = from_d or (work.today() - timedelta(days=90)).isoformat()
+    t = (to_d or work.today().isoformat()) + "T23:59"
     cond, p0 = col_in("sale", scope(user, sale))
     p = (f, t) + p0
     by = lambda col: db.rows(f"""SELECT COALESCE({col},'(trống)') k, COUNT(*) n, SUM(status='won') won, SUM(status='lost') lost,
@@ -861,8 +861,7 @@ async def lead_convert(lid: int, request: Request, user=Depends(current_user)):
 # ===========================================================================
 @router.get("/board")
 def board(from_d: str = Query(None, alias="from"), to_d: str = Query(None, alias="to"), basis: str = None, weekly: int = 0, user=Depends(current_user)):
-    from datetime import date as _d
-    today = _d.today()
+    today = work.today()
     f = from_d or today.replace(day=1).isoformat()
     t = to_d or today.isoformat()
     basis = basis or db.get_meta("report_basis") or "customer"
@@ -1158,7 +1157,7 @@ async def debts_sheet(request: Request, user=Depends(current_user)):
 @router.get("/alerts")
 def alerts(user=Depends(current_user)):
     s = scope(user)
-    today = date.today()
+    today = work.today()
     out = []
 
     if today.day >= reports.BIRTHDAY_PLAN_DAY and "birthdays" in (user.get("pages") or []):

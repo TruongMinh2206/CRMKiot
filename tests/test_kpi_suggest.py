@@ -2,23 +2,18 @@
 giới hạn nâng theo số khách, KPI đang đặt thấp hơn đề xuất. Tên giả. Hôm nay cố định 24/12/2026, đặt chỉ tiêu tháng 01/2027 — tháng
 đích từ 01/2027 nên số lịch sử cũng tính theo định nghĩa mới (doanh số = TỔNG Bảng doanh số, KH mới = mua lần đầu > 0đ, KH có mua =
 có hoá đơn > 0đ)."""
-from datetime import date
+from datetime import datetime
 
 import pytest
 
-from app import db, extras, reports
+from app import db
 
 from conftest import add_user, login
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 24)
-    monkeypatch.setattr(reports, "date", D)
-    monkeypatch.setattr(extras, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(2026, 12, 24, 9, 0))           # hôm nay theo giờ VN (work.today)
 
 
 def _seed():

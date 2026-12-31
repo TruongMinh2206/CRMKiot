@@ -1,7 +1,7 @@
 """Chia khách: khách của từng sale ở đâu (tự phát triển / được chia / người khác bán / chưa mua — cộng lại đúng Tổng KH),
 doanh số trong kỳ sale tự bán vs người khác bán; khách được chia trong kỳ: TB/tháng 90 ngày trước ngày nhận vs phần sale tự bán
 sau khi nhận; nhận nhưng chưa bán; lịch sử đổi sale. Tên người / khách giả. Hôm nay cố định 23/12/2026."""
-from datetime import date
+from datetime import datetime
 
 import pytest
 
@@ -11,12 +11,8 @@ from conftest import add_user, login
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 23)
-    monkeypatch.setattr(reports, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(2026, 12, 23, 9, 0))           # hôm nay theo giờ VN (work.today)
 
 
 INV = (  # (khách, ngày, người bán, tiền)

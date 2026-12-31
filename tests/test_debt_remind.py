@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 import pytest
 
-from app import backup, config, db, debt_remind, extras, live, reports, sync
+from app import backup, config, db, debt_remind, live, sync
 from conftest import add_user, login
 
 
@@ -36,19 +36,10 @@ def test_ke_toan_nhac_no_cho_sale(client):
 # Nhắc công nợ tự động
 # ---------------------------------------------------------------------------
 @pytest.fixture()
-def day(monkeypatch, clock):
-    """Hôm nay (mặc định 05/01/2027, sau ngày bắt đầu tự nhắc) — đổi bằng day(date(...)); giờ CRM theo đó là 9h sáng."""
-    box = {}
-
-    class D(date):
-        @classmethod
-        def today(cls):
-            return box["d"]
-    for mod in (reports, extras, debt_remind):
-        monkeypatch.setattr(mod, "date", D)
-
+def day(clock):
+    """Hôm nay (mặc định 05/01/2027, sau ngày bắt đầu tự nhắc) — đổi bằng day(date(...)); giờ CRM theo đó là 9h sáng
+    (ngày nghiệp vụ work.today() theo đồng hồ giả)."""
     def set_day(d):
-        box["d"] = d
         clock.set(datetime(d.year, d.month, d.day, 9, 0))
     set_day(date(2027, 1, 5))
     return set_day

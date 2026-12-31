@@ -14,7 +14,7 @@ import json
 import re
 from datetime import datetime
 
-from . import db
+from . import db, work
 
 TABS = {"store": "THEO DÕI DS SAU SỰ KIỆN", "gift": "CHI PHÍ", "office": "CHI PHÍ"}
 # cột (đếm từ 0) của từng file
@@ -158,7 +158,7 @@ def save(kind, sid, recs, by):
         known = {r["code"]: r["name"] for r in db.rows(f"SELECT code, name FROM customers WHERE code IN ({q})", tuple(codes))}
     from .pos import _fold
     custs = [dict(c, f=_fold(c["name"])) for c in db.rows("SELECT code, name FROM customers WHERE is_active=1")]
-    now = datetime.now().isoformat(timespec="seconds")
+    now = work.now_s().isoformat(timespec="seconds")
     added = updated = unlinked = 0
     auto = []
     with db.cursor() as con:

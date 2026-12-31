@@ -1,21 +1,17 @@
 """Biến động KH (bản chi tiết): mua lần đầu / quay lại đều / tái kích hoạt / ngừng mua, tỷ lệ rời bỏ, giữ chân, theo tháng / quý,
 lọc team · khách sếp · tỉnh · nhóm KiotViet, giữ chân theo tháng mua đầu, danh sách khách. Tên giả. Hôm nay cố định 23/12/2026."""
-from datetime import date
+from datetime import datetime
 
 import pytest
 
-from app import config, db, reports
+from app import config, db
 
 from conftest import add_user, login
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 23)
-    monkeypatch.setattr(reports, "date", D)
+def hom_nay(monkeypatch, clock):
+    clock.set(datetime(2026, 12, 23, 9, 0))           # hôm nay theo giờ VN (work.today)
     monkeypatch.setattr(config, "CHURN_DAYS", 90)
 
 

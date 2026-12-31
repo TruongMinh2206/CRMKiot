@@ -1,23 +1,18 @@
 """KPI tổng hợp: một điểm gộp chỉ tiêu doanh số, KPI chấm điểm, Hỗ trợ khách (số lần theo người phụ trách), banner (khách đã đăng);
 trọng số + chỉ tiêu theo tháng (tháng chưa đặt dùng tháng trước), chỉ tiêu riêng từng sale, trưởng nhóm 50% cá nhân + 50% team.
 Tên giả. Hôm nay cố định 24/12/2026, xem tháng 11/2026."""
-from datetime import date
+from datetime import datetime
 
 import pytest
 
-from app import db, extras, kpi_total, reports
+from app import db, kpi_total
 
 from conftest import add_user, login
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 24)
-    for mod in (reports, extras, kpi_total):
-        monkeypatch.setattr(mod, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(2026, 12, 24, 9, 0))           # hôm nay theo giờ VN (work.today)
 
 
 W = {"rev": 40, "reply": 20, "pos_store": 20, "banner": 20}

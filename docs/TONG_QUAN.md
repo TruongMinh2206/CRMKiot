@@ -26,7 +26,14 @@ Tài liệu này giúp người mới (hoặc Claude chat) nắm toàn cảnh d�
 | Triển khai | Bản thật trên **Railway** (nhánh `main`, build bằng `Dockerfile`, healthcheck `/health`); Render đã hết hạn; chế độ thử `config.TEST_MODE` (`CRM_ENV=test` hoặc chạy trên Render): chỉ đọc bản sao lưu, không gửi Zalo / Google Sheet, dải "BẢN THỬ"; có sẵn script cho máy chủ riêng ở `deploy/` |
 | Dịch vụ ngoài | KiotViet Public API, Base Workflow API, Google Sheets API (service account), bot Zalo, Claude API (trợ lý ảo) |
 
-Ngày giờ lưu dạng chuỗi ISO **giờ Việt Nam** (`work.now()`), không lưu UTC.
+Ngày giờ lưu dạng chuỗi ISO **giờ Việt Nam**, không lưu UTC. Máy chủ bản thật (VPS, Docker) **chạy giờ UTC** (không đặt múi giờ cho máy /
+container), nên giờ / ngày nghiệp vụ luôn lấy qua `work.now()` (đến phút), `work.now_s()` (đến giây — `last_sync`, nhật ký đồng bộ, đăng
+nhập…) và `work.today()` (ngày VN — 0h–7h sáng giờ VN, ngày của máy UTC vẫn là hôm qua); cả ba suy ra từ một điểm đồng hồ `work._utc()`
+(vài module có hàm riêng `datetime.now(VN)` có múi giờ — cũng đúng).
+Không dùng giờ máy trần (`datetime.now` / `date.today` không múi giờ, `fromtimestamp` không múi giờ) và không dùng `'now'` / `'localtime'`
+của SQLite (luôn UTC / giờ máy) cho ngày nghiệp vụ — truyền ngày giờ VN làm tham số. Chuỗi không múi giờ đọc ra coi là giờ VN, không quy
+đổi theo múi giờ máy. `tests/test_gio_vn.py` dò mã (chỗ cố ý dùng giờ máy ghi trong `GIU` kèm lý do) và giả lập máy chủ UTC lúc 18:30 UTC
+(= 01:30 sáng hôm sau giờ VN).
 
 ## 3. Cấu trúc thư mục
 
@@ -75,7 +82,11 @@ từ máy Zalo (`/conversations/:id/messages`) và trả thẳng cho trình duy�
 POST), quản trị dán, không bao giờ trả ra giao diện.
 
 **Đồng bộ KiotViet** (`sync.py`): gom dữ liệu vào bộ nhớ rồi mới mở giao dịch ghi — **không giữ khoá ghi SQLite khi đang gọi
-mạng**. Đồng bộ tăng dần theo `lastModifiedFrom`; lịch sử mặc định 730 ngày (`SYNC_HISTORY_DAYS`). Sale phụ trách khách được
+mạng**. Đồng bộ tăng dần theo `lastModifiedFrom` (KiotViet đọc chuỗi không múi giờ là giờ VN): mốc = `last_sync` (giờ VN lúc bắt đầu lượt
+trước) − 60 phút (`LOOKBACK_MIN`), đồng bộ nhanh cho Quy trình = max(`wf_fast_from`, `last_sync`) − 30 phút (`FAST_LOOKBACK_MIN`). Các
+bản trước ghi `last_sync` bằng giờ máy (UTC): giá trị cũ cứ đọc như giờ VN → lượt đầu sau khi lên bản tải thừa thêm 7 giờ một lần, không sót;
+**không** cộng 7 giờ vào giá trị cũ. Ngày tải lại đủ khách (`cust_full_day`) và khoảng ngày sổ quỹ theo ngày VN. Lịch sử mặc định 730 ngày
+(`SYNC_HISTORY_DAYS`). Sale phụ trách khách được
 suy ra từ KiotViet (`sale_name`) và có thể gán tay trên CRM (`sale_manual`, ưu tiên hơn).
 
 ## 5. Lưu trữ, sao lưu, khởi động

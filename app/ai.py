@@ -14,7 +14,7 @@ import re
 import sqlite3
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date
 
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -115,7 +115,7 @@ def _need(user):
 
 
 def _today_used(username):
-    r = db.one("SELECT COUNT(*) n FROM ai_log WHERE username=? AND at>=?", (username, date.today().isoformat()))
+    r = db.one("SELECT COUNT(*) n FROM ai_log WHERE username=? AND at>=?", (username, work.today().isoformat()))   # ngày VN
     return r["n"] if r else 0
 
 
@@ -168,7 +168,7 @@ def _drop(obj, keys):
 
 
 def _rng(a, b):
-    t = date.today()
+    t = work.today()
     a = a or t.replace(day=1).isoformat()
     b = b or t.isoformat()
     for x in (a, b):
@@ -779,7 +779,7 @@ def status(user=Depends(current_user)):
                         "people": [{"username": u["username"], "name": u["display_name"], "role": u["role"]}
                                    for u in db.rows("SELECT username, display_name, role FROM crm_users WHERE COALESCE(active,1)=1 ORDER BY display_name")],
                         "month": db.one("SELECT COUNT(*) n, SUM(in_tok) i, SUM(out_tok) o, SUM(cache_tok) c FROM ai_log WHERE at>=?",
-                                        (date.today().replace(day=1).isoformat(),)),
+                                        (work.today().replace(day=1).isoformat(),)),
                         "web": (db.get_meta("ai_web") or "1") == "1",
                         "brief": {"on": (db.get_meta("brief_on") or "1") == "1", "hour": ai_brief.hour(), "users": ai_brief.recipients(),
                                   "zalo": ai_brief.zalo_chats(), "zalo_bot": bool(db.get_meta("cn_token")), "zalo_hook": bool(db.get_meta("cn_hook_on"))}}
@@ -800,7 +800,7 @@ async def ask_ep(request: Request, user=Depends(current_user)):
     if no:                                       # chặn theo từ khoá: không gọi Claude, vẫn ghi nhật ký để quản trị xem
         with db.cursor() as con:
             cur = con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok,cache_tok) VALUES(?,?,?,?,?,?,0,0,0,1,0)",
-                              (datetime.now().isoformat(timespec="seconds"), user["username"], q, no, json.dumps([{"tool": "chặn"}]), ""))
+                              (work.now_s().isoformat(timespec="seconds"), user["username"], q, no, json.dumps([{"tool": "chặn"}]), ""))
             lid = cur.lastrowid
         return {"id": lid, "actions": [], "answer": no, "tools": [], "used": _today_used(user["username"]), "limit": lim, "blocked": True}
     import asyncio
@@ -811,7 +811,7 @@ async def ask_ep(request: Request, user=Depends(current_user)):
         text, used, model, tin, tout, ms, ok, actions, tc = str(e.detail), [], db.get_meta("ai_model") or "", 0, 0, 0, 0, [], 0
     with db.cursor() as con:
         cur = con.execute("INSERT INTO ai_log(at,username,question,answer,tools,model,in_tok,out_tok,ms,ok,cache_tok) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                          (datetime.now().isoformat(timespec="seconds"), user["username"], q, text,
+                          (work.now_s().isoformat(timespec="seconds"), user["username"], q, text,
                            json.dumps(used, ensure_ascii=False), model, tin, tout, ms, ok, tc))
         lid = cur.lastrowid
     if not ok:

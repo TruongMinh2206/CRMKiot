@@ -460,14 +460,7 @@ def test_todo_tu_dien_so_zalo(eng, client, clock, monkeypatch):
     assert r.status_code == 409 and "Zalo" in r.json()["detail"]
     assert sa.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "zl_greet", "note": "đã chào khách mới"}).status_code == 200
     assert sa.post("/api/todo/report", json={"d": "2027-01-05", "sale": "Sale A", "item": "fb_friend", "value": 5}).status_code == 200   # việc báo tay
-    from app import extras
-
-    class _D(date):
-        @classmethod
-        def today(cls):
-            return date(2027, 1, 5)
-    monkeypatch.setattr(extras, "date", _D)                                                    # Việc cần làm dùng ngày thật của máy
-    today = sa.get("/api/tasks/today").json()["todo"]
+    today = sa.get("/api/tasks/today").json()["todo"]                                         # Việc cần làm: ngày 05/01/2027 của đồng hồ giả
     assert "Zalo cá nhân" not in today["names"] and today["total"] == len(todo.items()) - 2       # việc ⚡ "khoá" không nhắc "chưa báo"
     # (Kết bạn Zalo là số tối thiểu — sale ghi số lời mời đã gửi: vẫn nhắc như Gọi điện)
     ad = login(client, "admin", "admin-test")

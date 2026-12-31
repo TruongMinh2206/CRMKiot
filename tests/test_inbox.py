@@ -1,23 +1,18 @@
 """Việc cần làm hôm nay: gom việc được giao / nhắc, to-do chưa báo, sinh nhật khách, Hỗ trợ khách (lịch hôm nay + sắp hết hạn
 chưa đạt), đề xuất bị trả lại; kế toán nhắc việc cho sale → sale thấy ngay và có thông báo. Tên giả. Hôm nay cố định 11/12/2026."""
 import json
-from datetime import date
+from datetime import datetime
 
 import pytest
 
-from app import db, extras, pos, reports
+from app import db
 
 from conftest import add_user, login
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 11)
-    for mod in (reports, extras, pos):
-        monkeypatch.setattr(mod, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(2026, 12, 11, 9, 0))           # hôm nay theo giờ VN (work.today)
 
 
 def _seed():

@@ -911,16 +911,17 @@ def recompute_drafts(user=None, reason="", only=None):
 # Xem đợt
 # ---------------------------------------------------------------------------
 def _vn(s):
-    """Giờ ghi bằng giờ máy chủ (last_sync: datetime.now()) → giờ Việt Nam, dạng ISO đến giây."""
+    """Giờ đồng bộ (sync_at / last_sync) → giờ Việt Nam, dạng ISO đến giây. Chuỗi không múi giờ ĐÃ là giờ VN (sync.py ghi work.now_s());
+    không quy đổi theo múi giờ máy chủ (VPS chạy UTC: quy đổi sẽ cộng thêm 7 giờ → coi lượt đồng bộ trước khi hết ân hạn là sau)."""
     if not s:
         return ""
     try:
         d = datetime.fromisoformat(str(s))
     except ValueError:
         return ""
-    if d.tzinfo is None:
-        d = d.astimezone()
-    return d.astimezone(work.VN).replace(tzinfo=None).isoformat(timespec="seconds")
+    if d.tzinfo is not None:
+        d = d.astimezone(work.VN).replace(tzinfo=None)
+    return d.isoformat(timespec="seconds")
 
 
 def round_list(c=None, today=None):

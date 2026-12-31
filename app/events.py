@@ -12,7 +12,7 @@ Các phòng làm việc nối với nhau qua:
 """
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -771,7 +771,7 @@ async def event_budget(eid: int, request: Request, user=Depends(current_user)):
 
 def alerts():
     """Cảnh báo ở trang Tổng quan: việc sự kiện trễ hạn (sự kiện gần đây, chưa sang bước Tổng kết)."""
-    today = date.today()
+    today = work.today()
     out = []
     for e in db.rows("SELECT id, name, date, phase, steps FROM events WHERE date>=?", ((today - timedelta(days=60)).isoformat(),)):
         if (e["phase"] or 0) >= len(frames.steps_of(e["steps"])) - 1:        # đã sang bước cuối

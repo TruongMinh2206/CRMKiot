@@ -6,7 +6,7 @@
   không full thì y như cũ. /api/debts/ratio/customers?all=1 theo phạm vi. /api/debts/remind?lite=1 không chạy plan().
 - Dòng tiền tháng cộng khớp: Σ⁺nợ đầu + mua − trả hàng − đã thu + khách trả dư = Σ⁺còn nợ; Σ⁺nợ đầu = nợ cuối tháng trước.
 """
-from datetime import date
+from datetime import datetime
 
 import pytest
 
@@ -19,12 +19,8 @@ LIST = ("ok", "o30", "o90", "o90p")
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 23)
-    monkeypatch.setattr(reports, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(2026, 12, 23, 9, 0))           # hôm nay theo giờ VN (work.today)
 
 
 def _seed():

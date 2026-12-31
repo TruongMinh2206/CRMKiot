@@ -3,7 +3,7 @@
 khách có hoá đơn > 0đ trong tháng — tính cho người được tính doanh số. Tháng 12/2026 trở về trước giữ cách cũ (customers_by_sale).
 Chép chỉ tiêu qua mốc có cảnh báo; tháng đã chốt đọc bản chốt. Tên giả. "Hôm nay" 03/02/2027."""
 import json
-from datetime import date, datetime
+from datetime import datetime
 
 import pytest
 
@@ -203,12 +203,8 @@ def test_dat_chi_tieu_ghi_nguoi_dat(admin, clock):
     assert admin.get("/api/kpi?ym=2027-13").status_code == 400
 
 
-def test_de_xuat_thang_1_dung_dinh_nghia_moi(admin, monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 24)
-    monkeypatch.setattr(extras, "date", D)
+def test_de_xuat_thang_1_dung_dinh_nghia_moi(admin, clock):
+    clock.set(datetime(2026, 12, 24, 9, 0))           # hôm nay theo giờ VN (work.today)
     _seed()
     with db.cursor() as con:
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,created_date) VALUES(31,'KH31','Khách 31',1,'Sale B','2026-09-01 09:00:00')")

@@ -1,13 +1,13 @@
 """KPI chấm điểm: công nợ = 1 − quá hạn / đang nợ (chốt theo ngày, có hạn mức), các phần còn lại từ to-do list. Tên giả."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app import db, kpi_score
 from conftest import TODAY, add_user, login
 
 
 def _setup():
-    old = (date.today() - timedelta(days=60)).isoformat()
-    new = (date.today() - timedelta(days=5)).isoformat()
+    old = (TODAY.date() - timedelta(days=60)).isoformat()
+    new = (TODAY.date() - timedelta(days=5)).isoformat()
     with db.cursor() as con:
         con.execute("INSERT INTO teams(sale,team) VALUES('Sale Một','Team Một'),('Sale Hai','Team Hai')")
         for cid, sale, debt, d in ((1, "Sale Một", 5_000_000, old), (2, "Sale Một", 2_000_000, new), (3, "Sale Một", 900_000, old),

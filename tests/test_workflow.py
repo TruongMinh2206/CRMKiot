@@ -713,7 +713,7 @@ def test_dong_bo_nhanh_chi_khi_bat_va_khong_doi_last_sync(admin, monkeypatch):
     _enable(admin)
     assert workflow.auto_on()
     assert sync.sync_recent() == 0
-    assert [c[0] for c in calls] == ["inv", "ord"] and calls[0][1]["last_modified_from"].startswith("2026-12-15T07:58")
+    assert [c[0] for c in calls] == ["inv", "ord"] and calls[0][1]["last_modified_from"].startswith("2026-12-15T07:30")   # lùi FAST_LOOKBACK_MIN (30 phút)
     assert db.get_meta("last_sync") == "2026-12-15T08:00:00" and db.get_meta("wf_fast_from")
     sync._lock.acquire()
     try:

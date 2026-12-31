@@ -1,10 +1,10 @@
 """Công nợ: tỉ lệ công nợ / doanh số theo sale, team và theo tháng (nợ cuối tháng tính lùi từ nợ hiện tại),
 nợ chia trong hạn / quá hạn theo hoá đơn còn nợ tại cuối tháng, xem từng khách của một sale. Tên giả."""
-from datetime import date
+from datetime import datetime
 
 import pytest
 
-from app import db, reports
+from app import db
 
 from conftest import add_user, login
 
@@ -12,12 +12,8 @@ CUR, PREV, OLD = "2026-12", "2026-11", "2026-08"
 
 
 @pytest.fixture(autouse=True)
-def hom_nay(monkeypatch):
-    class D(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 12, 23)
-    monkeypatch.setattr(reports, "date", D)
+def hom_nay(clock):
+    clock.set(datetime(2026, 12, 23, 9, 0))           # hôm nay theo giờ VN (work.today)
 
 
 def _seed():
