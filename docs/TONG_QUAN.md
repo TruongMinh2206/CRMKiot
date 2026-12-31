@@ -399,21 +399,27 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   thứ tự dòng khi tính dấu số → lượt tính lại ngầm sau đồng bộ không báo "có cập nhật" giả.
 - **KPI chấm điểm** (`kpi_score.py`): % Công nợ ngày = 1 − khách quá hạn / tổng khách đang nợ; ba phần còn lại (Trả lời KH, Làm
   việc nhóm, List công việc) lấy từ to-do ĐẠT. Mọi tháng: mỗi phần một mẫu số = số ngày phần đó có số của sale (`*_days`) — ngày không có
-  số liệu không tính, không phải 0% (Công nợ: ngày không có dòng `kpi_debt_daily` nào; ngày đã chốt mà sale không nợ ai = 100%).
+  số liệu không tính, không phải 0% (Công nợ: ngày không có dòng `kpi_debt_daily` nào, hoặc ngày chỉ có số nhập từ sheet KPI cũ mà sheet
+  không ghi sale đó — sheet chỉ ghi một phần sale; ngày CRM đã chốt / tính bù mà sale không nợ ai = 100%).
   Tới 12/2026 (`rules` v1): to-do trước `kpi_score.TODO_CRM_FROM` (21/12/2026, ngày CRM bắt đầu nhận báo to-do) tính như sheet cũ (việc ĐẠT,
-  số sheet KPI cũ `kpi_day_manual` ghi đè, chưa chấm = không đạt; sale không có số to-do ngày nào thì bỏ qua ngày đó); từ mốc đó tính như
+  số sheet KPI cũ `kpi_day_manual` ghi đè, chưa chấm = không đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không
+  có số được bỏ qua — VD sheet chỉ ghi List công việc thì Trả lời KH / Làm việc nhóm ngày đó không có số liệu); từ mốc đó tính như
   01/2027 (chờ soát / tự tính, không tính hôm nay, ngày nghỉ cả ngày của sale) nhưng trưởng nhóm sale vẫn tự ĐẠT to-do (`todo.LEAD_AUTO_FROM`).
-  **Tính bù công nợ** (`kpi_score.rebuild`, `POST /api/kpiscore/rebuild` — quản lý, mặc định chỉ xem trước, không có nút): ngày làm việc
-  đã qua chưa có số chốt nào thì tính lùi từ lịch sử KiotViet trong DB (`reports.debt_on`: nợ = nợ hiện tại − hoá đơn + trả hàng + phiếu
+  **Tính bù công nợ** (`kpi_score.rebuild` — quản lý, không có nút: xem trước `GET /api/kpiscore/rebuild?from=&to=`, ghi
+  `POST /api/kpiscore/rebuild` kèm `write: true`, gỡ `POST /api/kpiscore/rebuild/undo`): ngày làm việc đã qua chưa có số chốt nào (từ tháng
+  bắt đầu dùng KPI chấm điểm) thì tính lùi từ lịch sử KiotViet trong DB (`reports.debt_on`: nợ = nợ hiện tại − hoá đơn + trả hàng + phiếu
   thu sau ngày đó, tuổi nợ như trang Công nợ; hạn nợ / hạn mức lùi theo `debt_terms_log`, sale lùi theo `cust_sale_log`), ghi
-  `kpi_debt_daily.src = 'rebuild'` (`''` = CRM tự chốt, `'sheet'` = nhập từ sheet KPI cũ) + nhật ký `kpi_close_log` (`rebuild_debt`); không
-  bao giờ ghi đè ngày đã có số, bỏ Chủ nhật / hôm nay / tương lai / tháng đã chốt. Trang hiện "tính bù" và "không có số liệu".
+  `kpi_debt_daily.src = 'rebuild'` (`''` = CRM tự chốt, `'sheet'` = nhập từ sheet KPI cũ; dòng sheet nhập trước khi có cột nhận ra vì ghi
+  sau ngày đó từ 2 ngày) + nhật ký `kpi_close_log` (`rebuild_debt`, gỡ: `rebuild_debt_undo`); không bao giờ ghi đè ngày đã có số, bỏ Chủ
+  nhật / hôm nay / tương lai / tháng đã chốt / ngày không khách nào nợ; đang đồng bộ KiotViet (hoặc đồng bộ chạy xen vào lúc tính) thì trả
+  409, không ghi — chạy sau một lượt đồng bộ đầy đủ. Trang hiện "tính bù" và "không có số liệu".
   **Từ 01/2027** (`kpi_close.RULES_FROM`): mỗi phần một mẫu số = số ngày được tính của phần đó; to-do đã báo chưa chấm là "chờ soát"
   (chưa tính) trong 48 giờ kể từ lần báo / sửa cuối (⚙ Quy tắc `auto_hours`), quá hạn thì tự tính (`auto_rule` "kpi": đủ KPI của việc
   = ĐẠT, thiếu = CHƯA ĐẠT; không ghi DB nên người chấm vẫn đổi được); không tính hôm nay, ngày lễ (`ts_holidays`, mọi phần), ngày
   nghỉ cả ngày của sale ở Bảng công (chỉ to-do); ngày đã qua không báo = 0%; ngày thiếu số chốt công nợ không tính 0; sale chưa xếp
   team không chấm to-do (KPI tổng hợp chia lại trọng số); trưởng nhóm sale: ba phần to-do = % To-do leader cả tháng (`kpi_close.LEAD_TODO_FROM`
-  = 01/2027, dòng có `lead_todo`; trước mốc này trưởng nhóm không chấm to-do). Tháng đã chốt đọc bản chụp `kpi_close`.
+  = 01/2027, dòng có `lead_todo`; trước mốc này — tới 12/2026 — trưởng nhóm sale tự ĐẠT to-do từ 22/12/2026, `todo.LEAD_AUTO_FROM`). Tháng
+  đã chốt đọc bản chụp `kpi_close`.
 - **To-do leader** (`todo_lead.py`, tab trong Công việc): việc riêng của trưởng nhóm sale theo 4 bước. Trưởng nhóm = tài khoản vai trò
   Trưởng nhóm sale có tên sale (`todo.auto_sales`); thành viên = sale cùng team ở Xếp team, trừ chính mình và trưởng nhóm khác.
   1. *Đặt chỉ tiêu tháng* — mọi thành viên (chấm KPI) có chỉ tiêu ở `kpi_targets` đặt trước hết hạn `lead_day` (mặc định 05) → tự chấm;

@@ -66,6 +66,7 @@ def test_nhap_lich_su_kpi_va_todo(client):
     d = TODAY.date().isoformat()
     r = admin.post("/api/kpiscore/import", json={"rows": [{"d": d, "sale": "Sale Một", "owing": 20, "overdue": 2, "reply": 1, "teamwork": 0.5, "list": 0.9}]}).json()
     assert r == {"ok": True, "debt_days": 1, "part_days": 3}
+    assert db.one("SELECT src FROM kpi_debt_daily WHERE d=? AND sale='Sale Một'", (d,))["src"] == "sheet"     # "chốt lần cuối" bỏ dòng sheet
     row = {x["sale"]: x for x in admin.get(f"/api/kpiscore?ym={d[:7]}").json()["rows"]}["Sale Một"]
     assert (row["debt"], row["reply"], row["teamwork"], row["list"]) == (90.0, 100.0, 50.0, 90.0)   # 1 ngày (ngày bắt đầu = ngày nhập)
     t = admin.post("/api/todo/import", json={"rows": [{"d": d, "sale": "Sale Một", "item": "zl_greet", "status": "pass"},
