@@ -1769,6 +1769,10 @@ details.cnv-fold .cnv-in{padding:0 16px 14px}
 .lchft td,.lchft th,.lchneed td,.lchneed th,.lchfrt td,.lchrlt td{white-space:normal}
 .lchft td{min-width:150px}.lchft td.name{min-width:180px}
 .lchft td.miss,.lchneed td.miss{background:var(--bad-2)}.lchneed td.ok{background:var(--good-2)}
+/* bảng tệp cần nộp trong cửa sổ việc (máy tính): cột chia đều, tên tệp co lại "…" (rê chuột xem tên đủ) — 3 loại tệp không phải cuộn ngang;
+   mỗi cột tối thiểu 170px (nhiều loại tệp thì cuộn); ≤ 760px giữ cách xếp dọc */
+@media (min-width:761px){.lchneed{table-layout:fixed;min-width:calc(150px + var(--n,3) * 170px)}.lchneed th:first-child{width:150px}
+  .lchneed td.name{overflow-wrap:anywhere}.lchneed .lchfile a:not(.lchx){max-width:none;flex:0 1 auto;min-width:0}}
 .lchcommon td{background:var(--surface-2)}
 .lchft th:first-child,.lchft td.name{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--border)}.lchft .lchcommon td.name{background:var(--surface-2)}
 .lchft th small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;white-space:normal}.lchneedk{color:var(--text-2);font-size:12.5px}
@@ -1822,6 +1826,10 @@ details.cnv-fold .cnv-in{padding:0 16px 14px}
 .lchfrt tr.go{cursor:pointer}.lchfrt tr.go:hover td{background:var(--surface-2)}.lchfrt tr.go:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .lchrl{display:flex;flex-direction:column;gap:6px}
 .lchrlt input.f,.lchrlt select.f{width:100%;min-width:120px}
+/* Cài đặt vai (máy tính): cột cố định — mọi ô chọn tài khoản cùng bề rộng, không co giãn theo tên người / ghi chú / dòng "đã khoá";
+   màn hẹp thì bảng cuộn ngang (min-width), ≤ 760px xếp dọc như cũ */
+@media (min-width:761px){.lchrlt{table-layout:fixed;width:100%;min-width:640px}.lchrlt th:nth-child(1){width:124px}.lchrlt th:nth-child(2){width:22%}
+  .lchrlt th:nth-child(3){width:30%}.lchrlt th:nth-child(5){width:60px}.lchrlt input.f,.lchrlt select.f{min-width:0}}
 .lchfrt td .ic{width:14px;height:14px;vertical-align:-2px;margin-right:3px}.lchfrt td[data-h="Mốc"],.lchfrt td[data-h="Bắt đầu → hạn"],.lchfrt td.ed{white-space:nowrap}.lchfrt td[data-h="Việc"]{min-width:220px}
 /* thẻ màn: điện thoại dùng nhãn ngắn */
 #lchTabs .s{display:none}
@@ -3399,8 +3407,8 @@ async function lchRun(btn,fn){if(btn){if(btn.disabled)return;btn.disabled=true;b
   try{await fn()}catch(e){if(e&&!['stale','401'].includes(e.message))console.warn(e)}finally{if(btn&&btn.isConnected){btn.disabled=false;btn.removeAttribute('aria-busy')}}}
 function lchErr(id,msg){const i=$('#'+id);if(!i){toast(msg,'err');return false}let e=$('#'+id+'-err');if(!e){e=document.createElement('span');e.id=id+'-err';e.className='ferr';e.setAttribute('role','alert');i.after(e)}
   e.textContent=msg;i.setAttribute('aria-invalid','true');i.setAttribute('aria-describedby',e.id);i.focus();i.addEventListener('input',()=>{e.remove();i.removeAttribute('aria-invalid')},{once:true});return false}
-function lchModal(html,focus){const m=$('#modal'),mb=$('#modalBody');if(!m.classList.contains('open'))state._opener=document.activeElement;
-  mb.style.width='min(760px,100%)';mb.innerHTML='<button type="button" class="lchmx" onclick="closeModal()" aria-label="Đóng" title="Đóng (Esc)">✕</button>'+html;const h=mb.querySelector('h2');if(h){h.id=h.id||'lchMT';mb.setAttribute('aria-labelledby',h.id)}m.classList.add('open');
+function lchModal(html,focus,wide){const m=$('#modal'),mb=$('#modalBody');if(!m.classList.contains('open'))state._opener=document.activeElement;   // wide: cửa sổ việc có bảng tệp cần nộp
+  mb.style.width=wide?'min(960px,100%)':'min(760px,100%)';mb.innerHTML='<button type="button" class="lchmx" onclick="closeModal()" aria-label="Đóng" title="Đóng (Esc)">✕</button>'+html;const h=mb.querySelector('h2');if(h){h.id=h.id||'lchMT';mb.setAttribute('aria-labelledby',h.id)}m.classList.add('open');
   if(focus===null)return;const f=(focus&&mb.querySelector(focus))||mb.querySelector('input:not([type=checkbox]):not([type=file]),textarea,select')||mb.querySelector('button.primary,button');if(f)f.focus()}
 // Hỏi lại ngay trong cửa sổ (không hộp thoại của trình duyệt): còn thiếu tệp / việc trước chưa xong, việc có hạn đã qua, xoá…
 function lchBtns(on){const m=$('#modalBody'),r=m&&m.querySelector&&m.querySelector('.lchtbtn');if(r)r.classList.toggle('lchhide',!on)}   // hàng nút cửa sổ việc
@@ -3427,7 +3435,7 @@ function lchCard(r){const run=r.status==='run',nx=r.next;
     <div class="lchwhen${run&&r.days_left<0?' bad':''}">${ic('calendar')}<span>${run?`Ra mắt ${esc(r.d_dmy)} · ${lchLeft(r.days_left)}`:`Ngày ra mắt ${esc(r.d_dmy)}`}</span></div>
     <div class="small muted">${r.products} sản phẩm${r.product_names.length?': '+r.product_names.map(esc).join(', ')+(r.products>r.product_names.length?'…':''):''}</div>
     <div class="lchpg"><div class="prog"><i style="width:${Math.min(100,r.pct||0)}%"></i></div><span><b>${r.done}/${r.total}</b> việc xong</span></div>
-    <div class="lchtags">${r.late?`<span class="tag bad">${r.late} trễ hạn</span>`:''}${r.soon?`<span class="tag warn">${r.soon} sắp tới hạn</span>`:''}${r.wait_late?`<span class="tag bad" title="Đã qua hạn nhưng còn chờ việc trước">⏳ ${r.wait_late} quá hạn đang chờ</span>`:''}${r.wait-(r.wait_late||0)>0?`<span class="tag">⏳ ${r.wait-(r.wait_late||0)} đang chờ</span>`:''}${r.mine?`<span class="tag info">${r.mine} việc của bạn</span>`:''}</div>
+    <div class="lchtags">${r.late?`<span class="tag bad">${r.late} trễ hạn</span>`:''}${r.soon?`<span class="tag warn">${r.soon} sắp tới hạn</span>`:''}${r.wait_late?`<span class="tag bad" title="Đã qua hạn nhưng còn chờ việc trước">⏳ ${r.wait_late} quá hạn đang chờ</span>`:''}${r.wait-(r.wait_late||0)>0?`<span class="tag">⏳ ${r.wait-(r.wait_late||0)} đang chờ</span>`:''}${r.mine?`<span class="tag info"${r.mine_due?' title="Trễ hạn / còn ≤ 3 ngày — cùng số ở Việc của tôi"':''}>${r.mine} việc của bạn${r.mine_due?` · ${r.mine_due} trễ / sắp tới hạn`:''}</span>`:''}</div>
     ${run&&nx&&nx.days_left>=0?`<div class="small">Mốc tới: <b>${esc(nx.label)}</b> · ${esc(nx.dm)} (${lchLeft(nx.days_left)})</div>`:''}${r.lead_name?`<div class="small muted">Điều phối: ${esc(r.lead_name)}</div>`:''}</a>`}
 // Việc của tôi (đầu trang Ra mắt sản phẩm; cùng dòng ở Công việc › Việc cần làm): việc chưa xong ở các lần đang chạy, trễ / sắp tới hạn lên đầu
 function lchMineHTML(M){const L=M.rows||[];if(!L.length)return '';const lim=state.lch.mineAll?L.length:lchNarrow()?3:5;   // điện thoại: 3 việc đầu để thẻ các lần ra mắt không bị đẩy quá xa
@@ -3548,15 +3556,17 @@ async function lchTask(tid,keep){const S=state.lch;if(!S||!S.d)return;let t=lchT
     <div class="row lchtbtn">${c.done?`<button class="btn primary" onclick="lchRun(this,()=>lchDone(${t.id}))">${ic('check')} Đánh dấu xong</button>`:''}${c.reopen?`<button class="btn" onclick="lchRun(this,()=>lchReopen(${t.id}))">${ic('repeat')} Mở lại</button>`:''}${c.skip?`<button class="btn" onclick="lchSkip(${t.id})">Bỏ qua</button>`:''}${c.edit?`<button class="btn" onclick="lchRun(this,()=>lchTaskForm(${t.id}))">${ic('pencil')} Sửa việc</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Đóng</button></div>
     ${lchCmtHTML(t,cms)}`;
   const m=$('#modal'),sc=keep?m.scrollTop:0,dc=keep&&$('#lcCmt')?$('#lcCmt').value:'',dn=keep&&$('#lcNote')?$('#lcNote').value:null;
-  lchModal(html,keep?null:'#lchTH');if(!keep)return;if(dc&&$('#lcCmt'))$('#lcCmt').value=dc;if(dn!=null&&$('#lcNote'))$('#lcNote').value=dn;m.scrollTop=sc;
+  lchModal(html,keep?null:'#lchTH',isT&&t.need.length>0);if(!keep)return;if(dc&&$('#lcCmt'))$('#lcCmt').value=dc;if(dn!=null&&$('#lcNote'))$('#lcNote').value=dn;m.scrollTop=sc;
   const a=document.activeElement,h=$('#lchTH');if(h&&h.focus&&(!a||a===document.body))h.focus({preventScroll:true})}
 function lchRemTxt(t){const who=esc(t.owner_name||'người vai '+(t.role_name||t.role)),n=t.days_left;   // mốc nhắc: CRM nhắc đúng ngày (8h–20h), không có nút xong
   return n>0?`Mốc nhắc: ngày ${esc(dmy(t.due))} (${lchLeft(n)}) CRM nhắc ${who}. Mốc nhắc không có nút xong.`:t.reminded?`CRM đã nhắc ${who}${n===0?' hôm nay':' ngày '+esc(dmy(t.due))}.`
     :n===0?`Hôm nay CRM nhắc ${who}.`:`Đã qua ngày nhắc (${esc(dmy(t.due))}) — CRM không nhắc lại.`}
-function lchNeedHTML(t){const d=state.lch.d;if(t.kind!=='task'||!t.need.length)return '';const P=d.products.length?d.products:[{id:null,name:'Chung cả lần ra mắt'}],up=t.can&&t.can.upload;
+// bảng tệp cần nộp của một việc: máy tính chia đều cột (tên tệp co lại "…", rê chuột xem tên đủ), cửa sổ nới tới 960px (lchTask) — 3 loại tệp
+// không phải cuộn ngang; nhiều loại hơn thì cuộn (min-width theo số cột --n); ≤ 760px xếp dọc. Ô thiếu tệp theo lchLack (như tab Sản phẩm & tệp)
+function lchNeedHTML(t){const d=state.lch.d;if(t.kind!=='task'||!t.need.length)return '';const P=d.products.length?d.products:[{id:null,name:'Chung cả lần ra mắt'}],up=t.can&&t.can.upload,[mc,mk]=lchLack([t]);
   const has=(pid,k)=>d.files.filter(f=>f.kind===k&&(f.product_id===pid||f.product_id===null));
-  return `<h3 class="lchh3">${ic('upload')} Tệp cần nộp${d.products.length?' theo từng sản phẩm':''}</h3><div class="tablewrap lchneedw"><table class="lchneed"><thead><tr><th>Sản phẩm</th>${t.need.map((k,i)=>`<th>${esc(t.need_vn[i]||k)}</th>`).join('')}</tr></thead><tbody>${P.map(p=>`<tr><td class="name">${esc(p.name)}</td>${t.need.map((k,i)=>{const F=has(p.id,k);
-      return `<td data-h="${esc(t.need_vn[i]||k)}" class="${F.length?'ok':'miss'}">${F.length?`<span class="lchok">✓</span>${F.map(lchFileChip).join('')}`:'<span class="lchbad">Còn thiếu</span>'}${up?lchUpBtns(p.id,k,t.id):''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}
+  return `<h3 class="lchh3">${ic('upload')} Tệp cần nộp${d.products.length?' theo từng sản phẩm':''}</h3><div class="tablewrap lchneedw"><table class="lchneed" style="--n:${t.need.length}"><thead><tr><th>Sản phẩm</th>${t.need.map((k,i)=>`<th>${esc(t.need_vn[i]||k)}</th>`).join('')}</tr></thead><tbody>${P.map(p=>`<tr><td class="name">${esc(p.name)}</td>${t.need.map((k,i)=>{const F=has(p.id,k);
+      return `<td data-h="${esc(t.need_vn[i]||k)}" class="${F.length?'ok':mc}">${F.length?`<span class="lchok">✓</span>${F.map(lchFileChip).join('')}`:mk}${up?lchUpBtns(p.id,k,t.id):''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}
 function lchNoteHTML(t){if(!(t.can&&t.can.note))return t.note?`<h3 class="lchh3">${ic('note')} Ghi chú</h3><p class="lchpre">${esc(t.note)}</p>`:'';
   return `<label class="lb lchnotef"><span>Ghi chú / mô tả thêm</span><textarea class="f" id="lcNote" rows="2" maxlength="2000">${esc(t.note)}</textarea></label><button class="btn small" onclick="lchRun(this,()=>lchNoteGo(${t.id}))">Lưu ghi chú</button>`}
 function lchCmtHTML(t,cms){const d=state.lch.d;return `<h3 class="lchh3">${ic('message')} Trao đổi${cms.length?` <span class="tkn">${cms.length}</span>`:''}</h3><ul class="lchcm">${cms.map(lchCmtLi).join('')||'<li class="lchnone">Chưa có trao đổi nào.</li>'}</ul>
@@ -3621,18 +3631,23 @@ function lchRoad(){const d=state.lch.d,T=d.tasks.filter(t=>t.kind!=='ms'&&lchMin
     return `<div class="lchrm${m.current?' cur':''}${m.past?' past':''}"><b>${esc(m.label)}${m.reminds.length?ic('bell'):''}</b><span>${esc(m.dmy)}</span>${m.total?`<span>${lchMsLate(m)?`<b class="lchbad">${lchMsLate(m)} trễ</b> · `:''}${m.done}/${m.total} việc xong</span>`:t0?`<span>${esc(t0.text)}</span>`:''}${m.current?'<em>Mốc hiện tại</em>':''}</div>${R.map(r=>`<div class="lchrc">${T.filter(t=>t.ms===m.ms&&t.role===r.code).map(lchCardT).join('')}</div>`).join('')}`}).join('')}</div></div>`}
 function lchCardT(t){const rem=t.kind==='remind';return `<button type="button" class="lchcd2 lchst-${esc(t.state)}${lchX(t)}" style="--rc:${lchRC(t.role)}" onclick="lchTask(${+t.id})"><span class="r">${esc(t.role_name||t.role)}</span><span class="t">${rem?ic('bell'):''}${esc(t.text)}</span><span class="m">${esc(t.owner_name||'Chưa giao ai')}${t.owner_off?' <b class="off">(đã khoá)</b>':''} · ${rem?'nhắc':'hạn'} ${esc(t.off_label)} (${esc(t.due_dm)})</span>${lchTag(t)}</button>`}
 
-// ---- Sản phẩm & tệp (G5): bảng sản phẩm × loại tệp (loại việc cần + loại đã có tệp); ô đỏ = việc cần mà còn thiếu ----
+// ---- Sản phẩm & tệp (G5): bảng sản phẩm × loại tệp (loại việc cần + loại đã có tệp); ô thiếu tệp theo lchLack (như cửa sổ việc) ----
+// Ô thiếu tệp — MỘT quy tắc cho cửa sổ việc (T = [việc đó]) và tab Sản phẩm & tệp (T = mọi việc cần loại tệp đó): đỏ "Còn thiếu" chỉ khi có việc
+// chưa làm còn ≤ 3 ngày / đã trễ (kể cả đang chờ); còn lại trung tính "Cần nộp · hạn dd/mm" (việc chưa làm sớm nhất); chỉ còn việc đã xong →
+// "Chưa có tệp (việc cần đã xong)"; việc đã bỏ qua không đánh dấu. Trả [lớp của ô, chữ trong ô]
+function lchLack(T){const todo=T.filter(t=>t.status==='todo').sort((a,b)=>a.off-b.off||a.id-b.id);
+  return todo.some(t=>t.days_left<=3)?['miss','<div class="lchbad small">Còn thiếu</div>']:todo.length?['need',`<div class="lchneedk">Cần nộp · hạn ${esc(todo[0].due_dm)}</div>`]
+    :T.some(t=>t.status==='done')?['need','<div class="lchneedk">Chưa có tệp (việc cần đã xong)</div>']:['','']}
 function lchNeedBy(d,k){const T=d.tasks.filter(t=>t.kind==='task'&&t.need.includes(k)),todo=T.filter(t=>t.status==='todo').sort((a,b)=>a.off-b.off||a.id-b.id);
-  return {all:T.length>0,todo,first:todo[0]||null,hot:todo.some(t=>t.days_left<=3),done:T.some(t=>t.status==='done')}}   // việc cần loại tệp k; hot = còn ≤ 3 ngày / trễ (kể cả đang chờ)
+  return {first:todo[0]||null,lack:lchLack(T)}}   // việc cần loại tệp k: việc chưa làm sớm nhất (đầu cột) + ô thiếu tệp (lchLack)
 function lchFiles(){const d=state.lch.d,mg=d.can.manage,me=d.me,TK=d.tasks.filter(t=>t.kind==='task'),req=new Set(TK.flatMap(t=>t.need));
   const K=LCH_FK.filter(k=>req.has(k)||d.files.some(f=>f.kind===k)),canUp=k=>mg||TK.some(t=>t.owner_user===me&&t.need.includes(k)),anyUp=mg||TK.some(t=>t.owner_user===me&&t.need.length);
   const NB=Object.fromEntries(K.map(k=>[k,lchNeedBy(d,k)]));
   const rows=d.products.map(p=>({...p,common:0})).concat([{id:null,name:'Chung cả lần ra mắt',code:'',note:'Tệp dùng chung cho mọi sản phẩm (vd một chương trình bán hàng)',common:1}]);
-  const cell=(r,k)=>{const F=d.files.filter(f=>f.kind===k&&f.product_id===r.id),nb=NB[k],lack=!r.common&&!F.length&&!d.files.some(f=>f.kind===k&&f.product_id===null)&&(nb.todo.length||nb.done),
-      miss=lack&&nb.hot,mk=!lack?'':miss?'<div class="lchbad small">Còn thiếu</div>':nb.first?`<div class="lchneedk">Cần nộp · hạn ${esc(nb.first.due_dm)}</div>`:'<div class="lchneedk">Chưa có tệp (việc cần đã xong)</div>';
-    return `<td data-h="${esc(d.file_kinds[k]||k)}" class="lchfc${miss?' miss':lack?' need':F.length?' ok':''}">${F.map(lchFileChip).join('')}${mk}${canUp(k)?lchUpBtns(r.id,k,0):''}</td>`};
+  const cell=(r,k)=>{const F=d.files.filter(f=>f.kind===k&&f.product_id===r.id),lack=!r.common&&!F.length&&!d.files.some(f=>f.kind===k&&f.product_id===null),[mc,mk]=lack?NB[k].lack:['',''];
+    return `<td data-h="${esc(d.file_kinds[k]||k)}" class="lchfc${mc?' '+mc:F.length?' ok':''}">${F.map(lchFileChip).join('')}${mk}${canUp(k)?lchUpBtns(r.id,k,0):''}</td>`};
   const th=k=>{const f=NB[k].first;return `<th>${esc(d.file_kinds[k]||k)}${req.has(k)?' <span class="req" title="Có việc cần loại tệp này">*</span>':''}${f?`<small>hạn ${esc(f.due_dm)} · ${esc(f.owner_name||'chưa giao ai')}</small>`:''}</th>`};
-  return `<div class="lchfh"><p class="small muted">Ảnh (JPG, PNG, WEBP), PDF, Excel, Word — tối đa 10 MB mỗi tệp; tệp lớn hơn hoặc file thiết kế gốc (.ai, .psd): tải lên Drive rồi dán link. Ô đỏ: việc cần tệp đã tới hạn / trễ mà còn thiếu; “Cần nộp”: việc cần chưa tới hạn.</p><div class="row">${mg?`<button class="btn primary" onclick="lchSpForm(0)">${ic('plus')} Thêm sản phẩm</button>`:''}${anyUp?`<button class="btn" onclick="lchAddForm(null,'',0)">${ic('plus')} Thêm tệp / link</button>`:''}</div></div>
+  return `<div class="lchfh"><p class="small muted">Ảnh (JPG, PNG, WEBP), PDF, Excel, Word — tối đa 10 MB mỗi tệp; tệp lớn hơn hoặc file thiết kế gốc (.ai, .psd): tải lên Drive rồi dán link. Ô đỏ “Còn thiếu”: việc cần tệp còn ≤ 3 ngày hoặc đã trễ; “Cần nộp · hạn”: việc cần còn xa hơn; việc đã bỏ qua không đánh dấu.</p><div class="row">${mg?`<button class="btn primary" onclick="lchSpForm(0)">${ic('plus')} Thêm sản phẩm</button>`:''}${anyUp?`<button class="btn" onclick="lchAddForm(null,'',0)">${ic('plus')} Thêm tệp / link</button>`:''}</div></div>
     <div class="tablewrap lchftw"><table class="lchft"><thead><tr><th>Sản phẩm</th>${K.map(th).join('')}</tr></thead><tbody>${rows.map(r=>`<tr${r.common?' class="lchcommon"':''}><td class="name"><b>${esc(r.name)}</b>${r.code?` <span class="small muted">${esc(r.code)}</span>`:''}${r.note?`<div class="small muted lchpre">${esc(r.note)}</div>`:''}${mg&&!r.common?`<div><button class="btn small" onclick="lchSpForm(${+r.id})">${ic('pencil')} Sửa</button></div>`:''}</td>${K.map(k=>cell(r,k)).join('')}</tr>`).join('')}</tbody></table></div>
     ${!d.products.length?'<p class="small muted">Chưa có sản phẩm — bấm <b>＋ Thêm sản phẩm</b> để nộp tệp theo từng sản phẩm.</p>':''}`}
 function lchSpForm(pid){const p=state.lch.d.products.find(x=>x.id===pid)||{name:'',code:'',note:''};
@@ -3655,10 +3670,12 @@ async function lchEdit(){const S=state.lch,L=S.d.launch,P=await lchPpl(1),kd=(L.
     <label class="lb">Người điều phối<select class="f" id="leLead">${lchPplOpts(P,L.lead_role?'':L.lead_user,'Theo vai '+kd)}</select>${L.lead_role?'':lchOffNote(P,L.lead_user,L.lead_name)}</label>
     <fieldset class="lchfs"><legend>Người phụ trách theo vai</legend><p class="small muted">Đổi người của một vai: việc chưa xong của vai đó (đang là người cũ hoặc chưa giao ai) chuyển sang người mới, CRM báo người mới.</p><div class="lchgrid2">${L.roles.map(r=>{const lk=r.code==='BGD'&&!fr;return `<label class="lb"><span>${esc(r.name)}</span><select class="f" data-role="${esc(r.code)}"${lk?' disabled title="Vai này nhận cảnh báo việc trễ: chỉ người có quyền “Ra mắt sản phẩm: tạo / sửa” đổi được"':''}>${lchPplOpts(P,r.user,'Chưa gán')}</select>${lk?'<span class="small muted">Chỉ người có quyền tạo / sửa đổi được</span>':lchOffNote(P,r.user,r.user_name)}</label>`}).join('')}</div></fieldset>
     <label class="lb">Ghi chú<textarea class="f" id="leNote" rows="2" maxlength="2000">${esc(L.note)}</textarea></label><div id="leAsk"></div>
-    <div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchEditGo())">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button>${S.d.can.delete?`<span style="flex:1"></span><button class="btn danger" onclick="lchAsk('leAsk','Xoá hẳn lần ra mắt này (mọi việc, sản phẩm, nhật ký)? Không khôi phục được — muốn thôi làm thì bấm Dừng.','Xoá hẳn',lchDelGo,1)">Xoá hẳn</button>`:''}</div>`)}
+    <div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchEditGo())">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button>${S.d.can.delete?`<span style="flex:1"></span><button class="btn danger" title="Chỉ quản trị: xoá mọi việc, sản phẩm, tệp, nhật ký — muốn thôi làm thì bấm Dừng" onclick="lchAsk('leAsk','Xoá hẳn lần ra mắt này (mọi việc, sản phẩm, nhật ký)? Không khôi phục được — muốn thôi làm thì bấm Dừng.','Xoá hẳn',lchDelGo,1)">Xoá hẳn</button>`:''}</div>
+    ${S.d.can.delete?'':`<p class="small muted lchdelh">${L.status==='run'?'Muốn thôi làm lần ra mắt này: đóng cửa sổ rồi bấm <b>Dừng</b> ở đầu trang — CRM thôi nhắc việc, chạy lại được khi cần.':`Lần ra mắt này ${L.status==='stop'?'đang dừng':'đã ra mắt'} — CRM không nhắc việc.`} Chỉ quản trị xoá hẳn được (vd tạo nhầm).</p>`}`)}
 async function lchEditGo(force){const S=state.lch,L=S.d.launch,P=S.ppl||[],b={rev:L.rev},name=$('#leName').value.trim(),d=$('#leD').value,lead=$('#leLead').value,note=$('#leNote').value;
   if(!name)return lchErr('leName','Nhập tên lần ra mắt');if(!d)return lchErr('leD','Chọn ngày ra mắt');
-  if(name!==L.name)b.name=name;if(d!==L.d)b.d=d;if(lead!==(L.lead_role?'':lchEff(P,L.lead_user)))b.lead_user=lead;   // '' = theo vai Kinh doanhif(note.trim()!==(L.note||'').trim())b.note=note;
+  if(name!==L.name)b.name=name;if(d!==L.d)b.d=d;if(lead!==(L.lead_role?'':lchEff(P,L.lead_user)))b.lead_user=lead;   // lead '' = theo vai Kinh doanh
+  if(note.trim()!==(L.note||'').trim())b.note=note;
   const roles=lchRolesPick(L.roles);if(Object.keys(roles).length)b.roles=roles;
   if(Object.keys(b).length===1){closeModal();return toast('Không có gì thay đổi')}
   if(b.d&&(force||S.pv&&S.pv.d===d&&S.pv.late))b.force=true;

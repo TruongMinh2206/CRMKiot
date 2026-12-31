@@ -228,8 +228,9 @@ VIEWS = {
                              "thiếu, pct %, deadline / days_left hạn theo dõi — trống = theo dõi đến khi đạt; pos_track không cộng vào count), "
                              "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
                              "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn), "
-                             "Ra mắt sản phẩm (launch.rows = việc ra mắt của mình chưa xong: hạn, state late / soon / wait / todo, quiet = CRM không "
-                             "nhắc; launch.count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, không quiet — cộng vào count)", []),
+                             "Ra mắt sản phẩm (launch.rows = việc ra mắt của mình chưa xong: hạn, state late / soon / wait / todo, quiet = trễ nhưng "
+                             "CRM không nhắc; launch.count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, KỂ CẢ việc quiet — cộng vào count; "
+                             "launch.quiet = số việc quiet trong launch.count: bản tin 8h không kể)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
     "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
     # --- Nội bộ
@@ -675,7 +676,10 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   thì mọi hạn dời theo. D-90 và D-75 chỉ là MỐC NHẮC Thu mua chuẩn bị hồ sơ. Trạng thái việc: Xong / Bỏ qua / Trễ hạn / Sắp tới hạn (còn ≤ 3
   ngày) / Đang chờ (việc trước chưa xong — không bị nhắc, việc chặn nó bị báo "đang làm chậm N việc sau") / Chưa làm. CRM nhắc người làm trước
   hạn 3 ngày và đúng ngày hạn; trễ thì mỗi sáng nhắc lại, báo thêm người điều phối và Sếp của lần đó. Việc có hạn đã qua ngay lúc tạo / đổi
-  ngày D thì "CRM không nhắc" (vẫn hiện trễ, không đếm vào Việc cần làm); việc đã trễ từ trước khi đổi ngày D vẫn nhắc trễ. Người phụ trách đã
+  ngày D thì "CRM không nhắc": vẫn là việc trễ — hiện đỏ, vẫn đếm vào Việc cần làm / Việc của tôi / số trên menu như việc trễ khác, chỉ không có
+  tin nhắc trễ hằng ngày và bản tin 8h không kể; việc đã trễ từ trước khi đổi ngày D vẫn nhắc trễ. Người phụ trách đã
   khoá tài khoản: CRM nhắc người điều phối giao người khác. Người điều phối = tài khoản vai Kinh doanh nếu không đặt riêng. Vai Sếp / BGĐ chỉ
   người có quyền tạo / sửa đổi được. Xong / bỏ qua / bỏ việc thì người làm việc sau nhận chuông bàn giao; mở lại việc thì họ được báo phải chờ
-  lại. Mỗi người chỉ xem lần ra mắt mình tham gia (BGĐ / quản trị / người có quyền tạo xem hết)."""
+  lại. Tệp cần nộp còn thiếu: ô đỏ "Còn thiếu" chỉ khi việc cần tệp còn ≤ 3 ngày hoặc đã trễ, còn xa thì "Cần nộp · hạn dd/mm", việc đã bỏ qua
+  không đánh dấu (cửa sổ việc và tab Sản phẩm & tệp cùng một cách). Thôi làm một lần ra mắt: người điều phối bấm Dừng (CRM thôi nhắc); xoá
+  hẳn (tạo nhầm) chỉ quản trị. Mỗi người chỉ xem lần ra mắt mình tham gia (BGĐ / quản trị / người có quyền tạo xem hết)."""

@@ -15,6 +15,8 @@ Mỗi lần ra mắt một hay nhiều sản phẩm có NGÀY RA MẮT (ngày D)
     Dấu đã nhắc ở cột told theo (loại, ngày hạn) nên đổi ngày D / đổi hạn thì hạn mới được nhắc lại. Lần Đã ra mắt / Dừng không nhắc.
     Việc có hạn ĐÃ QUA ngay lúc tạo lần ra mắt / lúc đổi ngày D: told = "old:<ngày hạn>" — vẫn hiện trễ nhưng không nhắc trễ hằng ngày
     (tránh dồn chuông vì lịch bắt đầu muộn; hộp tạo / đổi ngày đã cảnh báo). Đổi hạn riêng của việc đó → hạn khác → nhắc bình thường.
+    Trên màn hình việc đó vẫn là việc trễ phải xử lý: đếm vào Việc cần làm / Việc của tôi / số trên menu như việc trễ khác (_due);
+    chỉ tin gửi đi hằng ngày bỏ qua (remind không nhắc trễ, bản tin 8h không kể — push.brief_count).
   - Phạm vi xem (thông tin sản phẩm chưa ra mắt): quản trị / quyền launch_edit / BGĐ xem mọi lần; người khác chỉ lần mình là người điều phối,
     người tạo, phụ trách ít nhất một việc hoặc được gán một vai. Lọc ở máy chủ cho danh sách, chi tiết, tệp, việc của tôi (trợ lý gọi cùng API).
   - Sửa: launch_edit (tạo lần ra mắt, khung mẫu, cài đặt vai, sửa mọi lần) · người điều phối / người tạo sửa lần của mình ·
@@ -726,14 +728,16 @@ def _reopen_msgs(L, tasks, t, user):
 # Đọc
 # ---------------------------------------------------------------------------
 def _due(r):
-    """Việc được ĐẾM (Việc cần làm, bản tin 8h, số trên menu): còn ≤ 3 ngày hoặc trễ, không đang chờ — trừ việc "CRM không nhắc" (quiet: hạn đã
-    qua ngay lúc tạo / đổi ngày D, Q7): vẫn hiện trong danh sách (đỏ, ghi "không nhắc") nhưng không thành lời nhắc hằng ngày qua bản tin."""
-    return r["state"] in ("late", "soon") and not r["quiet"]
+    """Việc được ĐẾM trên màn hình (Việc cần làm, Việc của tôi, số trên menu, thẻ lần ra mắt): còn ≤ 3 ngày hoặc trễ, không đang chờ — KỂ CẢ
+    việc "CRM không nhắc" (quiet: hạn đã qua ngay lúc tạo / đổi ngày D, Q7): vẫn là việc trễ phải xử lý (đánh xong / bỏ qua / đặt hạn mới).
+    Q7 chỉ bỏ TIN NHẮC gửi đi: remind không nhắc trễ việc đó, bản tin 8h không kể (my_tasks trả riêng số quiet, push.brief_count trừ ra)."""
+    return r["state"] in ("late", "soon")
 
 
 def my_tasks(user, today=None):
-    """Việc của tôi chưa xong ở các lần ra mắt đang chạy. count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, không "CRM không nhắc"
-    (cộng vào Việc cần làm)."""
+    """Việc của tôi chưa xong ở các lần ra mắt đang chạy. count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, kể cả việc "CRM không nhắc"
+    (cộng vào Việc cần làm); quiet = số việc trong count mà CRM không nhắc (bản tin 8h không kể). Thứ tự: việc được đếm trước (trễ /
+    sắp tới hạn theo hạn — việc "không nhắc" xếp chung với việc trễ khác), rồi việc còn xa, việc đang chờ cuối."""
     today, me, rows = today or _today(), user["username"], []
     with db.cursor() as con:
         Ls = [dict(r) for r in con.execute("""SELECT l.* FROM launches l WHERE l.status='run' AND EXISTS (SELECT 1 FROM launch_tasks t
@@ -748,13 +752,14 @@ def my_tasks(user, today=None):
                     rows.append({**{k: v[k] for k in ("id", "code", "text", "role", "role_name", "ms", "ms_label", "off", "off_label", "due", "due_dm",
                                                       "days_left", "state", "state_vn", "overdue", "quiet", "today", "wait_on", "blocks", "note")},
                                  "launch_id": L["id"], "launch": L["name"], "d": L["d"], "d_dmy": _dmy(d0), "link": _link(L["id"], v["id"])})
-    rows.sort(key=lambda r: (r["state"] == "wait", r["due"], r["id"]))
-    return {"today": today.isoformat(), "rows": rows, "count": sum(1 for r in rows if _due(r))}
+    rows.sort(key=lambda r: (not _due(r), r["state"] == "wait", r["due"], r["id"]))
+    due = [r for r in rows if _due(r)]
+    return {"today": today.isoformat(), "rows": rows, "count": len(due), "quiet": sum(1 for r in due if r["quiet"])}
 
 
 def inbox_box(user):
-    """Khối "Ra mắt sản phẩm" ở Công việc › Việc cần làm (extras.inbox): việc của tôi chưa xong; chỉ việc ≤ 3 ngày / trễ, không đang chờ,
-    không "CRM không nhắc", được đếm."""
+    """Khối "Ra mắt sản phẩm" ở Công việc › Việc cần làm (extras.inbox): việc của tôi chưa xong; việc ≤ 3 ngày / trễ, không đang chờ được
+    đếm (kể cả việc "CRM không nhắc" — quiet: bản tin 8h trừ ra)."""
     if "launch" not in (user.get("pages") or []):
         return {}
     return my_tasks(user)

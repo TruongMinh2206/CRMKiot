@@ -5,7 +5,8 @@
 * Mọi thông báo ghi vào chuông (notify._record) đều gửi đẩy tới thiết bị của người nhận, ở luồng nền; thiết bị đã gỡ / hết hạn
   (404, 410) thì xoá đăng ký. Bản thử (TEST_MODE): không gửi ra ngoài.
 * iPhone: chỉ nhận được khi CRM đã "Thêm vào MH chính" (iOS 16.4+) và bấm bật thông báo từ biểu tượng đó.
-* Bản tin đầu ngày: 8h sáng thứ Hai – thứ Bảy, ai có việc cần làm (extras.inbox) nhận một thông báo tóm tắt.
+* Bản tin đầu ngày: 8h sáng thứ Hai – thứ Bảy, ai có việc cần làm (extras.inbox) nhận một thông báo tóm tắt. Việc ra mắt sản phẩm
+  "CRM không nhắc" (hạn đã qua ngay lúc tạo / đổi ngày D) có trong số Việc cần làm trên màn hình nhưng bản tin không kể (brief_count).
 """
 import base64
 import json
@@ -154,6 +155,17 @@ def _deliver(subs, payload, unread=None, errors=None):
 # ---------------------------------------------------------------------------
 # Bản tin việc cần làm đầu ngày (8h, thứ Hai – thứ Bảy)
 # ---------------------------------------------------------------------------
+def _quiet(box):
+    """Việc ra mắt sản phẩm "CRM không nhắc" (hạn đã qua ngay lúc tạo / đổi ngày D — launch Q7): có trong số Việc cần làm trên màn hình
+    nhưng bản tin gửi đi hằng ngày không kể, không đếm."""
+    return (box.get("launch") or {}).get("quiet") or 0
+
+
+def brief_count(box):
+    """Số việc bản tin 8h báo: số Việc cần làm trừ việc ra mắt sản phẩm "CRM không nhắc"."""
+    return box["count"] - _quiet(box)
+
+
 def brief_text(box):
     parts = []
     od = sum(1 for t in box["tasks"] if t["overdue"])
@@ -178,9 +190,10 @@ def brief_text(box):
     if box.get("newdata"):
         from . import lead_data
         parts += lead_data.brief_parts(box["newdata"])
-    if (box.get("launch") or {}).get("count"):
-        parts.append(f"{box['launch']['count']} việc ra mắt sản phẩm sắp tới hạn / trễ")
-    return f"Hôm nay bạn có {box['count']} việc cần làm: " + ", ".join(parts) + "."
+    ln = ((box.get("launch") or {}).get("count") or 0) - _quiet(box)
+    if ln:
+        parts.append(f"{ln} việc ra mắt sản phẩm sắp tới hạn / trễ")
+    return f"Hôm nay bạn có {brief_count(box)} việc cần làm: " + ", ".join(parts) + "."
 
 
 def morning_brief(now=None):
@@ -203,7 +216,7 @@ def morning_brief(now=None):
         except Exception:
             log.exception("bản tin việc cần làm %s", u["username"])
             continue
-        if not box["count"]:
+        if not brief_count(box):                   # chỉ còn việc ra mắt "CRM không nhắc": không gửi bản tin
             continue
         live.emit("brief", text=brief_text(box), notify=[u["username"]])
         n += 1

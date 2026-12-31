@@ -172,7 +172,8 @@ def test_cua_so_viec_tep_va_danh_xong_bao_ban_giao(ra, tmp_path):
     js = _st("tm", lid, d) + f"""
 await lchTask({I['t60a']});const H=$('#modalBody').innerHTML;R.open=$('#modal').classList.contains('open');R.txt=strip(H);
 R.btn=[...H.matchAll(/<button class="btn[^"]*" onclick="[^"]*">(?:<i[^>]*><\\/i>)? ?([^<]+)<\\/button>/g)].map(m=>m[1].trim());
-R.up=(H.match(/ Tải lên<input type="file"/g)||[]).length;R.miss=(H.match(/Còn thiếu<\\/span>/g)||[]).length;R.ok=(H.match(/class="lchok">✓/g)||[]).length;
+R.up=(H.match(/ Tải lên<input type="file"/g)||[]).length;R.miss=(H.match(/>Còn thiếu</g)||[]).length;R.ok=(H.match(/class="lchok">✓/g)||[]).length;
+R.need=(H.match(/<div class="lchneedk">Cần nộp · hạn 10\\/01<\\/div>/g)||[]).length;
 R.cmt=H.includes('id="lcCmt"');R.sel=H.includes('id="lcOwner"');
 await lchDone({I['t60a']});R.ask=strip($('#lcAsk').innerHTML);R.posts0=R.posts.length;
 await lchAskGo(null);R.main=strip($('#main').innerHTML);
@@ -182,7 +183,8 @@ await lchAskGo(null);R.main=strip($('#main').innerHTML);
     assert "D-60 · 10/01/2027" in r["txt"] and "còn 30 ngày" in r["txt"] and "Không chờ việc nào" in r["txt"]
     assert "Việc sau chờ việc này" in r["txt"] and all(next(v for v in d["tasks"] if v["code"] == k)["text"][:40] in r["txt"] for k in ("t60b", "t60c", "t60d"))
     assert "Tệp cần nộp theo từng sản phẩm" in r["txt"] and "Son Đỏ" in r["txt"] and "Son Cam" in r["txt"]
-    assert r["miss"] == 5 and r["ok"] == 1 and r["up"] == 6 and "anh.png" in r["txt"]                # 2 sản phẩm × 3 loại, đã nộp 1
+    assert r["ok"] == 1 and r["up"] == 6 and "anh.png" in r["txt"]                                   # 2 sản phẩm × 3 loại, đã nộp 1
+    assert r["miss"] == 0 and r["need"] == 5                       # còn 30 ngày: 5 ô thiếu ghi trung tính "Cần nộp · hạn", không đỏ "Còn thiếu"
     assert "Đánh dấu xong" in r["btn"] and "Mở lại" not in r["btn"] and "Sửa việc" not in r["btn"] and "Bỏ qua" not in r["btn"]
     assert r["cmt"] and not r["sel"]                                                                 # người làm không đổi người phụ trách
     # thiếu tệp: hỏi lại ngay trong cửa sổ, chưa gửi gì; đồng ý → gửi force
@@ -496,3 +498,79 @@ const LL=state.lch.d.launch;$('#leName').value=LL.name;$('#leD').value=LL.d;$('#
     assert s.post(f"/api/launch/{lid}", json=r["posts"][0]["body"]).status_code == 200
     y = xem(s, lid)["launch"]
     assert y["lead_role"] and y["lead_user"] == "kd" and y["lead_name"] == "Kinh Doanh Thử"
+
+
+# ---------------------------------------------------------------- hoàn thiện (việc "không nhắc" đếm như việc trễ, bảng tệp, "Còn thiếu", vai, xoá)
+
+@NODE
+def test_hoan_thien_o_thieu_tep_mot_quy_tac_va_bang_tep_khong_tran(ra, tmp_path):
+    """Ô thiếu tệp — một quy tắc ở cửa sổ việc và tab Sản phẩm & tệp: đỏ "Còn thiếu" chỉ khi còn ≤ 3 ngày / trễ, còn xa "Cần nộp · hạn dd/mm",
+    việc đã xong "Chưa có tệp", đã bỏ qua không đánh dấu. Cửa sổ việc có bảng tệp nới 960px (cột chia đều theo số loại tệp, tên tệp co lại);
+    việc không cần tệp giữ 760px; ≤ 760px vẫn xếp dọc. Cài đặt vai: cột cố định, ô chọn tài khoản cùng bề rộng."""
+    lid = _ra_mat(ra)
+    I, sp = _ids(xem(ra, lid)), {p["name"]: p["id"] for p in xem(ra, lid)["products"]}
+    c = login(ra, "tm")
+    assert nop(c, lid, "tp", product_id=sp["Son Đỏ"], task_id=I["t60a"]).status_code == 200
+    d = xem(c, lid)
+    js = _st("tm", lid, d) + f"""const D=state.lch.d,A=D.tasks.find(t=>t.code==='t60a'),MB=$('#modalBody');
+const lab=h=>(h.match(/<div class="(?:lchbad small|lchneedk)">([^<]*)<\\/div>/)||[])[1]||'';
+const win=()=>[...MB.innerHTML.matchAll(/<td data-h="([^"]+)" class="(\\w*)">([\\s\\S]*?)<\\/td>/g)].map(m=>[m[1],m[2],lab(m[3])]);
+const tab=()=>{{const row=lchFiles().split('<tr').find(x=>x.includes('<b>Son Cam</b>'));return [...row.matchAll(/<td data-h="([^"]+)" class="lchfc ?(\\w*)">([\\s\\S]*?)<\\/td>/g)].map(m=>[m[1],m[2],lab(m[3])]).filter(x=>A.need_vn.includes(x[0]))}};
+const run=async(k,f)=>{{f();await lchTask(A.id,1);R[k]={{w:win(),t:tab(),wd:MB.style.width}}}};
+await run('xa',()=>{{}});await run('gan',()=>{{A.days_left=3;A.state='soon'}});await run('tre',()=>{{A.days_left=-2;A.state='late';A.overdue=true}});
+await run('xong',()=>{{A.status='done';A.state='done'}});await run('bo',()=>{{A.status='skip';A.state='skip'}});
+R.n=MB.innerHTML.includes('<table class="lchneed" style="--n:3">');
+await lchTask({I['t45a']});R.w45=MB.style.width;R.t45=MB.innerHTML.includes('class="lchneed"');
+state.lch.F={{can_edit:true,roles:[]}};state.lch.ppl=[];state.lch.FR=['TM','KD','QT','BGD','MKT'].map(code=>({{code,name:code,note:'',user:''}}));R.rl=lchRolesHTML();"""
+    r = _node("tm", {f"/launch/{lid}": d}, js, tmp_path)
+    K = ["Hồ sơ công bố", "Bảng thiết kế", "Bảng thành phần"]
+    son_cam = lambda cls, lab: [[k, cls, lab] for k in K]                       # noqa: E731
+    # còn 30 ngày: trung tính "Cần nộp · hạn 10/01" (trước đây cửa sổ tô đỏ "Còn thiếu"); Son Đỏ đã nộp bảng thành phần
+    assert r["xa"]["w"] == [[K[0], "need", "Cần nộp · hạn 10/01"], [K[1], "need", "Cần nộp · hạn 10/01"], [K[2], "ok", ""]] + son_cam("need", "Cần nộp · hạn 10/01")
+    assert r["gan"]["w"][3:] == son_cam("miss", "Còn thiếu") and r["tre"]["w"][3:] == son_cam("miss", "Còn thiếu")      # ≤ 3 ngày / trễ: đỏ
+    assert r["xong"]["w"][3:] == son_cam("need", "Chưa có tệp (việc cần đã xong)") and r["bo"]["w"][3:] == son_cam("", "")   # bỏ qua: không đánh dấu
+    for k in ("xa", "gan", "tre", "xong", "bo"):                                 # tab Sản phẩm & tệp (cột xếp theo loại tệp): cùng quy tắc, cùng chữ
+        assert sorted(r[k]["t"]) == sorted(r[k]["w"][3:]) and len(r[k]["t"]) == 3, k
+        assert r[k]["wd"] == "min(960px,100%)", k                                # cửa sổ có bảng tệp: nới tới 960px
+    assert r["n"] and r["w45"] == "min(760px,100%)" and not r["t45"]             # việc không cần tệp: giữ 760px
+    # máy tính: cột chia đều, mỗi loại tệp tối thiểu 170px (3 loại vừa cửa sổ 960px), tên tệp co lại "…"; ≤ 760px vẫn xếp dọc
+    assert "@media (min-width:761px){.lchneed{table-layout:fixed;min-width:calc(150px + var(--n,3) * 170px)}.lchneed th:first-child{width:150px}" in CSS
+    assert ".lchneed .lchfile a:not(.lchx){max-width:none;flex:0 1 auto;min-width:0}" in CSS and "text-overflow:ellipsis" in CSS
+    assert ".lchneed,.lchneed tbody,.lchneed tr,.lchneed td{display:block;width:100%;min-width:0}" in CSS
+    # Cài đặt vai: bảng cột cố định — ô chọn tài khoản cùng bề rộng (30%), không co giãn theo tên / ghi chú; ≤ 760px xếp dọc như cũ
+    assert "@media (min-width:761px){.lchrlt{table-layout:fixed;width:100%;min-width:640px}" in CSS and ".lchrlt th:nth-child(3){width:30%}" in CSS
+    assert r["rl"].count('<select class="f" aria-label="Tài khoản mặc định của vai"') == 5 and "<th>Tài khoản mặc định</th>" in r["rl"]
+
+
+@NODE
+def test_hoan_thien_the_viec_cua_toi_xoa_va_ghi_chu(ra, tmp_path):
+    """Việc "CRM không nhắc" đếm như việc trễ: thẻ lần ra mắt ghi số trễ / sắp tới hạn của mình = số ở Việc của tôi, việc đó lên đầu.
+    Sửa lần ra mắt: người không phải quản trị không có nút Xoá hẳn, có gợi ý bấm Dừng; quản trị có nút; đổi ghi chú thì gửi ghi chú."""
+    lid = tao(ra, "Ra muộn", "2027-02-06", ("Son A",), force=True)       # t60a / t60b-d hạn đã qua lúc tạo: CRM không nhắc
+    assert lam(ra, "tm", lid, "t60a").json()["ok"]
+    k = login(ra, "kd")
+    card = next(r for r in k.get("/api/launch?status=run").json()["rows"] if r["id"] == lid)
+    mine, dk, ppl = k.get("/api/launch/mine").json(), xem(k, lid), k.get("/api/launch/people").json()
+    assert (card["late"], card["mine_due"], mine["count"], mine["quiet"]) == (3, 3, 3, 3)
+    js = _st("kd", lid, dk) + f"""R.card=strip(lchCard({json.dumps(card, ensure_ascii=False)}));const M=lchMineHTML({json.dumps(mine, ensure_ascii=False)});
+R.badge=(M.match(/<span class="tkn bad"[^>]*>(\\d+)<\\/span>/)||[])[1];R.first=M.split('<div class="tk lchmr"').slice(1,4).map(strip);
+await lchEdit();const H=$('#modalBody').innerHTML;R.del=H.includes('>Xoá hẳn</button>');R.hint=strip((H.match(/<p class="small muted lchdelh">([\\s\\S]*?)<\\/p>/)||[])[1]||'');
+const LL=state.lch.d.launch;$('#leName').value=LL.name;$('#leD').value=LL.d;$('#leLead').value=LL.lead_role?'':LL.lead_user;$('#leNote').value='Ghi chú mới cho lần này';
+await lchEditGo();state.lch.d.launch.status='stop';await lchEdit();R.hstop=strip((($('#modalBody').innerHTML).match(/<p class="small muted lchdelh">([\\s\\S]*?)<\\/p>/)||[])[1]||'');"""
+    r = _node("kd", {f"/launch/{lid}": dk, "/launch/people": ppl}, js, tmp_path)
+    assert "3 trễ hạn" in r["card"] and f"{card['mine']} việc của bạn · 3 trễ / sắp tới hạn" in r["card"]      # thẻ = Việc của tôi
+    assert r["badge"] == "3" and all("CRM không nhắc" in x for x in r["first"]) and len(r["first"]) == 3
+    assert not r["del"] and r["hint"] == ("Muốn thôi làm lần ra mắt này: đóng cửa sổ rồi bấm Dừng ở đầu trang — CRM thôi nhắc việc, chạy lại được khi cần."
+                                          " Chỉ quản trị xoá hẳn được (vd tạo nhầm).")
+    assert r["hstop"] == "Lần ra mắt này đang dừng — CRM không nhắc việc. Chỉ quản trị xoá hẳn được (vd tạo nhầm)."
+    # đổi ghi chú: gửi đúng ghi chú (trước đây bị nuốt, báo "Không có gì thay đổi"); gửi lại vào máy chủ → lưu
+    b = r["posts"][0]["body"]
+    assert b == {"rev": dk["launch"]["rev"], "note": "Ghi chú mới cho lần này"} and "Đã lưu" in r["toast"]
+    assert k.post(f"/api/launch/{lid}", json=b).status_code == 200 and xem(k, lid)["launch"]["note"] == "Ghi chú mới cho lần này"
+    assert k.post(f"/api/launch/{lid}/delete", json={}).status_code == 403                                    # máy chủ vẫn chặn
+    a = login(ra, "admin", "admin-test")
+    da = xem(a, lid)
+    assert da["can"]["delete"]
+    r = _node("admin", {f"/launch/{lid}": da, "/launch/people": a.get("/api/launch/people").json()}, _st("admin", lid, da)
+              + "await lchEdit();const H=$('#modalBody').innerHTML;R.del=H.includes('>Xoá hẳn</button>');R.hint=H.includes('lchdelh');", tmp_path)
+    assert r["del"] and not r["hint"]

@@ -635,7 +635,8 @@ def inbox(user):
                       WHERE r.created_by=? AND r.status='returned' ORDER BY r.updated DESC LIMIT 50""", (user["username"],))
     # Data khách mới: chưa chia (người có quyền chia data) · chờ giao sale (trưởng nhóm) · chưa liên hệ (sale)
     nd = lead_data.inbox_box(user) if "newdata" in (user.get("pages") or []) else {}
-    # Ra mắt sản phẩm (ngoài khối sale — Thu mua / MKT / Sếp cũng có việc): việc của tôi chưa xong; chỉ việc còn ≤ 3 ngày / trễ, không đang chờ, được đếm
+    # Ra mắt sản phẩm (ngoài khối sale — Thu mua / MKT / Sếp cũng có việc): việc của tôi chưa xong; việc còn ≤ 3 ngày / trễ, không đang chờ
+    # được đếm — kể cả việc "CRM không nhắc" (ln["quiet"]: bản tin 8h trừ ra, push.brief_count)
     from . import launch
     ln = launch.inbox_box(user)
     due = sum(1 for r in rows if r["overdue"] or r["today"])

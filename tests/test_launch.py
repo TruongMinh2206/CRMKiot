@@ -580,7 +580,7 @@ def test_viec_can_lam_dem_dung(ra, clock):
     assert box("khong")["launch"] == {}
     login(ra, "kd").post(f"/api/launch/{lid}/status", json={"status": "stop"})
     k2 = box("kd")
-    assert k2["launch"] == {"today": "2027-01-11", "rows": [], "count": 0} and k["count"] - k2["count"] == 3     # cộng đúng 3 vào số việc cần làm
+    assert k2["launch"] == {"today": "2027-01-11", "rows": [], "count": 0, "quiet": 0} and k["count"] - k2["count"] == 3   # cộng đúng 3 vào số việc cần làm
 
 
 # ---------------------------------------------------------------- khung mẫu, cài đặt vai
@@ -867,13 +867,52 @@ def test_gioi_han_dung_luong_moi_lan_ra_mat(ra, monkeypatch):
     assert tm.post(f"/api/launch/{lid}/file", json={"kind": "tp", "url": "https://drive.example.com/tp", "task_id": t}).status_code == 200
 
 
-def test_viec_khong_nhac_khong_dem_vao_viec_can_lam(ra):
-    lid = tao(ra, "Ra gấp", "2027-02-08", ("Son A",), force=True)                          # t60a của Thu mua: trễ, CRM không nhắc
-    tm = login(ra, "tm")
-    m = tm.get("/api/launch/mine").json()
-    assert m["count"] == 0 and any(r["code"] == "t60a" and r["quiet"] for r in m["rows"])
-    assert tm.get("/api/tasks/today").json()["launch"]["count"] == 0
-    assert [r["mine_due"] for r in tm.get("/api/launch").json()["rows"] if r["id"] == lid] == [0]
+def test_viec_khong_nhac_van_dem_nhu_viec_tre_chi_khong_vao_ban_tin(ra, clock, monkeypatch):
+    """Việc có hạn đã qua lúc tạo ("CRM không nhắc", Q7) vẫn là việc trễ phải xử lý: đếm vào Việc của tôi / Việc cần làm / số trên menu / thẻ
+    lần ra mắt như việc trễ khác, xếp chung với việc trễ theo hạn; chỉ tin gửi đi bỏ qua — không nhắc trễ, bản tin 8h không kể, chỉ còn việc
+    đó thì không gửi bản tin."""
+    from app import push
+    monkeypatch.setattr(config, "TEST_MODE", False)
+    monkeypatch.setattr(push, "_spawn", lambda fn, *a: fn(*a))
+    lid = tao(ra, "Ra muộn", "2027-02-06", ("Son A",), force=True)       # t60a (Thu mua) hạn 08/12, t60b/c/d (Kinh doanh) hạn 10/12: đã qua lúc tạo
+    c = login(ra, "tm")
+    m = c.get("/api/launch/mine").json()
+    assert (m["count"], m["quiet"]) == (1, 1) and (m["rows"][0]["code"], m["rows"][0]["state"], m["rows"][0]["quiet"]) == ("t60a", "late", True)
+    k = c.get("/api/tasks/today").json()
+    assert (k["launch"]["count"], k["launch"]["quiet"]) == (1, 1) and k["count"] >= 1
+    card = next(r for r in c.get("/api/launch").json()["rows"] if r["id"] == lid)
+    assert card["late"] == card["mine_due"] == m["count"] == 1                     # thẻ "1 trễ hạn" = "1 trễ / sắp tới hạn" ở Việc của tôi
+    assert lam(ra, "tm", lid, "t60a").json()["ok"]                                  # Thu mua xong → t60b/c/d của Kinh doanh hết chờ: trễ, không nhắc
+    c = login(ra, "kd")
+    T = {t["code"]: t["id"] for t in xem(c, lid)["tasks"]}
+    r = c.post(f"/api/launch/{lid}/task", json={"text": "Gọi lại nhà cung cấp", "off": -59, "role": "KD"})    # thêm sau, hạn 09/12: trễ, CRM nhắc
+    assert r.status_code == 200, r.text
+    x = r.json()["id"]
+    m = c.get("/api/launch/mine").json()
+    assert (m["count"], m["quiet"]) == (4, 3)
+    assert [(r["id"], r["state"], r["quiet"]) for r in m["rows"][:4]] == [(x, "late", False), (T["t60b"], "late", True), (T["t60c"], "late", True),
+                                                                           (T["t60d"], "late", True)]          # xếp chung theo hạn
+    assert all(r["state"] not in ("late", "soon") for r in m["rows"][4:])           # dòng không được đếm không nằm trên dòng được đếm
+    k = c.get("/api/tasks/today").json()
+    assert (k["launch"]["count"], k["launch"]["quiet"]) == (4, 3) and push.brief_count(k) == k["count"] - 3
+    assert push.brief_text(k) == f"Hôm nay bạn có {k['count'] - 3} việc cần làm: 1 việc ra mắt sản phẩm sắp tới hạn / trễ."
+    card = next(r for r in c.get("/api/launch").json()["rows"] if r["id"] == lid)
+    assert card["late"] == card["mine_due"] == m["count"] == 4 and card["quiet"] == 3
+    top = db.one("SELECT COALESCE(MAX(id),0) n FROM notifications")["n"]
+    assert nhac(2026, 12, 11) >= 1                                                  # nhắc trễ: chỉ việc thêm sau, không kể việc "không nhắc"
+    sent = [r["text"] for r in db.rows("SELECT text FROM notifications WHERE username='kd' AND id>?", (top,))]
+    assert len(sent) == 1 and "Gọi lại nhà cung cấp" in sent[0] and "Nhận tên sản phẩm" not in sent[0]
+    assert push.morning_brief(datetime(2026, 12, 11, 8, 5)) == 1
+    assert [(r["username"], r["text"]) for r in db.rows("SELECT username, text FROM notifications WHERE area='brief'")] == [
+        ("kd", "Hôm nay bạn có 1 việc cần làm: 1 việc ra mắt sản phẩm sắp tới hạn / trễ.")]
+    c = login(ra, "kd")
+    assert c.post(f"/api/launch/{lid}/task/{x}/done", json={"force": True}).json()["ok"]
+    clock.set(datetime(2026, 12, 12, 8, 5))
+    m = c.get("/api/launch/mine").json()
+    assert (m["count"], m["quiet"]) == (3, 3)                                       # vẫn đếm trên màn hình (số trên menu 3)
+    assert push.brief_count(c.get("/api/tasks/today").json()) == 0
+    assert push.morning_brief(datetime(2026, 12, 12, 8, 5)) == 0                    # chỉ còn việc "CRM không nhắc": không gửi bản tin
+    assert db.one("SELECT COUNT(*) n FROM notifications WHERE area='brief'")["n"] == 1
 
 
 def test_xoa_trao_doi_con_dau_vet(ra):
