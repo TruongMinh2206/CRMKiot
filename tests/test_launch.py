@@ -121,7 +121,7 @@ def test_tao_tu_khung_han_dung_theo_ngay_d(ra):
     assert T["t60b"]["wait_on"] == [{"id": T["t60a"]["id"], "text": T["t60a"]["text"], "owner_user": "tm", "owner_name": "Thu Mua Thử"}]
     assert sorted(T["t45c"]["deps"]) == sorted([T["t45a"]["id"], T["t45b"]["id"]]) and T["t60a"]["blocks"] == 3
     assert [m["label"] for m in x["milestones"] if m["current"]] == ["D-90"] and x["current"] == -90
-    assert x["summary"] == {"total": 11, "done": 0, "skip": 0, "late": 0, "soon": 0, "wait": 10, "overdue": 0, "quiet": 0, "pct": 0}
+    assert x["summary"] == {"total": 11, "done": 0, "skip": 0, "late": 0, "soon": 0, "wait": 10, "wait_late": 0, "overdue": 0, "quiet": 0, "pct": 0}
     assert [(m["product"], m["kinds"]) for m in T["t60a"]["missing"]] == [("Son Đỏ", ["cb", "tk", "tp"]), ("Son Cam", ["cb", "tk", "tp"])]
     # người được giao nhận một chuông (người tạo — cũng là vai BGĐ — không tự báo mình)
     (a, link), = chuong(ra, "tm")
@@ -270,7 +270,9 @@ def test_viec_cho_hai_viec_chi_ban_giao_khi_ca_hai_xong(ra):
     assert r["confirm"] and "chương trình bán hàng" in r["message"]
     assert lam(ra, "sep", lid, "t45b").status_code == 200
     a, link = chuong(ra, "kd")[0]
-    assert "Đã nhận bàn giao “Xong chương trình bán hàng” (Sếp Thử) — tới lượt bạn: “Thông báo sản phẩm" in a
+    # Sếp đánh xong khi còn thiếu tệp chương trình bán hàng (force) → người nhận bàn giao được nhắc, khỏi tưởng hồ sơ đã đủ
+    assert a.startswith("Đã nhận bàn giao “Xong chương trình bán hàng” (Sếp Thử) — lưu ý: đánh xong khi còn thiếu tệp (")
+    assert "— tới lượt bạn: “Thông báo sản phẩm" in a
     assert link == f"#launch?id={lid}&task={viec(ra, lid, 't45c')['id']}"
     assert any("khi việc trước chưa xong" in g["content"] for g in xem(ra, lid)["log"]) is False
 
@@ -667,3 +669,221 @@ def test_cap_nhat_tuc_thi_chi_toi_nguoi_trong_lan(ra):
     bell = next(e for e in reversed(live._events) if e["text"] and e["text"].startswith("Đã nhận bàn giao"))
     assert bell["notify"] == ["kd"] and bell["area"] == "launch" and not live._visible(bell, resolve("ngoai")) and not live._visible(bell, resolve("qt"))
     assert db.one("SELECT link FROM notifications WHERE username='kd' ORDER BY id DESC LIMIT 1")["link"] == f"#launch?id={lid}"
+
+
+# ---------------------------------------------------------------- vòng sửa sau review: người điều phối, vai BGĐ, đổi ngày, nhắc, bàn giao, tệp
+
+def test_doi_nguoi_vai_kinh_doanh_dieu_phoi_doi_theo(ra):
+    add_user("kd2", "lead", "SALE", display_name="Kinh Doanh Hai")
+    lid = tao(ra)
+    c = login(ra, "sep")
+    assert c.post(f"/api/launch/{lid}", json={"rev": xem(c, lid)["launch"]["rev"], "roles": {"KD": "kd2"}}).status_code == 200
+    x = xem(c, lid)
+    assert db.one("SELECT lead_user FROM launches WHERE id=?", (lid,))["lead_user"] == "kd2" and x["launch"]["lead_name"] == "Kinh Doanh Hai"
+    assert any("người điều phối: Kinh Doanh Thử → Kinh Doanh Hai" in g["content"] for g in x["log"])
+    assert any(a.startswith(f"Bạn là người điều phối lần ra mắt “{TEN}”") and "Sếp Thử giao" in a for a, _ in chuong(ra, "kd2"))
+    assert xem(login(ra, "kd2"), lid)["can"]["manage"] is True
+    assert login(ra, "kd").get(f"/api/launch/{lid}").status_code == 404                  # không còn việc / vai nào ở lần này
+    assert nhac(2027, 1, 11) == 3                                                         # trễ: người làm + điều phối mới + Sếp
+
+
+def test_tao_khi_vai_kinh_doanh_trong_roi_gan_sau(ra):
+    lid = tao(ra, roles={"KD": ""})
+    x = xem(ra, lid)
+    assert x["launch"]["lead_user"] is None and x["launch"]["lead_role"] is True and x["launch"]["lead_name"] == ""
+    c = login(ra, "sep")
+    assert c.post(f"/api/launch/{lid}", json={"rev": x["launch"]["rev"], "roles": {"KD": "kd"}}).status_code == 200
+    x = xem(c, lid)
+    assert x["launch"]["lead_user"] == "kd" and x["launch"]["lead_role"] is True                  # theo vai Kinh doanh
+    assert [r["lead_name"] for r in c.get("/api/launch").json()["rows"] if r["id"] == lid] == ["Kinh Doanh Thử"]
+    assert xem(login(ra, "kd"), lid)["can"]["manage"] is True
+    assert any(a.startswith("Bạn là người điều phối") for a, _ in chuong(ra, "kd"))
+
+
+def test_vai_bgd_chi_nguoi_co_quyen_tao_sua_doi_duoc(ra):
+    lid = tao(ra)
+    k = login(ra, "kd")                                                                   # người điều phối, không có quyền tạo / sửa
+    rev = xem(k, lid)["launch"]["rev"]
+    r = k.post(f"/api/launch/{lid}", json={"rev": rev, "roles": {"BGD": "kd"}})
+    assert r.status_code == 403 and "chỉ người có quyền “Ra mắt sản phẩm: tạo / sửa” đổi được" in r.json()["detail"]
+    assert k.post(f"/api/launch/{lid}", json={"rev": rev, "roles": {"BGD": ""}}).status_code == 403
+    assert k.post(f"/api/launch/{lid}", json={"rev": rev, "roles": {"BGD": "sep", "MKT": "qt"}}).status_code == 200   # BGĐ giữ nguyên: được
+    s = login(ra, "sep")
+    assert s.post(f"/api/launch/{lid}", json={"rev": rev + 1, "roles": {"BGD": "kd"}}).status_code == 200
+    assert {r["code"]: r["user"] for r in xem(s, lid)["launch"]["roles"]} == {**VAI, "MKT": "qt", "BGD": "kd"}
+
+
+def test_doi_ngay_d_viec_da_tre_tu_truoc_van_nhac_tre(ra, clock):
+    lid = tao(ra)
+    clock.set(datetime(2027, 1, 12, 9, 0))                                                # t60a (hạn 10/01) đã trễ 2 ngày
+    assert nhac(2027, 1, 12) == 3
+    c = login(ra, "sep")
+    rev = xem(c, lid)["launch"]["rev"]
+    p = c.get(f"/api/launch/preview?d=2027-03-01&id={lid}").json()
+    assert p["late"] == 3                                                                 # chỉ t60b/c/d (hạn 12/01 → 02/01): mới thành quá hạn vì đổi ngày
+    r = c.post(f"/api/launch/{lid}", json={"rev": rev, "d": "2027-03-01"}).json()
+    assert r["confirm"] and r["late"] == 3
+    assert c.post(f"/api/launch/{lid}", json={"rev": rev, "d": "2027-03-01", "force": True}).json()["ok"] is True
+    T = {t["code"]: t for t in xem(c, lid)["tasks"]}
+    assert (T["t60a"]["quiet"], T["t60a"]["due"], T["t60a"]["state"]) == (False, "2026-12-31", "late")
+    assert {k for k, t in T.items() if t["quiet"]} == {"t60b", "t60c", "t60d"}
+    assert db.one("SELECT told FROM launch_tasks WHERE id=?", (T["t60a"]["id"],))["told"] == "late:2026-12-31:2027-01-12"
+    assert any("3 việc có hạn đã qua — hiện trễ, CRM không nhắc; 1 việc đã trễ từ trước vẫn nhắc trễ" in g["content"] for g in xem(c, lid)["log"])
+    assert nhac(2027, 1, 12, 15) == 0                                                     # hôm nay đã nhắc trễ: không nhắc lần hai
+    assert nhac(2027, 1, 13) == 3 and "trễ 13 ngày" in chuong(ra, "tm")[0][0]           # vẫn nhắc trễ người làm + điều phối + Sếp
+
+
+def test_doi_ngay_d_viec_khong_nhac_van_khong_nhac(ra):
+    lid = tao(ra, "Ra gấp", "2027-02-08", ("Son A",), force=True)                          # t60a hạn 10/12: CRM không nhắc
+    c = login(ra, "sep")
+    rev = xem(c, lid)["launch"]["rev"]
+    r = c.post(f"/api/launch/{lid}", json={"rev": rev, "d": "2027-02-07"}).json()
+    assert r["confirm"] and r["late"] == 1
+    assert c.post(f"/api/launch/{lid}", json={"rev": rev, "d": "2027-02-07", "force": True}).json()["ok"] is True
+    t = viec(c, lid, "t60a")
+    assert (t["quiet"], t["due"]) == (True, "2026-12-09") and nhac(2026, 12, 12) == 0
+
+
+def test_doi_nguoi_viec_tre_da_nhac_hom_nay_khong_nhac_lai(ra, clock):
+    lid = tao(ra)
+    clock.set(datetime(2027, 1, 11, 9, 0))
+    assert nhac(2027, 1, 11) == 3                                                         # t60a trễ 1 ngày
+    s = login(ra, "sep")
+    assert s.post(f"/api/launch/{lid}", json={"rev": xem(s, lid)["launch"]["rev"], "roles": {"TM": "mk"}}).status_code == 200
+    a = chuong(ra, "mk")[0][0]
+    assert a.startswith("Bạn được giao 1 việc") and "(đã trễ hạn 10/01)" in a
+    assert nhac(2027, 1, 11, 15) == 0                                                     # đổi vai: không nhắc trễ lần hai trong ngày
+    t = viec(ra, lid, "t60a")
+    assert login(ra, "kd").post(f"/api/launch/{lid}/task", json={"id": t["id"], "owner_user": "qt"}).status_code == 200
+    assert nhac(2027, 1, 11, 16) == 0                                                     # đổi người: cũng vậy
+    assert nhac(2027, 1, 12) == 3 and "Trễ hạn: “Nộp hồ sơ" in chuong(ra, "qt")[0][0]
+
+
+def test_tao_sau_20h_moc_nhac_hom_nay_gui_ngay(ra, clock):
+    clock.set(datetime(2026, 12, 11, 21, 0))                                              # D-90 = hôm nay, vòng nhắc đã hết giờ (8h–20h)
+    lid = tao(ra)
+    t = viec(ra, lid, "r90")
+    tm = [a for a, _ in chuong(ra, "tm")]
+    assert any("mốc nhắc D-90 hôm nay (11/12)" in a for a in tm)
+    g = next(a for a in tm if a.startswith("Bạn được giao"))
+    assert "CRM sẽ nhắc bạn ở mốc D-75 (26/12)" in g and "D-90 (11/12)" not in g
+    assert db.one("SELECT told FROM launch_tasks WHERE id=?", (t["id"],))["told"] == "remind:2026-12-11" and t["reminded"] is True
+    assert nhac(2026, 12, 12) == 0
+
+
+def test_bo_viec_dang_cho_ban_giao_va_mo_lai_bao_viec_sau(ra):
+    lid = tao(ra)
+    s = login(ra, "sep")
+    t60a = viec(s, lid, "t60a")["id"]
+    assert s.post(f"/api/launch/{lid}/task/{t60a}/delete").status_code == 200
+    a = chuong(ra, "kd")[0][0]
+    assert a.startswith("“Nộp hồ sơ") and "đã được bỏ khỏi lần ra mắt (Sếp Thử) — tới lượt bạn: “Nhận tên sản phẩm" in a
+    assert viec(ra, lid, "t60b")["state"] == "todo" and any("hết phải chờ" in g["content"] for g in xem(ra, lid)["log"] if g["kind"] == "handoff")
+    l2 = tao(login(ra, "sep"), "Son Mùa Hè")                                               # mở lại: việc sau đã hết chờ thì báo phải chờ lại
+    assert lam(ra, "tm", l2, "t60a").status_code == 200
+    n = len(chuong(ra, "kd"))
+    s = login(ra, "sep")
+    assert s.post(f"/api/launch/{l2}/task/{viec(s, l2, 't60a')['id']}/reopen").status_code == 200
+    K = chuong(ra, "kd")
+    assert len(K) == n + 1 and "được mở lại (Sếp Thử) — việc của bạn phải chờ việc đó xong lại: “Nhận tên sản phẩm" in K[0][0]
+    assert viec(ra, l2, "t60b")["state"] == "wait"
+    for who, code in (("tm", "t60a"), ("kd", "t60c"), ("qt", "t45a")):                    # t45c chờ t45a + t45b; t45b chưa xong
+        assert lam(ra, who, l2, code).status_code == 200
+    n = len(chuong(ra, "kd"))
+    s = login(ra, "sep")
+    assert s.post(f"/api/launch/{l2}/task/{viec(s, l2, 't45a')['id']}/reopen").status_code == 200
+    assert len(chuong(ra, "kd")) == n                                                     # t45c vốn đang chờ t45b: không báo
+
+
+def test_ban_giao_noi_da_tre_va_con_thieu_tep(ra, clock):
+    lid = tao(ra)
+    clock.set(datetime(2027, 1, 13, 9, 0))                                                # t60b/c/d hạn 12/01: đã trễ lúc hết chờ
+    assert lam(ra, "tm", lid, "t60a").status_code == 200                                  # đánh xong khi còn thiếu tệp (force)
+    a = chuong(ra, "kd")[0][0]
+    assert a.startswith("Đã nhận bàn giao “Nộp hồ sơ") and a.count("đã trễ hạn 12/01") == 3
+    assert "— lưu ý: đánh xong khi còn thiếu tệp (Son Đỏ: hồ sơ công bố" in a and a.index("lưu ý") < a.index("tới lượt bạn")
+
+
+def test_tai_khoan_khoa_nhac_nguoi_dieu_phoi(ra):
+    lid = tao(ra)
+    with db.cursor() as con:
+        con.execute("UPDATE crm_users SET active=0 WHERE username='tm'")
+    t = viec(ra, lid, "t60a")
+    assert t["owner_off"] is True and viec(ra, lid, "t60b")["owner_off"] is False
+    assert nhac(2026, 12, 26) == 1 and "Mốc nhắc D-75" in chuong(ra, "kd")[0][0]        # mốc nhắc của Thu mua (đã khoá) → người điều phối
+    assert nhac(2027, 1, 7) == 1
+    a = chuong(ra, "kd")[0][0]
+    assert "Việc của tài khoản đã khoá / không mở được trang, sắp tới hạn — giao người khác: “Nộp hồ sơ" in a and "(10/01, Thu Mua Thử)" in a
+    n = db.one("SELECT COUNT(*) n FROM notifications WHERE username='tm'")["n"]
+    assert login(ra, "kd").post(f"/api/launch/{lid}/comment", json={"text": "Ai nhận việc này?", "task_id": t["id"]}).status_code == 200
+    assert db.one("SELECT COUNT(*) n FROM notifications WHERE username='tm'")["n"] == n   # tài khoản đã khoá: không ghi chuông
+
+
+def test_du_lieu_sai_kieu_tra_400(ra):
+    lid = tao(ra)
+    s = login(ra, "sep")
+    T = viec(s, lid, "t60a")
+    assert s.post(f"/api/launch/{lid}/status", json={"status": ["run"]}).status_code == 400
+    assert s.post(f"/api/launch/{lid}/task", json={"text": "X", "off": -10, "role": "TM", "kind": ["task"]}).status_code == 400
+    assert s.post(f"/api/launch/{lid}/file", json={"kind": ["cb"], "url": "https://drive.example.com/a", "task_id": T["id"]}).status_code == 400
+    F = s.get("/api/launch/frame").json()
+    bad = [dict(t) for t in F["tasks"]]
+    bad[0]["kind"] = {"x": 1}
+    assert s.post("/api/launch/frame", json={"rev": F["rev"], "tasks": bad}).status_code == 400
+
+
+def test_tro_ly_khong_doc_chuong_cua_nguoi_khac(ra):
+    tao(ra)
+    assert {"notifications", "launches", "launch_tasks", "launch_files", "launch_log"} <= set(ai.DENY_TABLES)
+    assert db.one("SELECT COUNT(*) n FROM notifications")["n"] > 0                       # có chuông (giao việc) mà trợ lý không đọc được
+    for q in ("SELECT text FROM notifications", "SELECT name FROM launches", "SELECT content FROM launch_log"):
+        assert "error" in ai.t_sql(q), q
+
+
+def test_ten_tep_luu_dung_duoi_that(ra):
+    for v, ext, out in (("x.bat", "png", "x.png"), ("Ảnh.PNG", "png", "Ảnh.PNG"), ("a.jpeg", "jpg", "a.jpeg"), ("x.exe.", "pdf", "x.pdf"),
+                        ("bao cao", "docx", "bao cao.docx"), ("a\u202egnp.exe", "png", "agnp.png"), ('ten "la".pdf', "pdf", "ten la.pdf")):
+        assert launch._fname(v, ext) == out, v
+    lid = tao(ra)
+    tm = login(ra, "tm")
+    r = nop(tm, lid, "cb", name="hoso.bat", task_id=viec(tm, lid, "t60a")["id"])
+    assert r.status_code == 200
+    f = next(f for f in xem(tm, lid)["files"] if f["id"] == r.json()["id"])
+    assert f["name"] == "hoso.png"
+    assert "filename*=UTF-8''hoso.png" in tm.get(f"/api/launch/{lid}/file/{f['id']}?dl=1").headers["content-disposition"]
+
+
+def test_gioi_han_dung_luong_moi_lan_ra_mat(ra, monkeypatch):
+    lid = tao(ra)
+    assert launch.MAX_LAUNCH_BYTES == 1024 ** 3                                           # 1 GB mỗi lần ra mắt
+    monkeypatch.setattr(launch, "MAX_LAUNCH_BYTES", len(PNG) * 2)
+    tm = login(ra, "tm")
+    t = viec(tm, lid, "t60a")["id"]
+    a = nop(tm, lid, "cb", task_id=t)
+    assert a.status_code == 200 and nop(tm, lid, "tk", task_id=t).status_code == 200
+    assert tm.post(f"/api/launch/{lid}/file/{a.json()['id']}/remove").status_code == 200
+    r = nop(tm, lid, "tp", task_id=t)
+    assert r.status_code == 400 and "(kể cả tệp đã xoá). Tệp mới: tải lên Drive rồi dán link" in r.json()["detail"]   # tệp đã xoá vẫn tính
+    assert tm.post(f"/api/launch/{lid}/file", json={"kind": "tp", "url": "https://drive.example.com/tp", "task_id": t}).status_code == 200
+
+
+def test_viec_khong_nhac_khong_dem_vao_viec_can_lam(ra):
+    lid = tao(ra, "Ra gấp", "2027-02-08", ("Son A",), force=True)                          # t60a của Thu mua: trễ, CRM không nhắc
+    tm = login(ra, "tm")
+    m = tm.get("/api/launch/mine").json()
+    assert m["count"] == 0 and any(r["code"] == "t60a" and r["quiet"] for r in m["rows"])
+    assert tm.get("/api/tasks/today").json()["launch"]["count"] == 0
+    assert [r["mine_due"] for r in tm.get("/api/launch").json()["rows"] if r["id"] == lid] == [0]
+
+
+def test_xoa_trao_doi_con_dau_vet(ra):
+    lid = tao(ra)
+    q = login(ra, "qt")
+    cid = q.post(f"/api/launch/{lid}/comment", json={"text": "Gửi nhầm"}).json()["id"]
+    assert q.post(f"/api/launch/{lid}/comment/{cid}/delete").status_code == 200
+    L = xem(q, lid)["log"]
+    assert not any(g["kind"] == "comment" and g["content"] == "Gửi nhầm" for g in L) and all(g["kind"] != "comment_del" for g in L)
+    g = next(g for g in L if g["kind"] == "uncomment")
+    assert g["content"].startswith("Xoá một lời trao đổi của mình (viết lúc ") and g["username"] == "qt"
+    assert db.one("SELECT kind FROM launch_log WHERE id=?", (cid,))["kind"] == "comment_del"
+    assert q.post(f"/api/launch/{lid}/comment/{cid}/delete").status_code == 404

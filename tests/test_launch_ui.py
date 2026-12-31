@@ -271,8 +271,9 @@ def test_khung_mau_sua_luu_rev_va_409(ra, tmp_path):
     c = login(ra, "sep")
     F, ppl = c.get("/api/launch/frame").json(), c.get("/api/launch/people").json()
     i = next(k for k, t in enumerate(F["tasks"]) if t["code"] == "t30c")
-    js = f"""L.h='#launch?v=khung';await launch();const H=$('#main').innerHTML;R.k=strip(H);R.rows=(H.match(/<tr><td data-h="Mốc">/g)||[]).length;
-R.edit=(H.match(/onclick="lchFtForm\\(\\d+\\)"/g)||[]).length;R.rsel=(H.match(/aria-label="Tài khoản mặc định của vai"/g)||[]).length;R.st=state.lch.khung;
+    js = f"""L.h='#launch?v=khung';await launch();const H=$('#main').innerHTML;R.k=strip(H);R.rows=(H.match(/<td data-h="Mốc">/g)||[]).length;
+R.edit=(H.match(/onclick="lchFtForm\\(\\d+\\)"/g)||[]).length;R.go=(H.match(/<tr class="go"[^>]*onclick="lchFtForm\\(\\d+\\)"><td class="ed"><button type="button" class="btn small"/g)||[]).length;
+R.back=H.indexOf('onclick="lchBack()"')>H.indexOf('</header>');R.rsel=(H.match(/aria-label="Tài khoản mặc định của vai"/g)||[]).length;R.st=state.lch.khung;
 lchFtForm({i});R.form=strip($('#modalBody').innerHTML);
 $('#lcFtText').value='Chạy quảng cáo trước ngày ra mắt';$('#lcFtKind').value='task';$('#lcFtOff').value='-5';$('#lcFtMs').value='-30';$('#lcFtStart').value='-30';$('#lcFtRole').value='MKT';
 QSA['#lcFtDeps input:checked']=[{{value:'t30a'}}];QSA['#lcFtNeed input:checked']=[{{value:'banner'}}];
@@ -280,6 +281,7 @@ await lchFtGo({i});R.saved=[R.toast.slice(-1)[0]||'',$('#modal').classList.conta
     r = _node("sep", {"/launch/frame": F, "/launch/people": ppl}, js, tmp_path, post="{'/launch/frame':{ok:true,rev:9}}")
     assert r["st"] and "Khung mẫu ra mắt sản phẩm" in r["k"] and "Cài đặt vai" in r["k"] and "Đang dùng khung mặc định" in r["k"]
     assert r["rows"] == len(F["tasks"]) == 14 and r["edit"] == 14 and r["rsel"] == 5 and "Thêm việc mẫu" in r["k"] and "Lưu cài đặt vai" in r["k"]
+    assert r["go"] == 14 and r["back"]          # bấm cả dòng để sửa (nút Sửa ở cột đầu, không gọi hai lần); nút quay lại nằm trong trang, không ở thanh trên
     assert "Sửa việc mẫu" in r["form"] and "Chờ việc nào xong trước" in r["form"]
     body = r["posts"][0]["body"]
     assert r["posts"][0]["u"] == "/launch/frame" and body["rev"] == F["rev"] and len(body["tasks"]) == 14
@@ -318,15 +320,29 @@ def test_lo_trinh_bang_tep_va_nhat_ky(ra, tmp_path):
     js = """R.road=$('#x').innerHTML=lchRoad();const H=R.road;R.cards=[...H.matchAll(/class="lchcd2 lchst-(\\w+)"[^>]*onclick="lchTask\\((\\d+)\\)"/g)].map(m=>+m[2]);
 R.rh=[...H.matchAll(/<div class="lchrh"[^>]*>([^<]+)<\\/div>/g)].map(m=>m[1]);R.rm=(H.match(/<div class="lchrm/g)||[]).length;
 const F=lchFiles();R.fth=[...F.matchAll(/<th>([^<]+)/g)].map(m=>m[1].trim());R.fup=(F.match(/ Tải lên<input/g)||[]).length;
-R.fmiss=(F.match(/class="lchfc miss"/g)||[]).length;R.fadd=F.includes('Thêm sản phẩm');R.lg=strip(lchLog());R.lgn=(lchLog().match(/<li class="k-/g)||[]).length;"""
+R.fmiss=(F.match(/class="lchfc miss"/g)||[]).length;R.fneed=(F.match(/class="lchfc need"/g)||[]).length;R.fsm=[...F.matchAll(/<small>([^<]+)<\/small>/g)].map(m=>m[1]);
+R.fadd=F.includes('Thêm sản phẩm');R.lg=strip(lchLog());R.lgn=(lchLog().match(/<li class="k-/g)||[]).length;R.fk=strip(F).includes('Cần nộp · hạn');"""
     r = _node("sep", {f"/launch/{lid}": ds}, _st("sep", lid, ds) + js, tmp_path)
     tasks = [t for t in ds["tasks"] if t["kind"] != "ms"]
     assert sorted(r["cards"]) == sorted(t["id"] for t in tasks) and r["rm"] == len(ds["milestones"])
     assert r["rh"] == ["Mốc", "Thu mua", "Kinh doanh", "Quà tặng", "Sếp / BGĐ", "Marketing"]
     need = [k for k in launch.FILE_KINDS if any(k in t["need"] for t in ds["tasks"])]
     assert r["fth"] == ["Sản phẩm"] + [launch.FILE_KINDS[k] for k in need]
-    assert r["fmiss"] == 2 * len(need) and r["fup"] == 3 * len(need) and r["fadd"]               # 2 sản phẩm + dòng "Chung cả lần ra mắt"
+    # chưa việc nào cần tệp tới hạn: ô "Cần nộp · hạn …" (không đỏ); đầu cột = hạn + người của việc sớm nhất còn cần loại tệp đó
+    T = [t for t in ds["tasks"] if t["kind"] == "task"]
+    first = {k: min((t for t in T if t["status"] == "todo" and k in t["need"]), key=lambda t: (t["off"], t["id"])) for k in need}
+    assert r["fmiss"] == 0 and r["fneed"] == 2 * len(need) and r["fk"] and r["fup"] == 3 * len(need) and r["fadd"]   # 2 sản phẩm + dòng "Chung cả lần ra mắt"
+    assert r["fsm"] == [f"hạn {first[k]['due_dm']} · {first[k]['owner_name'] or 'chưa giao ai'}" for k in need]
     assert "Nhớ gửi mẫu sớm" in r["lg"] and r["lgn"] == len(ds["log"])
+    # việc cần tệp trễ / sắp tới hạn → ô đỏ "Còn thiếu"; mọi việc cần loại tệp đã bỏ qua → không đánh dấu thiếu
+    t60a = next(t for t in T if t["code"] == "t60a")
+    bn = launch.FILE_KINDS["banner"]
+    r = _node("sep", {f"/launch/{lid}": ds}, _st("sep", lid, ds) + f"""const A=state.lch.d.tasks.find(t=>t.code==='t60a');A.state='late';A.overdue=true;A.days_left=-2;
+const F=lchFiles();R.miss=[...F.matchAll(/<td data-h="([^"]+)" class="lchfc miss"/g)].map(m=>m[1]);R.miss1=strip(F).includes('Còn thiếu');
+for(const t of state.lch.d.tasks)if(t.need.includes('banner')){{t.status='skip';t.state='skip'}}
+R.ban=[...lchFiles().matchAll(/<td data-h="([^"]+)" class="lchfc( miss| need)?"/g)].filter(m=>m[1]==={json.dumps(bn, ensure_ascii=False)}).map(m=>m[2]||'');""", tmp_path)
+    assert sorted(r["miss"]) == sorted([launch.FILE_KINDS[k] for k in t60a["need"]] * 2) and r["miss1"]
+    assert r["ban"] == ["", "", ""]                                                                  # 2 sản phẩm + dòng chung: không ô đỏ / "Cần nộp"
     r = _node("mk", {f"/launch/{lid}": dm}, _st("mk", lid, dm) + js, tmp_path)
     mk_need = {k for t in dm["tasks"] if t["owner_user"] == "mk" for k in t["need"]}
     assert mk_need == {"banner", "tt"} and r["fup"] == 3 * len(mk_need) and not r["fadd"]           # chỉ tải lên loại tệp việc của mình cần
@@ -389,3 +405,94 @@ def test_noi_trang_menu_cap_nhat_moi_khong_tai_lai():
     srv = {re.sub(r"\{[^}]+\}", "{x}", p).removeprefix("/api") for p in routes}
     assert len(norm) >= 20
     assert norm <= srv, norm - srv
+
+# ---------------------------------------------------------------- rà soát giao diện (vòng sửa sau review)
+
+@NODE
+def test_giao_dien_sau_ra_soat(ra, tmp_path):
+    """Lá: tên người trước ngày, vai ẩn (màu viền), "(đã khoá)"; mốc: số trễ lên trước (gồm việc quá hạn đang chờ); đang chờ quá hạn = nhãn đỏ ⏳;
+    cửa sổ: nút ✕, dòng Mốc chỉ khi khác hạn, câu mốc nhắc theo ngày, hỏi lại thì ẩn hàng nút; menu có số việc của tôi; "Chỉ việc của tôi";
+    nhãn thẻ ngắn trên điện thoại, nút quay lại trong thẻ đầu; sửa lần ra mắt: "Theo vai Kinh doanh", vai BGĐ khoá với người không có quyền tạo / sửa."""
+    lid = _ra_mat(ra)
+    I = _ids(xem(ra, lid))
+    c = login(ra, "tm")
+    d = xem(c, lid)
+    T = {t["code"]: t for t in d["tasks"]}
+    assert T["t60a"]["ms"] == T["t60a"]["off"] and T["t60c"]["ms"] != T["t60c"]["off"]
+    mine = sum(1 for t in d["tasks"] if t["kind"] != "ms" and t["owner_user"] == "tm")
+    js = _st("tm", lid, d) + f"""const D=state.lch.d,B=D.tasks.find(t=>t.code==='t60b'),A=D.tasks.find(t=>t.code==='t60a');
+B.overdue=true;B.days_left=-1;D.milestones.find(m=>m.ms===-60).wait_late=1;A.owner_off=true;
+const H=lchMap(),[mm]=H.split('<div class="lchtree">');
+const leaf=id=>(mm.match(new RegExp('<button type="button" class="lchn lchlf ([^"]*)"[^>]*onclick="lchTask\\\\('+id+'\\\\)"[\\\\s\\\\S]*?<\\/button>'))||[]);
+R.a=[leaf({I['t60a']})[1],strip(leaf({I['t60a']})[0]||''),(leaf({I['t60a']})[0]||'').includes('<span class="r"> · ')];R.b=[leaf({I['t60b']})[1],(leaf({I['t60b']})[0]||'').match(/<span class="tag ([^"]*)">([^<]*)</),(leaf({I['t60b']})[0]||'').includes('Đang chờ · quá hạn')];
+R.bfull=strip(lchTag(B));B.quiet=true;R.bq=[strip(lchTag(B,1)),strip(lchTag(B))];B.quiet=false;
+R.ms=[...mm.matchAll(/<div class="lchn lchms[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/g)].map(m=>m[1]).filter(x=>x.includes('D-95')||x.includes('D-60')).map(x=>x.replace(/<i[^>]*><\\/i>/g,''));
+R.only0=(mm.match(/class="lchn lchlf /g)||[]).length;R.chip=mm.includes('Chỉ việc của tôi');lchOnly(1);const H2=$('#lchBody').innerHTML.split('<div class="lchtree">')[0];
+R.only1=(H2.match(/class="lchn lchlf /g)||[]).length;R.road=(lchRoad().match(/class="lchcd2 /g)||[]).length;lchOnly(0);
+const MB=$('#modalBody'),TB=mkEl('tb');MB.querySelector=s=>s==='.lchtbtn'?TB:null;
+await lchTask({I['t60a']});R.w1=MB.innerHTML;await lchTask({I['t60c']});R.w2=MB.innerHTML;
+await lchDone({I['t60c']});R.hide=TB.classList.contains('lchhide');lchAskNo({{closest:()=>null}});R.show=!TB.classList.contains('lchhide');
+R.rem=[5,0,-3].flatMap(n=>[false,true].map(rm=>lchRemTxt({{owner_name:'Người A',role:'TM',days_left:n,due:'2026-12-16',reminded:rm}})));
+R.q=lchDoneQ({{missing:[1,2,3,4].map(i=>({{product:'SP'+i,kinds_vn:['Ảnh']}})),wait_on:[]}});
+R.sp=lchSpParse('Hộp A\\tHA01\\nHộp B - HB02\\nSữa rửa mặt - dịu nhẹ\\nHộp C | HC');
+R.day=lchDayIn('lcX',-30,1);$('#lcX').value='';lchDayDate({{value:'2027-03-01'}},'lcX',D.launch.d);R.dayv=$('#lcX').value;
+lchDraw(0);R.main=$('#main').innerHTML;
+lchBadge(3);R.nav1=[$('#navLch').hidden,$('#navLch').textContent];state.user.pages=['launch'];DATA['/launch/mine?_='+Date.now()]={{count:0,rows:[]}};await lchCount();R.nav0=$('#navLch').hidden;"""
+    r = _node("tm", {f"/launch/{lid}": d}, js, tmp_path)
+    # lá: người trước ngày, vai trong span .r (ẩn trên mindmap), đã khoá đỏ; đang chờ mà quá hạn: nhãn đỏ ⏳, viền đỏ
+    assert "lchst-" in r["a"][0] and "Thu Mua Thử (đã khoá) · hạn 10/01" in r["a"][1] and r["a"][2]
+    assert "lchod" in r["b"][0] and r["b"][1][1] == "bad" and r["b"][1][2] == "⏳ Quá hạn" and r["b"][2]          # lá: nhãn gọn, aria-label đủ
+    assert r["bfull"] == "⏳ Đang chờ · quá hạn" and r["bq"] == ["⏳ Quá hạn · không nhắc", "⏳ Đang chờ · quá hạn · CRM không nhắc"]
+    assert len(r["ms"]) == 2 and all(re.search(r'<b class="lchbad">1 trễ</b> · \d+/\d+ việc xong', x) for x in r["ms"])
+    # Chỉ việc của tôi: chỉ lá / thẻ của mình
+    assert r["chip"] and r["only0"] == len([t for t in d["tasks"] if t["kind"] != "ms"]) and r["only1"] == r["road"] == mine < r["only0"]
+    # cửa sổ: ✕ ở đầu, dòng Mốc chỉ khi mốc khác hạn; hỏi lại → ẩn hàng nút, Thôi → hiện lại
+    assert r["w1"].startswith('<button type="button" class="lchmx" onclick="closeModal()" aria-label="Đóng"') and "<dt>Mốc</dt>" not in r["w1"]
+    assert "<dt>Mốc</dt>" in r["w2"] and r["hide"] and r["show"]
+    assert r["rem"] == ["Mốc nhắc: ngày 16/12/2026 (còn 5 ngày) CRM nhắc Người A. Mốc nhắc không có nút xong.",
+                        "Mốc nhắc: ngày 16/12/2026 (còn 5 ngày) CRM nhắc Người A. Mốc nhắc không có nút xong.",
+                        "Hôm nay CRM nhắc Người A.", "CRM đã nhắc Người A hôm nay.",
+                        "Đã qua ngày nhắc (16/12/2026) — CRM không nhắc lại.", "CRM đã nhắc Người A ngày 16/12/2026."]
+    assert r["q"] == "Còn thiếu: SP1: ảnh; SP2: ảnh; 2 sản phẩm khác (xem bảng tệp) — vẫn đánh xong?"
+    assert r["sp"] == [{"name": "Hộp A", "code": "HA01"}, {"name": "Hộp B", "code": "HB02"}, {"name": "Sữa rửa mặt - dịu nhẹ", "code": ""},
+                       {"name": "Hộp C", "code": "HC"}]
+    assert 'id="lcXD" type="date" value="2027-02-09"' in r["day"] and r["dayv"] == "-10"          # D-30 của 11/03/2027; chọn 01/03 → D-10
+    # đầu trang: nút quay lại nằm trong thẻ đầu (không ở thanh trên, nơi nút "Có cập nhật mới" nổi); thẻ màn có nhãn ngắn cho điện thoại
+    m = r["main"]
+    assert m.index('onclick="lchBack()"') > m.index("</header>") > 0 and m.index('onclick="lchBack()"') > m.index('class="card lchhd"')
+    assert '<span class="l">Mindmap</span><span class="s" aria-hidden="true">Sơ đồ</span>' in m and '<span class="s" aria-hidden="true">Tệp</span>' in m
+    # menu: số việc của tôi trễ / sắp tới hạn (ẩn khi 0), cập nhật lúc vào CRM và khi có thay đổi ở Ra mắt sản phẩm
+    assert r["nav1"] == [False, "3"] and r["nav0"] is True
+    assert 'id="navLch"' in dong("const navLink=") and "lchCount();" in dong("  if(state.page==='workflow')wfRoute();loadPage();")
+    assert "if(ev.area==='launch')lchCount();" in khoi("function liveApply(", "async function rmLive(")
+    # CSS: đang chờ = nền xám + viền nét đứt (không sọc), cột sản phẩm đứng yên khi cuộn ngang, lộ trình cột ≥ 190px, chừa chỗ nút trợ lý
+    assert ".lchst-wait{background:color-mix(" in CSS and "border-style:dashed" in CSS and "minmax(190px,1fr)" in CSS
+    assert ".lchft th:first-child,.lchft td.name{position:sticky" in CSS and ".lchfrc{margin:12px 0 76px}" in CSS
+
+    # sửa lần ra mắt (người điều phối kd, không có quyền tạo / sửa): người điều phối "Theo vai Kinh doanh", vai BGĐ khoá — không gửi BGĐ
+    k = login(ra, "kd")
+    dk, ppl = xem(k, lid), k.get("/api/launch/people").json()
+    assert dk["can"]["manage"] and not dk["can"]["frame"] and dk["launch"]["lead_user"] == "kd"
+    js = _st("kd", lid, dk) + """await lchEdit();const H=$('#modalBody').innerHTML;R.lead=(H.match(/<select class="f" id="leLead">([\\s\\S]*?)<\\/select>/)||[])[1]||'';
+R.bgd=/<select class="f" data-role="BGD" disabled/.test(H);R.mkt=/<select class="f" data-role="MKT">/.test(H);const LL=state.lch.d.launch;
+$('#leName').value=LL.name;$('#leD').value=LL.d;$('#leLead').value='kd';$('#leNote').value=LL.note||'';
+QSA['#modalBody select[data-role]']=[{dataset:{role:'BGD'},value:'',disabled:true},{dataset:{role:'MKT'},value:'qt'}];await lchEditGo();"""
+    r = _node("kd", {f"/launch/{lid}": dk, "/launch/people": ppl}, js, tmp_path)
+    assert r["lead"].startswith('<option value="">Theo vai Kinh doanh</option>') and '<option value="kd" selected>' in r["lead"] and r["bgd"] and r["mkt"]
+    b = r["posts"][0]["body"]
+    assert b == {"rev": dk["launch"]["rev"], "roles": {"MKT": "qt"}}
+    assert k.post(f"/api/launch/{lid}", json=b).status_code == 200
+    x = xem(k, lid)["launch"]
+    assert {r["code"]: r["user"] for r in x["roles"]}["MKT"] == "qt" and {r["code"]: r["user"] for r in x["roles"]}["BGD"] == "sep"
+    # sếp đặt người điều phối riêng rồi chọn lại "Theo vai Kinh doanh" → gửi lead_user "" → người điều phối theo vai Kinh doanh
+    s = login(ra, "sep")
+    assert s.post(f"/api/launch/{lid}", json={"rev": x["rev"], "lead_user": "qt"}).status_code == 200
+    ds = xem(s, lid)
+    assert ds["launch"]["lead_user"] == "qt" and not ds["launch"]["lead_role"]
+    js = _st("sep", lid, ds) + """await lchEdit();R.sel=(($('#modalBody').innerHTML.match(/<select class="f" id="leLead">([\\s\\S]*?)<\\/select>/)||[])[1]||'').match(/<option value="([^"]*)" selected>/);
+const LL=state.lch.d.launch;$('#leName').value=LL.name;$('#leD').value=LL.d;$('#leLead').value='';$('#leNote').value=LL.note||'';await lchEditGo();"""
+    r = _node("sep", {f"/launch/{lid}": ds, "/launch/people": s.get("/api/launch/people").json()}, js, tmp_path)
+    assert r["sel"][1] == "qt" and r["posts"][0]["body"] == {"rev": ds["launch"]["rev"], "lead_user": ""}
+    assert s.post(f"/api/launch/{lid}", json=r["posts"][0]["body"]).status_code == 200
+    y = xem(s, lid)["launch"]
+    assert y["lead_role"] and y["lead_user"] == "kd" and y["lead_name"] == "Kinh Doanh Thử"

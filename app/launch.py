@@ -48,6 +48,7 @@ SOON = 3                                   # còn ≤ 3 ngày là "sắp tới h
 MAX_BYTES = 10 * 1024 * 1024               # tệp tối đa 10 MB (riêng module này; app/files.py vẫn 4 MB cho chỗ khác)
 MAX_BODY = MAX_BYTES * 4 // 3 + 256 * 1024  # thân request base64 của một tệp 10 MB
 MAX_PRODUCTS, MAX_TASKS, MAX_ROLES, MAX_FILES = 30, 80, 12, 300
+MAX_LAUNCH_BYTES = 1024 ** 3               # mỗi lần ra mắt lưu tối đa 1 GB tệp trên máy chủ, tính cả tệp đã xoá mềm (vẫn nằm trên ổ đĩa)
 LO, HI = -365, 60                          # hạn / mốc / ngày bắt đầu: từ D-365 tới D+60
 STATUS = {"run": "Đang chạy", "done": "Đã ra mắt", "stop": "Dừng"}
 TASK_STATUS = {"todo": "Chưa làm", "done": "Xong", "skip": "Bỏ qua"}
@@ -222,12 +223,27 @@ def _log(con, lid, user, kind, content, task_id=None):
 
 def _tell(msgs, by=None):
     """msgs: [(tài khoản, chữ, link)] — chuông + thông báo đẩy (notify._record → push.send, bản thử không gửi). Gọi SAU khi đã ghi xong
-    (notify mở kết nối DB riêng để ghi chuông: gọi trong giao dịch BEGIN IMMEDIATE sẽ phải chờ chính nó)."""
+    (notify mở kết nối DB riêng để ghi chuông: gọi trong giao dịch BEGIN IMMEDIATE sẽ phải chờ chính nó). Tài khoản đã khoá / không còn trang
+    Ra mắt sản phẩm thì bỏ qua (điện thoại của người đã nghỉ không nhận tên sản phẩm chưa ra mắt)."""
     for u, text, link in msgs:
         try:
+            if not can_open(u):
+                continue
             live.emit("launch", (by or {}).get("username"), (by or {}).get("display_name"), text=_short(text, 490), notify=[u], data={"link": link})
         except Exception:
             log.exception("báo chuông ra mắt sản phẩm")
+
+
+def _merge(msgs):
+    """Một người nhiều câu báo trong cùng MỘT thao tác trên một lần ra mắt → một chuông (nối câu, giữ link của câu đầu).
+    Không dùng cho vòng nhắc (mỗi người một tin mỗi lần ra mắt)."""
+    out = {}
+    for u, text, link in msgs:
+        if u in out:
+            out[u] = (u, out[u][1].rstrip(". ") + ". " + text, out[u][2])
+        else:
+            out[u] = (u, text, link)
+    return list(out.values())
 
 
 def _live(request, mem, user, lid, tid=None):
@@ -268,6 +284,7 @@ def _roles_map(L):
 
 
 def _lead(L):
+    """Người điều phối: lead_user, trống thì tài khoản vai Kinh doanh của lần đó."""
     return L["lead_user"] or _roles_map(L).get(LEAD_ROLE)
 
 
@@ -277,8 +294,9 @@ def _members(L, tasks):
 
 
 def manager(user, L):
-    """Sửa được lần ra mắt này: quản trị, launch_edit, người điều phối, người tạo."""
-    return is_admin(user) or can(user, "launch_edit") or user["username"] in (L["lead_user"], L["created_by"])
+    """Sửa được lần ra mắt này: quản trị, launch_edit, người điều phối (như _lead — ai nhận cảnh báo với tư cách người điều phối thì
+    sửa được lần đó), người tạo."""
+    return can(user, "launch_edit") or user["username"] in (_lead(L), L["created_by"])
 
 
 def _visible_ids(con, user):
@@ -375,7 +393,7 @@ def _clean_frame(v, roles):
             _bad("Mã việc chỉ gồm chữ thường không dấu / số, tối đa 12 ký tự, không trùng. Tải lại trang rồi thử lại")
         codes.add(code)
         kind = t.get("kind") or "task"
-        if kind not in KINDS:
+        if not isinstance(kind, str) or kind not in KINDS:          # kiểm kiểu trước khi tra (mảng / object → 400, không 500)
             _bad("Chọn loại cho việc (việc / mốc nhắc / mốc)")
         text = _text(t.get("text"), "nội dung việc", 300, True)
         off = _int(t.get("off"), f"hạn của “{_short(text, 40)}”")
@@ -420,8 +438,30 @@ def _ms(t):
 
 
 def _late_at(tasks, d, today):
-    """Việc chưa làm có hạn đã qua nếu ngày ra mắt là d (tính lúc tạo / lúc đổi ngày D)."""
+    """Việc chưa làm có hạn đã qua nếu ngày ra mắt là d (tính lúc tạo lần ra mắt)."""
     return [t for t in tasks if t["kind"] == "task" and (t.get("status") or "todo") == "todo" and d + timedelta(days=t["off"]) < today]
+
+
+def _date_quiet(tasks, old_d, d, today):
+    """Đổi ngày D old_d → d. Trả (quiet, keep):
+    - quiet: việc sẽ "không nhắc trễ" (told "old:<hạn mới>") — việc TRỞ THÀNH trễ vì chính lần đổi này (hạn cũ ≥ hôm nay > hạn mới) và việc
+      vốn đã "không nhắc trễ" (told "old:<hạn cũ>") mà hạn mới vẫn đã qua;
+    - keep: việc ĐÃ TRỄ từ trước (đang được nhắc mỗi sáng, kèm người điều phối + BGĐ) mà hạn mới vẫn đã qua — vẫn nhắc trễ như R4 (dời ngày D
+      không tắt cảnh báo lên Sếp); hôm nay đã nhắc thì dời dấu sang hạn mới để khỏi nhắc lần hai trong ngày."""
+    quiet, keep = [], []
+    if d == old_d:
+        return quiet, keep
+    for t in tasks:
+        if t["kind"] != "task" or (t.get("status") or "todo") != "todo":
+            continue
+        od, nd = old_d + timedelta(days=t["off"]), d + timedelta(days=t["off"])
+        if nd >= today:
+            continue
+        if od >= today or (t.get("told") or "") == f"old:{od.isoformat()}":
+            quiet.append(t)
+        else:
+            keep.append(t)
+    return quiet, keep
 
 
 def _late_msg(n, after="tạo"):
@@ -429,9 +469,10 @@ def _late_msg(n, after="tạo"):
             if n else "")
 
 
-def _preview(tasks, d, today, after="tạo"):
-    """Ngày thật của từng mốc theo ngày D; việc có hạn đã qua (hiện trễ ngay, CRM không nhắc trễ — told "old:…")."""
-    late = _late_at(tasks, d, today)
+def _preview(tasks, d, today, after="tạo", old_d=None):
+    """Ngày thật của từng mốc theo ngày D; việc có hạn đã qua mà CRM không nhắc trễ (told "old:…"): lúc tạo = mọi việc có hạn đã qua;
+    lúc đổi ngày D (old_d) = theo _date_quiet (việc đã trễ từ trước vẫn được nhắc, không tính)."""
+    late = _late_at(tasks, d, today) if old_d is None else _date_quiet(tasks, old_d, d, today)[0]
     M = []
     for m in sorted({_ms(t) for t in tasks}):
         x = d + timedelta(days=m)
@@ -484,6 +525,7 @@ def _views(L, tasks, today, N, RN):
                     "status": st, "status_vn": TASK_STATUS.get(st, ""), "state": state, "state_vn": STATES[state],
                     "overdue": t["kind"] == "task" and st == "todo" and dl < 0, "today": dl == 0,
                     "quiet": t["kind"] == "task" and st == "todo" and dl < 0 and (t.get("told") or "") == f"old:{due.isoformat()}",
+                    "reminded": t["kind"] == "remind" and (t.get("told") or "") == f"remind:{due.isoformat()}",     # mốc nhắc đã gửi đúng ngày
                     "wait_on": [{"id": w["id"], "text": w["text"], "owner_user": w["owner_user"], "owner_name": N.get(w["owner_user"], w["owner_user"] or "")}
                                 for w in waits.get(t["id"], [])],
                     "blocks": blocks.get(t["id"], 0), "done_at": t["done_at"], "done_by": t["done_by"],
@@ -499,6 +541,7 @@ def _milestones(views, d0, today):
         out.append({"ms": m, "label": _label(m), "date": x.isoformat(), "dm": _dm(x), "dmy": _dmy(x), "days_left": (x - today).days, "past": x < today,
                     "total": len(V), "done": sum(1 for v in V if v["status"] != "todo"), "late": sum(1 for v in V if v["state"] == "late"),
                     "soon": sum(1 for v in V if v["state"] == "soon"), "wait": sum(1 for v in V if v["state"] == "wait"),
+                    "wait_late": sum(1 for v in V if v["state"] == "wait" and v["overdue"]),
                     "reminds": [v["id"] for v in views if v["ms"] == m and v["kind"] == "remind"], "current": False})
     cur = next((x for x in out if x["days_left"] >= 0), out[-1] if out else None)      # mốc đang hướng tới: mốc gần nhất chưa qua
     if cur:
@@ -509,8 +552,10 @@ def _milestones(views, d0, today):
 def _summary(views):
     V = [v for v in views if v["kind"] == "task"]
     n, done, skip = len(V), sum(1 for v in V if v["status"] == "done"), sum(1 for v in V if v["status"] == "skip")
+    # late = trễ hạn (không chờ ai) · wait_late = quá hạn nhưng đang chờ việc trước (late + wait_late = overdue: mọi việc chưa làm đã qua hạn)
     return {"total": n, "done": done + skip, "skip": skip, "late": sum(1 for v in V if v["state"] == "late"),
             "soon": sum(1 for v in V if v["state"] == "soon"), "wait": sum(1 for v in V if v["state"] == "wait"),
+            "wait_late": sum(1 for v in V if v["state"] == "wait" and v["overdue"]),
             "overdue": sum(1 for v in V if v["overdue"]), "quiet": sum(1 for v in V if v["quiet"]),
             "pct": round(100 * (done + skip) / n) if n else 0}
 
@@ -573,8 +618,39 @@ def _head(L, today):
     return f"Ra mắt “{_short(L['name'], 60)}” ({_dmy(d0)}, {when})"
 
 
-def _assign_msgs(L, views, actor, today, only=None):
-    """Báo người được giao việc (trừ người thao tác): một tin mỗi người, liệt kê việc + hạn; việc đã trễ thì nói rõ."""
+def _day_over(now=None):
+    """Đã hết giờ vòng nhắc hôm nay (8h–20h): mốc nhắc rơi vào hôm nay sẽ không còn được gửi."""
+    return (now or work.now()).hour >= 20
+
+
+def _remind_to(L, t, ok=None):
+    """Người nhận mốc nhắc: người phụ trách, không có (hoặc đã khoá / mất trang) thì tài khoản vai, không có nữa thì người điều phối."""
+    ok = ok or can_open
+    return next((u for u in (t["owner_user"], _roles_map(L).get(t["role"]), _lead(L)) if u and ok(u)), None)
+
+
+def _remind_now(L, tasks, views, day_over):
+    """Mốc nhắc đúng HÔM NAY mà vòng nhắc đã hết giờ (sau 20h, vd vừa tạo / vừa đổi ngày D): ghi luôn nội dung vào chuông của thao tác này
+    (không thì mốc mất hẳn — vòng nhắc không gửi bù). Trả ([(người nhận, câu, id việc)], [(dấu told, id việc)])."""
+    if not day_over:
+        return [], []
+    V = {v["id"]: v for v in views}
+    out, marks = [], []
+    for t in tasks:
+        v = V.get(t["id"])
+        if not v or t["kind"] != "remind" or v["days_left"] != 0 or (t.get("told") or "") == f"remind:{v['due']}":
+            continue
+        u = _remind_to(L, t)
+        if u:
+            out.append((u, f"Ra mắt “{_short(L['name'], 60)}” — mốc nhắc {v['ms_label']} hôm nay ({v['due_dm']}): {_short(v['text'], 140)}", t["id"]))
+        marks.append((f"remind:{v['due']}", t["id"]))
+        t["told"] = f"remind:{v['due']}"
+    return out, marks
+
+
+def _assign_msgs(L, views, actor, today, only=None, day_over=False):
+    """Báo người được giao việc (trừ người thao tác): một tin mỗi người, liệt kê việc + hạn; việc đã trễ thì nói rõ.
+    Lúc tạo (only=None) kèm các mốc nhắc CÒN TỚI của người đó (ngày sau hôm nay, hoặc hôm nay khi vòng nhắc chưa hết giờ)."""
     by = {}
     for v in views:
         if v["kind"] == "task" and v["status"] == "todo" and v["owner_user"] and v["owner_user"] != actor and (only is None or v["id"] in only):
@@ -582,7 +658,7 @@ def _assign_msgs(L, views, actor, today, only=None):
     out = []
     for u, V in by.items():
         V.sort(key=lambda v: (v["off"], v["id"]))
-        rem = [v for v in views if v["kind"] == "remind" and v["owner_user"] == u and v["days_left"] >= 0]
+        rem = [v for v in views if v["kind"] == "remind" and v["owner_user"] == u and (v["days_left"] > 0 or v["days_left"] == 0 and not day_over)]
         tail = (". CRM sẽ nhắc bạn ở mốc " + ", ".join(f"{v['ms_label']} ({v['due_dm']})" for v in rem)) if rem and only is None else ""
         lst = _items(V, lambda v: f"“{_short(v['text'], 70)}” ({'đã trễ hạn' if v['days_left'] < 0 else 'hạn'} {v['due_dm']})")
         out.append((u, f"Bạn được giao {len(V)} việc ở lần ra mắt “{_short(L['name'], 60)}” (ra mắt {_dmy(date.fromisoformat(L['d']))}): {lst}{tail}",
@@ -590,35 +666,74 @@ def _assign_msgs(L, views, actor, today, only=None):
     return out
 
 
-def _handoff(con, L, t, user, N):
-    """Việc t vừa xong / bỏ qua: việc đang chờ t mà nay hết phải chờ → báo người phụ trách (chưa giao ai thì báo người điều phối)."""
+HANDOFF = {"done": ("Bàn giao", "Đã nhận bàn giao “{t}” ({who})"), "skip": ("Bỏ qua", "“{t}” được bỏ qua ({who})"),
+           "gone": ("Bỏ", "“{t}” đã được bỏ khỏi lần ra mắt ({who})")}
+
+
+def _handoff(con, L, t, user, N, how="done", missing=None):
+    """Việc t vừa xong / bỏ qua / bị bỏ khỏi lần ra mắt (how = done | skip | gone): việc đang chờ t mà nay hết phải chờ → báo người phụ trách
+    (chưa giao ai thì báo người điều phối). Việc vừa hết chờ đã quá hạn thì ghi "đã trễ hạn"; việc trước đánh xong khi còn thiếu tệp
+    (missing) thì nhắc người nhận — khỏi tưởng hồ sơ đã đủ."""
     tasks = [dict(r) for r in con.execute("SELECT * FROM launch_tasks WHERE launch_id=? AND removed=0 ORDER BY position, id", (L["id"],))]
     by = {x["id"]: x for x in tasks}
     free = []
     for x in tasks:
-        deps = [by[i] for i in _loads(x["deps"], []) if i in by and by[i]["kind"] == "task"]
-        if x["kind"] == "task" and x["status"] == "todo" and t["id"] in {d["id"] for d in deps} and all(d["status"] != "todo" for d in deps):
+        raw = _loads(x["deps"], [])
+        if x["kind"] != "task" or x["status"] != "todo" or x["id"] == t["id"] or t["id"] not in raw:
+            continue
+        deps = [by[i] for i in raw if i in by and i != t["id"] and by[i]["kind"] == "task"]      # việc bị bỏ (gone) không còn trong by
+        if all(d["status"] != "todo" for d in deps):
             free.append(x)
-    d0, me, groups = date.fromisoformat(L["d"]), user["username"], {}
+    d0, me, groups, today = date.fromisoformat(L["d"]), user["username"], {}, _today()
+    verb, head = HANDOFF[how]
     for x in free:
-        _log(con, L["id"], user, "handoff", f"Bàn giao “{_short(t['text'], 80)}” → “{_short(x['text'], 80)}” ({N.get(x['owner_user']) or 'chưa giao ai'})", x["id"])
+        a, b, w = _short(t["text"], 80), _short(x["text"], 80), N.get(x["owner_user"]) or "chưa giao ai"
+        _log(con, L["id"], user, "handoff", f"Bàn giao “{a}” → “{b}” ({w})" if how == "done" else f"{verb} “{a}” → “{b}” hết phải chờ ({w})", x["id"])
         to = x["owner_user"] or _lead(L)
         if to and to != me:
             groups.setdefault(to, []).append(x)
+    note = f" — lưu ý: đánh xong khi còn thiếu tệp ({_short(_miss_text(missing), 90)})" if missing else ""     # đầu câu: không bị cắt ở chuông dài
     out = []
     for u, X in groups.items():
-        lst = _items(X, lambda x: f"“{_short(x['text'], 70)}”" + ("" if x["owner_user"] == u else " (chưa giao ai)")
-                     + f", hạn {_dm(d0 + timedelta(days=x['off']))}")
-        out.append((u, f"Đã nhận bàn giao “{_short(t['text'], 70)}” ({_who(user)}) — tới lượt bạn: {lst}. Ra mắt “{_short(L['name'], 60)}”",
+        def item(x, u=u):
+            due = d0 + timedelta(days=x["off"])
+            return (f"“{_short(x['text'], 70)}”" + ("" if x["owner_user"] == u else " (chưa giao ai)")
+                    + (f", đã trễ hạn {_dm(due)}" if due < today else f", hạn {_dm(due)}"))
+        out.append((u, f"{head.format(t=_short(t['text'], 70), who=_who(user))}{note} — tới lượt bạn: {_items(X, item)}. Ra mắt “{_short(L['name'], 60)}”",
                      _link(L["id"], X[0]["id"] if len(X) == 1 else None)))
     return out
+
+
+def _reopen_msgs(L, tasks, t, user):
+    """Việc t sắp được mở lại (tasks: trạng thái TRƯỚC khi mở): việc chờ trực tiếp t, chưa làm, đã hết phải chờ (đã được bàn giao — mọi việc
+    trước đều xong / bỏ qua) nay phải chờ lại → báo người phụ trách (chưa giao ai: người điều phối). Việc vẫn đang chờ việc khác: không đổi gì."""
+    by = {x["id"]: x for x in tasks}
+    me, groups = user["username"], {}
+    for x in tasks:
+        raw = _loads(x["deps"], [])
+        if x["kind"] != "task" or x["status"] != "todo" or t["id"] not in raw:
+            continue
+        if all(by[i]["status"] != "todo" for i in raw if i in by and by[i]["kind"] == "task"):
+            to = x["owner_user"] or _lead(L)
+            if to and to != me:
+                groups.setdefault(to, []).append(x)
+    return [(u, f"“{_short(t['text'], 70)}” được mở lại ({_who(user)}) — việc của bạn phải chờ việc đó xong lại: "
+                f"{_items(X, lambda x: '“' + _short(x['text'], 70) + '”')}. Ra mắt “{_short(L['name'], 60)}”",
+             _link(L["id"], X[0]["id"] if len(X) == 1 else t["id"])) for u, X in groups.items()]
 
 
 # ---------------------------------------------------------------------------
 # Đọc
 # ---------------------------------------------------------------------------
+def _due(r):
+    """Việc được ĐẾM (Việc cần làm, bản tin 8h, số trên menu): còn ≤ 3 ngày hoặc trễ, không đang chờ — trừ việc "CRM không nhắc" (quiet: hạn đã
+    qua ngay lúc tạo / đổi ngày D, Q7): vẫn hiện trong danh sách (đỏ, ghi "không nhắc") nhưng không thành lời nhắc hằng ngày qua bản tin."""
+    return r["state"] in ("late", "soon") and not r["quiet"]
+
+
 def my_tasks(user, today=None):
-    """Việc của tôi chưa xong ở các lần ra mắt đang chạy. count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ (cộng vào Việc cần làm)."""
+    """Việc của tôi chưa xong ở các lần ra mắt đang chạy. count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, không "CRM không nhắc"
+    (cộng vào Việc cần làm)."""
     today, me, rows = today or _today(), user["username"], []
     with db.cursor() as con:
         Ls = [dict(r) for r in con.execute("""SELECT l.* FROM launches l WHERE l.status='run' AND EXISTS (SELECT 1 FROM launch_tasks t
@@ -634,11 +749,12 @@ def my_tasks(user, today=None):
                                                       "days_left", "state", "state_vn", "overdue", "quiet", "today", "wait_on", "blocks", "note")},
                                  "launch_id": L["id"], "launch": L["name"], "d": L["d"], "d_dmy": _dmy(d0), "link": _link(L["id"], v["id"])})
     rows.sort(key=lambda r: (r["state"] == "wait", r["due"], r["id"]))
-    return {"today": today.isoformat(), "rows": rows, "count": sum(1 for r in rows if r["state"] in ("late", "soon"))}
+    return {"today": today.isoformat(), "rows": rows, "count": sum(1 for r in rows if _due(r))}
 
 
 def inbox_box(user):
-    """Khối "Ra mắt sản phẩm" ở Công việc › Việc cần làm (extras.inbox): việc của tôi chưa xong; chỉ việc ≤ 3 ngày / trễ, không đang chờ, được đếm."""
+    """Khối "Ra mắt sản phẩm" ở Công việc › Việc cần làm (extras.inbox): việc của tôi chưa xong; chỉ việc ≤ 3 ngày / trễ, không đang chờ,
+    không "CRM không nhắc", được đếm."""
     if "launch" not in (user.get("pages") or []):
         return {}
     return my_tasks(user)
@@ -668,11 +784,12 @@ def listing(status: str = "run", user=Depends(current_user)):
         V = _views(L, T.get(L["id"], []), today, N, RN)
         M, cur = _milestones(V, d0, today)
         mine = [v for v in V if v["kind"] == "task" and v["status"] == "todo" and v["owner_user"] == me]
+        lead = _lead(L)
         rows.append({"id": L["id"], "name": L["name"], "d": L["d"], "d_dmy": _dmy(d0), "days_left": (d0 - today).days, "status": L["status"],
-                     "status_vn": STATUS.get(L["status"], ""), "lead_user": L["lead_user"], "lead_name": N.get(L["lead_user"], L["lead_user"] or ""),
+                     "status_vn": STATUS.get(L["status"], ""), "lead_user": lead, "lead_name": N.get(lead, lead or ""),
                      "products": len(P.get(L["id"], [])), "product_names": P.get(L["id"], [])[:6], **_summary(V),
                      "next": {k: cur[k] for k in ("ms", "label", "date", "dm", "days_left")} if cur else None,
-                     "mine": len(mine), "mine_due": sum(1 for v in mine if v["state"] in ("late", "soon")), "can_manage": manager(user, L)})
+                     "mine": len(mine), "mine_due": sum(1 for v in mine if _due(v)), "can_manage": manager(user, L)})
     run = [r for r in rows if r["status"] == "run"]
     rest = sorted([r for r in rows if r["status"] != "run"], key=lambda r: (r["d"], r["id"]), reverse=True)
     return {"today": today.isoformat(), "status": st, "counts": counts, "rows": run + rest, "can_create": can(user, "launch_edit"),
@@ -709,7 +826,7 @@ def preview(d: str = "", lid: int = Query(0, alias="id"), user=Depends(current_u
     with db.cursor() as con:
         if lid:
             L, tasks, mem = _get(con, lid, user)
-            return _preview(tasks, dd, _today(), "đổi ngày")
+            return _preview(tasks, dd, _today(), "đổi ngày", old_d=date.fromisoformat(L["d"]))
         F = frame_of(con)
     return _preview(F["tasks"], dd, _today())
 
@@ -720,11 +837,14 @@ def detail(lid: int, user=Depends(current_user)):
     with db.cursor() as con:
         L, tasks, mem = _get(con, lid, user)
         prods, fls = _prods(con, lid), _files(con, lid)
-        logs = [dict(r) for r in con.execute("SELECT * FROM launch_log WHERE launch_id=? ORDER BY id DESC LIMIT 300", (lid,))]
+        logs = [dict(r) for r in con.execute("SELECT * FROM launch_log WHERE launch_id=? AND kind<>'comment_del' ORDER BY id DESC LIMIT 300", (lid,))]
         N, R = _names(con), roles_of(con)
     RN = {r["code"]: r["name"] for r in R["roles"]}
     d0, me, mgr = date.fromisoformat(L["d"]), user["username"], manager(user, L)
     V = _views(L, tasks, today, N, RN)
+    off_users = {u for u in {v["owner_user"] for v in V} if u and not can_open(u)}     # người phụ trách đã khoá / mất trang: không nhận được nhắc
+    for v in V:
+        v["owner_off"] = v["owner_user"] in off_users
     pids = {p["id"] for p in prods}
     fls = [f for f in fls if f["product_id"] is None or f["product_id"] in pids]
     have = _have(prods, fls)
@@ -745,8 +865,10 @@ def detail(lid: int, user=Depends(current_user)):
     rl = [{"code": r["code"], "name": r["name"], "note": r.get("note") or "", "user": roles.get(r["code"]) or "",
            "user_name": N.get(roles.get(r["code"]), roles.get(r["code"]) or "")} for r in R["roles"]]
     rl += [{"code": c, "name": c, "note": "", "user": u, "user_name": N.get(u, u)} for c, u in roles.items() if c not in RN]
+    lead = _lead(L)
     return {"launch": {"id": L["id"], "name": L["name"], "d": L["d"], "d_dmy": _dmy(d0), "days_left": (d0 - today).days, "status": L["status"],
-                       "status_vn": STATUS.get(L["status"], ""), "lead_user": L["lead_user"], "lead_name": N.get(L["lead_user"], L["lead_user"] or ""),
+                       "status_vn": STATUS.get(L["status"], ""), "lead_user": lead, "lead_name": N.get(lead, lead or ""),
+                       "lead_role": not L["lead_user"],          # người điều phối đang theo vai Kinh doanh (chưa đặt riêng)
                        "roles": rl, "note": L["note"] or "", "rev": L["rev"], "created": L["created"], "created_by": L["created_by"],
                        "created_name": N.get(L["created_by"], L["created_by"] or ""), "updated": L["updated"], "updated_by": L["updated_by"]},
             "products": [{k: p[k] for k in ("id", "name", "code", "note", "position")} for p in prods],
@@ -870,19 +992,40 @@ def create(body: dict, request: Request, user=Depends(current_user)):
         _log(con, lid, user, "create", f"Tạo lần ra mắt “{name}”, ngày ra mắt {_dmy(d)}, {len(prods)} sản phẩm"
              + (f" ({pv['late']} việc có hạn đã qua lúc tạo — hiện trễ, CRM không nhắc)" if pv["late"] else ""))
         L, tasks, mem = _get(con, lid, user)
-        msgs = _assign_msgs(L, _views(L, tasks, today, _names(con), _role_names(con)), me, today)
+        V, over = _views(L, tasks, today, _names(con), _role_names(con)), _day_over()
+        msgs = _assign_msgs(L, V, me, today, day_over=over)
+        rn, marks = _remind_now(L, tasks, V, over)            # tạo sau 20h mà có mốc nhắc đúng hôm nay: vòng nhắc không gửi nữa → báo luôn
+        con.executemany("UPDATE launch_tasks SET told=? WHERE id=?", marks)
+        msgs += [(u, x, _link(lid, tid)) for u, x, tid in rn if u != me]
     _live(request, mem, user, lid)
-    _tell(msgs, user)
+    _tell(_merge(msgs), user)
     return {"ok": True, "id": lid}
+
+
+def _keep_told(told):
+    """Đổi người phụ trách: người mới nhận lại nhắc sắp tới hạn / hôm nay / mốc nhắc; giữ dấu "không nhắc trễ" (old:) và dấu đã nhắc trễ
+    (late:<hạn>:<ngày>) — hôm nay đã nhắc trễ (kèm người điều phối + BGĐ) thì không nhắc lần hai trong ngày; người mới đã có chuông giao việc
+    ghi "đã trễ hạn"."""
+    s = str(told or "")
+    return told if s.startswith(("old:", "late:")) else None
+
+
+def _move_late(told, old_due, new_due, today):
+    """Hạn đổi (sửa hạn việc / đổi ngày D) mà việc vẫn trễ: hôm nay đã nhắc trễ thì dời dấu sang hạn mới (khỏi nhắc lần hai trong ngày)."""
+    if told == f"late:{old_due.isoformat()}:{today.isoformat()}" and new_due < today:
+        return f"late:{new_due.isoformat()}:{today.isoformat()}"
+    return None
 
 
 @router.post("/{lid:int}")
 def edit(lid: int, body: dict, request: Request, user=Depends(current_user)):
     """Sửa đầu lần ra mắt: {rev, name?, d?, lead_user?, roles?: {mã vai: tài khoản}, note?, force?}. Rev cũ → 409.
     Đổi ngày D: mọi hạn dời theo (việc xong giữ nguyên), ghi nhật ký, báo người phụ trách việc chưa xong + người điều phối.
-    Ngày mới làm việc chưa làm có hạn đã qua mà chưa force → 200 {ok: false, confirm: true, late, late_tasks, message} (không ghi gì);
-    force → các việc đó told "old:<hạn mới>" (hiện trễ, CRM không nhắc trễ).
-    Đổi tài khoản một vai: việc chưa xong của vai đó đang là người cũ (hoặc chưa giao ai) chuyển sang người mới, báo người mới."""
+    Ngày mới làm việc chưa làm TRỞ THÀNH trễ (hạn cũ chưa qua, hạn mới đã qua) mà chưa force → 200 {ok: false, confirm: true, late, late_tasks,
+    message} (không ghi gì); force → các việc đó told "old:<hạn mới>" (hiện trễ, CRM không nhắc trễ). Việc ĐÃ TRỄ từ trước vẫn nhắc trễ như cũ
+    (kèm người điều phối + BGĐ: dời ngày D không tắt cảnh báo lên Sếp); việc vốn "không nhắc trễ" vẫn không nhắc.
+    Đổi tài khoản một vai: việc chưa xong của vai đó đang là người cũ (hoặc chưa giao ai) chuyển sang người mới, báo người mới. Vai Kinh doanh
+    đổi người mà người điều phối đang là người cũ → người điều phối đổi theo. Vai Ban giám đốc (nhận cảnh báo trễ) chỉ launch_edit đổi được."""
     name = _text(body.get("name"), "tên lần ra mắt", 120, True) if "name" in body else None
     d = _date(body.get("d")) if "d" in body else None
     note = _para(body.get("note"), "ghi chú", 2000) if "note" in body else None
@@ -895,16 +1038,18 @@ def edit(lid: int, body: dict, request: Request, user=Depends(current_user)):
         if body.get("rev") != L["rev"]:
             _bad("Lần ra mắt vừa có người khác sửa. Tải lại rồi sửa tiếp", 409)
         N, RN = _names(con), _role_names(con)
-        old_d, roles, changed = date.fromisoformat(L["d"]), _roles_map(L), []
-        late = _late_at(tasks, d, today) if d is not None and d != old_d else []
-        if late and not body.get("force"):
-            return {"ok": False, "confirm": True, "late": len(late), "late_tasks": [_short(t["text"], 80) for t in late[:10]],
-                    "message": _late_msg(len(late), "đổi ngày")}
+        old_d, roles, changed, old_lead = date.fromisoformat(L["d"]), _roles_map(L), [], _lead(L)
+        if new_roles is not None and BOSS_ROLE in new_roles and new_roles[BOSS_ROLE] != roles.get(BOSS_ROLE) and not can(user, "launch_edit"):
+            _bad(f"Vai {RN.get(BOSS_ROLE, BOSS_ROLE)} nhận cảnh báo việc trễ: chỉ người có quyền “Ra mắt sản phẩm: tạo / sửa” đổi được", 403)
+        date_changed = d is not None and d != old_d
+        quiet, keep = _date_quiet(tasks, old_d, d, today) if date_changed else ([], [])
+        if quiet and not body.get("force"):
+            return {"ok": False, "confirm": True, "late": len(quiet), "late_tasks": [_short(t["text"], 80) for t in quiet[:10]],
+                    "message": _late_msg(len(quiet), "đổi ngày")}
         if name is not None and name != L["name"]:
             changed.append(f"đổi tên “{L['name']}” → “{name}”")
             L["name"] = name
-        if lead is not ... and lead != L["lead_user"]:
-            changed.append(f"người điều phối: {N.get(L['lead_user'], L['lead_user'] or 'chưa có')} → {N.get(lead, lead or 'chưa có')}")
+        if lead is not ...:
             L["lead_user"] = lead
         if note is not None:
             L["note"] = note
@@ -918,44 +1063,56 @@ def edit(lid: int, body: dict, request: Request, user=Depends(current_user)):
                     continue
                 changed.append(f"vai {RN.get(code, code)}: {N.get(old, old or 'chưa có')} → {N.get(u, u or 'chưa có')}")
                 roles = {**roles, code: u} if u else {k: v for k, v in roles.items() if k != code}
+                if code == LEAD_ROLE and lead is ... and old and L["lead_user"] == old:
+                    L["lead_user"] = u                 # người điều phối đang là người của vai Kinh doanh → đổi theo vai
                 for t in tasks:
                     if t["role"] == code and t["kind"] != "ms" and t["status"] == "todo" and t["owner_user"] in (old, None):
-                        t["owner_user"] = u
+                        t["owner_user"], t["told"] = u, _keep_told(t.get("told"))
                         moved[t["id"]] = u
-                        con.execute("""UPDATE launch_tasks SET owner_user=?, told=CASE WHEN told LIKE 'old:%' THEN told END, updated=?, updated_by=?
-                                       WHERE id=?""", (u, _now(), me, t["id"]))     # người mới nhắc lại từ đầu; việc "không nhắc trễ" giữ nguyên
+                        con.execute("UPDATE launch_tasks SET owner_user=?, told=?, updated=?, updated_by=? WHERE id=?", (u, t["told"], _now(), me, t["id"]))
             L["roles"] = json.dumps(roles, ensure_ascii=False)
-        if d is not None and d != old_d:
+        new_lead = _lead(L)
+        if new_lead != old_lead:
+            changed.append(f"người điều phối: {N.get(old_lead, old_lead or 'chưa có')} → {N.get(new_lead, new_lead or 'chưa có')}")
+        if date_changed:
             _log(con, lid, user, "date", f"Đổi ngày ra mắt {_dmy(old_d)} → {_dmy(d)}: mọi hạn dời theo {(d - old_d).days:+d} ngày (việc đã xong giữ nguyên)"
-                 + (f"; {len(late)} việc có hạn đã qua — hiện trễ, CRM không nhắc" if late else ""))
+                 + (f"; {len(quiet)} việc có hạn đã qua — hiện trễ, CRM không nhắc" if quiet else "")
+                 + (f"; {len(keep)} việc đã trễ từ trước vẫn nhắc trễ" if keep else ""))
             L["d"] = d.isoformat()
-            con.executemany("UPDATE launch_tasks SET told=? WHERE id=?", [(f"old:{(d + timedelta(days=t['off'])).isoformat()}", t["id"]) for t in late])
-            for t in late:
-                t["told"] = f"old:{(d + timedelta(days=t['off'])).isoformat()}"
+            marks = [(f"old:{(d + timedelta(days=t['off'])).isoformat()}", t) for t in quiet]
+            marks += [(m, t) for t in keep if (m := _move_late(t.get("told"), old_d + timedelta(days=t["off"]), d + timedelta(days=t["off"]), today))]
+            for m, t in marks:
+                t["told"] = m
+            con.executemany("UPDATE launch_tasks SET told=? WHERE id=?", [(m, t["id"]) for m, t in marks])
         if changed:
             _log(con, lid, user, "edit", "Sửa lần ra mắt: " + "; ".join(changed))
-        con.execute("UPDATE launches SET name=?, d=?, lead_user=?, roles=?, note=?, rev=rev+1, updated=?, updated_by=? WHERE id=?",
-                    (L["name"], L["d"], L["lead_user"], L["roles"], L["note"], _now(), me, lid))
         V = _views(L, tasks, today, N, RN)
-        if d is not None and d != old_d:
+        if date_changed:
+            rn, rmarks = _remind_now(L, tasks, V, _day_over())          # mốc nhắc dời đúng vào hôm nay khi vòng nhắc đã hết giờ: báo luôn
+            con.executemany("UPDATE launch_tasks SET told=? WHERE id=?", rmarks)
             to = {}
             for v in V:
                 if v["kind"] == "task" and v["status"] == "todo" and v["owner_user"] and v["id"] not in moved:
                     to.setdefault(v["owner_user"], []).append(v)
-            lead_u = _lead(L)
-            if lead_u:
-                to.setdefault(lead_u, [])
+            if new_lead:
+                to.setdefault(new_lead, [])
             for u, X in to.items():
                 if u == me:
                     continue
                 X.sort(key=lambda v: (v["off"], v["id"]))
                 mine = (f" Việc của bạn gần nhất: “{_short(X[0]['text'], 70)}”, hạn {X[0]['due_dm']}" + (f" (và {len(X) - 1} việc nữa)" if len(X) > 1 else "")) if X else ""
                 msgs.append((u, f"Lần ra mắt “{_short(L['name'], 60)}” đổi ngày ra mắt {_dmy(old_d)} → {_dmy(d)}: hạn mọi việc dời theo.{mine}", _link(lid)))
+            msgs += [(u, x, _link(lid, tid)) for u, x, tid in rn if u != me]
+        if new_lead != old_lead and new_lead and new_lead != me:
+            msgs.append((new_lead, f"Bạn là người điều phối lần ra mắt “{_short(L['name'], 60)}” (ra mắt {_dmy(date.fromisoformat(L['d']))}, {_who(user)} giao):"
+                                   " theo dõi việc trễ, giao việc chưa có người, sửa lần ra mắt", _link(lid)))
         if moved:
             msgs += _assign_msgs(L, V, me, today, only=set(moved))
+        con.execute("UPDATE launches SET name=?, d=?, lead_user=?, roles=?, note=?, rev=rev+1, updated=?, updated_by=? WHERE id=?",
+                    (L["name"], L["d"], L["lead_user"], L["roles"], L["note"], _now(), me, lid))
         mem = _members(L, tasks) | mem0
     _live(request, mem, user, lid)
-    _tell(msgs, user)
+    _tell(_merge(msgs), user)
     return {"ok": True, "rev": L["rev"] + 1}
 
 
@@ -963,7 +1120,7 @@ def edit(lid: int, body: dict, request: Request, user=Depends(current_user)):
 def set_status(lid: int, body: dict, request: Request, user=Depends(current_user)):
     """{status: run | done | stop} — Đang chạy / Đã ra mắt / Dừng (hai trạng thái sau thôi nhắc việc)."""
     st = body.get("status")
-    if st not in STATUS:
+    if not isinstance(st, str) or st not in STATUS:
         _bad("Chọn trạng thái: Đang chạy, Đã ra mắt hoặc Dừng")
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -1058,7 +1215,7 @@ def task_save(lid: int, body: dict, request: Request, user=Depends(current_user)
             kind = t["kind"]
         else:
             kind = body.get("kind") or "task"
-            if kind not in KINDS:
+            if not isinstance(kind, str) or kind not in KINDS:
                 _bad("Chọn loại cho việc (việc / mốc nhắc / mốc)")
             if len(tasks) >= MAX_TASKS:
                 _bad(f"Tối đa {MAX_TASKS} việc mỗi lần ra mắt")
@@ -1115,11 +1272,13 @@ def task_save(lid: int, body: dict, request: Request, user=Depends(current_user)
                                pos, now, me)).lastrowid
             _log(con, lid, user, "task", f"Thêm {KINDS[kind].lower()} “{_short(t['text'], 100)}” ({_label(t['off'])})", tid)
         else:
-            told = old.get("told")
+            told, d0 = old.get("told"), date.fromisoformat(L["d"])
             if old["off"] != t["off"]:
-                told = None                          # hạn mới: nhắc bình thường theo hạn mới (kể cả việc "không nhắc trễ" lúc tạo)
-            elif old["owner_user"] != t["owner_user"] and not str(told or "").startswith("old:"):
-                told = None                          # người mới: nhắc lại từ đầu
+                # hạn mới: nhắc bình thường theo hạn mới (kể cả việc "không nhắc trễ" lúc tạo); hôm nay đã nhắc trễ mà vẫn trễ thì không nhắc lần hai
+                told = _move_late(told, d0 + timedelta(days=old["off"]), d0 + timedelta(days=t["off"]), today)
+            elif old["owner_user"] != t["owner_user"]:
+                told = _keep_told(told)              # người mới: nhắc sắp tới hạn / mốc nhắc lại từ đầu; dấu trễ / "không nhắc trễ" giữ nguyên
+            t["told"] = told
             con.execute("""UPDATE launch_tasks SET text=?, ms=?, start=?, off=?, role=?, owner_user=?, deps=?, need=?, note=?, told=?, updated=?,
                            updated_by=? WHERE id=?""",
                         (t["text"], t["ms"], t["start"], t["off"], t["role"], t["owner_user"], t["deps"], t["need"], t["note"], told, now, me, tid))
@@ -1136,8 +1295,13 @@ def task_save(lid: int, body: dict, request: Request, user=Depends(current_user)
             if what:
                 _log(con, lid, user, "task", f"Sửa “{_short(t['text'], 100)}”: " + "; ".join(what), tid)
         tasks = [dict(x) for x in con.execute("SELECT * FROM launch_tasks WHERE launch_id=? AND removed=0 ORDER BY position, id", (lid,))]
+        V = _views(L, tasks, today, N, RN)
         if kind == "task" and t["owner_user"] and t["owner_user"] != old["owner_user"]:
-            msgs = _assign_msgs(L, _views(L, tasks, today, N, RN), me, today, only={tid})
+            msgs = _assign_msgs(L, V, me, today, only={tid})
+        if kind == "remind":                         # mốc nhắc đặt / dời đúng vào hôm nay sau 20h: vòng nhắc không gửi nữa → báo luôn
+            rn, marks = _remind_now(L, [x for x in tasks if x["id"] == tid], V, _day_over())
+            con.executemany("UPDATE launch_tasks SET told=? WHERE id=?", marks)
+            msgs += [(u, x, _link(lid, i)) for u, x, i in rn if u != me]
         mem = mem | _members(L, tasks)
     _live(request, mem, user, lid, tid)
     _tell(msgs, user)
@@ -1177,7 +1341,7 @@ def task_done(lid: int, tid: int, request: Request, body: dict | None = None, us
         extra = ([f"còn thiếu tệp: {_miss_text(missing)}"] if missing else []) + \
                 ([f"khi việc trước chưa xong: {'; '.join(_short(w['text'], 60) for w in v['wait_on'])}"] if v["wait_on"] else [])
         _log(con, lid, user, "done", f"Đánh xong “{_short(t['text'], 100)}”" + (" (" + "; ".join(extra) + ")" if extra else ""), tid)
-        msgs = _handoff(con, L, t, user, N)
+        msgs = _handoff(con, L, t, user, N, "done", missing)
     _live(request, mem, user, lid, tid)
     _tell(msgs, user)
     return {"ok": True}
@@ -1185,7 +1349,8 @@ def task_done(lid: int, tid: int, request: Request, body: dict | None = None, us
 
 @router.post("/{lid:int}/task/{tid:int}/reopen")
 def task_reopen(lid: int, tid: int, request: Request, user=Depends(current_user)):
-    """Mở lại việc đã xong (người phụ trách / người sửa được lần ra mắt) hoặc đã bỏ qua (chỉ người sửa được lần ra mắt)."""
+    """Mở lại việc đã xong (người phụ trách / người sửa được lần ra mắt) hoặc đã bỏ qua (chỉ người sửa được lần ra mắt).
+    Việc sau đã được bàn giao (tới lượt) nay phải chờ lại → báo người phụ trách việc sau."""
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
         L, tasks, mem = _get(con, lid, user)
@@ -1194,9 +1359,11 @@ def task_reopen(lid: int, tid: int, request: Request, user=Depends(current_user)
             _bad("Việc này đang chưa làm", 409)
         if not (manager(user, L) or t["status"] == "done" and t["owner_user"] == user["username"]):
             _bad("Chỉ người phụ trách việc này hoặc người điều phối mở lại được" if t["status"] == "done" else "Chỉ người điều phối mở lại được việc đã bỏ qua", 403)
+        msgs = _reopen_msgs(L, tasks, t, user)        # tính trên trạng thái trước khi mở lại
         con.execute("UPDATE launch_tasks SET status='todo', done_at=NULL, done_by=NULL, updated=?, updated_by=? WHERE id=?", (_now(), user["username"], tid))
         _log(con, lid, user, "reopen", f"Mở lại “{_short(t['text'], 100)}”", tid)
     _live(request, mem, user, lid, tid)
+    _tell(msgs, user)
     return {"ok": True}
 
 
@@ -1215,7 +1382,7 @@ def task_skip(lid: int, tid: int, request: Request, body: dict | None = None, us
         now = _now()
         con.execute("UPDATE launch_tasks SET status='skip', done_at=?, done_by=?, updated=?, updated_by=? WHERE id=?", (now, user["username"], now, user["username"], tid))
         _log(con, lid, user, "skip", f"Bỏ qua “{_short(t['text'], 100)}”" + (f": {reason}" if reason else ""), tid)
-        msgs = _handoff(con, L, t, user, _names(con))
+        msgs = _handoff(con, L, t, user, _names(con), "skip")
     _live(request, mem, user, lid, tid)
     _tell(msgs, user)
     return {"ok": True}
@@ -1240,14 +1407,19 @@ def task_note(lid: int, tid: int, body: dict, request: Request, user=Depends(cur
 
 @router.post("/{lid:int}/task/{tid:int}/delete")
 def task_delete(lid: int, tid: int, request: Request, user=Depends(current_user)):
-    """Bỏ việc khỏi lần ra mắt này (xoá mềm) — người sửa được lần ra mắt. Việc đang chờ nó thôi phải chờ."""
+    """Bỏ việc khỏi lần ra mắt này (xoá mềm) — người sửa được lần ra mắt. Việc đang chờ nó thôi phải chờ: báo người phụ trách việc đó
+    như khi bàn giao (việc bị bỏ đang chưa làm; việc đã xong / bỏ qua thì việc sau đã được báo từ trước)."""
+    msgs = []
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
         L, tasks, mem = _get(con, lid, user, manage=True)
         t = _task(tasks, tid)
         con.execute("UPDATE launch_tasks SET removed=1, updated=?, updated_by=? WHERE id=?", (_now(), user["username"], tid))
         _log(con, lid, user, "task", f"Bỏ {KINDS.get(t['kind'], 'việc').lower()} “{_short(t['text'], 100)}”", tid)
+        if t["kind"] == "task" and t["status"] == "todo":
+            msgs = _handoff(con, L, t, user, _names(con), "gone")
     _live(request, mem, user, lid)
+    _tell(msgs, user)
     return {"ok": True}
 
 
@@ -1278,7 +1450,8 @@ def comment(lid: int, body: dict, request: Request, user=Depends(current_user)):
 
 @router.post("/{lid:int}/comment/{cid:int}/delete")
 def comment_delete(lid: int, cid: int, request: Request, user=Depends(current_user)):
-    """Xoá lời trao đổi của chính mình (quản trị xoá được mọi lời)."""
+    """Xoá lời trao đổi của chính mình (quản trị xoá được mọi lời). Xoá mềm: lời đó thôi hiện (kind 'comment_del', vẫn lưu trong DB để tra
+    lại khi cần), nhật ký ghi một dòng "đã xoá trao đổi" — không mất dấu ai nói gì về việc trễ."""
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
         L, tasks, mem = _get(con, lid, user)
@@ -1287,7 +1460,12 @@ def comment_delete(lid: int, cid: int, request: Request, user=Depends(current_us
             _bad("Không tìm thấy lời trao đổi này. Tải lại để xem", 404)
         if c["username"] != user["username"] and not is_admin(user):
             _bad("Chỉ người viết xoá được lời trao đổi này", 403)
-        con.execute("DELETE FROM launch_log WHERE id=?", (cid,))
+        con.execute("UPDATE launch_log SET kind='comment_del' WHERE id=?", (cid,))
+        t = next((x for x in tasks if x["id"] == c["task_id"]), None)
+        at = str(c["at"] or "")
+        whose = "của mình" if c["username"] == user["username"] else f"của {c['author'] or c['username'] or ''}"
+        _log(con, lid, user, "uncomment", f"Xoá một lời trao đổi {whose}" + (f" (viết lúc {at[11:16]} {at[8:10]}/{at[5:7]})" if len(at) >= 16 else "")
+             + (f" ở việc “{_short(t['text'], 80)}”" if t else ""), c["task_id"])
     _live(request, mem, user, lid)
     return {"ok": True}
 
@@ -1296,8 +1474,15 @@ def comment_delete(lid: int, cid: int, request: Request, user=Depends(current_us
 # Tệp
 # ---------------------------------------------------------------------------
 def _fname(v, ext=""):
-    """Tên tệp gốc: chỉ phần tên (bỏ đường dẫn), bỏ ký tự điều khiển / nháy kép, tối đa 150 ký tự (giữ đuôi)."""
-    s = re.sub(r"[\x00-\x1f\x7f\"]", "", re.split(r"[\\/]", str(v or ""))[-1]).strip()
+    """Tên tệp gốc: chỉ phần tên (bỏ đường dẫn), bỏ ký tự điều khiển / nháy kép, tối đa 150 ký tự (giữ đuôi).
+    ext (đuôi đúng với nội dung đã kiểm): đuôi tên tệp khác thì thay bằng ext — tải về không thành tệp chạy được (vd ảnh PNG đặt tên .bat)."""
+    s = re.sub(r"[\x00-\x1f\x7f\"\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", re.split(r"[\\/]", str(v or ""))[-1]).strip().rstrip(". ")
+    if ext and s:
+        stem, dot, e = s.rpartition(".")
+        if not dot or not stem.strip():
+            stem = s
+        if not dot or e.lower() not in ({ext, "jpeg"} if ext == "jpg" else {ext}):
+            s = f"{stem}.{ext}"
     if len(s) > 150:
         stem, dot, e = s.rpartition(".")
         s = stem[:149 - len(e)] + "." + e if dot and 0 < len(e) <= 10 else s[:150]
@@ -1403,7 +1588,7 @@ def _load(fid):
 
 def _file_add(lid, b, user):
     kind = b.get("kind") or "khac"
-    if kind not in FILE_KINDS:
+    if not isinstance(kind, str) or kind not in FILE_KINDS:
         _bad("Chọn loại tệp")
     pid, tid = _id(b.get("product_id")), _id(b.get("task_id"))
     me = user["username"]
@@ -1417,12 +1602,17 @@ def _file_add(lid, b, user):
             _bad("Chỉ người phụ trách việc cần tệp này hoặc người điều phối nộp tệp được", 403)
         if con.execute("SELECT COUNT(*) n FROM launch_files WHERE launch_id=? AND removed=0", (lid,)).fetchone()["n"] >= MAX_FILES:
             _bad(f"Mỗi lần ra mắt tối đa {MAX_FILES} tệp")
+        used = con.execute("SELECT COALESCE(SUM(bytes),0) n FROM launch_files WHERE launch_id=? AND file_id IS NOT NULL", (lid,)).fetchone()["n"]
     if b.get("url"):
         url, fid, ext, data = _url(b.get("url")), None, None, b""
         name = _text(b.get("name"), "tên link", 150) or (urlparse(url).hostname or "link")
     else:
         ext, data = _decode(b)
-        name = _fname(b.get("name")) or f"{FILE_KINDS[kind]}.{ext}"
+        if used + len(data) > MAX_LAUNCH_BYTES:      # tính cả tệp đã xoá (xoá mềm: vẫn nằm trên ổ đĩa máy chủ)
+            gb = MAX_LAUNCH_BYTES / 1024 ** 3
+            _bad(f"Lần ra mắt này đã lưu đủ {f'{gb:g} GB' if gb >= 1 else f'{MAX_LAUNCH_BYTES // 1024 ** 2} MB'} tệp trên máy chủ (kể cả tệp đã xoá)."
+                 " Tệp mới: tải lên Drive rồi dán link")
+        name = _fname(b.get("name"), ext) or f"{FILE_KINDS[kind]}.{ext}"
         url, fid = None, _store(data, ext, name, me)
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -1491,7 +1681,7 @@ def file_get(lid: int, fid: int, dl: int = 0, user=Depends(current_user)):
     ext = f["file_id"].rsplit(".", 1)[-1]
     return Response(data, media_type=MIME[ext], headers={
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": _disp("inline" if ext in INLINE and not dl else "attachment", f["name"])})
+        "Content-Disposition": _disp("inline" if ext in INLINE and not dl else "attachment", _fname(f["name"], ext) or f"tep.{ext}")})
 
 
 # ---------------------------------------------------------------------------
@@ -1518,22 +1708,32 @@ def _remind_text(L, b, today, N):
     if wl:
         parts.append("Việc trễ cần theo dõi: " + _items(wl, lambda v: f"“{_short(v['text'], 60)}” — {N.get(v['owner_user']) or 'chưa giao ai'} (trễ {-v['days_left']} ngày"
                                                        + (f", đang làm chậm {v['blocks']} việc sau" if v["blocks"] else "") + ")"))
-    wn = [v for k, v in watch if k != "late"]
+    wn = [v for k, v in watch if k != "late" and not v["owner_user"]]
     if wn:
         parts.append("Việc chưa giao ai sắp tới hạn: " + _items(wn, lambda v: f"“{_short(v['text'], 60)}” ({v['due_dm']})"))
+    wo = [v for k, v in watch if k != "late" and v["owner_user"]]
+    if wo:
+        parts.append("Việc của tài khoản đã khoá / không mở được trang, sắp tới hạn — giao người khác: "
+                     + _items(wo, lambda v: f"“{_short(v['text'], 60)}” ({v['due_dm']}, {N.get(v['owner_user'], v['owner_user'])})"))
     return _head(L, today) + ". " + ". ".join(parts)
 
 
 def remind(now=None):
     """Nhắc việc ra mắt sản phẩm: sắp tới hạn (còn ≤ 3 ngày) / hôm nay hạn / trễ (mỗi ngày một lần, kèm người điều phối + vai BGĐ), mốc nhắc
     đúng ngày (không gửi bù). Việc đang chờ việc trước không nhắc. Chỉ lần Đang chạy, 8h–20h giờ VN, mỗi người một tin mỗi lần ra mắt.
-    Đánh dấu told trong cùng giao dịch, gửi chuông sau khi ghi xong. Bản thử (TEST_MODE) không chạy. Trả số tin đã gửi."""
+    Người phụ trách đã khoá / mất trang: coi như chưa giao ai (sắp tới hạn / hôm nay báo người điều phối; mốc nhắc báo tài khoản vai / người
+    điều phối). Đánh dấu told trong cùng giao dịch, gửi chuông sau khi ghi xong. Bản thử (TEST_MODE) không chạy. Trả số tin đã gửi."""
     if config.TEST_MODE:
         return 0
     now = now or work.now()
     if not 8 <= now.hour < 20:
         return 0
-    today, out, wrote = now.date(), [], False
+    today, out, wrote, opened = now.date(), [], False, {}
+
+    def ok(u):                                       # tài khoản mở được trang (nhớ trong một vòng)
+        if u not in opened:
+            opened[u] = bool(can_open(u))
+        return opened[u]
     with db.cursor() as con:
         con.execute("BEGIN IMMEDIATE")
         Ls = [dict(r) for r in con.execute("SELECT * FROM launches WHERE status='run' AND COALESCE(d,'')<>'' ORDER BY d, id")]
@@ -1553,7 +1753,7 @@ def remind(now=None):
                     key = f"remind:{v['due']}"
                     if v["days_left"] == 0 and t["told"] != key:          # đúng ngày mốc, một lần; ngày đã qua thì thôi (không gửi bù)
                         marks.append((key, t["id"]))
-                        to = t["owner_user"] or roles.get(t["role"]) or lead
+                        to = _remind_to(L, t, ok)
                         if to:
                             box.setdefault(to, {"own": [], "watch": []})["own"].append(("remind", v))
                     continue
@@ -1569,7 +1769,7 @@ def remind(now=None):
                 if t["told"] == key:
                     continue
                 marks.append((key, t["id"]))
-                owner = t["owner_user"]
+                owner = t["owner_user"] if t["owner_user"] and ok(t["owner_user"]) else None     # đã khoá / mất trang = như chưa giao ai
                 if owner:
                     box.setdefault(owner, {"own": [], "watch": []})["own"].append((kind, v))
                 watchers = {lead, roles.get(BOSS_ROLE)} if kind == "late" else ({lead} if not owner else set())
@@ -1579,7 +1779,7 @@ def remind(now=None):
                 con.executemany("UPDATE launch_tasks SET told=? WHERE id=?", marks)
                 wrote = True
             for u, b in box.items():
-                if can_open(u):
+                if ok(u):
                     X = {v["id"] for _, v in b["own"] + b["watch"]}
                     out.append((u, _remind_text(L, b, today, N), _link(L["id"], next(iter(X)) if len(X) == 1 else None)))
     _tell(out)

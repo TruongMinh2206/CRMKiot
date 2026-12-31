@@ -214,8 +214,8 @@ VIEWS = {
                              "thiếu, pct %, deadline / days_left hạn theo dõi — trống = theo dõi đến khi đạt; pos_track không cộng vào count), "
                              "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
                              "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn), "
-                             "Ra mắt sản phẩm (launch.rows = việc ra mắt của mình chưa xong: hạn, state late / soon / wait / todo; launch.count = việc "
-                             "còn ≤ 3 ngày hoặc trễ, không đang chờ — cộng vào count)", []),
+                             "Ra mắt sản phẩm (launch.rows = việc ra mắt của mình chưa xong: hạn, state late / soon / wait / todo, quiet = CRM không "
+                             "nhắc; launch.count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, không quiet — cộng vào count)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
     "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
     # --- Nội bộ
@@ -276,7 +276,9 @@ VIEWS = {
                         "mine = việc ra mắt của chính người hỏi. status = run (đang chạy, mặc định) | done (đã ra mắt) | stop (dừng) | all", ["status"]),
     "ra_mat_san_pham_chi_tiet": ("/api/launch/{id}", "Một lần ra mắt (id lấy từ ra_mat_san_pham): sản phẩm, các mốc D-90 … D (ngày thật, việc xong / tổng, "
                                  "mốc hiện tại current), từng việc (vai, người phụ trách, hạn due_dm / off_label D-x, state: done | skip | late | "
-                                 "soon | wait — wait_on = việc trước chưa xong của ai | todo; missing = tệp bắt buộc còn thiếu theo sản phẩm), tệp đã nộp, nhật ký", []),
+                                 "soon | wait — wait_on = việc trước chưa xong của ai, overdue = đã qua hạn | todo; quiet = trễ nhưng CRM không nhắc; "
+                                 "owner_off = người phụ trách đã khoá / không mở được trang; missing = tệp bắt buộc còn thiếu theo sản phẩm), tệp đã nộp, "
+                                 "nhật ký; launch.lead_role = người điều phối đang theo vai Kinh doanh", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
     "cong_cu": ("/api/tools", "Danh sách công cụ ngoại vi (link các công cụ công ty dùng)", []),
     "cam_nghi": ("/api/camnghi", "Cảm nghĩ video hằng tuần của nhân viên (week = YYYY-Www)", ["week"]),
@@ -635,5 +637,8 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   chương trình bán hàng D-45) → Marketing (banner + tư liệu D-30, chiến dịch D-30 tới D-1). Hạn ghi "D-x" = x ngày trước ngày ra mắt; đổi ngày D
   thì mọi hạn dời theo. D-90 và D-75 chỉ là MỐC NHẮC Thu mua chuẩn bị hồ sơ. Trạng thái việc: Xong / Bỏ qua / Trễ hạn / Sắp tới hạn (còn ≤ 3
   ngày) / Đang chờ (việc trước chưa xong — không bị nhắc, việc chặn nó bị báo "đang làm chậm N việc sau") / Chưa làm. CRM nhắc người làm trước
-  hạn 3 ngày và đúng ngày hạn; trễ thì mỗi sáng nhắc lại, báo thêm người điều phối và Sếp của lần đó. Xong việc thì người làm việc sau nhận chuông
-  bàn giao. Mỗi người chỉ xem lần ra mắt mình tham gia (BGĐ / quản trị / người có quyền tạo xem hết)."""
+  hạn 3 ngày và đúng ngày hạn; trễ thì mỗi sáng nhắc lại, báo thêm người điều phối và Sếp của lần đó. Việc có hạn đã qua ngay lúc tạo / đổi
+  ngày D thì "CRM không nhắc" (vẫn hiện trễ, không đếm vào Việc cần làm); việc đã trễ từ trước khi đổi ngày D vẫn nhắc trễ. Người phụ trách đã
+  khoá tài khoản: CRM nhắc người điều phối giao người khác. Người điều phối = tài khoản vai Kinh doanh nếu không đặt riêng. Vai Sếp / BGĐ chỉ
+  người có quyền tạo / sửa đổi được. Xong / bỏ qua / bỏ việc thì người làm việc sau nhận chuông bàn giao; mở lại việc thì họ được báo phải chờ
+  lại. Mỗi người chỉ xem lần ra mắt mình tham gia (BGĐ / quản trị / người có quyền tạo xem hết)."""
