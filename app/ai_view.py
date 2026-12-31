@@ -164,9 +164,15 @@ VIEWS = {
                      "có chi phí chỉ tính lần đã duyệt (pending = chờ duyệt, chưa tính). closed = tháng đã chốt: số chốt, không tính lại", ["ym"]),
     "kpi_cham_diem": ("/api/kpiscore", "KPI chấm điểm tháng của từng sale (ym = YYYY-MM): % Công nợ (1 − khách quá hạn / khách đang nợ), "
                       "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) — chi tiết; điểm KPI tổng của sale xem kpi_tong_hop. "
+                      "Mỗi phần chia cho số ngày phần đó có số của sale (*_days); ngày không có số liệu không tính (không phải 0%): debt_no_data = "
+                      "ngày chưa có số chốt công nợ, debt_rebuild = ngày công nợ CRM tính bù từ lịch sử KiotViet (gần đúng), debt_sheet = ngày công nợ "
+                      "lấy từ sheet KPI cũ (sale sheet không ghi ngày đó: không có số liệu). "
+                      "Tháng 12/2026 (rules = v1): to-do trước todo_from (21/12) tính như sheet cũ (chưa chấm = không đạt; sale không có việc "
+                      "nào đã báo / đã chấm ngày đó thì phần nào sheet cũ không có số được bỏ qua), từ todo_from như từ 01/2027; trưởng nhóm "
+                      "sale tự ĐẠT to-do từ lead_auto_from. "
                       "Từ 01/2027 (rules = v2): việc đã báo chưa chấm là chờ soát (wait, chưa tính), quá 48 giờ (auto_hours) chưa ai chấm thì "
-                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na); *_days = số ngày "
-                      "được tính của từng phần. Từ lead_from (01/2027): ba phần to-do của trưởng nhóm sale = % To-do leader cả tháng "
+                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na). "
+                      "Từ lead_from (01/2027): ba phần to-do của trưởng nhóm sale = % To-do leader cả tháng "
                       "(lead_todo: pass / fail / wait / n / pct; *_days = số việc đã chấm). closed = tháng đã chốt", ["ym"]),
     "todo_list_sale": ("/api/todo", "To-do list hằng ngày của sale (d = ngày): từng việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn) "
                        "— số sale tự báo, ảnh minh chứng, trạng thái ĐẠT / CHƯA ĐẠT do kế toán / trưởng nhóm chấm (trưởng nhóm sale chấm thành viên team; "
@@ -455,9 +461,13 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   số lần đi điểm bán / tặng quà trải nghiệm / khách lên VP ký HĐ (Hỗ trợ khách, theo ô Người phụ trách), số khách đã đăng banner (có link bài).
   Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho thành viên team; KPI
   trưởng nhóm = 50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
-  Từ 01/2027: KPI chấm điểm mỗi phần chia cho số ngày được tính của phần đó — to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
-  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày lễ, ngày nghỉ cả ngày của sale
-  (Bảng công); ngày đã qua không báo = 0%. Trưởng nhóm sale: tháng 12/2026 không chấm 3 phần to-do (trọng số chia cho các mục còn lại), từ
+  KPI chấm điểm: mỗi phần chia cho số ngày phần đó có số của sale — ngày không có số liệu (sheet cũ chưa ghi — kể cả ngày sheet chỉ ghi một
+  phần sale, CRM chưa chạy) không tính, không phải 0%; ngày công nợ do CRM tính bù từ lịch sử KiotViet (hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ) ghi "tính bù",
+  là số gần đúng. Từ 01/2027 (tháng 12/2026: từ 21/12): to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
+  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày nghỉ cả ngày của sale
+  (Bảng công), từ 01/2027 không tính cả ngày lễ; ngày đã qua không báo = 0%. Tháng 12/2026 trước 21/12: to-do theo sheet cũ (chưa chấm = không
+  đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không có số được bỏ qua — VD sheet chỉ ghi List công việc thì
+  Trả lời KH / Làm việc nhóm ngày đó không có số liệu). Trưởng nhóm sale: tháng 12/2026 tự ĐẠT to-do từ 22/12, từ
   01/2027 ba phần này = % To-do leader cả tháng (xem dòng To-do leader); Hỗ trợ khách có chi phí
   chỉ tính khi đã duyệt. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
   chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng

@@ -874,6 +874,9 @@ def init():
                         ("ls_proposals", ("status TEXT", "owner TEXT", "back TEXT", "reply TEXT", "result TEXT", "rtpl TEXT", "rver INTEGER", "rstep_id TEXT",
                                           "rstep_name TEXT", "applied INTEGER", "got_at TEXT", "start_at TEXT", "end_at TEXT", "applied_at TEXT")),
                         ("care_members", ("src TEXT",)),
+                        # nguồn số công nợ KPI theo ngày: '' = CRM tự chốt (snapshot), 'rebuild' = CRM tính bù từ lịch sử KiotViet,
+                        # 'sheet' = nhập từ sheet KPI cũ (/api/kpiscore/import; dòng nhập trước khi có cột để '') — app/kpi_score.py
+                        ("kpi_debt_daily", ("src TEXT",)),
                         # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
                         # first_reviewed_at: lần chấm đầu tiên (chấm lại / bỏ chấm không đổi) — To-do leader tính "chấm trong 48 giờ" theo lần này
