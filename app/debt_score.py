@@ -29,9 +29,12 @@ Quy tắc (người dùng chốt 29/12/2026 theo file "Đăng ký thời hạn t
   "(Chưa gán)" vào danh sách kiểm, chưa tính — kế toán gán sale chịu phạt ở từng dòng (bắt buộc lý do) thì mới tính.
 * Khách sếp (customers.is_boss): tính như khách thường theo hạn mức đã đăng ký, gắn nhãn, vào danh sách kiểm.
 * Sửa tay theo khách (bảng debt_score_edits, giữ khi tính lại; mọi lần sửa ghi debt_score_log): điều chỉnh (+ ghi chú), miễn (lý do trong
-  EXEMPT, "Khác" bắt buộc ghi chú), áp mục 6.1 (+ lý do), sửa tiền phạt (+ lý do), đổi sale chịu phạt (+ lý do), ghi chú. Dòng vẫn giữ
-  tiền phạt CRM tính (fine_auto) để so. KiotViet không có cờ COD dùng được → COD chỉ qua miễn tay; dòng có ghi chú hoá đơn chứa cod / ship
-  được gợi ý.
+  EXEMPT, "Khác" bắt buộc ghi chú), áp mục 6.1 (+ lý do), sửa tiền phạt (+ lý do), đổi sale chịu phạt (+ lý do), ghi chú, số ngày quá hạn
+  tới mốc (late_set + lý do late_note — người dùng chốt 31/12/2026: số nguyên 0–LATE_MAX, 0 = coi như chưa quá hạn, trống = theo CRM; chỉ
+  đợt đó, đợt sau CRM lại tự tính). Số ngày sửa tay thay số CRM tính khi xét trạng thái, bậc %, mục 6.2 và công thức; dòng giữ số CRM tính
+  (late_auto, cờ late_manual = 1) để so; hạn trả (due_d) vẫn là ngày thật; Miễn / Sửa tiền phạt / 6.1 vẫn đè lên. Sửa được từ cửa sổ khách của
+  Xem trước kể cả khi đợt CHƯA có bản nháp (chỉ ghi debt_score_edits theo rid — đợt nháp tạo sau tự áp). Dòng vẫn giữ tiền phạt CRM tính
+  (fine_auto) để so. KiotViet không có cờ COD dùng được → COD chỉ qua miễn tay; dòng có ghi chú hoá đơn chứa cod / ship được gợi ý.
 * Vòng đời: đợt tự tạo NHÁP khi ngày Việt Nam > mốc + ân hạn (sáng hôm sau ngày hết ân hạn, sau một lượt đồng bộ KiotViet — tick() chạy
   sau mỗi lượt đồng bộ thành công, đợt lỡ thì làm bù, tối đa MAX_CATCHUP đợt / lượt, luôn gồm đợt mới nhất); vòng nền tính lại AUTO_DRAFTS
   đợt nháp chính thức mới nhất sau mỗi lượt đồng bộ (giữ phần sửa tay; nhả khoá giữa các đợt). Kế toán (quyền quản lý dữ liệu): Tính lại,
@@ -56,7 +59,8 @@ Quy tắc (người dùng chốt 29/12/2026 theo file "Đăng ký thời hạn t
   vẫn là mốc 15 / cuối tháng, nhưng kế toán báo trước cho sale vài ngày để đòi nợ kịp): đợt có mốc CHƯA tới (đợt sắp chấm của hôm nay), tính
   "nếu chốt tại mốc với nợ như bây giờ" — nợ = nợ HIỆN TẠI (customers.debt sau lượt đồng bộ gần nhất), thanh toán trong ân hạn 0, còn lại
   đúng _build / _finish của đợt thật (HĐ có tiền gần nhất tới nay — HĐ 0đ không làm mới hạn, hạn trả, số ngày quá hạn TÍNH TỚI NGÀY MỐC, bậc %,
-  mục 6.2, nợ lẻ, phạm vi sale, (Chưa gán), khách sếp). Mỗi dòng thêm số ngày quá hạn hôm nay, CẦN THU TỐI THIỂU để khỏi bị phạt (đưa nợ về
+  mục 6.2, nợ lẻ, phạm vi sale, (Chưa gán), khách sếp; sửa tay của đợt — kế toán sửa số ngày quá hạn ngay ở Xem trước). Mỗi dòng thêm số
+  ngày quá hạn hôm nay (đã sửa tay: số sửa tay − số ngày còn tới mốc), CẦN THU TỐI THIỂU để khỏi bị phạt (đưa nợ về
   ≤ hạn mức, hạn mức 0 thì về dưới min_debt) và hạn chót thu = hết ngày mốc + ân hạn (tiền về tới lúc đó được trừ ở đợt thật). Khách thiếu
   hạn nợ / hạn mức gắn nhãn "chưa đăng ký hạn — nhờ kế toán bổ sung", vào danh sách kiểm của kế toán. Không lưu bản chụp: tính mỗi lần xem
   (bộ nhớ PV_TTL giây, xoá khi đồng bộ / đổi hạn / quy tắc). Từ ngày cfg.pre1 (Lần 1, mặc định 10) / cfg.pre2 (Lần 2, mặc định 25) tới hết
@@ -106,6 +110,11 @@ MIN_DEBT = 100_000                                # nợ lẻ mặc định (ti�
 MAX_CATCHUP = 4                                   # mỗi lượt đồng bộ tạo bù tối đa 4 đợt chưa có (luôn gồm đợt mới nhất)
 AUTO_DRAFTS = 3                                   # vòng nền chỉ tính lại 3 đợt nháp chính thức mới nhất (đợt cũ hơn: kế toán bấm Tính lại)
 LOCK_WAIT = 20                                    # giây chờ lượt tính khác xong khi kế toán sửa / chốt / mở lại (hết giờ → 409 "thử lại")
+LATE_MAX = 3650                                   # số ngày quá hạn kế toán sửa tay: 0 (= chưa quá hạn) tới 3650 ngày (10 năm)
+# các phần sửa tay một dòng (debt_score_edits.data) — late_set: số ngày quá hạn tới mốc kế toán sửa (0 là số thật, không phải "bỏ sửa")
+EDIT_KEYS = ("adjust", "adjust_note", "exempt", "exempt_note", "s61", "s61_note", "fine_set", "fine_note", "sale_set", "sale_note", "note",
+             "late_set", "late_note")
+KEEP0 = ("fine_set", "late_set")                  # phần sửa mà 0 vẫn là giá trị (không bị bộ lọc "0 = bỏ sửa" xoá)
 DEFAULT = {
     "grace_days": 7,
     "min_debt": MIN_DEBT,                         # nợ thực tế dưới số này = nợ lẻ, không chấm
@@ -542,8 +551,11 @@ def _build(rid, c, keep=None, only=None, bal=None, grace=True):
 
 
 def _finish(b, e, c, teams):
-    """Áp sửa tay `e` lên số gốc `b` → dòng cuối: nợ thực tế, số tiền quá hạn, mức, tiền phạt, trạng thái."""
-    e = {k: v for k, v in (e or {}).items() if v not in (None, "", 0, False) or k == "fine_set" and v is not None}
+    """Áp sửa tay `e` lên số gốc `b` → dòng cuối: nợ thực tế, số tiền quá hạn, mức, tiền phạt, trạng thái. `b` là số gốc của _build hoặc một
+    dòng đã tính (sửa tay một dòng, xem trước) — dòng có kế toán sửa số ngày quá hạn thì số CRM tính nằm ở late_auto. Kế toán sửa số ngày quá
+    hạn (late_set, kể cả 0) → số đó dùng để xét trạng thái / bậc % / mục 6.2 / công thức; dòng ghi late_auto (số CRM tính) + cờ late_manual = 1
+    (chỉ khi có sửa — dòng không sửa giữ nguyên như trước, cùng dấu số)."""
+    e = {k: v for k, v in (e or {}).items() if v not in (None, "", 0, False) or k in KEEP0 and v is not None}
     r = {k: b[k] for k in ("customer_id", "code", "name", "is_boss", "sale_auto", "debt_mark", "grace_pay", "grace_ret", "grace_paid",
                            "pen_days", "days_missing", "limit_amount", "limit_missing", "limit_small", "limit_big", "last_inv", "inv_old",
                            "hist_start", "due_d", "late_days", "oldest_d", "oldest_days", "older", "cod_hint", "ret_cancel") if k in b}
@@ -551,7 +563,8 @@ def _finish(b, e, c, teams):
     adj = int(e.get("adjust") or 0)
     actual = b["debt_mark"] - b["grace_paid"] - adj
     over = max(0, actual - (b["limit_amount"] or 0)) if actual > 0 else 0
-    late = b["late_days"]
+    late_auto = b["late_auto"] if "late_auto" in b else b["late_days"]
+    late = int(e["late_set"]) if "late_set" in e else late_auto
     tier, rate, auto, tier_txt = "", None, 0, ""
     if actual <= 0:
         st = "paid"
@@ -582,10 +595,14 @@ def _finish(b, e, c, teams):
     r.update(sale=sale, team=teams.get(sale) or NO_TEAM, adjust=adj, actual=actual, over_amount=over, tier=tier, rate=rate,
              tier_label=tier_txt, fine_auto=auto, fine=fine, status=st, exempt=e.get("exempt") or "",
              exempt_label=EXEMPT_LABEL.get(e.get("exempt") or "", ""), note=e.get("note") or "", edit=e or None, manual=int(bool(e)))
+    r["late_days"] = late                            # số hiệu lực (kế toán sửa hoặc CRM tính)
+    if "late_set" in e:
+        r["late_auto"], r["late_manual"] = late_auto, 1
     live = st not in ("paid", "tiny", "exempt")      # dòng còn có thể bị phạt: thiếu hạn / khách sếp / gợi ý COD… mới cần xem
     r["review"] = int(st == "unassigned" or bool(e) or live and bool(
         b["is_boss"] or b["days_missing"] or b["limit_missing"] or b.get("limit_small") or b.get("limit_big") or b["cod_hint"] or b["inv_old"]))
-    r["noterm"] = int(st == "fined" and bool(b["days_missing"] or b["limit_missing"]))   # bị phạt vì chưa đăng ký hạn (0 ngày / hạn mức 0)
+    # bị phạt vì chưa đăng ký hạn (0 ngày / hạn mức 0) — kế toán đã sửa số ngày quá hạn thì số ngày không còn do "0 ngày được nợ"
+    r["noterm"] = int(st == "fined" and bool(b["limit_missing"] or b["days_missing"] and "late_set" not in e))
     return r
 
 
@@ -1073,7 +1090,7 @@ def checklist(rnd, rows, today, c=None):
         lambda r: r["inv_old"], ok_txt="Khách đang nợ đều có hoá đơn trong dữ liệu CRM")
     add("retc", "Có phiếu trả hàng đã huỷ sau mốc — không tính vào nợ (KiotViet không trừ phiếu đã huỷ), chỉ để biết",
         lambda r: r["ret_cancel"], "info", ok_txt="Không có phiếu trả hàng đã huỷ sau mốc")
-    add("manual", "Dòng kế toán đã sửa tay (điều chỉnh, miễn, 6.1, sửa tiền phạt, đổi sale, ghi chú)", lambda r: r["manual"], "info",
+    add("manual", "Dòng kế toán đã sửa tay (điều chỉnh, miễn, 6.1, sửa tiền phạt, số ngày quá hạn, đổi sale, ghi chú)", lambda r: r["manual"], "info",
         ok_txt="Chưa có dòng sửa tay")
     gone = [cid for cid in _edits(rnd["rid"]) if cid not in have]
     if gone:
@@ -1099,10 +1116,17 @@ def checklist(rnd, rows, today, c=None):
 
 
 def noterm_text(r):
-    """Dòng bị phạt vì thiếu hạn đăng ký: nói đúng phần thiếu (số ngày / hạn mức / cả hai) — một chữ cho giao diện và Excel."""
-    if r.get("days_missing") and r.get("limit_missing"):
+    """Dòng bị phạt vì thiếu hạn đăng ký: nói đúng phần thiếu (số ngày / hạn mức / cả hai) — một chữ cho giao diện và Excel. Kế toán đã sửa
+    số ngày quá hạn (late_manual) thì số ngày không còn do "0 ngày được nợ" — chỉ còn phần hạn mức."""
+    days = r.get("days_missing") and not r.get("late_manual")
+    if days and r.get("limit_missing"):
         return "do chưa đăng ký hạn (tính 0 ngày / hạn mức 0)"
-    return "do chưa đăng ký số ngày được nợ (tính 0 ngày)" if r.get("days_missing") else "do chưa có hạn mức (tính hạn mức 0)"
+    return "do chưa đăng ký số ngày được nợ (tính 0 ngày)" if days else "do chưa có hạn mức (tính hạn mức 0)"
+
+
+def late_txt(n):
+    """Số ngày quá hạn thành chữ ("6 ngày" · "chưa quá hạn" · "–") — dùng cho "CRM tính …" khi kế toán sửa số ngày."""
+    return "–" if n is None else f"{n} ngày" if n > 0 else "chưa quá hạn"
 
 
 def warns(r):
@@ -1292,9 +1316,58 @@ def _txt(b, k, n=300):
     return " ".join(str(b.get(k) or "").split())[:n]
 
 
+def _late_val(v):
+    """Số ngày quá hạn kế toán gửi lên → số nguyên 0…LATE_MAX; None = để trống (theo CRM). Âm / chữ / số lẻ / quá LATE_MAX → ValueError."""
+    if v is None or isinstance(v, str) and not v.strip():
+        return None
+    if isinstance(v, bool):
+        raise ValueError(v)
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, str):
+        s = v.strip()
+        if not (s.isascii() and s.isdigit()):
+            raise ValueError(v)
+        v = int(s)
+    if not isinstance(v, int) or not 0 <= v <= LATE_MAX:
+        raise ValueError(v)
+    return v
+
+
+def _late_edit(new, b):
+    """Phần "số ngày quá hạn tới mốc" của một lần sửa tay (late_set + lý do late_note) → ghi vào `new`. Trống = bỏ sửa (theo CRM); 0 = coi
+    như chưa quá hạn (vẫn là một phần sửa — bộ lọc "0 = bỏ sửa" không xoá, KEEP0)."""
+    if "late_set" not in b:
+        return
+    try:
+        v = _late_val(b.get("late_set"))
+    except ValueError:
+        raise HTTPException(400, f"Số ngày quá hạn: số nguyên từ 0 đến {LATE_MAX} (để trống = theo CRM)")
+    note = _txt(b, "late_note")
+    if v is not None and not note:
+        raise HTTPException(400, "Sửa số ngày quá hạn cần ghi lý do")
+    new["late_set"], new["late_note"] = (v, note) if v is not None else (None, "")
+
+
+def _clean_edit(e):
+    """Bỏ phần sửa rỗng (None / "" / 0) — trừ KEEP0 (sửa tiền phạt, số ngày quá hạn: 0 vẫn là số sửa)."""
+    return {k: v for k, v in e.items() if v not in (None, "", 0) or k in KEEP0 and v is not None}
+
+
+def _late_crm(r):
+    """Số ngày quá hạn CRM tính của một dòng đã áp sửa tay (để ghi nhật ký / so)."""
+    return r.get("late_auto") if r.get("late_manual") else r.get("late_days")
+
+
 def save_edit(rid, cid, b, user):
-    """Sửa tay một dòng (đợt nháp). Mỗi phần có lý do bắt buộc; trường gửi lên rỗng = bỏ phần sửa đó."""
-    with _locked("lưu"):
+    """Sửa tay một dòng. Mỗi phần có lý do bắt buộc; trường gửi lên rỗng = bỏ phần sửa đó. Đợt có bản nháp: sửa dòng của nháp (tính lại
+    tiền phạt, tổng, dấu số, nhật ký). Đợt CHƯA có bản nháp (cửa sổ khách của Xem trước — trước mốc / đang ân hạn): chỉ sửa được số ngày quá
+    hạn (_save_pv_edit) — ghi debt_score_edits theo rid, nháp tạo sau tự áp."""
+    if not db.one("SELECT 1 x FROM debt_score_rounds WHERE rid=?", (rid,)):
+        r = _save_pv_edit(rid, cid, b, user)
+        if r is not None:
+            return r
+    with _locked("lưu"):                              # (đợt vừa được tính trong lúc chờ: sửa thẳng trên nháp)
         rnd = _round(rid)
         if rnd["status"] == "closed":
             raise HTTPException(409, _closed_text(rnd))
@@ -1351,7 +1424,8 @@ def save_edit(rid, cid, b, user):
                 new["sale_set"], new["sale_note"] = "", ""
         if "note" in b:
             new["note"] = _txt(b, "note", 500)
-        new = {k: v for k, v in new.items() if v not in (None, "", 0) or k == "fine_set" and v is not None}
+        _late_edit(new, b)
+        new = _clean_edit(new)
         try:
             rc = clean_cfg(json.loads(rnd["cfg"] or "{}"))
         except ValueError:
@@ -1380,9 +1454,60 @@ def save_edit(rid, cid, b, user):
             con.execute("UPDATE debt_score_rows SET sale=?, team=?, status=?, fine=?, data=? WHERE rid=? AND customer_id=?",
                         (r["sale"], r["team"], r["status"], r["fine"], json.dumps(r, ensure_ascii=False), rid, cid))
             con.execute("UPDATE debt_score_rounds SET sum=?, hash=? WHERE rid=?", (json.dumps(summ, ensure_ascii=False), h, rid))
-            _log(con, rid, "edit", user, data={"before": old, "after": new, "fine_before": base.get("fine"), "fine_after": r["fine"],
-                                                "fine_auto": r["fine_auto"]}, cid=cid)
-        return r
+            data = {"before": old, "after": new, "fine_before": base.get("fine"), "fine_after": r["fine"], "fine_auto": r["fine_auto"]}
+            if old.get("late_set") != new.get("late_set"):
+                data["late_auto"] = _late_crm(r)
+            _log(con, rid, "edit", user, data=data, cid=cid)
+    _pv_clear({"area": "debts"})                      # xem trước của đợt đang ân hạn áp sửa tay của nháp
+    return r
+
+
+def _save_pv_edit(rid, cid, b, user):
+    """Kế toán sửa số ngày quá hạn ở cửa sổ khách của Xem trước khi đợt CHƯA có bản nháp: ghi debt_score_edits theo rid (không cần dòng của
+    đợt) — xem trước áp ngay (cả trước mốc), Tính đợt / CRM tự tính nháp sau mốc thì tự áp. Chỉ đợt đang mở ở Xem trước (đợt sắp chấm /
+    đợt còn ân hạn) và khách có trong bản xem trước; phần sửa khác (điều chỉnh, miễn…) vẫn cần bản nháp. Bản xem trước tính ngoài khoá ghi
+    (chỉ đọc), khoá chỉ giữ lúc ghi. → dòng xem trước sau khi sửa | None nếu đợt vừa có nháp trong lúc chờ (save_edit sửa trên nháp)."""
+    if "late_set" not in b or any(k in b for k in EDIT_KEYS if k not in ("late_set", "late_note")):
+        raise HTTPException(404, f"{label(rid)} chưa tính")
+    c = cfg()
+    today = work.now().date()
+    phase = pv_phase(rid, today, c)
+    if phase == "passed":
+        raise HTTPException(409, f"{label(rid)} đã hết ân hạn mà chưa có bản nháp — bấm Tính đợt ngay ở mục Đợt chấm rồi sửa ở đó")
+    up = upcoming_rid(today)
+    if rid != up and rid not in grace_rids(today, c):
+        raise HTTPException(409, f"{label(rid)} chưa mở xem trước — chỉ sửa được đợt sắp chấm ({label(up)}) hoặc đợt còn ân hạn")
+    _late_edit({}, b)                                 # kiểm số / lý do trước khi tính
+    d = preview_data(rid, c)
+    pv = next((x for x in d["rows"] if x["customer_id"] == cid), None)
+    if pv is None:
+        raise HTTPException(404, f"Khách không có trong bản xem trước của {label(rid)} (không còn nợ / không thuộc diện chấm)")
+    teams = _teams()[0]
+    ym, part = parse_rid(rid)
+    mk = mark_of(ym, part)
+    with _locked("lưu"):
+        if db.one("SELECT 1 x FROM debt_score_rounds WHERE rid=?", (rid,)):
+            return None
+        old = {k: v for k, v in (_edits(rid).get(cid) or {}).items() if k not in ("by_name", "at")}
+        new = dict(old)
+        _late_edit(new, b)
+        new = _clean_edit(new)
+        now = work._iso(work.now())
+        r = _pv_row(pv, dict(new, by_name=user.get("display_name") or "", at=now) if new else None, c, teams, today, d["phase"], mk)
+        with db.cursor() as con:
+            con.execute("BEGIN IMMEDIATE")
+            if new:
+                con.execute("""INSERT INTO debt_score_edits(rid,customer_id,data,by_user,by_name,at) VALUES(?,?,?,?,?,?)
+                               ON CONFLICT(rid, customer_id) DO UPDATE SET data=excluded.data, by_user=excluded.by_user,
+                               by_name=excluded.by_name, at=excluded.at""",
+                            (rid, cid, json.dumps(new, ensure_ascii=False), user.get("username"), user.get("display_name"), now))
+            else:
+                con.execute("DELETE FROM debt_score_edits WHERE rid=? AND customer_id=?", (rid, cid))
+            _log(con, rid, "edit", user, "Sửa ở Xem trước (đợt chưa có bản nháp)",
+                 {"before": old, "after": new, "fine_before": pv.get("fine"), "fine_after": r["fine"], "fine_auto": r["fine_auto"],
+                  "late_auto": _late_crm(r), "preview": d["phase"]}, cid=cid)
+    _pv_clear({"area": "debts"})
+    return r
 
 
 def close(rid, user, seen_hash=None, confirm_pay=False):
@@ -1811,13 +1936,30 @@ def late_now(r, today):
     return None
 
 
+def _pv_row(b, e, c, teams, today, phase, mk):
+    """Một dòng xem trước: _finish (áp sửa tay `e`) + late_now (chỉ "before": số ngày quá hạn HÔM NAY — kế toán đã sửa số ngày quá hạn tới
+    mốc thì = số sửa tay − số ngày còn tới mốc), need / need_kind (cần thu tối thiểu), noreg, cảnh báo (HĐ cũ nhất: "tính tới mốc")."""
+    r = _finish(b, e, c, teams)
+    if phase != "before":
+        r["late_now"] = None
+    elif r.get("late_manual"):
+        r["late_now"] = r["late_days"] - (mk - today).days
+    else:
+        r["late_now"] = late_now(r, today)
+    r["need"], r["need_kind"] = need_of(r, c)
+    r["noreg"] = int(bool(r["days_missing"] or r["limit_missing"]))
+    r["warns"] = [[k, f"{t} — tính tới mốc {_dmy(mk)[:5]}" if k == "oldest" else t] for k, t in warns(r)]
+    return r
+
+
 def _pv_compute(rid, c, phase=None):
     """Tính xem trước (chỉ đọc, một giao dịch đọc), dùng đúng _build / _finish của đợt thật (HĐ có tiền gần nhất, hạn trả, số ngày quá hạn
-    TỚI NGÀY MỐC, bậc %, mục 6.2, nợ lẻ, phạm vi sale, (Chưa gán), khách sếp):
-    - chưa tới mốc ("before"): nợ = nợ hiện tại (customers.debt sau lượt đồng bộ gần nhất), thanh toán trong ân hạn 0, chưa có sửa tay;
-    - đã qua mốc, còn ân hạn ("grace"): nợ tại mốc (debt_at) trừ tiền đã về trong ân hạn TỚI NAY, áp sửa tay của đợt (nếu kế toán đã tính
-      nháp), sale tại mốc giữ như nháp — đúng số đợt thật sẽ ra nếu không còn tiền về thêm; need = phần còn thiếu tới hạn chót thu.
-    Thêm late_now (chỉ "before"), need / need_kind (cần thu tối thiểu), noreg."""
+    TỚI NGÀY MỐC, bậc %, mục 6.2, nợ lẻ, phạm vi sale, (Chưa gán), khách sếp) và áp sửa tay của đợt (debt_score_edits theo rid):
+    - chưa tới mốc ("before"): nợ = nợ hiện tại (customers.debt sau lượt đồng bộ gần nhất), thanh toán trong ân hạn 0; sửa tay trước mốc chỉ
+      có số ngày quá hạn kế toán sửa ở Xem trước (phần sửa khác cần bản nháp — chỉ có sau mốc);
+    - đã qua mốc, còn ân hạn ("grace"): nợ tại mốc (debt_at) trừ tiền đã về trong ân hạn TỚI NAY, sửa tay của đợt (cả phần sửa ở nháp), sale
+      tại mốc giữ như nháp — đúng số đợt thật sẽ ra nếu không còn tiền về thêm; need = phần còn thiếu tới hạn chót thu.
+    Thêm late_now (chỉ "before"), need / need_kind (cần thu tối thiểu), noreg (_pv_row)."""
     today = work.now().date()
     phase = phase or pv_phase(rid, today, c)
     ym, part = parse_rid(rid)
@@ -1826,21 +1968,13 @@ def _pv_compute(rid, c, phase=None):
         if phase == "grace":
             rnd = db.one("SELECT sale_keep FROM debt_score_rounds WHERE rid=?", (rid,))
             base, info = _build(rid, c, _keep_map(dict(rnd) if rnd else None))
-            edits = _edits(rid)
         else:
             bal = {r["id"]: r["debt"] or 0 for r in db.rows("SELECT id, COALESCE(debt,0) debt FROM customers")}
             base, info = _build(rid, c, bal=bal, grace=False)
-            edits = {}
+        edits = _edits(rid)
         teams = _teams()[0]
         sync_at = db.get_meta("last_sync") or ""
-    rows = []
-    for b in base:
-        r = _finish(b, edits.get(b["customer_id"]), c, teams)
-        r["late_now"] = late_now(r, today) if phase == "before" else None
-        r["need"], r["need_kind"] = need_of(r, c)
-        r["noreg"] = int(bool(r["days_missing"] or r["limit_missing"]))
-        r["warns"] = [[k, f"{t} — tính tới mốc {_dmy(mk)[:5]}" if k == "oldest" else t] for k, t in warns(r)]
-        rows.append(r)
+    rows = [_pv_row(b, edits.get(b["customer_id"]), c, teams, today, phase, mk) for b in base]
     return {"rows": rows, "excluded": info["excluded"], "sync_at": _vn(sync_at), "computed_at": work._iso(work.now()), "phase": phase}
 
 
@@ -1973,7 +2107,9 @@ def preview_view(user, rid=None, sale=None, fresh=False):
            "total": {"fine": 0, "n": 0, "rows": 0, "need": 0, "debt": 0, "actual": 0, "grace_paid": 0, "n_noreg": 0, "fine_noreg": 0,
                      "n_unassigned": 0},
            "statuses": STATUS, "min_debt": c["min_debt"], "computed_at": None, "sync_at": None,
-           "limits": {"small": SMALL_LIMIT, "big": BIG_LIMIT}}
+           "limits": {"small": SMALL_LIMIT, "big": BIG_LIMIT},
+           # quy tắc đang dùng: cửa sổ khách tính trước bậc % / tiền phạt khi kế toán gõ số ngày quá hạn (Lưu thì máy chủ tính lại)
+           "cfg": {k: c[k] for k in ("grace_days", "min_debt", "tiers", "f62", "f61")}}
     if phase == "passed":
         return out
     if not mgr and not sent:
@@ -2114,6 +2250,8 @@ def _pv_note(r):
         out.append(f"đến mốc sẽ quá hạn {lt} ngày")
     elif ln is None and lt is not None and lt > 0:
         out.append(f"quá hạn tới mốc {lt} ngày")
+    if r.get("late_manual"):
+        out.append(f"kế toán sửa số ngày quá hạn (CRM tính {late_txt(r.get('late_auto'))})")
     if ln is None and r.get("grace_paid"):
         out.append(f"đã trả trong ân hạn {_vnd(r['grace_paid'])}")
     if r.get("adjust"):
@@ -2135,19 +2273,25 @@ def preview_xlsx(d, user):
     rows = []
     for r in d["rows"]:
         lt = r.get("late_days")
+        note = _pv_note(r)
+        if r.get("late_manual") and d.get("can_edit") and (r.get("edit") or {}).get("late_note"):
+            note.append("lý do sửa số ngày: " + r["edit"]["late_note"])     # lý do chỉ ở bản kế toán xuất (như cửa sổ khách)
         rows.append({"code": r["code"], "name": r["name"], "sale": r["sale"], "team": r["team"], "debt": r["debt_mark"],
                      "paid": r.get("grace_paid") or None, "adjust": r.get("adjust") or None, "actual": r.get("actual"),
                      "limit": r["limit_amount"] if not r.get("limit_missing") else None, "pen_days": r["pen_days"] if not r.get("days_missing") else None,
                      "last_inv": _d(r["last_inv"]) if r.get("last_inv") else ("trước " + _dmy(r.get("hist_start")) if r.get("inv_old") else None),
                      "due": _d(r.get("due_d")), "late_now": r["late_now"] if (r.get("late_now") or 0) > 0 else None,
-                     "late": lt if lt is not None and lt > 0 else None, "over": r["over_amount"], "tier": r.get("tier_label") or "",
+                     "late": lt if lt is not None and lt > 0 else None,
+                     "late_auto": max(0, r["late_auto"]) if r.get("late_manual") and r.get("late_auto") is not None else None,  # chỉ dòng kế toán sửa
+                     "over": r["over_amount"], "tier": r.get("tier_label") or "",
                      "fine": r["fine"], "need": r["need"] or None,
                      "status": st.get(r["status"], r["status"]) + (f" — {noterm_text(r)}" if r.get("noterm") else ""),
-                     "note": " · ".join(_pv_note(r))})
+                     "note": " · ".join(note)})
     # đợt đang ân hạn: nợ tại mốc, đã trả trong ân hạn (tới nay), điều chỉnh, nợ còn tính — không có cột "quá hạn hôm nay" (số ngày đã tính tới mốc)
     debt = ([("debt", "Nợ tại mốc", M), ("paid", "Đã trả trong ân hạn (tới nay)", M), ("adjust", "Kế toán điều chỉnh", M), ("actual", "Nợ còn tính", M)]
             if gr else [("debt", "Nợ hiện tại", M)])
-    late = [("late", "Quá hạn tới mốc (ngày)")] if gr else [("late_now", "Quá hạn hôm nay (ngày)"), ("late", "Quá hạn tới mốc (ngày)")]
+    late = ([("late", "Quá hạn tới mốc (ngày)")] if gr else [("late_now", "Quá hạn hôm nay (ngày)"), ("late", "Quá hạn tới mốc (ngày)")]) \
+        + [("late_auto", "Quá hạn tới mốc CRM tính (khi kế toán sửa)")]
     cols = ([("code", "Mã KH"), ("name", "Tên KH"), ("sale", "Sale"), ("team", "Team"), ("fine", "Dự kiến phạt", M), ("need", "Cần thu tối thiểu", M)]
             + debt + [("limit", "Hạn mức", M), ("pen_days", "Số ngày được nợ"), ("last_inv", "Ngày HĐ gần nhất", D), ("due", "Hạn trả", D)]
             + late + [("over", "Vượt hạn mức", M), ("tier", "Mức"), ("status", "Trạng thái dự kiến", None, {"wrap": True, "width": 30}),
@@ -2197,6 +2341,8 @@ def export_xlsx(d, user):
         e = r.get("edit") or {}
         notes = [x for x in (r.get("note"), e.get("adjust_note") and "Điều chỉnh: " + e["adjust_note"],
                              e.get("s61_note") and "6.1: " + e["s61_note"], e.get("fine_note") and "Sửa tiền phạt: " + e["fine_note"],
+                             r.get("late_manual") and f"Sửa số ngày quá hạn ({late_txt(r.get('late_days'))}, CRM tính "
+                                                      f"{late_txt(r.get('late_auto'))}): " + (e.get("late_note") or ""),
                              e.get("sale_note") and f"Đổi sale ({r['sale_auto']} → {r['sale']}): " + e["sale_note"]) if x]
         wn = [t for _, t in (r.get("warns") or warns(r))]
         late = r.get("late_days")
@@ -2205,6 +2351,7 @@ def export_xlsx(d, user):
                      "debt_mark": r["debt_mark"], "grace_paid": r["grace_paid"], "adjust": r["adjust"] or None, "actual": r["actual"],
                      "pen_days": r["pen_days"] if not r.get("days_missing") else None, "limit": r["limit_amount"] if not r.get("limit_missing") else None,
                      "due": _d(r.get("due_d")), "late": late if late is not None and late > 0 else None,   # chưa quá hạn: để trống (không ghi số âm)
+                     "late_auto": max(0, r["late_auto"]) if r.get("late_manual") and r.get("late_auto") is not None else None,  # chỉ dòng kế toán sửa
                      "over": r["over_amount"], "tier": r.get("tier_label") or "", "fine": r["fine"], "fine_auto": r["fine_auto"],
                      "status": st.get(r["status"], r["status"]) + (f" — {why}" if why else "")
                                + (f" — {noterm_text(r)}" if r.get("noterm") else "") + (" · sửa tay" if r.get("manual") else ""),
@@ -2212,7 +2359,8 @@ def export_xlsx(d, user):
     cols = [("code", "Mã KH"), ("name", "Tên KH"), ("sale", "Sale"), ("team", "Team"), ("boss", "Khách sếp"), ("last_inv", "Ngày HĐ gần nhất", D),
             ("debt_mark", "Nợ tại mốc", M), ("grace_paid", "Thanh toán trong ân hạn", M), ("adjust", "Điều chỉnh", M),
             ("actual", "Nợ thực tế", M), ("pen_days", "Số ngày được nợ"), ("limit", "Hạn mức tiền", M), ("due", "Hạn trả", D),
-            ("late", "Số ngày quá hạn"), ("over", "Số tiền quá hạn", M), ("tier", "Mức"), ("fine", "Tiền phạt", M),
+            ("late", "Số ngày quá hạn"), ("late_auto", "Số ngày quá hạn CRM tính (khi kế toán sửa)"), ("over", "Số tiền quá hạn", M),
+            ("tier", "Mức"), ("fine", "Tiền phạt", M),
             ("fine_auto", "Tiền phạt CRM tính", M), ("status", "Trạng thái / lý do", None, {"wrap": True, "width": 34}),
             ("note", "Ghi chú", None, {"wrap": True, "width": 40}), ("warn", "Cảnh báo", None, {"wrap": True, "width": 34})]
     srows = [{"team": g["team"], "sale": g["sale"], "n": g["n"], "fine": g["fine"], "prev": g["prev_fine"], "month": g["month_fine"]} for g in d["sales"]]

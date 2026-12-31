@@ -119,7 +119,8 @@ VIEWS = {
                      "(Lần 1, mốc ngày 15) | YYYY-MM-2 (Lần 2, mốc cuối tháng), trống = đợt mặc định; status draft = NHÁP (còn đổi) | closed = "
                      "ĐÃ CHỐT, trial = tính thử (trước đợt chính thức đầu tiên, không vào tổng chính thức); rows = từng khách: debt_mark nợ tại "
                      "mốc, grace_paid thanh toán trong ân hạn, adjust điều chỉnh tay, actual nợ thực tế, pen_days số ngày được nợ, limit_amount "
-                     "hạn mức, last_inv ngày HĐ gần nhất, due_d hạn trả, late_days số ngày quá hạn, over_amount số tiền quá hạn, tier_label "
+                     "hạn mức, last_inv ngày HĐ gần nhất, due_d hạn trả, late_days số ngày quá hạn (late_manual = 1: kế toán sửa số ngày "
+                     "quá hạn của đợt — late_auto = số CRM tính, lý do edit.late_note), over_amount số tiền quá hạn, tier_label "
                      "mức, fine tiền phạt (fine_auto = CRM tính trước khi sửa tay), status fined | over | late | ok | paid | tiny (nợ lẻ dưới "
                      "cfg.min_debt — không tính) | exempt | unassigned (chữ ở statuses), exempt_label lý do miễn, noterm = bị phạt vì chưa đăng "
                      "ký hạn (0 ngày / hạn mức 0), warns = cảnh báo; total.fine_noterm / n_noterm; sales / teams = tổng tiền phạt, số khách bị phạt, prev_fine đợt trước, month_fine "
@@ -129,7 +130,8 @@ VIEWS = {
                                "mốc CHƯA tới, tính \"nếu chốt tại mốc với nợ như bây giờ\" (debt_mark = nợ HIỆN TẠI, late_now số ngày quá hạn hôm "
                                "nay); phase = grace: đã qua mốc nhưng còn ân hạn — debt_mark = nợ tại mốc, grace_paid = tiền khách đã trả trong ân hạn "
                                "tới nay, adjust = kế toán điều chỉnh, actual = nợ còn tính. rid trống = đợt còn ân hạn (nếu có) hoặc đợt sắp chấm; "
-                               "choices = các đợt mở được. rows: late_days số ngày quá hạn TỚI MỐC, over_amount vượt hạn mức, fine tiền phạt DỰ KIẾN "
+                               "choices = các đợt mở được. rows: late_days số ngày quá hạn TỚI MỐC (late_manual = 1: kế toán sửa số ngày, "
+                               "late_auto = số CRM tính), over_amount vượt hạn mức, fine tiền phạt DỰ KIẾN "
                                "(chưa phải số phạt), need cần thu tối thiểu để khỏi bị phạt (làm tròn lên nghìn đồng; need_kind limit = về ≤ hạn mức, "
                                "tiny = về dưới mức nợ lẻ), noreg = chưa đăng ký hạn; mark mốc, grace_end hạn chót thu (tiền về tới hết ngày đó được "
                                "trừ); total (n_noreg = khách dự kiến bị phạt chưa đăng ký hạn) / sales / teams; sent = lúc / người kế toán gửi cho sale. "
@@ -507,6 +509,12 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   / chưa lên KiotViet, kể cả trả sau ân hạn — bắt buộc ghi chú) để giảm phạt, CRM tính lại ngay; cửa sổ sửa gợi ý số khách đã trả sau ân hạn
   trừ HĐ mới sau mốc (tiền trả có thể là cho HĐ mới — kiểm trước khi trừ), ô đang có số thì hỏi thay hay cộng thêm. Đợt đã chốt thì Mở lại
   (ghi lý do) rồi mới sửa.
+  Sửa số ngày quá hạn tới mốc (kế toán / quản lý dữ liệu): cửa sổ khách của Xem trước (cả khi đợt CHƯA có bản nháp) và của Đợt chấm (nháp) có
+  ô "Số ngày quá hạn tới mốc" + lý do bắt buộc — chỉ cho đợt đó (đợt sau CRM lại tự tính), áp cho cả xem trước lẫn đợt chính thức (nháp tạo
+  sau tự áp). Để trống = theo CRM, 0 = coi như chưa quá hạn (không phạt), tối đa 3650 ngày. Số sửa tay thay số CRM tính khi xét bậc % / mục
+  6.2 / công thức (xem trước: quá hạn hôm nay = số sửa tay − số ngày còn tới mốc); hạn trả vẫn là ngày thật; Miễn / Sửa tiền phạt / 6.1 vẫn
+  đè lên. Bảng, thẻ, công thức, Excel ghi dấu ✎ "kế toán sửa" kèm số CRM tính (late_auto); có nhật ký. Khách có cảnh báo "HĐ cũ nhất còn nợ:
+  N ngày": nút "Tính từ HĐ cũ nhất" điền sẵn N − số ngày được nợ và lý do mẫu (vẫn phải bấm Lưu). Sale / trưởng nhóm chỉ xem kết quả, không sửa được.
 - Hỗ trợ khách (trang Sự kiện → tab Lặp lại → Hỗ trợ khách): lần hỗ trợ mới có chi phí tự gửi đề xuất "Chi phí hỗ trợ khách" (kế toán bán hàng duyệt lần 1,
   sếp duyệt lần 2; bị trả lại thì sửa lần hỗ trợ là gửi lại). Mỗi lần đi điểm bán / tặng quà trải nghiệm / mời khách lên VP ký HĐ ghi quà (SL × đơn giá) + chi phí phát sinh; doanh thu cần bán
   = tổng chi phí × hệ số (mặc định 100 = chi phí chiếm 1%); doanh số sau hỗ trợ = hoá đơn KiotViet của khách từ ngày hỗ trợ, chỉ nhóm hàng đã chọn

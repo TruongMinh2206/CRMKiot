@@ -1559,7 +1559,7 @@ tr.dsc-row.dsc-hl td{background:color-mix(in srgb,var(--dsc) 32%,var(--surface))
 /* Xem trước đợt sắp chấm: nhãn / dải màu xanh ngọc phẳng (khác NHÁP vàng, ĐÃ CHỐT xanh lá, THỬ xanh dương) */
 .tag.dsc-xt{background:color-mix(in srgb,var(--s7) 16%,var(--surface));color:color-mix(in srgb,var(--s7) 75%,var(--text))}
 .dsc-ban.dsc-ban-x{border-left-color:var(--s7);background:color-mix(in srgb,var(--s7) 10%,var(--surface));color:var(--text)}
-.dsc-edb{margin-top:4px;padding:2px 8px}.dsc-imp{display:flex;gap:6px;align-items:flex-start}.dsc-imp .ic{flex:none;width:16px;height:16px;margin-top:2px}
+.dsc-edb{margin-top:4px;padding:2px 8px}.dsc-led{color:var(--brand);font-weight:700;margin-left:3px;cursor:help}.dsc-imp{display:flex;gap:6px;align-items:flex-start}.dsc-imp .ic{flex:none;width:16px;height:16px;margin-top:2px}
 .dsc-adj{padding:8px 10px;border-radius:8px;border-left:4px solid var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--surface))}
 #dsxT td{white-space:nowrap}#dsxT th{white-space:normal;vertical-align:bottom;min-width:76px}#dsxT td.small{white-space:normal}#dsxT td.dsc-w{min-width:200px;max-width:300px}#dsxT td.dsx-sale{white-space:normal;min-width:90px;max-width:130px}#dsxT td.dsc-w .tag{white-space:nowrap}
 /* thẻ một khách (Đợt chấm / Xem trước) trên điện thoại: nhãn dài xuống dòng, không tràn mép thẻ */
@@ -7860,7 +7860,8 @@ const DEBT_SC_ST=[['fined','fined'],['over','over'],['late','late'],['ok','ok'],
 const debtScStL=(d,k)=>((d&&d.statuses)||{})[k]||k;
 const debtScCls=r=>r.status==='exempt'&&r.exempt==='cod'?'cod':r.status==='unassigned'?'un':r.status;
 const DEBT_SC_EK={adjust:'Điều chỉnh',adjust_note:'Ghi chú điều chỉnh',exempt:'Miễn',exempt_note:'Lý do miễn',s61:'Mục 6.1',s61_note:'Lý do 6.1',fine_set:'Sửa tiền phạt',
-  fine_note:'Lý do sửa tiền phạt',sale_set:'Sale chịu phạt',sale_note:'Lý do đổi sale',note:'Ghi chú'};
+  fine_note:'Lý do sửa tiền phạt',sale_set:'Sale chịu phạt',sale_note:'Lý do đổi sale',note:'Ghi chú',late_set:'Số ngày quá hạn (sửa tay)',late_note:'Lý do sửa số ngày quá hạn'};
+const DEBT_SC_LMAX=3650;   // số ngày quá hạn kế toán sửa tay: 0…3650 (khớp debt_score.LATE_MAX)
 // tab Chấm công nợ có 3 mục con (S.v): 'dot' = Đợt chấm (#debts?tab=cham&rid=…) · 'xem' = Xem trước đợt sắp chấm (#debts?tab=cham&v=xem,
 // chuông “Gửi cho sale” thêm &rid=… → S.prid) · 'han' = Hạn nợ đã đăng ký (#debts?tab=cham&v=han).
 // Địa chỉ không có tab= (menu “Công nợ”, liên kết #debts) = tab Công nợ; địa chỉ tab Chấm luôn có tab=cham (debtScUrl)
@@ -7982,10 +7983,15 @@ function debtScFilter(){const S=state.debtSc,d=S.d,q=(S.q||'').trim().toLowerCas
   return d.rows.filter(r=>(!S.ids||S.ids.has(r.customer_id))&&(!S.sale||r.sale===S.sale)&&(!q||(r.name||'').toLowerCase().includes(q)||(r.code||'').toLowerCase().includes(q))
     &&(S.ids||S.st==='all'||(S.st==='noterm'?r.noterm:S.st?r.status===S.st:(r.status==='fined'||r.review))))}
 const debtScYmd=s=>s?String(s).slice(0,10).replace(/-/g,''):'';
-function debtScNoTerm(r){return r.days_missing&&r.limit_missing?'do chưa đăng ký hạn (tính 0 ngày / hạn mức 0)':r.days_missing?'do chưa đăng ký số ngày được nợ (tính 0 ngày)':'do chưa có hạn mức (tính hạn mức 0)'}
+function debtScNoTerm(r){const dm=r.days_missing&&!r.late_manual;return dm&&r.limit_missing?'do chưa đăng ký hạn (tính 0 ngày / hạn mức 0)':dm?'do chưa đăng ký số ngày được nợ (tính 0 ngày)':'do chưa có hạn mức (tính hạn mức 0)'}
 function debtScStCell(r){const d=state.debtSc.d,e=r.edit||{};
-  return `<b>${esc(debtScStL(d,r.status))}</b>${r.exempt_label?': '+esc(r.exempt_label)+(e.exempt_note?' — '+esc(e.exempt_note):''):''}${r.noterm?` <span class="tag warn" title="Khách chưa đăng ký số ngày được nợ / hạn mức: tính 0 ngày / hạn mức 0 (quy tắc). Kế toán nhập file đăng ký hoặc sửa hạn ở Hạn nợ đã đăng ký">${debtScNoTerm(r)}</span>`:''}${e.sale_set?`<br><span class="muted">sale chịu phạt: ${esc(r.sale)} (tại mốc: ${esc(r.sale_auto)}) — ${esc(e.sale_note||'')}</span>`:''}${e.s61?`<br><span class="muted">6.1: ${esc(e.s61_note||'')}</span>`:''}${e.fine_set!=null?`<br><span class="muted">sửa tiền phạt: ${esc(e.fine_note||'')}</span>`:''}${r.note?`<br><span>Ghi chú: ${esc(r.note)}</span>`:''}${e.adjust_note?`<br><span class="muted">điều chỉnh: ${esc(e.adjust_note)}</span>`:''}`}
-const debtScLate=r=>r.late_days!=null&&r.late_days>0?'<b>'+r.late_days+'</b>':'<span class="muted">'+(r.late_days==null?'–':'chưa')+'</span>';
+  return `<b>${esc(debtScStL(d,r.status))}</b>${r.exempt_label?': '+esc(r.exempt_label)+(e.exempt_note?' — '+esc(e.exempt_note):''):''}${r.noterm?` <span class="tag warn" title="Khách chưa đăng ký số ngày được nợ / hạn mức: tính 0 ngày / hạn mức 0 (quy tắc). Kế toán nhập file đăng ký hoặc sửa hạn ở Hạn nợ đã đăng ký">${debtScNoTerm(r)}</span>`:''}${e.sale_set?`<br><span class="muted">sale chịu phạt: ${esc(r.sale)} (tại mốc: ${esc(r.sale_auto)}) — ${esc(e.sale_note||'')}</span>`:''}${e.s61?`<br><span class="muted">6.1: ${esc(e.s61_note||'')}</span>`:''}${e.fine_set!=null?`<br><span class="muted">sửa tiền phạt: ${esc(e.fine_note||'')}</span>`:''}${r.note?`<br><span>Ghi chú: ${esc(r.note)}</span>`:''}${e.adjust_note?`<br><span class="muted">điều chỉnh: ${esc(e.adjust_note)}</span>`:''}${r.late_manual?`<br><span class="muted">số ngày quá hạn: kế toán sửa ${debtScLateA(r.late_days)} (CRM tính ${debtScLateA(r.late_auto)})${e.late_note?' — '+esc(e.late_note):''}</span>`:''}`}
+// số ngày quá hạn thành chữ (“6 ngày” · “chưa quá hạn” · “–”, khớp debt_score.late_txt); dấu ✎ khi kế toán sửa số ngày (late_manual — rê chuột
+// / đọc màn hình: số CRM tính); dòng dưới phép tính: số kế toán sửa và số CRM tính
+const debtScLateA=n=>n==null?'–':n>0?n+' ngày':'chưa quá hạn';
+const debtScLateEd=r=>r.late_manual?` <span class="dsc-led" role="img" title="Kế toán sửa — CRM tính ${debtScLateA(r.late_auto)}" aria-label="Kế toán sửa — CRM tính ${debtScLateA(r.late_auto)}">✎</span>`:'';
+const debtScLateM=r=>r.late_manual?`<br><span class="small">✎ Số ngày quá hạn kế toán sửa: <b>${debtScLateA(r.late_days)}</b> · CRM tính ${debtScLateA(r.late_auto)}</span>`:'';
+const debtScLate=r=>(r.late_days!=null&&r.late_days>0?'<b>'+r.late_days+'</b>':'<span class="muted">'+(r.late_days==null?'–':'chưa')+'</span>')+debtScLateEd(r);
 function debtScCell(r){const M=v=>fmt(v),z='<span class="muted">–</span>',W=(r.warns||[]).filter(x=>x[0]!=='cod').map(x=>x[1]).join(' · '),ed=state.debtSc.d.can_edit;
   const tags=(r.is_boss?' <span class="tag">Khách sếp</span>':'')+(r.manual?' <span class="tag info" title="Kế toán đã sửa tay dòng này">sửa tay</span>':'')+(r.cod_hint&&r.status!=='exempt'?` <span class="tag warn" title="${esc(r.cod_hint)}">gợi ý COD</span>`:'');
   return `<tr class="dsc-row dsc-${debtScCls(r)}" data-dsc-cid="${r.customer_id}"><td class="name"><a href="#" onclick="debtScRow(${r.customer_id});return false"><b>${esc(r.name)}</b></a><div class="small muted">${esc(r.code)}${tags}</div>${ed?`<button class="btn small dsc-edb" onclick="debtScRow(${r.customer_id},1)" title="${state.debtSc.d.status==='closed'?'Đợt đã chốt — Mở lại (ghi lý do) để sửa':'Điều chỉnh tiền khách đã trả thêm, miễn, sửa tiền phạt…'}">✎ Sửa</button>`:''}</td>
@@ -8029,15 +8035,45 @@ function debtScReopen(){const d=state.debtSc.d;
   $('#dscWhyOk').onclick=()=>evRun($('#dscWhyOk'),async()=>{const why=$('#dscWhy').value.trim();if(why.length<3){toast('Ghi lý do mở lại','err');return}
     await api('/debts/score/reopen',{method:'POST',body:{rid:d.rid,reason:why},done:'Đã mở lại '+d.label});closeModal();await debtScRefresh()})}
 // phép tính ra tiền phạt của một dòng (cửa sổ chi tiết)
-function debtScCalc(r){const d=state.debtSc.d,f=v=>fmt(v)+' đ';
-  if(r.status==='exempt')return 'Miễn phạt — '+esc(r.exempt_label||'')+(r.fine_auto?` (CRM tính ${f(r.fine_auto)})`:'');
-  if(r.tier==='set')return `Kế toán sửa tiền phạt: <b>${f(r.fine)}</b> (CRM tính ${f(r.fine_auto)})`;
-  if(r.tier==='f61')return `Mục 6.1 (kế toán áp): cố định theo số tiền quá hạn ${f(r.over_amount)} → <b>${f(r.fine)}</b> (CRM tính ${f(r.fine_auto)})`;
-  if(r.tier==='f62')return `${esc(r.tier_label)}: cố định mỗi đợt theo nợ thực tế ${f(r.actual)} → <b>${f(r.fine)}</b>`;
-  if(r.status==='fined'&&r.rate!=null)return `${fmt(r.over_amount)} × ${String(r.rate).replace('.',',')}% ÷ 30 × ${r.late_days} ngày = <b>${f(r.fine)}</b>`;
-  const why={over:`chưa quá hạn trả (hạn trả ${r.due_d?dmy(r.due_d):'–'})`,late:'nợ thực tế chưa vượt hạn mức',ok:'chưa quá hạn trả, chưa vượt hạn mức',paid:'nợ thực tế đã hết (trả trong ân hạn / điều chỉnh)',
+function debtScCalc(r){const d=state.debtSc.d,f=v=>fmt(v)+' đ',lm=debtScLateM(r);
+  if(r.status==='exempt')return 'Miễn phạt — '+esc(r.exempt_label||'')+(r.fine_auto?` (CRM tính ${f(r.fine_auto)})`:'')+lm;
+  if(r.tier==='set')return `Kế toán sửa tiền phạt: <b>${f(r.fine)}</b> (CRM tính ${f(r.fine_auto)})`+lm;
+  if(r.tier==='f61')return `Mục 6.1 (kế toán áp): cố định theo số tiền quá hạn ${f(r.over_amount)} → <b>${f(r.fine)}</b> (CRM tính ${f(r.fine_auto)})`+lm;
+  if(r.tier==='f62')return `${esc(r.tier_label)}: cố định mỗi đợt theo nợ thực tế ${f(r.actual)} → <b>${f(r.fine)}</b>`+lm;
+  if(r.status==='fined'&&r.rate!=null)return `${fmt(r.over_amount)} × ${String(r.rate).replace('.',',')}% ÷ 30 × ${r.late_days} ngày = <b>${f(r.fine)}</b>`+lm;
+  // kế toán sửa số ngày quá hạn: không ghi “hạn trả …” (ngày thật vẫn quá hạn) — dòng ✎ bên dưới nói số sửa và số CRM tính
+  const why={over:r.late_manual?'chưa quá hạn':`chưa quá hạn trả (hạn trả ${r.due_d?dmy(r.due_d):'–'})`,late:'nợ thực tế chưa vượt hạn mức',ok:r.late_manual?'chưa quá hạn, chưa vượt hạn mức':'chưa quá hạn trả, chưa vượt hạn mức',paid:'nợ thực tế đã hết (trả trong ân hạn / điều chỉnh)',
     tiny:`nợ thực tế dưới mức nợ lẻ ${fmt(d.cfg.min_debt||0)} đ`,unassigned:'khách chưa gán sale — gán sale chịu phạt mới tính'}[r.status];
-  return 'Không phạt'+(why?': '+why:'')}
+  return 'Không phạt'+(why?': '+why:'')+lm}
+// ô “số ngày quá hạn tới mốc (sửa tay)” của hai cửa sổ khách (Đợt chấm: #deLate…, Xem trước: #dxL…). debtScLateCalc: bậc % / tiền phạt nếu số
+// ngày quá hạn = n, cùng thứ tự xét với debt_score._finish (hết nợ · nợ lẻ · chưa gán · quá hạn + vượt hạn mức; Miễn / Sửa tiền phạt / 6.1 vẫn đè
+// lên), quy tắc của đợt (d.cfg), tiền theo % làm tròn như _fine_pct (số nguyên). Không tính chắc được → “CRM tính khi Lưu” (không đoán sai)
+function debtScLateCalc(r,c,n){const e=r.edit||{},a=r.actual,o=r.over_amount||0,md=(c&&c.min_debt)||0,f=v=>fmt(v)+' đ',P=x=>String(x).replace('.',',');
+  const fx=(T,v)=>{for(const t of T){if('lt' in t){if(v<t.lt)return t.fine}else if('le' in t){if(v<=t.le)return t.fine}else return t.fine}return T.length?T[T.length-1].fine:null};
+  if(!c||!c.tiers||a==null)return 'CRM tính tiền phạt khi Lưu';
+  if(a>0&&!(md&&a<md)&&r.sale==='(Chưa gán)')return 'khách chưa gán sale — chưa tính';
+  if(e.exempt)return 'đang miễn phạt — không phạt';
+  if(e.fine_set!=null)return `đang sửa tiền phạt: <b>${f(e.fine_set)}</b> — số ngày không đổi tiền phạt`;
+  if(e.s61&&o>0){const v=fx(c.f61||[],o);return v==null?'CRM tính tiền phạt khi Lưu':`đang áp mục 6.1: <b>${f(v)}</b> — số ngày không đổi tiền phạt`}
+  if(a<=0)return 'hết nợ — không phạt';if(md&&a<md)return `nợ lẻ (dưới ${f(md)}) — không phạt`;
+  if(!(n>0))return 'chưa quá hạn — không phạt';if(!(o>0))return 'chưa vượt hạn mức — không phạt';
+  let lo=1;for(const t of c.tiers){if(n<=t.to){const p=Math.round(t.pct*100);if(Math.abs(p-t.pct*100)>1e-6)return 'CRM tính tiền phạt khi Lưu';
+      const v=Number((2n*BigInt(Math.round(o))*BigInt(p)*BigInt(n)+300000n)/600000n);
+      return `mức ${P(t.pct)}% · ${lo}–${t.to} ngày: ${fmt(o)} × ${P(t.pct)}% ÷ 30 × ${n} = <b>${f(v)}</b>`}lo=t.to+1}
+  const v=fx(c.f62||[],a);return v==null?'CRM tính tiền phạt khi Lưu':`Mục 6.2 · từ ${lo} ngày: cố định theo nợ ${f(a)} → <b>${f(v)}</b>`}
+// dòng dưới ô số ngày: trống = theo CRM; số sai → báo đỏ; đang sửa cả phần khác (điều chỉnh, miễn, hạn…) → máy chủ tính khi Lưu
+function debtScLateTxt(r,c,raw,dirty){raw=String(raw==null?'':raw).trim();const crm=r.late_manual?r.late_auto:r.late_days;
+  if(!raw)return `Để trống = theo CRM: ${dirty?'CRM tính lại khi Lưu (đang sửa cả phần khác)':debtScLateA(crm)}${r.late_manual?' — bấm Lưu để bỏ phần sửa':''}`;
+  if(!/^\d+$/.test(raw)||+raw>DEBT_SC_LMAX)return `<span style="color:var(--bad)">Nhập số ngày nguyên từ 0 đến ${DEBT_SC_LMAX} (0 = coi như chưa quá hạn, trống = theo CRM)</span>`;
+  const n=+raw;return `${n>0?'<b>'+n+' ngày</b> quá hạn':'<b>0</b> = coi như chưa quá hạn'} (CRM tính ${debtScLateA(crm)}) → ${dirty?'CRM tính lại tiền phạt khi Lưu (đang sửa cả phần khác)':debtScLateCalc(r,c,n)}`}
+// khách có cảnh báo “HĐ cũ nhất còn nợ: N ngày” (tiền trả tính cho HĐ cũ trước, HĐ cũ hơn vẫn còn nợ): số ngày nếu tính từ HĐ cũ nhất =
+// N − số ngày được nợ (không âm) — nút điền sẵn số + lý do mẫu, kế toán vẫn bấm Lưu
+function debtScLateOld(r){if(!(r.warns||[]).some(w=>w[0]==='oldest')||r.oldest_days==null)return null;const pd=r.pen_days||0,x=Math.max(0,r.oldest_days-pd);
+  return {x,note:`Tính từ HĐ cũ nhất còn nợ (ngày ${dmy(r.oldest_d)}): ${r.oldest_days} ngày tới mốc − ${pd} ngày được nợ = ${x} ngày`}}
+function debtScLateBind(r,c,ids,watch,dirty){const [inp,note,out,ob]=ids.map(x=>$(x));if(!inp||!out)return;
+  const run=()=>{out.innerHTML=debtScLateTxt(r,c,inp.value,!!(dirty&&dirty()))};
+  [inp].concat((watch||[]).map(x=>$(x))).forEach(x=>{if(x){x.addEventListener('input',run);x.addEventListener('change',run)}});run();
+  const o=debtScLateOld(r);if(ob&&o)ob.onclick=()=>{inp.value=String(o.x);if(note)note.value=o.note;run();if(note)note.focus()}}
 // gõ số Điều chỉnh: nợ thực tế / số tiền quá hạn sau điều chỉnh và vì sao không phạt (hết nợ · nợ lẻ dưới min_debt · không còn vượt hạn mức ·
 // chưa quá hạn) — khớp thứ tự xét của debt_score._finish; tiền phạt CRM tính lại khi Lưu. raw trống / sai → ''
 function debtScAdjTxt(r,d,raw){raw=String(raw||'');const v=debtScParseM(raw.replace(/^\s*[-−]/,'')),neg=/^\s*[-−]/.test(raw);if(v==null||isNaN(v))return '';
@@ -8047,7 +8083,7 @@ function debtScAdjTxt(r,d,raw){raw=String(raw||'');const v=debtScParseM(raw.repl
 // cửa sổ chi tiết một dòng (bấm tên khách, hoặc nút ✎ Sửa của kế toán — edit=1: nhảy tới ô Điều chỉnh). Ân hạn chỉ 7 ngày, nhưng ở đợt NHÁP kế
 // toán vẫn sửa tay được: Điều chỉnh = khách đã trả thêm / tiền chưa lên KiotViet (kể cả trả sau ân hạn — CRM gợi ý số đã trả sau ân hạn)
 function debtScRow(cid,edit){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_id===cid);if(!r)return;const e=r.edit||{},can=d.can_edit&&d.status==='draft',M=v=>fmt(v)+' đ',kv=(k,v)=>`<b>${k}</b><span>${v}</span>`;
-  const why=(r.warns||[]).filter(x=>x[0]!=='cod').map(x=>x[1]);
+  const why=(r.warns||[]).filter(x=>x[0]!=='cod').map(x=>x[1]),crm=r.late_manual?r.late_auto:r.late_days,hdc=debtScLateOld(r);
   const reasons=d.reasons.map(([k,l])=>`<option value="${k}" ${e.exempt===k?'selected':''}>${esc(l)}</option>`).join('');
   const sales=(d.scope_sales||[]).map(s=>`<option ${(e.sale_set||r.sale_auto)===s?'selected':''}>${esc(s)}</option>`).join('');
   // tiền trả sau ân hạn (CRM không tự trừ): gợi ý = tiền trả − HĐ mới sau mốc (có thể là tiền trả cho HĐ mới), không quá nợ thực tế chưa điều chỉnh
@@ -8056,7 +8092,7 @@ function debtScRow(cid,edit){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_
    <p class="small muted">${esc(d.label)}${d.status!=='closed'?(d.trial?' (tính thử — không phạt thật)':' (bản nháp — số chưa chính thức)'):''} · sale chịu phạt ${esc(r.sale)}${r.sale!==r.sale_auto?' (sale tại mốc: '+esc(r.sale_auto)+')':''} · ${esc(r.team)} · <b>${esc(debtScStL(d,r.status))}</b>${r.exempt_label?': '+esc(r.exempt_label):''}</p>
    <p class="dsc-calc">${debtScCalc(r)}</p>
    <div class="grid g2" style="margin-top:8px"><div class="kv">${kv('Nợ tại mốc',M(r.debt_mark))}${kv('Thanh toán trong ân hạn',M(r.grace_paid)+(r.grace_paid?` <span class="small muted">(phiếu thu ${fmt(r.grace_pay)} · trả hàng ${fmt(r.grace_ret)})</span>`:''))}${kv('Điều chỉnh tay',r.adjust?M(r.adjust):'–')}${kv('Nợ thực tế','<b>'+M(r.actual)+'</b>')}${kv('Hạn mức tiền',r.limit_missing?'0 (chưa có)':M(r.limit_amount))}${kv('Số tiền quá hạn',M(r.over_amount))}</div>
-    <div class="kv">${kv('Ngày HĐ gần nhất',r.last_inv?dmy(r.last_inv):'không có')}${kv('Số ngày được nợ',r.days_missing?'0 (chưa có)':r.pen_days+' ngày')}${kv('Hạn trả',r.due_d?dmy(r.due_d):'–')}${kv('Số ngày quá hạn',r.late_days==null?'–':r.late_days>0?r.late_days+' ngày':'chưa quá hạn')}${kv('Mức',esc(r.tier_label||'–'))}${kv('Tiền phạt','<b>'+M(r.fine)+'</b>'+(r.fine!==r.fine_auto?` <span class="small muted">(CRM tính ${fmt(r.fine_auto)})</span>`:''))}</div></div>
+    <div class="kv">${kv('Ngày HĐ gần nhất',r.last_inv?dmy(r.last_inv):'không có')}${kv('Số ngày được nợ',r.days_missing?'0 (chưa có)':r.pen_days+' ngày')}${kv('Hạn trả',r.due_d?dmy(r.due_d):'–')}${kv('Số ngày quá hạn',debtScLateA(r.late_days)+(r.late_manual?` <span class="small muted">✎ kế toán sửa · CRM tính ${debtScLateA(r.late_auto)}</span>`:''))}${kv('Mức',esc(r.tier_label||'–'))}${kv('Tiền phạt','<b>'+M(r.fine)+'</b>'+(r.fine!==r.fine_auto?` <span class="small muted">(CRM tính ${fmt(r.fine_auto)})</span>`:''))}</div></div>
    ${r.cod_hint&&r.status!=='exempt'?`<p class="small" style="color:var(--warn-ink)">Gợi ý COD / ship — ${esc(r.cod_hint)}${can?' <button class="btn small" id="deCod">Miễn: Thu COD / ship</button>':''}</p>`:''}
    ${why.length?`<ul class="small" style="margin:8px 0">${why.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`:''}${e.by_name?`<p class="small muted">Sửa tay lần cuối: ${esc(e.by_name)} · ${dmy(e.at)} ${String(e.at||'').slice(11,16)}</p>`:''}
    ${d.can_edit&&d.status==='closed'?`<div class="dsc-ban dsc-ban-i" role="note" style="margin-top:12px">Đợt đã chốt — số đã khoá. Muốn sửa (điều chỉnh tiền khách đã trả, miễn…) thì bấm <b>Mở lại</b> (ghi lý do) để sửa, rồi chốt lại. <button class="btn small" style="margin-left:6px" onclick="closeModal();debtScReopen()">Mở lại…</button></div>`:''}
@@ -8066,7 +8102,9 @@ function debtScRow(cid,edit){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_
     ${ap?`<div class="small" style="margin:6px 0 0">Sau ân hạn (từ ${dmy(d.auto_from)}) khách đã trả <b>${M(ap.total)}</b> trên KiotViet${ap.pay&&ap.ret?` (phiếu thu ${fmt(ap.pay)} · trả hàng ${fmt(ap.ret)})`:ap.ret?' (trả hàng)':''}${ap.last?', gần nhất '+dmy(ap.last):''} — CRM không tự trừ (ngoài ân hạn).
      ${ap.new_inv?`<br><span style="color:var(--warn-ink)">Khách có ${fmt(ap.new_inv_n)} HĐ mới sau mốc ${dmy(d.mark)}: ${M(ap.new_inv)} — tiền trả có thể là cho HĐ mới, không phải nợ tại mốc. Kiểm trước khi trừ.</span>`:''}
      <br>${sug>0?`Gợi ý trừ: <b>${M(sug)}</b> <span class="muted">(${ap.new_inv?'tiền trả − HĐ mới sau mốc, ':''}không quá nợ thực tế)</span> <button class="btn small" id="deAft">Thêm vào Điều chỉnh</button>`:'<span class="muted">Không gợi ý trừ: tiền trả không vượt HĐ mới sau mốc / nợ đã hết.</span>'}<span id="deAftQ"></span></div>`:''}</div>
-   <div class="dsc-ed" style="margin-top:8px"><label class="lb">Miễn phạt<select class="f" id="deEx"><option value="">Không miễn</option>${reasons}</select></label><label class="lb">Ghi chú miễn<input class="f" id="deExN" value="${esc(e.exempt_note||'')}" placeholder="bắt buộc khi chọn Khác"></label>
+   <div class="dsc-ed" style="margin-top:8px"><label class="lb">Số ngày quá hạn tới mốc (sửa tay)<input class="f" id="deLate" value="${e.late_set!=null?e.late_set:''}" placeholder="trống = theo CRM (${debtScLateA(crm)})" inputmode="numeric" maxlength="4"></label><label class="lb">Lý do sửa số ngày (bắt buộc)<input class="f" id="deLateN" value="${esc(e.late_note||'')}" placeholder="vd HĐ cũ đã trả, chỉ còn nợ HĐ ngày …"></label>
+    <div class="dsc-wide small muted" style="margin:-4px 0 8px"><span id="deLateR"></span>${hdc?` <button class="btn small" type="button" id="deLateO" title="${esc(hdc.note)}">Tính từ HĐ cũ nhất → ${hdc.x} ngày</button>`:''}</div>
+    <label class="lb">Miễn phạt<select class="f" id="deEx"><option value="">Không miễn</option>${reasons}</select></label><label class="lb">Ghi chú miễn<input class="f" id="deExN" value="${esc(e.exempt_note||'')}" placeholder="bắt buộc khi chọn Khác"></label>
     <label class="lb"><span><input type="checkbox" id="de61" ${e.s61?'checked':''}> Áp mục 6.1 <span class="small muted">(cố định theo số tiền quá hạn)</span></span></label><label class="lb">Lý do áp 6.1<input class="f" id="de61N" value="${esc(e.s61_note||'')}"></label>
     <label class="lb">Sửa tiền phạt (đồng)<input class="f" id="deFine" value="${e.fine_set!=null?fmt(e.fine_set):''}" placeholder="trống = theo quy tắc"></label><label class="lb">Lý do sửa tiền phạt<input class="f" id="deFineN" value="${esc(e.fine_note||'')}"></label>
     <label class="lb">Sale chịu phạt<select class="f" id="deSale">${r.sale_auto==='(Chưa gán)'?'<option value="">(Chưa gán) — chưa tính</option>':''}${sales}</select></label><label class="lb">Lý do đổi sale<input class="f" id="deSaleN" value="${esc(e.sale_note||'')}"></label>
@@ -8077,6 +8115,9 @@ function debtScRow(cid,edit){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_
   $('#modalBody').style.width='min(900px,100%)';
   if(!can)return;
   ['#deAdj','#deFine'].forEach(x=>debtScMHint(x));debtScMHint('#deTL',1);
+  const vv=x=>($(x).value||'').trim(),W=['#deAdj','#deEx','#deFine','#de61','#deTD','#deTL'];
+  debtScLateBind(r,d.cfg,['#deLate','#deLateN','#deLateR','#deLateO'],W,()=>vv('#deAdj')!==(e.adjust?fmt(e.adjust):'')||vv('#deEx')!==(e.exempt||'')||vv('#deFine')!==(e.fine_set!=null?fmt(e.fine_set):'')
+    ||$('#de61').checked!==!!e.s61||vv('#deTD')!==(r.days_missing?'':String(r.pen_days))||vv('#deTL')!==(r.limit_missing?'':fmt(r.limit_amount)));
   // gõ số điều chỉnh: thấy ngay nợ thực tế / số tiền quá hạn sau điều chỉnh (tiền phạt CRM tính lại khi Lưu)
   const adj=$('#deAdj'),res=$('#deAdjR'),run=()=>{res.textContent=debtScAdjTxt(r,d,adj.value)};
   adj.addEventListener('input',run);run();
@@ -8096,12 +8137,14 @@ function debtScRow(cid,edit){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_
 // một nút Lưu: chỉ gửi phần đã đổi so với lúc mở (sửa tay → /edit, hạn của khách → /term — chỉ trường đã đổi, không ghi đè hạn mức mới hơn)
 async function debtScSave(cid){const d=state.debtSc.d,r=d.rows.find(x=>x.customer_id===cid),v=id=>($(id).value||'').trim(),e=r.edit||{},sale=v('#deSale');
   const eb={adjust:v('#deAdj'),adjust_note:v('#deAdjN'),exempt:v('#deEx'),exempt_note:v('#deExN'),s61:$('#de61').checked?1:0,s61_note:v('#de61N'),fine_set:v('#deFine'),fine_note:v('#deFineN'),
-    sale_set:sale===r.sale_auto?'':sale,sale_note:v('#deSaleN'),note:v('#deNote')};
+    sale_set:sale===r.sale_auto?'':sale,sale_note:v('#deSaleN'),note:v('#deNote'),late_set:v('#deLate'),late_note:v('#deLate')?v('#deLateN'):''};
   const E0={adjust:e.adjust?fmt(e.adjust):'',adjust_note:e.adjust_note||'',exempt:e.exempt||'',exempt_note:e.exempt_note||'',s61:e.s61?1:0,s61_note:e.s61_note||'',fine_set:e.fine_set!=null?fmt(e.fine_set):'',
-    fine_note:e.fine_note||'',sale_set:e.sale_set||'',sale_note:e.sale_note||'',note:e.note||''};
+    fine_note:e.fine_note||'',sale_set:e.sale_set||'',sale_note:e.sale_note||'',note:e.note||'',late_set:e.late_set!=null?String(e.late_set):'',late_note:e.late_set!=null?e.late_note||'':''};
   const ed=Object.keys(E0).some(k=>String(eb[k])!==String(E0[k])),tb={customer_id:cid},td=v('#deTD'),tl=v('#deTL');
   if(td!==(r.days_missing?'':String(r.pen_days)))tb.pen_days=td;if(tl!==(r.limit_missing?'':fmt(r.limit_amount)))tb.limit=tl;
   const tch=Object.keys(tb).length>1;if(!ed&&!tch){toast('Chưa có gì thay đổi');return}
+  if(eb.late_set&&(!/^\d+$/.test(eb.late_set)||+eb.late_set>DEBT_SC_LMAX)){toast(`Số ngày quá hạn: số nguyên từ 0 đến ${DEBT_SC_LMAX} (để trống = theo CRM)`,'err');return}
+  if(eb.late_set&&!eb.late_note){toast('Sửa số ngày quá hạn cần ghi lý do','err');return}
   if(tch&&'limit' in tb&&isNaN(debtScParseM(tb.limit))){toast('Hạn mức chưa đúng (vd 50.000.000, 50TR, 1T2)','err');return}
   const x=ed?await api('/debts/score/edit',{method:'POST',quiet:true,body:Object.assign({rid:d.rid,customer_id:cid},eb)}):null;
   if(tch)await api('/debts/score/term',{method:'POST',quiet:true,body:tb});
@@ -8239,10 +8282,10 @@ function debtScRegEdit(cid,code){const d=state.debtSc.reg,r=cid?(d.rows.find(x=>
   const del=$('#dsrDel');if(del)del.onclick=()=>{if(!confirm(`Bỏ đăng ký hạn nợ của ${r.code} · ${r.name}?\nSố ngày được nợ và hạn mức về trống (chấm phạt tính 0 ngày, hạn mức 0). Hạn mức này cũng là hạn mức của KPI công nợ / tab Công nợ.`))return;
     evRun(del,()=>save({customer_id:r.customer_id,pen_days:'',limit:''},x=>`Đã bỏ đăng ký hạn nợ của ${x.code}`))}}
 async function debtScLog(){const d=state.debtSc.d,r=await api('/debts/score/log?rid='+d.rid+'&_='+Date.now()),A={create:'Tạo nháp',recompute:'Tính lại',edit:'Sửa tay',close:'Chốt',reopen:'Mở lại',preview_notice:'Lập danh sách xem trước',preview_send:'Gửi xem trước cho sale'};
-  const RS=Object.fromEntries(d.reasons||[]),val=(k,x)=>x==null||x===''?'–':k==='exempt'?(RS[x]||String(x)):typeof x==='number'?fmt(x):String(x);
+  const RS=Object.fromEntries(d.reasons||[]),val=(k,x)=>k==='late_set'?(x==null||x===''?'theo CRM':+x>0?x+' ngày':'0 (coi như chưa quá hạn)'):x==null||x===''?'–':k==='exempt'?(RS[x]||String(x)):typeof x==='number'?fmt(x):String(x);
   const det=x=>{const a=x.data||{};if(x.snapshot)return `bản đã chốt: ${x.snapshot.rows} khách, ${fmt(x.snapshot.fine)} đ`;
     if(x.action==='edit'){const b=a.before||{},c=a.after||{};const K=Object.keys(Object.assign({},b,c)).filter(k=>JSON.stringify(b[k])!==JSON.stringify(c[k]));
-      return K.map(k=>`${esc(DEBT_SC_EK[k]||k)}: ${esc(val(k,b[k]))} → ${esc(val(k,c[k]))}`).join(' · ')+(a.fine_after!=null?` · tiền phạt ${fmt(a.fine_before)} → ${fmt(a.fine_after)}`:'')}
+      return K.map(k=>`${esc(DEBT_SC_EK[k]||k)}: ${esc(val(k,b[k]))} → ${esc(val(k,c[k]))}`).join(' · ')+('late_auto' in a?` (CRM tính ${debtScLateA(a.late_auto)})`:'')+(a.fine_after!=null?` · tiền phạt ${a.preview?'dự kiến ':''}${fmt(a.fine_before)} → ${fmt(a.fine_after)}`:'')}
     const D=(a.diff||[]).slice(0,12).map(y=>`${esc(y.code)} ${fmt(y.before)} → ${fmt(y.after)}`).join(', ');
     return a.rows!=null?`${a.rows} khách · ${a.n||0} bị phạt · ${fmt(a.fine||0)} đ${a.changed===false?' · số không đổi':''}${a.n_diff?`<br>${a.n_diff} khách đổi tiền phạt: ${D}${a.n_diff>12?'…':''}`:''}`:''};
   evModal(`<div class="row"><h2 style="margin:0;flex:1">Nhật ký · ${esc(d.label)}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
@@ -8334,12 +8377,13 @@ function debtScXtSales(d){if(!d.sales.length||state.user.scope==='own')return ''
 function debtScXtFilter(){const S=state.debtSc,d=S.xt,q=evNoAcc(S.xq||''),st=S.xst||'';if(S.xsale&&!d.rows.some(r=>r.sale===S.xsale))S.xsale='';
   return d.rows.filter(r=>(!S.xids||S.xids.has(r.customer_id))&&(!S.xsale||r.sale===S.xsale)&&(!q||evNoAcc(r.name).includes(q)||evNoAcc(r.code).includes(q))
     &&(S.xids||st==='all'||(st==='noreg'?r.noreg&&!['paid','tiny'].includes(r.status):st==='soon'?r.fine>0&&!(r.late_now>0):st==='paidg'?r.grace_paid>0:st==='unassigned'?r.status==='unassigned':r.fine>0)))}
-const debtScXtLate=r=>`${r.late_days!=null&&r.late_days>0?'<b>'+r.late_days+'</b>':'<span class="muted">'+(r.late_days==null?'–':'chưa')+'</span>'}<div class="small muted">${r.late_now==null?'':r.late_now>0?'hôm nay '+r.late_now:'hôm nay chưa'}</div>`;
+const debtScXtLate=r=>`${r.late_days!=null&&r.late_days>0?'<b>'+r.late_days+'</b>':'<span class="muted">'+(r.late_days==null?'–':'chưa')+'</span>'}${debtScLateEd(r)}<div class="small muted">${r.late_now==null?'':r.late_now>0?'hôm nay '+r.late_now:'hôm nay chưa'}</div>`;
 // ghi chú / nhãn (khớp debt_score._pv_note — Excel dùng bản máy chủ)
 function debtScXtNote(r){const d=state.debtSc.xt,gr=d.phase==='grace',T=[];
   if(r.status!=='fined')T.push(`<span class="muted">${esc(debtScStL(d,r.status))}</span>`);
   if(gr){if(r.late_days>0)T.push(`quá hạn tới mốc ${r.late_days} ngày`)}
   else if(r.late_now>0)T.push(`đang quá hạn hôm nay ${r.late_now} ngày`);else if(r.late_days>0)T.push(`<b>đến mốc sẽ quá hạn ${r.late_days} ngày</b>`);
+  if(r.late_manual)T.push(`<span class="dsc-led">✎</span> kế toán sửa số ngày quá hạn (CRM tính ${r.late_auto==null?'–':r.late_auto>0?r.late_auto+' ngày':'chưa quá hạn'})`);
   if(gr&&r.grace_paid)T.push(`đã trả trong ân hạn ${fmt(r.grace_paid)} đ`);
   if(r.adjust)T.push(`kế toán điều chỉnh ${fmt(r.adjust)} đ`);
   if(r.noreg)T.push(`<span class="tag warn" title="Khách chưa đăng ký số ngày được nợ / hạn mức: đang tính ${r.days_missing?'0 ngày':''}${r.days_missing&&r.limit_missing?' / ':''}${r.limit_missing?'hạn mức 0':''}">chưa đăng ký hạn — nhờ kế toán bổ sung</span>`);
@@ -8358,7 +8402,7 @@ function debtScXtCell(r){const M=v=>fmt(v),z='<span class="muted">–</span>',gr
    <td class="small dsc-w">${debtScXtNote(r)}</td></tr>`}
 function debtScXtCard(r){const gr=state.debtSc.xt.phase==='grace';
   return `<div class="dsc-card dsc-${debtScCls(r)}" data-dsc-cid="${r.customer_id}" role="button" tabindex="0" onclick="debtScXtRow(${r.customer_id})" onkeydown="if(event.key==='Enter')debtScXtRow(${r.customer_id})"><div class="t"><b>${esc(r.name)}</b><span class="small muted">${esc(r.code)}</span></div>
-   <div class="small">${debtScXtNote(r)}</div><div class="k"><span class="muted">Dự kiến phạt</span><b>${fmt(r.fine)} đ</b><span class="muted">Cần thu tối thiểu</span><span>${r.need?'<b>'+fmt(r.need)+' đ</b>':'–'}</span><span class="muted">${gr?'Nợ còn tính':'Nợ hiện tại'}</span><span>${fmt(Math.max(0,r.actual))} đ${gr&&r.grace_paid?` <span class="muted">(đã trả ${fmt(r.grace_paid)})</span>`:''}</span><span class="muted">Quá hạn tới mốc</span><span>${r.late_days>0?r.late_days+' ngày':'chưa'}</span>${state.user.scope==='own'?'':`<span class="muted">Sale</span><span>${esc(r.sale)}</span>`}</div></div>`}
+   <div class="small">${debtScXtNote(r)}</div><div class="k"><span class="muted">Dự kiến phạt</span><b>${fmt(r.fine)} đ</b><span class="muted">Cần thu tối thiểu</span><span>${r.need?'<b>'+fmt(r.need)+' đ</b>':'–'}</span><span class="muted">${gr?'Nợ còn tính':'Nợ hiện tại'}</span><span>${fmt(Math.max(0,r.actual))} đ${gr&&r.grace_paid?` <span class="muted">(đã trả ${fmt(r.grace_paid)})</span>`:''}</span><span class="muted">Quá hạn tới mốc</span><span>${r.late_days>0?r.late_days+' ngày':'chưa'}${debtScLateEd(r)}</span>${state.user.scope==='own'?'':`<span class="muted">Sale</span><span>${esc(r.sale)}</span>`}</div></div>`}
 function debtScXtTable(){const S=state.debtSc,d=S.xt,t=$('#dsxT');if(!t||!d)return;const L=debtScXtFilter(),mx=800,mob=navMob.matches,cw=$('#dsxCards'),tw=$('#dsxTW');
   if(cw&&tw){cw.hidden=!mob;tw.hidden=mob}
   if(mob&&cw)cw.innerHTML=L.slice(0,mx).map(debtScXtCard).join('')||'<div class="empty">Không có khách nào theo bộ lọc này</div>';
@@ -8369,6 +8413,7 @@ function debtScXtTable(){const S=state.debtSc,d=S.xt,t=$('#dsxT');if(!t||!d)retu
   if(!mob)sortable('#dsxT')}
 // cửa sổ một khách: phép tính dự kiến, cần thu tối thiểu; kế toán bổ sung hạn (số ngày / hạn mức) ngay tại đây
 function debtScXtRow(cid){const d=state.debtSc.xt,r=d.rows.find(x=>x.customer_id===cid);if(!r)return;const M=v=>fmt(v)+' đ',kv=(k,v)=>`<b>${k}</b><span>${v}</span>`,gr=d.phase==='grace';
+  const e=r.edit||{},crm=r.late_manual?r.late_auto:r.late_days,hdc=debtScLateOld(r);
   const calc=r.status!=='fined'?'Dự kiến không phạt — '+esc(debtScStL(d,r.status))+(r.exempt_label?': '+esc(r.exempt_label):''):r.tier==='set'?`Kế toán sửa tiền phạt: <b>${M(r.fine)}</b> (CRM tính ${M(r.fine_auto)})`
     :r.tier==='f62'?`${esc(r.tier_label)}: cố định mỗi đợt theo nợ ${M(r.actual)} → <b>${M(r.fine)}</b>`:r.rate==null?`${esc(r.tier_label||'')} → <b>${M(r.fine)}</b>`
     :`${fmt(r.over_amount)} × ${String(r.rate).replace('.',',')}% ÷ 30 × ${r.late_days} ngày = <b>${M(r.fine)}</b>`;
@@ -8378,20 +8423,37 @@ function debtScXtRow(cid){const d=state.debtSc.xt,r=d.rows.find(x=>x.customer_id
     :kv('Nợ hiện tại','<b>'+M(r.debt_mark)+'</b>');
   evModal(`<div class="row"><h2 style="margin:0;flex:1">${esc(r.name)} <span class="tag">${esc(r.code)}</span>${r.is_boss?' <span class="tag">Khách sếp</span>':''} <span class="tag dsc-xt">XEM TRƯỚC</span></h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
    <p class="small muted">${esc(d.label)} · mốc ${dmy(d.mark)} 23:59 · sale ${esc(r.sale)} · ${esc(r.team)} — ${gr?'đã qua mốc: nợ tại mốc trừ tiền khách đã trả trong ân hạn tới nay':'số dự kiến nếu chốt tại mốc với nợ như hiện tại'}</p>
-   <p class="dsc-calc">${calc}</p>${need?`<p class="small">${need}</p>`:''}
+   <p class="dsc-calc">${calc}${debtScLateM(r)}</p>${need?`<p class="small">${need}</p>`:''}
    <div class="grid g2" style="margin-top:8px"><div class="kv">${debt}${kv('Hạn mức tiền',r.limit_missing?'0 (chưa có)':M(r.limit_amount))}${kv('Vượt hạn mức',M(r.over_amount))}${kv('Cần thu tối thiểu',r.need?'<b>'+M(r.need)+'</b>':'–')}</div>
-    <div class="kv">${kv('Ngày HĐ gần nhất',r.last_inv?dmy(r.last_inv):'không có')}${kv('Số ngày được nợ',r.days_missing?'0 (chưa có)':r.pen_days+' ngày')}${kv('Hạn trả',r.due_d?dmy(r.due_d):'–')}${gr?'':kv('Quá hạn hôm nay',r.late_now>0?r.late_now+' ngày':'chưa')}${kv('Quá hạn tới mốc',r.late_days>0?'<b>'+r.late_days+' ngày</b>':'chưa')}${kv('Mức',esc(r.tier_label||'–'))}</div></div>
+    <div class="kv">${kv('Ngày HĐ gần nhất',r.last_inv?dmy(r.last_inv):'không có')}${kv('Số ngày được nợ',r.days_missing?'0 (chưa có)':r.pen_days+' ngày')}${kv('Hạn trả',r.due_d?dmy(r.due_d):'–')}${gr?'':kv('Quá hạn hôm nay',r.late_now>0?r.late_now+' ngày':'chưa')}${kv('Quá hạn tới mốc',(r.late_days>0?'<b>'+r.late_days+' ngày</b>':'chưa')+(r.late_manual?` <span class="small muted">✎ kế toán sửa · CRM tính ${debtScLateA(r.late_auto)}</span>`:''))}${kv('Mức',esc(r.tier_label||'–'))}</div></div>
    ${(r.warns||[]).length?`<ul class="small" style="margin:8px 0">${r.warns.filter(x=>x[0]!=='cod').map(x=>'<li>'+esc(x[1])+'</li>').join('')}</ul>`:''}
    ${r.noreg?`<p class="small" style="color:var(--warn-ink)">Khách chưa đăng ký ${r.days_missing&&r.limit_missing?'số ngày được nợ và hạn mức':r.days_missing?'số ngày được nợ':'hạn mức'} — đang tính ${r.days_missing?'0 ngày':''}${r.days_missing&&r.limit_missing?' / ':''}${r.limit_missing?'hạn mức 0':''}. ${d.can_edit?'Bổ sung bên dưới:':'Nhờ kế toán bổ sung.'}</p>`:''}
-   ${d.can_edit?`<h3 style="margin-top:12px">Hạn chấm phạt của khách <span class="x">áp cho xem trước và mọi đợt nháp · có nhật ký</span></h3>
+   ${d.can_edit?`<h3 style="margin-top:12px">Sửa số ngày quá hạn (chỉ ${esc(d.label)}) <span class="x">áp cho xem trước và đợt chính thức · có nhật ký · đợt sau CRM lại tự tính</span></h3>
+   <div class="dsc-ed"><label class="lb">Số ngày quá hạn tới mốc<input class="f" id="dxLD" value="${e.late_set!=null?e.late_set:''}" placeholder="trống = theo CRM (${debtScLateA(crm)})" inputmode="numeric" maxlength="4"></label><label class="lb">Lý do (bắt buộc khi sửa)<input class="f" id="dxLN" value="${esc(e.late_note||'')}" placeholder="vd HĐ cũ đã trả, chỉ còn nợ HĐ ngày …"></label>
+    <div class="dsc-wide small muted" style="margin:-4px 0 8px"><span id="dxLR"></span>${hdc?` <button class="btn small" type="button" id="dxLO" title="${esc(hdc.note)}">Tính từ HĐ cũ nhất → ${hdc.x} ngày</button>`:''}</div></div>
+   ${e.late_set!=null&&e.by_name?`<p class="small muted" style="margin:0 0 8px">Sửa lần cuối: ${esc(e.by_name)} · ${dmy(e.at)} ${String(e.at||'').slice(11,16)}</p>`:''}
+   <h3 style="margin-top:12px">Hạn chấm phạt của khách <span class="x">áp cho xem trước và mọi đợt nháp · có nhật ký</span></h3>
    <div class="dsc-ed"><label class="lb">Số ngày được nợ<input class="f" id="dxTD" value="${r.days_missing?'':r.pen_days}" placeholder="3 / 7 / 15 / 30 hoặc N3 / N7 / N15 / NT"></label><label class="lb">Hạn mức tiền (đồng)<input class="f" id="dxTL" value="${r.limit_missing?'':fmt(r.limit_amount)}" placeholder="vd 50.000.000 hoặc 50TR / 1T2"></label></div>
-   <div class="row" style="gap:8px"><span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="dxTS">Lưu hạn</button></div>`:''}`);
+   <div class="row" style="gap:8px"><span class="small muted" style="flex:1">Một nút Lưu cho cả số ngày quá hạn và hạn của khách.</span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="dxSave">Lưu</button></div>`:''}`);
   $('#modalBody').style.width='min(860px,100%)';
   if(!d.can_edit)return;debtScMHint('#dxTL',1);
-  $('#dxTS').onclick=()=>evRun($('#dxTS'),async()=>{const v=id=>($(id).value||'').trim(),tb={customer_id:cid},td=v('#dxTD'),tl=v('#dxTL');
-    if(td!==(r.days_missing?'':String(r.pen_days)))tb.pen_days=td;if(tl!==(r.limit_missing?'':fmt(r.limit_amount)))tb.limit=tl;
-    if(Object.keys(tb).length<2){toast('Chưa có gì thay đổi');return}if('limit' in tb&&isNaN(debtScParseM(tb.limit))){toast('Hạn mức chưa đúng (vd 50.000.000, 50TR, 1T2)','err');return}
-    await api('/debts/score/term',{method:'POST',quiet:true,body:tb});toast('Đã lưu hạn của khách — xem trước đã tính lại','ok');closeModal();await debtScRefresh(cid)})}
+  const vv=x=>($(x).value||'').trim();
+  debtScLateBind(r,d.cfg,['#dxLD','#dxLN','#dxLR','#dxLO'],['#dxTD','#dxTL'],()=>vv('#dxTD')!==(r.days_missing?'':String(r.pen_days))||vv('#dxTL')!==(r.limit_missing?'':fmt(r.limit_amount)));
+  $('#dxSave').onclick=()=>evRun($('#dxSave'),()=>debtScXtSave(cid))}
+// một nút Lưu của cửa sổ khách Xem trước: chỉ gửi phần đã đổi so với lúc mở — số ngày quá hạn → /edit (theo đợt; đợt chưa có bản nháp vẫn lưu,
+// nháp tạo sau tự áp), hạn của khách → /term. Lưu xong cửa sổ đóng, bảng cập nhật tại chỗ (giữ vị trí cuộn, tô sáng dòng vừa sửa)
+async function debtScXtSave(cid){const d=state.debtSc.xt,r=d.rows.find(x=>x.customer_id===cid);if(!r)return;const e=r.edit||{},v=id=>($(id).value||'').trim();
+  const ld=v('#dxLD'),ln=ld?v('#dxLN'):'',L0=e.late_set!=null?String(e.late_set):'',led=ld!==L0||(ld!==''&&ln!==(e.late_note||''));
+  const tb={customer_id:cid},td=v('#dxTD'),tl=v('#dxTL');
+  if(td!==(r.days_missing?'':String(r.pen_days)))tb.pen_days=td;if(tl!==(r.limit_missing?'':fmt(r.limit_amount)))tb.limit=tl;
+  const tch=Object.keys(tb).length>1;if(!led&&!tch){toast('Chưa có gì thay đổi');return}
+  if(led&&ld&&(!/^\d+$/.test(ld)||+ld>DEBT_SC_LMAX)){toast(`Số ngày quá hạn: số nguyên từ 0 đến ${DEBT_SC_LMAX} (để trống = theo CRM)`,'err');return}
+  if(led&&ld&&!ln){toast('Sửa số ngày quá hạn cần ghi lý do','err');return}
+  if(tch&&'limit' in tb&&isNaN(debtScParseM(tb.limit))){toast('Hạn mức chưa đúng (vd 50.000.000, 50TR, 1T2)','err');return}
+  const x=led?await api('/debts/score/edit',{method:'POST',quiet:true,body:{rid:d.rid,customer_id:cid,late_set:ld,late_note:ln}}):null;
+  if(tch)await api('/debts/score/term',{method:'POST',quiet:true,body:tb});
+  const fd=x&&x.row&&!tch?(x.row.fine!==r.fine?` — dự kiến phạt ${fmt(r.fine)} → ${fmt(x.row.fine)} đ`:` — dự kiến phạt không đổi (${fmt(x.row.fine)} đ)`):'';
+  toast((led&&tch?(ld?'Đã lưu số ngày quá hạn và hạn của khách':'Đã bỏ sửa số ngày quá hạn (theo CRM) và lưu hạn của khách'):led?(ld?'Đã lưu số ngày quá hạn':'Đã bỏ sửa số ngày quá hạn — theo CRM'):'Đã lưu hạn của khách')+' — xem trước đã tính lại'+fd,'ok');closeModal();await debtScRefresh(cid)}
 function debtScXtCompute(btn){const d=state.debtSc.xt;return evRun(btn,async()=>{const r=await api('/debts/score/preview/compute',{method:'POST',body:{rid:d.rid},busy:'Đang tính lại xem trước…',quiet:true});
   toast(`Đã tính lại — ${fmt(r.total.n)} khách dự kiến bị phạt ${fmt(r.total.fine)} đ`,'ok');await debtScRefresh()})}
 // Gửi cho sale: hỏi lại, liệt kê từng sale (số khách, dự kiến phạt, cần thu, tài khoản nhận chuông) — gửi lại được nhiều lần (cả trong ân hạn)

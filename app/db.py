@@ -653,7 +653,8 @@ CREATE TABLE IF NOT EXISTS debt_terms_log (id INTEGER PRIMARY KEY AUTOINCREMENT,
 -- debt_score_rounds: nháp / đã chốt, trial = tính thử (trước đợt bắt đầu), cfg = quy tắc dùng lúc tính, sum = tổng theo sale, hash = dấu số
 -- để biết có đổi; debt_score_rows: bản chụp từng khách (JSON data: nợ tại mốc, ân hạn, số ngày / hạn mức đang dùng, quá hạn, mức, tiền phạt,
 -- trạng thái) — đợt đã chốt đọc từ đây, không tính lại; debt_score_edits: sửa tay theo khách (điều chỉnh, miễn, 6.1, sửa tiền phạt, đổi sale,
--- ghi chú — giữ khi tính lại); debt_score_log: tạo / tính lại / sửa / chốt / mở lại (mở lại: data = bản đã chốt; rid 'cfg' = đổi quy tắc).
+-- ghi chú, số ngày quá hạn tới mốc late_set + late_note — giữ khi tính lại; số ngày quá hạn sửa được cả khi đợt chưa có nháp, từ Xem trước);
+-- debt_score_log: tạo / tính lại / sửa / chốt / mở lại (mở lại: data = bản đã chốt; rid 'cfg' = đổi quy tắc).
 -- sale_keep: {id khách: sale tại mốc} ghi ở lần tính đầu — tính lại giữ nguyên nếu không có lịch sử đổi sale sau mốc (đổi hàng loạt / về
 -- "(Chưa gán)" không có trong cust_sale_log)
 CREATE TABLE IF NOT EXISTS debt_score_rounds (rid TEXT PRIMARY KEY, ym TEXT, part INTEGER, mark_d TEXT, grace_end TEXT, trial INTEGER DEFAULT 0,
