@@ -123,8 +123,8 @@ def test_mau_so_rieng_tung_phan(client, clock):
     assert (b["list"], b["list_days"], b["reply"], b["reply_days"], b["teamwork_days"]) == (
         round((10 / 13 + 0.5 + 0 + 1 + 5 / 13) / 5 * 100, 1), 5, 50.0, 4, 4)
     assert (b["wait"], b["auto"], b["off_days"]) == (0, 0, 0)
-    # trưởng nhóm: 07/12 ĐẠT · 08/12 không có số · 21/12 (trước ngày tự ĐẠT 22/12) không báo = 0 · 22, 23/12 tự ĐẠT · 24/12 hôm nay
-    assert (ld["list"], ld["list_days"], ld["debt"]) == (75.0, 4, 90.0)
+    # trưởng nhóm: 07/12 ĐẠT · 08/12 không có số · 21, 22, 23/12 tự ĐẠT (todo.LEAD_AUTO_FROM 21/12) · 24/12 hôm nay
+    assert (ld["list"], ld["list_days"], ld["debt"]) == (100.0, 4, 90.0)
     assert a["total"] == round((30 * a["debt"] + 20 * a["reply"] + 20 * a["teamwork"] + 30 * a["list"]) / 100, 1)
 
 
@@ -154,7 +154,7 @@ def test_tung_ngay_truoc_va_tu_21_12(client, clock):
     assert (x["list"], x["reply"], x["teamwork"], x["nodata"]) == (50.0, None, None, ["debt", "reply", "teamwork"])
     assert B["2026-12-21"]["list"] == 0.0 and B["2026-12-21"]["nodata"] == []                  # từ 21/12: không báo = 0
     L = _days(admin, "Leader X")
-    assert L["2026-12-21"]["list"] == 0.0 and L["2026-12-22"]["list"] == 100.0 and L["2026-12-22"]["wait"] == 0
+    assert L["2026-12-21"]["list"] == 100.0 and L["2026-12-22"]["list"] == 100.0 and L["2026-12-22"]["wait"] == 0
 
 
 def test_chot_thang_tu_tinh_het(client, clock):
@@ -586,7 +586,7 @@ console.log(JSON.stringify({{html:hA,rows:rows(hA,['2026-12-07','2026-12-08','20
     assert "92,3%" in R["2026-12-21"] and "15 tự tính" in R["2026-12-21"]
     assert "⏳ 15" in R["2026-12-22"] and R["2026-12-23"].count(">Nghỉ<") == 3 and R["2026-12-24"].count(">chưa tính<") == 3
     assert "hôm nay" in R["2026-12-24"] and ">Chờ soát</th>" in h
-    assert "Từ 21/12 tính như từ 01/2027" in h and "Không có số liệu" in h and "Tính bù" in h and "trưởng nhóm sale tự ĐẠT to-do từ 22/12" in h
+    assert "Từ 21/12 tính như từ 01/2027" in h and "Không có số liệu" in h and "Tính bù" in h and "trưởng nhóm sale tự ĐẠT to-do từ 21/12" in h
     n = out["note"]
     assert "mỗi phần = trung bình các ngày phần đó có số" in n and "Công nợ không có số: 09/12, 10/12, 12/12" in n
     # ngày số sheet / file kế toán chỉ liệt kê ở MỘT chỗ — dòng cách đếm công nợ (kpsDebtRule), không lặp trong kpsV1Note
@@ -594,4 +594,21 @@ console.log(JSON.stringify({{html:hA,rows:rows(hA,['2026-12-07','2026-12-08','20
     assert "07/12" not in n and "số kế toán" not in n and "lấy từ sheet KPI cũ" not in n
     assert "phần nào sheet cũ không có số được bỏ qua (không tính 0)" in n
     assert "Công nợ 11/12 do CRM <b>tính bù</b>" in n and "To-do trước 21/12" in n and "<b>từ 21/12</b> tính như từ 01/2027" in n
-    assert "Trưởng nhóm sale tự ĐẠT to-do từ 22/12." in n
+    assert "Trưởng nhóm sale tự ĐẠT to-do từ 21/12." in n
+
+
+@NODE
+def test_o_chon_thang_ngay_cuoi_thang(tmp_path):
+    """Ô chọn tháng (KPI chấm điểm / KPI theo sale): ngày 29–31 không nhảy tháng (31/12 − 1 tháng = 01/12, không phải 31/11 → 01/12 trùng)."""
+    src = HTML.read_text(encoding="utf-8") if hasattr(HTML, "read_text") else HTML
+    lines = [ln.strip() for ln in src.splitlines() if "const months=[];for(let i=-1;i<4;i++)" in ln]
+    assert len(lines) == 3 and all("x.setDate(1);x.setMonth(x.getMonth()-i)" in ln for ln in lines)
+    js = """const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const R=_D=>{const RD=Date;class F extends RD{constructor(...a){a.length?super(...a):super(_D)}};globalThis.Date=F;
+  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
+  globalThis.Date=RD;return months};
+console.log(JSON.stringify([R('2026-12-31T10:00:00'),R('2027-03-31T10:00:00'),R('2027-05-30T10:00:00')]))"""
+    out = _node(js, tmp_path)
+    assert out == [["2027-01", "2026-12", "2026-11", "2026-10", "2026-09"],
+                   ["2027-04", "2027-03", "2027-02", "2027-01", "2026-12"],
+                   ["2027-06", "2027-05", "2027-04", "2027-03", "2027-02"]]

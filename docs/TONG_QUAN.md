@@ -457,7 +457,7 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   = ĐẠT, thiếu = CHƯA ĐẠT; không ghi DB nên người chấm vẫn đổi được); không tính hôm nay, ngày lễ (`ts_holidays`, mọi phần), ngày
   nghỉ cả ngày của sale ở Bảng công (chỉ to-do); ngày đã qua không báo = 0%; ngày thiếu số chốt công nợ không tính 0; sale chưa xếp
   team không chấm to-do (KPI tổng hợp chia lại trọng số); trưởng nhóm sale: ba phần to-do = % To-do leader cả tháng (`kpi_close.LEAD_TODO_FROM`
-  = 01/2027, dòng có `lead_todo`; trước mốc này — tới 12/2026 — trưởng nhóm sale tự ĐẠT to-do từ 22/12/2026, `todo.LEAD_AUTO_FROM`). Tháng
+  = 01/2027, dòng có `lead_todo`; trước mốc này — tới 12/2026 — trưởng nhóm sale tự ĐẠT to-do từ 21/12/2026, `todo.LEAD_AUTO_FROM`). Tháng
   đã chốt đọc bản chụp `kpi_close`.
 - **To-do leader** (`todo_lead.py`, tab trong Công việc): việc riêng của trưởng nhóm sale theo 4 bước. Trưởng nhóm = tài khoản vai trò
   Trưởng nhóm sale có tên sale (`todo.auto_sales`); thành viên = sale cùng team ở Xếp team, trừ chính mình và trưởng nhóm khác.

@@ -436,7 +436,7 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Con người (tong_quan_con_nguoi, chi tiết một người tong_quan_con_nguoi_ca_nhan; chỉ BGĐ / quản trị): theo tháng so tháng trước — Kinh doanh
   chấm bằng KPI tổng hợp theo team (chỉ số chính: doanh số so chỉ tiêu; tháng đang chạy từ ngày 5 so tiến độ thời gian, ≥ 100% tốt, dưới 90% xấu,
   không so điểm tạm tính với tháng đã chốt; nhóm KPI chấm điểm lệch từ 5 điểm, trưởng nhóm không so phần này tới hết 01/2027 vì to-do tự ĐẠT
-  từ 22/12/2026 và từ 01/2027 tính theo To-do leader),
+  từ 21/12/2026 và từ 01/2027 tính theo To-do leader),
   phòng nội bộ bằng KPI năng suất (lệch từ 5 điểm; + KPI tháng nếu phòng có chỉ tiêu tuần), việc quá hạn (từ 2 việc và nhiều hơn cuối tháng trước
   là xấu), % đúng hạn (lệch từ 10 điểm), chuyên cần nếu xem được bảng công (nghỉ không phép từ 1 ngày, đi muộn từ 3 lần và nhiều hơn cùng kỳ).
   Mỗi tín hiệu +1 / −1 (▲ tốt lên, ▼ xấu đi, • ghi chú không chấm); từ +2 Phát triển, từ −2 Cần chú ý (chỉ số chính ngược chiều thì không),

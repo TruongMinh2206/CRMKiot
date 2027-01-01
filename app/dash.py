@@ -66,7 +66,7 @@ RULES_PEOPLE = [
     "người chưa có việc (khác tab Toàn công ty ở Giao việc & KPI).",
     "Kinh doanh — chỉ số chính doanh số so chỉ tiêu: tháng đang chạy từ ngày 5, đạt từ 100% tiến độ thời gian là tốt, dưới 90% là xấu; "
     "tháng đã qua từ 100% là tốt, dưới 80% là xấu. KPI tổng hợp chỉ so khi tháng đã qua (tháng đang chạy là tạm tính). Nhóm KPI chấm "
-    "điểm lệch từ 5 điểm; trưởng nhóm không so phần này tới hết 01/2027 (to-do tự ĐẠT từ 22/12/2026; từ 01/2027 to-do trưởng nhóm = "
+    "điểm lệch từ 5 điểm; trưởng nhóm không so phần này tới hết 01/2027 (to-do tự ĐẠT từ 21/12/2026; từ 01/2027 to-do trưởng nhóm = "
     "% To-do leader nên tháng 01 không so với tháng 12). Chưa đủ số: chưa có điểm, hoặc mới có số dưới 50% trọng số.",
 ]
 
