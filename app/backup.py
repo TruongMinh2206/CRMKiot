@@ -34,7 +34,8 @@ TABLES = ["crm_users", "roles", "tools", "sale_aliases", "cust_sale_log", "notes
           "tdl_forms", "tdl_grades", "tdl_confirms", "tdl_reviews", "tdl_auto", "tdl_remind",   # To-do leader: mẫu, BGĐ chấm, Đã xem, review 1-1, kết quả chốt, dấu đã nhắc
           # Chấm công nợ: đợt (nháp / đã chốt), bản chụp từng khách (đợt đã chốt không tính lại được), sửa tay, nhật ký; nhật ký đổi hạn nợ
           "debt_score_rounds", "debt_score_rows", "debt_score_edits", "debt_score_log", "debt_terms_log",
-          "launches", "launch_products", "launch_tasks", "launch_files", "launch_log"]   # Ra mắt sản phẩm: lần ra mắt, sản phẩm, việc, tệp, nhật ký
+          "launches", "launch_products", "launch_tasks", "launch_files", "launch_log",   # Ra mắt sản phẩm: lần ra mắt, sản phẩm, việc, tệp, nhật ký
+          "kpi_month_manual", "kpi_month_manual_log"]                # KPI chấm điểm: kế toán sửa % Công nợ đạt cả tháng từng sale + nhật ký
 
 SETTING_KEYS = ["sale_source", "churn_days", "cat_map", "kpi_alloc", "report_basis",
                 "sale_merge", "gsheet_sa", "gsheet_id", "gsheet_tpl", "debt_term_days", "debt_remind", "campaign_gsheet_id", "campaign_export_id", "debt_sheet_id", "sale_map", "todo_items", "kpi_score_cfg", "kpi_total_cfg", "push_vapid", "push_brief_day", "sync_minutes", "gift_sheet_id", "gift_cfg", "gift_alias", "excl_brand_cfg", "price_book", "price_group_map", "price_cust_tier",

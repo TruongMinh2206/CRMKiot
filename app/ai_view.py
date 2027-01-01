@@ -161,13 +161,27 @@ VIEWS = {
                      "KPI chấm điểm (công nợ, trả lời KH, làm việc nhóm, list công việc), Hỗ trợ khách (số lần đi điểm bán / tặng quà trải nghiệm / "
                      "khách lên VP ký HĐ), Chiến dịch banner (khách đã đăng); từng mục thực tế / chỉ tiêu / % đạt / trọng số; trưởng nhóm gồm KPI cá nhân "
                      "và trung bình team. Từ 01/2027: mục na = không chấm (to-do của trưởng nhóm sale, trọng số chia cho mục còn lại), Hỗ trợ khách "
-                     "có chi phí chỉ tính lần đã duyệt (pending = chờ duyệt, chưa tính). closed = tháng đã chốt: số chốt, không tính lại", ["ym"]),
+                     "có chi phí chỉ tính lần đã duyệt (pending = chờ duyệt, chưa tính). Mục Công nợ có manual = kế toán sửa % cả tháng "
+                     "(actual = số sửa, auto = số CRM tính). closed = tháng đã chốt: số chốt, không tính lại", ["ym"]),
     "kpi_cham_diem": ("/api/kpiscore", "KPI chấm điểm tháng của từng sale (ym = YYYY-MM): % Công nợ (1 − khách quá hạn / khách đang nợ), "
                       "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) — chi tiết; điểm KPI tổng của sale xem kpi_tong_hop. "
+                      "Mỗi phần chia cho số ngày phần đó có số của sale (*_days); ngày không có số liệu không tính (không phải 0%): debt_no_data = "
+                      "ngày chưa có số chốt công nợ, debt_rebuild = ngày công nợ CRM tính bù từ lịch sử KiotViet (gần đúng), debt_sheet = "
+                      "ngày chỉ có số công nợ nhập từ sheet KPI cũ / file KPI của kế toán (sale không có trong sheet / file = không có số "
+                      "liệu), debt_sheet_some = ngày có số kế toán cho sale trong file, sale khác số CRM. Từ debt_from "
+                      "(01/01/2027) công nợ đếm như Chấm công nợ: khách đang nợ = nợ từ min_debt (100.000đ), quá hạn = quá hạn chấm phạt "
+                      "(HĐ gần nhất + hạn đã đăng ký) và vượt hạn mức (cfg.rule and: khách chưa đặt hạn mức không tính; or = một trong hai). "
+                      "Tháng 12/2026 (rules = v1): to-do trước todo_from (21/12) tính như sheet cũ (chưa chấm = không đạt; sale không có việc "
+                      "nào đã báo / đã chấm ngày đó thì phần nào sheet cũ không có số được bỏ qua), từ todo_from như từ 01/2027; trưởng nhóm "
+                      "sale tự ĐẠT to-do từ lead_auto_from. "
                       "Từ 01/2027 (rules = v2): việc đã báo chưa chấm là chờ soát (wait, chưa tính), quá 48 giờ (auto_hours) chưa ai chấm thì "
-                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na); *_days = số ngày "
-                      "được tính của từng phần. Từ lead_from (01/2027): ba phần to-do của trưởng nhóm sale = % To-do leader cả tháng "
-                      "(lead_todo: pass / fail / wait / n / pct; *_days = số việc đã chấm). closed = tháng đã chốt", ["ym"]),
+                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na). "
+                      "Từ lead_from (01/2027): ba phần to-do của trưởng nhóm sale = % To-do leader cả tháng "
+                      "(lead_todo: pass / fail / wait / n / pct; *_days = số việc đã chấm). debt_manual = kế toán sửa % Công nợ đạt cả tháng "
+                      "của sale đó (debt = số sửa, debt_auto = số CRM tính, note = lý do); nhật ký sửa xem kpi_cong_no_sua. closed = tháng đã chốt", ["ym"]),
+    "kpi_cong_no_sua": ("/api/kpiscore/manual/log", "Nhật ký kế toán sửa / bỏ sửa % Công nợ đạt cả tháng của sale (KPI theo sale): ym = YYYY-MM, "
+                        "sale = tên sale (bỏ trống = mọi sale được xem); mỗi dòng old → new (null = dùng số CRM), auto = số CRM tính lúc sửa, "
+                        "note = lý do, by, at", ["ym", "sale"]),
     "todo_list_sale": ("/api/todo", "To-do list hằng ngày của sale (d = ngày): từng việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn) "
                        "— số sale tự báo, ảnh minh chứng, trạng thái ĐẠT / CHƯA ĐẠT do kế toán / trưởng nhóm chấm (trưởng nhóm sale chấm thành viên team; "
                        "to-do của trưởng nhóm sale tự ĐẠT vì lo đào tạo team — auto = danh sách đó). KPI từ 01/2027 tính khác trang này: "
@@ -439,7 +453,7 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Con người (tong_quan_con_nguoi, chi tiết một người tong_quan_con_nguoi_ca_nhan; chỉ BGĐ / quản trị): theo tháng so tháng trước — Kinh doanh
   chấm bằng KPI tổng hợp theo team (chỉ số chính: doanh số so chỉ tiêu; tháng đang chạy từ ngày 5 so tiến độ thời gian, ≥ 100% tốt, dưới 90% xấu,
   không so điểm tạm tính với tháng đã chốt; nhóm KPI chấm điểm lệch từ 5 điểm, trưởng nhóm không so phần này tới hết 01/2027 vì to-do tự ĐẠT
-  từ 22/12/2026 và từ 01/2027 tính theo To-do leader),
+  từ 21/12/2026 và từ 01/2027 tính theo To-do leader),
   phòng nội bộ bằng KPI năng suất (lệch từ 5 điểm; + KPI tháng nếu phòng có chỉ tiêu tuần), việc quá hạn (từ 2 việc và nhiều hơn cuối tháng trước
   là xấu), % đúng hạn (lệch từ 10 điểm), chuyên cần nếu xem được bảng công (nghỉ không phép từ 1 ngày, đi muộn từ 3 lần và nhiều hơn cùng kỳ).
   Mỗi tín hiệu +1 / −1 (▲ tốt lên, ▼ xấu đi, • ghi chú không chấm); từ +2 Phát triển, từ −2 Cần chú ý (chỉ số chính ngược chiều thì không),
@@ -467,11 +481,24 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   số lần đi điểm bán / tặng quà trải nghiệm / khách lên VP ký HĐ (Hỗ trợ khách, theo ô Người phụ trách), số khách đã đăng banner (có link bài).
   Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho thành viên team; KPI
   trưởng nhóm = 50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
-  Từ 01/2027: KPI chấm điểm mỗi phần chia cho số ngày được tính của phần đó — to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
-  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày lễ, ngày nghỉ cả ngày của sale
-  (Bảng công); ngày đã qua không báo = 0%. Trưởng nhóm sale: tháng 12/2026 không chấm 3 phần to-do (trọng số chia cho các mục còn lại), từ
+  KPI chấm điểm: mỗi phần chia cho số ngày phần đó có số của sale — ngày không có số liệu (sheet cũ chưa ghi, CRM chưa chạy) không tính, không
+  phải 0%; ngày công nợ do CRM tính bù từ lịch sử KiotViet (hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ) ghi "tính bù",
+  là số gần đúng; ngày công nợ ghi "số kế toán" là số nhập từ sheet KPI cũ / file KPI của kế toán — ngày chỉ có số từ sheet / file thì sale
+  không có trong đó là không có số liệu (không phải 100%); ngày lẫn số kế toán và số CRM thì sale không có dòng = không nợ ai (100%).
+  Công nợ từ 01/01/2027 đếm như Chấm công nợ (như file của kế toán): KH đang nợ = nợ từ mức nợ lẻ
+  của Chấm công nợ (mặc định 100.000đ); KH quá hạn = quá hạn chấm phạt (ngày − (hoá đơn có tiền gần nhất + số ngày được nợ chấm phạt đã
+  đăng ký; chưa đăng ký thì hạn nợ của khách / hạn chung) > 0, hoá đơn 0đ không làm mới hạn, không ân hạn) VÀ nợ vượt hạn mức đã đăng ký
+  (chưa đặt hạn mức → không tính quá hạn; quy tắc "hoặc" = một trong hai); trước 01/2027: nợ quá hạn như trang Công nợ và vượt hạn mức.
+  Từ 01/2027 (tháng 12/2026: từ 21/12): to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
+  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày nghỉ cả ngày của sale
+  (Bảng công), từ 01/2027 không tính cả ngày lễ; ngày đã qua không báo = 0%. Tháng 12/2026 trước 21/12: to-do theo sheet cũ (chưa chấm = không
+  đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không có số được bỏ qua — VD sheet chỉ ghi List công việc thì
+  Trả lời KH / Làm việc nhóm ngày đó không có số liệu). Trưởng nhóm sale: tháng 12/2026 tự ĐẠT to-do từ 22/12, từ
   01/2027 ba phần này = % To-do leader cả tháng (xem dòng To-do leader); Hỗ trợ khách có chi phí
-  chỉ tính khi đã duyệt. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
+  chỉ tính khi đã duyệt. Kế toán sửa "% Công nợ đạt" cả tháng của từng sale (KPI theo sale → bấm tên sale → mục "Sửa % Công nợ đạt tháng …";
+  kế toán / BGĐ / quản trị, số 0–100, tối đa 1 chữ số thập phân, bắt buộc ghi lý do, để trống / "Bỏ sửa" = về số CRM; tháng đã chốt phải mở
+  chốt trước): số sửa thay số CRM ở bảng KPI theo sale, trung bình team, KPI tổng hợp, bản chốt; ô có ✎ và "CRM tính X%" — bảng từng ngày
+  vẫn là số CRM; nhật ký sửa ở kpi_cong_no_sua. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
   chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng
   không làm đổi số đã chốt); mở lại phải ghi lý do.
 - Công nợ → Nợ/doanh số (ty_le_no_doanh_so): nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.

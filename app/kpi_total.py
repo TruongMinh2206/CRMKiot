@@ -5,6 +5,8 @@
   lên VP ký HĐ trong tháng, theo người phụ trách — pos.py) · Chiến dịch banner (số khách đã đăng banner, có link bài, trong tháng —
   banner.py). Thêm đầu việc mới: thêm một dòng vào ITEMS và một nhánh đếm trong _actuals — trang và cài đặt tự có.
 * % đạt mỗi mục = thực tế / chỉ tiêu (mục KPI chấm điểm đã là %), tính vào điểm tối đa bằng mức trần (mặc định 100%).
+  Mục Công nợ: kế toán sửa % cả tháng của sale (kpi_score.month_report áp kpi_month_manual) thì thực tế = số sửa, mục kèm manual
+  {pct, note, by, at} và auto (số CRM tính).
 * Điểm cá nhân = Σ trọng số × % đạt / Σ trọng số của các mục có chỉ tiêu (mục chưa đặt chỉ tiêu / chưa có số không tính, ghi độ phủ).
 * Trưởng nhóm sale: (100 − x)% điểm cá nhân + x% trung bình điểm cá nhân các thành viên khác trong team (mặc định x = 50).
 * Team: trung bình điểm cá nhân các thành viên.
@@ -229,6 +231,8 @@ def report(ym, live=False, final=False):
             sc = min(pct, cap) if pct is not None else None
             it[k] = {"actual": act, "target": tg, "weight": w, "pct": None if pct is None else round(pct * 100, 1),
                      "score": None if sc is None else round(sc * 100, 1), "own_target": (s, k) in P["sales"]}
+            if kind == "pct" and ks.get(s, {}).get(k + "_manual"):        # kế toán sửa % cả tháng (kpi_score._apply_manual): kèm số CRM tính
+                it[k].update(manual=ks[s][k + "_manual"], auto=ks[s].get(k + "_auto"))
             if v2 and kind == "count" and k.startswith("pos_"):
                 it[k]["pending"] = pend.get((s, k), 0)            # lần hỗ trợ đang chờ duyệt chi phí: chưa tính
         wall = sum(P["items"][k]["weight"] for k in KEYS if not it[k].get("na"))      # mục không chấm: chia lại trọng số
@@ -542,10 +546,15 @@ def close_check(ym):
     people = [p for p in scored() if p["team"] != NO_TEAM]
     tw = kpi_score.todo_waiting([p["sale"] for p in people], ym)
     n_sent, n_wait = sum(x["sent"] for x in tw.values()), sum(x["wait"] for x in tw.values())
-    det = [f"{s}: {x['sent']} việc" + (f" ({x['wait']} còn trong hạn chờ soát)" if x["wait"] else "") for s, x in sorted(tw.items())]
-    if v2:
-        sc = kpi_score.cfg()
-        rule = "đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT" if sc["auto_rule"] == "kpi" else "mọi việc đã báo đều ĐẠT"
+    n_old = sum(x.get("old") or 0 for x in tw.values())
+    tf = kpi_score.todo_from(ym)
+    tf_d = f"{tf[8:10]}/{tf[5:7]}" if tf else ""
+    mixed = not v2 and bool(tf)                                    # tháng 12/2026: trước TODO_CRM_FROM cách cũ, từ đó tự tính
+    det = [f"{s}: {x['sent']} việc" + (f" ({x['old']} việc trước {tf_d} tính 0%)" if mixed and x.get("old") else "")
+           + (f" ({x['wait']} còn trong hạn chờ soát)" if x["wait"] else "") for s, x in sorted(tw.items())]
+    sc = kpi_score.cfg()
+    rule = "đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT" if sc["auto_rule"] == "kpi" else "mọi việc đã báo đều ĐẠT"
+    if v2 or (mixed and not n_old):
         if not n_sent:
             add("todo_wait", "ok", "To-do chờ soát: 0 việc")
         elif n_wait:
@@ -554,6 +563,14 @@ def close_check(ym):
         else:
             add("todo_wait", "ok", f"To-do chờ soát: 0 việc — {n_sent} việc đã báo chưa chấm đã quá {sc['auto_hours']} giờ, tự tính theo "
                                    f"quy tắc ({rule})", n_sent, det)
+    elif mixed:
+        n_new = n_sent - n_old
+        tail = ""
+        if n_new:
+            tail = (f"; {n_new} việc từ {tf_d}" + (f" ({n_wait} việc còn trong {sc['auto_hours']} giờ chờ soát)" if n_wait else "")
+                    + f" khi chốt tự tính theo quy tắc ({rule})")
+        add("todo_wait", "bad", f"To-do đã báo chưa chấm: {n_sent} việc — {n_old} việc trước {tf_d} tính theo cách cũ: việc chưa chấm "
+                                f"tính 0%, chấm trước khi chốt{tail}", n_sent, det)
     else:
         add("todo_wait", "bad" if n_sent else "ok",
             f"To-do chờ soát: {n_sent} việc — tháng {mm} tính theo cách cũ: việc chưa chấm tính 0%, chấm trước khi chốt" if n_sent
@@ -599,6 +616,13 @@ def close_check(ym):
     tot = sum(x.get("revenue") or 0 for x in ua)
     add("unassigned", "warn" if ua else "ok", f"Doanh số chưa về sale nào: {_money(tot)}" if ua else "Doanh số chưa về sale nào: 0",
         len(ua), [f"{x.get('sale')}: {_money(x.get('revenue'))}" for x in ua])
+    # kế toán sửa tay % Công nợ đạt cả tháng (kpi_score._apply_manual): chỉ ghi khi có — bản chốt dùng số sửa, giữ kèm số CRM tính
+    man = [(r["sale"], r["items"]["debt"]) for r in d["rows"] if (r["items"].get("debt") or {}).get("manual")]
+    if man:
+        pc = lambda v: f"{v:g}".replace(".", ",") + "%"      # noqa: E731
+        add("manual_debt", "ok", f"% Công nợ đạt kế toán sửa tay: {len(man)} sale — khi chốt dùng số sửa, số CRM tính vẫn lưu trong bản chốt",
+            len(man), [f"{s}: {pc(it['actual'])} ({'CRM chưa có số' if it.get('auto') is None else 'CRM tính ' + pc(it['auto'])})"
+                       f" — {it['manual'].get('note') or ''}" for s, it in man])
     # đồng bộ KiotViet lần cuối
     ls = db.get_meta("last_sync") or ""
     lt = f"{ls[8:10]}/{ls[5:7]} {ls[11:16]}" if len(ls) >= 16 else ls
@@ -645,17 +669,25 @@ async def close_month(request: Request, user=Depends(current_user)):
         kpi_close.ensure_open(ym, "chốt lại")
     if not st["can_close"]:
         raise HTTPException(400, st["why"])
+    mark = kpi_score.manual_mark(ym)                 # số sửa tay % Công nợ đạt lúc bắt đầu tính bản chụp
     data = json.dumps(build_snapshot(ym), ensure_ascii=False, default=str)      # tính xong mới mở giao dịch ghi
     note = str(b.get("note") or "").strip()[:500]
     name, at = user.get("display_name") or user["username"], work._iso(work.now())
+    mm = kpi_close.mm(ym)
     with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        # có người sửa / bỏ sửa % Công nợ đạt trong lúc tính bản chụp (máy chủ chạy nhiều tiến trình / luồng): bản chụp thiếu số đó → không
+        # chốt (thoát khối = huỷ giao dịch). Lưu số sửa sau khi chốt xong thì kpi_score.manual_save tự trả 409 — hai chiều đều chặn.
+        if kpi_score.manual_mark(ym, con) != mark:
+            raise HTTPException(409, f"Vừa có người sửa % Công nợ đạt tháng {mm} trong lúc đang chốt — tháng chưa chốt. "
+                                     f"Bấm Chốt KPI tháng {mm} lại để chốt với số mới")
         n = con.execute("INSERT OR IGNORE INTO kpi_close(ym,data,closed_by,closed_by_name,closed_at,note) VALUES(?,?,?,?,?,?)",
                         (ym, data, user["username"], name, at, note)).rowcount
         if n:
             con.execute("INSERT INTO kpi_close_log(ym,action,by_user,by_name,at,note) VALUES(?,'close',?,?,?,?)", (ym, user["username"], name, at, note))
     if not n:
         kpi_close.ensure_open(ym, "chốt lại")       # người khác vừa chốt cùng lúc → 409
-    request.state.live = {"text": f"{name} chốt KPI tháng {kpi_close.mm(ym)}"}
+    request.state.live = {"text": f"{name} chốt KPI tháng {mm}"}
     return {"ok": True, "closed": kpi_close.closed(ym)}
 
 

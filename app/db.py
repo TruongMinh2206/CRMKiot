@@ -457,6 +457,14 @@ CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', w
 CREATE TABLE IF NOT EXISTS kpi_close (ym TEXT PRIMARY KEY, data TEXT, closed_by TEXT, closed_by_name TEXT, closed_at TEXT, note TEXT);
 -- nhật ký chốt / mở lại (mở lại thì giữ bản chụp cũ ở cột data để đối chiếu khi có khiếu nại thưởng)
 CREATE TABLE IF NOT EXISTS kpi_close_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, action TEXT, by_user TEXT, by_name TEXT, at TEXT, note TEXT, data TEXT);
+-- KPI chấm điểm: kế toán sửa % cả tháng một phần của một sale (part = 'debt': "% Công nợ đạt", chép từ file kế toán tự chấm) — có dòng thì số
+-- này thay số CRM tính ở mọi chỗ dùng % tháng (kpi_score.month_report), số CRM vẫn trả kèm (debt_auto); lý do bắt buộc (app/kpi_score.py)
+CREATE TABLE IF NOT EXISTS kpi_month_manual (ym TEXT, sale TEXT, part TEXT, pct REAL, note TEXT, by_user TEXT, by_name TEXT, at TEXT,
+  PRIMARY KEY(ym, sale, part));
+-- nhật ký mỗi lần sửa / bỏ sửa: số cũ → số mới (NULL = dùng số CRM), số CRM tính lúc đó, lý do, ai, lúc nào
+CREATE TABLE IF NOT EXISTS kpi_month_manual_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, sale TEXT, part TEXT, old_pct REAL, new_pct REAL,
+  auto_pct REAL, note TEXT, by_user TEXT, by_name TEXT, at TEXT);
+CREATE INDEX IF NOT EXISTS ix_kpi_month_manual_log ON kpi_month_manual_log(ym, sale);
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
@@ -916,6 +924,9 @@ def init():
                         ("ls_proposals", ("status TEXT", "owner TEXT", "back TEXT", "reply TEXT", "result TEXT", "rtpl TEXT", "rver INTEGER", "rstep_id TEXT",
                                           "rstep_name TEXT", "applied INTEGER", "got_at TEXT", "start_at TEXT", "end_at TEXT", "applied_at TEXT")),
                         ("care_members", ("src TEXT",)),
+                        # nguồn số công nợ KPI theo ngày: '' = CRM tự chốt (snapshot), 'rebuild' = CRM tính bù từ lịch sử KiotViet,
+                        # 'sheet' = nhập từ sheet KPI cũ (/api/kpiscore/import; dòng nhập trước khi có cột để '') — app/kpi_score.py
+                        ("kpi_debt_daily", ("src TEXT",)),
                         # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
                         # first_reviewed_at: lần chấm đầu tiên (chấm lại / bỏ chấm không đổi) — To-do leader tính "chấm trong 48 giờ" theo lần này
