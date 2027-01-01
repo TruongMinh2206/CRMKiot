@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from app import db, debt_score, kpi_score
+from app import db, debt_score, kpi_score, work
 from conftest import login
 from test_frontend import HTML
 
@@ -153,7 +153,7 @@ def test_chot_hang_ngay_tu_moc(client, clock):
 def test_truoc_moc_giu_cach_cu(client, clock):
     """Ngày trước mốc: số như cũ — quá ngày theo tuổi HĐ cũ nhất còn nợ (trang Công nợ), nợ lẻ vẫn là khách đang nợ."""
     clock.set(datetime(2026, 12, 30, 10, 0))
-    t = date.today()                                              # debt_aging tính tuổi nợ theo ngày của máy
+    t = work.today()                                              # debt_aging tính tuổi nợ theo ngày VN của CRM (đồng hồ giả)
     ago = lambda n: (t - timedelta(days=n)).isoformat()            # noqa: E731
     _teams()
     with db.cursor() as con:

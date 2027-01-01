@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from fastapi import HTTPException
 
-from app import db, kpi_close, kpi_score, live, reports, sync, todo
+from app import db, kpi_close, kpi_score, live, reports, sync, todo, work
 from conftest import add_person, add_user, login
 from test_frontend import HTML
 
@@ -239,7 +239,7 @@ def _inv(con, cid, d, total, status=1):
 
 
 def test_tinh_bu_tai_hom_nay_bang_debt_aging(client):
-    T = date.today()                                             # debt_aging tính tuổi nợ theo ngày của máy
+    T = work.today()                                             # debt_aging tính tuổi nợ theo ngày VN của CRM (đồng hồ giả)
     ago = lambda n: (T - timedelta(days=n)).isoformat()          # noqa: E731
     with db.cursor() as con:
         _cust(con, 1, 3e6)
