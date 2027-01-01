@@ -367,7 +367,8 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   — mọi chỗ tính lùi nợ đều bỏ phiếu huỷ, `reports.RET_OK`), dòng đã sửa tay, khách đã sửa tay nhưng không còn trong đợt, khách của sale không
   thuộc diện chấm, mốc trước ngày đầu có lịch sử đổi sale (tính theo sale hiện tại). Tính chính thức từ đợt `start` (mặc định Lần 1 tháng 01/2027,
   mốc 15/01/2027); đợt trước đó tính thử được (nút, nhãn THỬ — không chốt, không tự tính lại, không vào tổng chính thức). Nhập hạn mức ở đây
-  cũng là hạn mức của KPI công nợ (`kpi_score`, quy tắc "and": khách chưa có hạn mức thì không tính quá hạn). Giao diện: bảng từng khách cột
+  cũng là hạn mức của KPI công nợ (`kpi_score`, quy tắc "and": khách chưa có hạn mức thì không tính quá hạn; từ 01/01/2027 số ngày được nợ
+  chấm phạt và mức nợ lẻ ở đây cũng là cách đếm KPI công nợ — `kpi_score.debt_count`). Giao diện: bảng từng khách cột
   tên cố định khi cuộn ngang (Khách → Trạng thái / lý do + ghi chú → Tiền phạt → Số ngày / Số tiền quá hạn → Nợ thực tế → …), điện thoại
   (≤ 760px) mỗi khách một thẻ; sale / trưởng nhóm thấy dải "BẢN NHÁP" / "TÍNH THỬ" và ô "Tiền phạt dự kiến (NHÁP)"; Excel có dòng đầu ghi
   NHÁP / THỬ / ĐÃ CHỐT, ngày là kiểu ngày, số ngày quá hạn ≤ 0 để trống; tab Chấm không dùng ô sale trên thanh đầu (lọc sale trong bảng); lưu
@@ -421,8 +422,23 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   thứ tự dòng khi tính dấu số → lượt tính lại ngầm sau đồng bộ không báo "có cập nhật" giả.
 - **KPI chấm điểm** (`kpi_score.py`): % Công nợ ngày = 1 − khách quá hạn / tổng khách đang nợ; ba phần còn lại (Trả lời KH, Làm
   việc nhóm, List công việc) lấy từ to-do ĐẠT. Mọi tháng: mỗi phần một mẫu số = số ngày phần đó có số của sale (`*_days`) — ngày không có
-  số liệu không tính, không phải 0% (Công nợ: ngày không có dòng `kpi_debt_daily` nào, hoặc ngày chỉ có số nhập từ sheet KPI cũ mà sheet
-  không ghi sale đó — sheet chỉ ghi một phần sale; ngày CRM đã chốt / tính bù mà sale không nợ ai = 100%).
+  số liệu không tính, không phải 0% (Công nợ: ngày không có dòng `kpi_debt_daily` nào; ngày CRM đã chốt / tính bù mà sale không nợ ai =
+  100%; ngày mà mọi dòng là số nhập từ sheet KPI cũ / file KPI của kế toán — `src = 'sheet'`, hoặc dòng sheet nhập trước khi có cột `src`
+  (nhận ra vì ghi sau ngày đó từ 2 ngày); một cách nhận diện cho mọi chỗ: `kpi_score._SHEET` — sheet / file chỉ có một số sale — thì sale
+  không có dòng là không có số liệu, không phải 100%; trang ghi nhãn "số kế toán", tháng trả `debt_sheet`; ngày lẫn số file và số CRM —
+  `debt_sheet_some` — tính như ngày CRM chốt). Dòng giải thích tháng liệt kê ngày số kế toán ở một chỗ (`kpsDebtRule`, ngày liền nhau gộp
+  thành khoảng).
+  **Cách đếm công nợ từ 01/01/2027** (`kpi_score.DEBT_RULE_FROM`, người dùng chọn "Đếm như kế toán"; ngày trước mốc giữ cách cũ):
+  `kpi_score.debt_count` — một hàm cho chốt hằng ngày (`snapshot`, sale hiệu lực hiện tại) và tính bù (`rebuild`, sale lùi theo
+  `cust_sale_log`), đọc `reports.debt_on`: KH đang nợ = nợ từ mức nợ lẻ của Chấm công nợ (`debt_score.cfg()["min_debt"]`, mặc định
+  100.000đ); KH quá hạn = quá hạn chấm phạt (`debt_score.late_of`, cùng cách của đợt chấm: ngày − (hoá đơn hoàn thành có tiền gần nhất +
+  hạn) > 0 — hoá đơn 0đ không làm mới hạn, không có hoá đơn nào thì tính từ `reports.history_start()`; hạn = `debt_terms.pen_days`, chưa
+  đăng ký → `debt_terms.days` / hạn chung; `pen_days` lùi theo `debt_terms_log` khi tính bù; không ân hạn) kết hợp hạn mức theo ⚙ Quy tắc
+  ("and": quá hạn VÀ nợ > hạn mức đã đăng ký, chưa đặt hạn mức → không tính quá hạn; "or": một trong hai). `detail` mỗi khách quá hạn: mã,
+  tên, nợ, số ngày quá hạn chấm phạt, hạn mức, ngày HĐ gần nhất, hạn đã dùng. Trước mốc: nợ quá hạn như trang Công nợ (tuổi hoá đơn cũ nhất
+  còn nợ, hạn nợ của khách / hạn chung) và vượt hạn mức; mọi khoản nợ > 0,5đ đều là khách đang nợ. Bảng khách quá hạn của cửa sổ sale chọn
+  cột theo dạng dòng chốt (có `term` = cách mới), không theo ngày. Giao diện Công nợ / Chấm công nợ ghi rõ số ngày được nợ chấm phạt và mức
+  nợ lẻ cũng là cách đếm KPI từ 01/2027 (chỉ chữ, cách tính hai trang không đổi).
   Tới 12/2026 (`rules` v1): to-do trước `kpi_score.TODO_CRM_FROM` (21/12/2026, ngày CRM bắt đầu nhận báo to-do) tính như sheet cũ (việc ĐẠT,
   số sheet KPI cũ `kpi_day_manual` ghi đè, chưa chấm = không đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không
   có số được bỏ qua — VD sheet chỉ ghi List công việc thì Trả lời KH / Làm việc nhóm ngày đó không có số liệu); từ mốc đó tính như
@@ -431,10 +447,11 @@ trên máy này"; 8h sáng thứ Hai – thứ Bảy ai có việc cần làm nh
   `POST /api/kpiscore/rebuild` kèm `write: true`, gỡ `POST /api/kpiscore/rebuild/undo`): ngày làm việc đã qua chưa có số chốt nào (từ tháng
   bắt đầu dùng KPI chấm điểm) thì tính lùi từ lịch sử KiotViet trong DB (`reports.debt_on`: nợ = nợ hiện tại − hoá đơn + trả hàng + phiếu
   thu sau ngày đó, tuổi nợ như trang Công nợ; hạn nợ / hạn mức lùi theo `debt_terms_log`, sale lùi theo `cust_sale_log`), ghi
-  `kpi_debt_daily.src = 'rebuild'` (`''` = CRM tự chốt, `'sheet'` = nhập từ sheet KPI cũ; dòng sheet nhập trước khi có cột nhận ra vì ghi
-  sau ngày đó từ 2 ngày) + nhật ký `kpi_close_log` (`rebuild_debt`, gỡ: `rebuild_debt_undo`); không bao giờ ghi đè ngày đã có số, bỏ Chủ
-  nhật / hôm nay / tương lai / tháng đã chốt / ngày không khách nào nợ; đang đồng bộ KiotViet (hoặc đồng bộ chạy xen vào lúc tính) thì trả
-  409, không ghi — chạy sau một lượt đồng bộ đầy đủ. Trang hiện "tính bù" và "không có số liệu".
+  `kpi_debt_daily.src = 'rebuild'` (`''` = CRM tự chốt, `'sheet'` = nhập từ sheet KPI cũ / file KPI của kế toán; dòng sheet nhập trước khi
+  có cột nhận ra vì ghi sau ngày đó từ 2 ngày) + nhật ký `kpi_close_log` (`rebuild_debt`, gỡ: `rebuild_debt_undo`); ngày từ 01/01/2027
+  tính bù bằng `debt_count` (như chốt hằng ngày), ngày trước đó như cũ; không bao giờ ghi đè ngày đã có số, bỏ Chủ nhật / hôm nay /
+  tương lai / tháng đã chốt / ngày không khách nào nợ; đang đồng bộ KiotViet (hoặc đồng bộ chạy xen vào lúc tính) thì trả 409, không ghi —
+  chạy sau một lượt đồng bộ đầy đủ. Trang hiện "tính bù" và "không có số liệu".
   **Từ 01/2027** (`kpi_close.RULES_FROM`): mỗi phần một mẫu số = số ngày được tính của phần đó; to-do đã báo chưa chấm là "chờ soát"
   (chưa tính) trong 48 giờ kể từ lần báo / sửa cuối (⚙ Quy tắc `auto_hours`), quá hạn thì tự tính (`auto_rule` "kpi": đủ KPI của việc
   = ĐẠT, thiếu = CHƯA ĐẠT; không ghi DB nên người chấm vẫn đổi được); không tính hôm nay, ngày lễ (`ts_holidays`, mọi phần), ngày

@@ -10,7 +10,8 @@
   nay / tương lai / tháng đã chốt / trước tháng bắt đầu dùng / ngày không ai nợ; mỗi tháng một dòng nhật ký; src = 'rebuild'; snap_at bỏ
   dòng tính bù; đang đồng bộ KiotViet → 409; xem trước GET (không báo "có cập nhật"), ghi POST write = true, gỡ /rebuild/undo — chỉ quản
   lý; ngày tính bù không làm to-do thành 0%;
-- giao diện kpsSale / kpsV1Note / kpsCfg (Node): "không có số liệu", "tính bù", "chờ soát", "chưa tính", "Nghỉ", to-do từ 21/12.
+- giao diện kpsSale / kpsV1Note / kpsDebtRule / kpsCfg (Node): "không có số liệu", "tính bù", "số kế toán" (ngày số sheet / file kế toán
+  liệt kê một chỗ — kpsDebtRule), "chờ soát", "chưa tính", "Nghỉ", to-do từ 21/12.
 Tên giả, dữ liệu giả."""
 import json
 import re
@@ -59,7 +60,7 @@ def _bao(sale, d, at, items=None, status="sent", values=None):
 
 def _seed(clock):
     """Tháng 12 giả: 07–08/12 có số sheet cũ (08/12 sheet không ghi XA), 09/12 chỉ có to-do (XB chỉ có số sheet List), 10–19/12 trống
-    hoàn toàn, từ 21/12 CRM tự chốt (22/12 XA không nợ ai) và nhận báo to-do."""
+    hoàn toàn, từ 21/12 CRM tự chốt (22/12 XA không nợ ai) và nhận báo to-do. (Ngày lẫn số kế toán và số CRM: test_kpi_dem_no.)"""
     clock.set(NOW)
     _team()
     pid = add_person("Người XA", username="sale.xa", dept="SALE")
@@ -131,7 +132,8 @@ def test_tung_ngay_truoc_va_tu_21_12(client, clock):
     _seed(clock)
     admin = login(client, "admin", "admin-test")
     A = _days(admin, "Sale XA")
-    assert A["2026-12-07"]["debt"] == 90.0 and A["2026-12-07"]["nodata"] == [] and A["2026-12-07"].get("debt_src") is None
+    # 07/12 số sheet: nhãn "số kế toán" (debt_src = 'sheet' — nhánh kpi-dem-no-ke-toan ghi nhãn cho mọi dòng sheet / file kế toán, _SHEET)
+    assert A["2026-12-07"]["debt"] == 90.0 and A["2026-12-07"]["nodata"] == [] and A["2026-12-07"]["debt_src"] == "sheet"
     x = A["2026-12-08"]                                                                       # sheet cũ không ghi XA: không có số
     assert (x["debt"], x["owing"], x["nodata"], x["list"]) == (None, None, ["debt"], 100.0)
     assert A["2026-12-09"]["debt"] is None and A["2026-12-09"]["nodata"] == ["debt"] and A["2026-12-09"]["list"] == 100.0
@@ -566,14 +568,14 @@ await kpsSale('Sale XA');const hA=html;
 await kpsSale('Sale XB');const hB=html;
 state.kpsD=MR;kpsCfg();
 console.log(JSON.stringify({{html:hA,rows:rows(hA,['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-21','2026-12-22','2026-12-23','2026-12-24']),
-  rowsB:rows(hB,['2026-12-08','2026-12-09']),note:kpsV1Note(MR,48,false),cfg:html}}))"""
+  rowsB:rows(hB,['2026-12-08','2026-12-09']),note:kpsV1Note(MR,48,false),rule:kpsDebtRule(MR,'2026-12','and'),cfg:html}}))"""
     out = _node(js, tmp_path)
     R, h, RB = out["rows"], out["html"], out["rowsB"]
     nd = "ngày này chưa có số — sheet cũ chưa ghi / CRM chưa chạy — không tính vào % tháng"
     # 08/12: sheet cũ không ghi XA → Công nợ "không có số liệu" (không phải "0 · 0 · 100%"); 22/12 CRM tự chốt, XA không nợ ai → 100%
     assert R["2026-12-08"].count("không có số liệu") == 1 and 'colspan="3"' in R["2026-12-08"] and ">0<" not in R["2026-12-08"]
     assert '<td class="r">0</td>' in R["2026-12-22"] and "100%" in R["2026-12-22"] and "không có số liệu" not in R["2026-12-22"]
-    assert '<td class="r">10</td>' in R["2026-12-07"] and "90%" in R["2026-12-07"]
+    assert 'số kế toán</span> 10</td>' in R["2026-12-07"] and "90%" in R["2026-12-07"]           # dòng sheet: nhãn "số kế toán"
     # XB 09/12: sheet cũ chỉ có List 50% → Trả lời KH / Làm việc nhóm "không có số liệu" (không phải 0% đỏ)
     assert RB["2026-12-09"].count("không có số liệu") == 3 and "50%" in RB["2026-12-09"] and ">0%<" not in RB["2026-12-09"]
     assert "To-do từ 21/12/2026 (ngày CRM bắt đầu nhận báo to-do)" in out["cfg"]
@@ -587,7 +589,9 @@ console.log(JSON.stringify({{html:hA,rows:rows(hA,['2026-12-07','2026-12-08','20
     assert "Từ 21/12 tính như từ 01/2027" in h and "Không có số liệu" in h and "Tính bù" in h and "trưởng nhóm sale tự ĐẠT to-do từ 22/12" in h
     n = out["note"]
     assert "mỗi phần = trung bình các ngày phần đó có số" in n and "Công nợ không có số: 09/12, 10/12, 12/12" in n
-    assert "Công nợ 07/12, 08/12 lấy từ sheet KPI cũ — sale nào sheet không ghi thì ngày đó không có số" in n
+    # ngày số sheet / file kế toán chỉ liệt kê ở MỘT chỗ — dòng cách đếm công nợ (kpsDebtRule), không lặp trong kpsV1Note
+    assert "Công nợ 07/12 – 08/12: <b>số kế toán</b> (nhập từ file KPI của kế toán) — sale không có trong file thì ngày đó không có số liệu." in out["rule"]
+    assert "07/12" not in n and "số kế toán" not in n and "lấy từ sheet KPI cũ" not in n
     assert "phần nào sheet cũ không có số được bỏ qua (không tính 0)" in n
     assert "Công nợ 11/12 do CRM <b>tính bù</b>" in n and "To-do trước 21/12" in n and "<b>từ 21/12</b> tính như từ 01/2027" in n
     assert "Trưởng nhóm sale tự ĐẠT to-do từ 22/12." in n

@@ -1658,26 +1658,28 @@ def debt_on(day):
     * Nợ = debt_at(day): nợ hiện tại − hoá đơn hoàn thành sau ngày đó + trả hàng không huỷ sau ngày đó + phiếu thu sau ngày đó.
     * Tuổi nợ như debt_aging nhưng tính tới ngày đó: đi từ hoá đơn mới về cũ (chỉ hoá đơn tới hết ngày đó); nợ có từ trước dữ liệu CRM
       tính là quá hạn (older); overdue_days = tuổi hoá đơn cũ nhất còn nợ − hạn nợ, khi có phần quá hạn.
-    * Hạn nợ (debt_terms.days, trống = debt_term()) và hạn mức (debt_terms.limit_amount) là số hiện tại lùi theo debt_terms_log: có lần
-      ghi sau ngày đó thì lấy giá trị cũ (old) của lần ghi đầu tiên sau ngày đó.
+    * Hạn nợ (debt_terms.days, trống = debt_term()), hạn mức (debt_terms.limit_amount) và số ngày được nợ chấm phạt (debt_terms.pen_days —
+      KPI từ kpi_score.DEBT_RULE_FROM) là số hiện tại lùi theo debt_terms_log: có lần ghi sau ngày đó thì lấy giá trị cũ (old) của lần ghi đầu
+      tiên sau ngày đó.
+    * last_inv = ngày hoá đơn hoàn thành có tiền (total > 0) gần nhất tới hết ngày đó (None = không có hoá đơn nào trong dữ liệu CRM).
     * Sale = sale hiệu lực hiện tại (sale_expr) lùi theo cust_sale_log: khách đổi sale sau ngày đó thì về sale cũ (old_sale) của lần đổi
       đầu tiên sau ngày đó; tên đã gộp ở Cài đặt (sale_map) tính theo tên mới, tên đã bỏ → "(Chưa gán)" (như debt_score._sale_at).
       Lượt đổi hàng loạt (> sync.SALE_LOG_MAX khách) và lượt về "(Chưa gán)" không có trong nhật ký nên không lùi được.
-    Trả [{id, code, name, sale, debt, term, limit, overdue, overdue_days, older}] của khách nợ > 0,5đ (limit: None = chưa đặt hạn mức).
-    Tính tại hôm nay ra đúng như các dòng debt_aging() (nợ, hạn nợ, hạn mức, overdue_days, sale)."""
+    Trả [{id, code, name, sale, debt, term, limit, overdue, overdue_days, older, pen_days, last_inv}] của khách nợ > 0,5đ (limit: None = chưa
+    đặt hạn mức; pen_days: None = chưa đăng ký). Tính tại hôm nay ra đúng như các dòng debt_aging() (nợ, hạn nợ, hạn mức, overdue_days, sale)."""
     day = date.fromisoformat(str(day)[:10])
     after, end = (day + timedelta(days=1)).isoformat(), f"{day.isoformat()} 23:59:59"
     bal = {cid: v for cid, v in debt_at(day).items() if v > 0.5}
     if not bal:
         return []
-    terms = {r["customer_id"]: {"days": r["days"], "limit_amount": r["limit_amount"]}
-             for r in db.rows("SELECT customer_id, days, limit_amount FROM debt_terms")}
+    terms = {r["customer_id"]: {"days": r["days"], "limit_amount": r["limit_amount"], "pen_days": r["pen_days"]}
+             for r in db.rows("SELECT customer_id, days, limit_amount, pen_days FROM debt_terms")}
     seen = set()
-    for r in db.rows("""SELECT customer_id, field, old FROM debt_terms_log WHERE field IN ('days','limit_amount')
+    for r in db.rows("""SELECT customer_id, field, old FROM debt_terms_log WHERE field IN ('days','limit_amount','pen_days')
                         AND replace(at,'T',' ') > ? ORDER BY at, id""", (end,)):
         if (r["customer_id"], r["field"]) not in seen:     # lần ghi đầu tiên sau ngày đó: giá trị cũ = giá trị tại ngày đó
             seen.add((r["customer_id"], r["field"]))
-            terms.setdefault(r["customer_id"], {"days": None, "limit_amount": None})[r["field"]] = r["old"]
+            terms.setdefault(r["customer_id"], {"days": None, "limit_amount": None, "pen_days": None})[r["field"]] = r["old"]
     mg, hid = merged_sales(), set(hidden_sales())
 
     def canon(n):
@@ -1723,7 +1725,9 @@ def debt_on(day):
             overdue += left
         out.append({"id": cid, "code": c["code"], "name": c["name"], "sale": moved.get(cid, c["sale"]), "debt": debt, "term": term,
                     "limit": lim, "overdue": overdue, "older": older,
-                    "overdue_days": max(0, oldest - term) if oldest is not None and overdue > 0 else 0})
+                    "overdue_days": max(0, oldest - term) if oldest is not None and overdue > 0 else 0,
+                    "pen_days": int(t["pen_days"]) if t.get("pen_days") is not None else None,
+                    "last_inv": invs[cid][0]["d"] if invs.get(cid) else None})
     return out
 
 

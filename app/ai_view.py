@@ -165,8 +165,11 @@ VIEWS = {
     "kpi_cham_diem": ("/api/kpiscore", "KPI chấm điểm tháng của từng sale (ym = YYYY-MM): % Công nợ (1 − khách quá hạn / khách đang nợ), "
                       "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) — chi tiết; điểm KPI tổng của sale xem kpi_tong_hop. "
                       "Mỗi phần chia cho số ngày phần đó có số của sale (*_days); ngày không có số liệu không tính (không phải 0%): debt_no_data = "
-                      "ngày chưa có số chốt công nợ, debt_rebuild = ngày công nợ CRM tính bù từ lịch sử KiotViet (gần đúng), debt_sheet = ngày công nợ "
-                      "lấy từ sheet KPI cũ (sale sheet không ghi ngày đó: không có số liệu). "
+                      "ngày chưa có số chốt công nợ, debt_rebuild = ngày công nợ CRM tính bù từ lịch sử KiotViet (gần đúng), debt_sheet = "
+                      "ngày chỉ có số công nợ nhập từ sheet KPI cũ / file KPI của kế toán (sale không có trong sheet / file = không có số "
+                      "liệu), debt_sheet_some = ngày có số kế toán cho sale trong file, sale khác số CRM. Từ debt_from "
+                      "(01/01/2027) công nợ đếm như Chấm công nợ: khách đang nợ = nợ từ min_debt (100.000đ), quá hạn = quá hạn chấm phạt "
+                      "(HĐ gần nhất + hạn đã đăng ký) và vượt hạn mức (cfg.rule and: khách chưa đặt hạn mức không tính; or = một trong hai). "
                       "Tháng 12/2026 (rules = v1): to-do trước todo_from (21/12) tính như sheet cũ (chưa chấm = không đạt; sale không có việc "
                       "nào đã báo / đã chấm ngày đó thì phần nào sheet cũ không có số được bỏ qua), từ todo_from như từ 01/2027; trưởng nhóm "
                       "sale tự ĐẠT to-do từ lead_auto_from. "
@@ -461,9 +464,15 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   số lần đi điểm bán / tặng quà trải nghiệm / khách lên VP ký HĐ (Hỗ trợ khách, theo ô Người phụ trách), số khách đã đăng banner (có link bài).
   Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho thành viên team; KPI
   trưởng nhóm = 50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
-  KPI chấm điểm: mỗi phần chia cho số ngày phần đó có số của sale — ngày không có số liệu (sheet cũ chưa ghi — kể cả ngày sheet chỉ ghi một
-  phần sale, CRM chưa chạy) không tính, không phải 0%; ngày công nợ do CRM tính bù từ lịch sử KiotViet (hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ) ghi "tính bù",
-  là số gần đúng. Từ 01/2027 (tháng 12/2026: từ 21/12): to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
+  KPI chấm điểm: mỗi phần chia cho số ngày phần đó có số của sale — ngày không có số liệu (sheet cũ chưa ghi, CRM chưa chạy) không tính, không
+  phải 0%; ngày công nợ do CRM tính bù từ lịch sử KiotViet (hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ) ghi "tính bù",
+  là số gần đúng; ngày công nợ ghi "số kế toán" là số nhập từ sheet KPI cũ / file KPI của kế toán — ngày chỉ có số từ sheet / file thì sale
+  không có trong đó là không có số liệu (không phải 100%); ngày lẫn số kế toán và số CRM thì sale không có dòng = không nợ ai (100%).
+  Công nợ từ 01/01/2027 đếm như Chấm công nợ (như file của kế toán): KH đang nợ = nợ từ mức nợ lẻ
+  của Chấm công nợ (mặc định 100.000đ); KH quá hạn = quá hạn chấm phạt (ngày − (hoá đơn có tiền gần nhất + số ngày được nợ chấm phạt đã
+  đăng ký; chưa đăng ký thì hạn nợ của khách / hạn chung) > 0, hoá đơn 0đ không làm mới hạn, không ân hạn) VÀ nợ vượt hạn mức đã đăng ký
+  (chưa đặt hạn mức → không tính quá hạn; quy tắc "hoặc" = một trong hai); trước 01/2027: nợ quá hạn như trang Công nợ và vượt hạn mức.
+  Từ 01/2027 (tháng 12/2026: từ 21/12): to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
   chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày nghỉ cả ngày của sale
   (Bảng công), từ 01/2027 không tính cả ngày lễ; ngày đã qua không báo = 0%. Tháng 12/2026 trước 21/12: to-do theo sheet cũ (chưa chấm = không
   đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không có số được bỏ qua — VD sheet chỉ ghi List công việc thì
