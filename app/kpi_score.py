@@ -23,6 +23,12 @@
   như từ 01/2027 (chờ soát auto_hours giờ rồi tự tính, không tính hôm nay, ngày sale nghỉ cả ngày theo Bảng công); trưởng nhóm sale
   vẫn tự ĐẠT to-do từ todo.LEAD_AUTO_FROM.
 * Tổng KPI tháng = Σ trọng số × % tháng. Trọng số ở meta kpi_score_cfg.
+* Kế toán sửa % tháng (POST /api/kpiscore/manual — quyền như ⚙ Quy tắc, lý do bắt buộc, tháng đã chốt 409): bảng kpi_month_manual
+  (ym, sale, part — giao diện chỉ làm part 'debt' = "% Công nợ đạt" cả tháng, chép từ file kế toán tự chấm). month_report() áp số sửa thay
+  số CRM ở MỘT chỗ (_apply_manual) nên mọi nơi dùng % tháng đều theo: trang KPI theo sale, cửa sổ từng sale, KPI tổng hợp, bản chốt, trợ
+  lý; dòng có sửa trả kèm debt_auto (số CRM tính, None = chưa có số) và debt_manual {pct, note, by, at}. Bảng từng ngày vẫn là số CRM.
+  Nhật ký mọi lần sửa / bỏ sửa: kpi_month_manual_log (GET /api/kpiscore/manual/log). Sửa và chốt cùng lúc: lưu số sửa kiểm lại "đã chốt"
+  trong giao dịch ghi; chốt tháng so dấu nhật ký (manual_mark) trước khi tính bản chụp với trong giao dịch ghi — khác thì không chốt (409).
 * Tính bù công nợ (rebuild — chỉ quản lý, không có nút: xem trước GET /api/kpiscore/rebuild, ghi POST /api/kpiscore/rebuild kèm
   write = true, gỡ POST /api/kpiscore/rebuild/undo): ngày làm việc đã qua chưa có dòng kpi_debt_daily nào (từ tháng bắt đầu dùng KPI chấm
   điểm) thì CRM tính lùi từ lịch sử KiotViet (reports.debt_on: hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ; hạn
@@ -66,6 +72,7 @@ TODO_CRM_FROM = "2026-12-21"
 # toán"; ngày trước mốc giữ cách đếm cũ (_debt_agg) để số các ngày cũ không đổi cách tính
 DEBT_RULE_FROM = "2027-01-01"
 REBUILD_MAX = 93                                        # tính bù công nợ: tối đa 93 ngày một lần
+MANUAL_PARTS = {"debt": "Công nợ"}                      # phần kế toán sửa được % cả tháng (kpi_month_manual.part) — giao diện chỉ làm Công nợ
 
 
 def cfg():
@@ -756,7 +763,7 @@ def _month_report_v2(sales, ym, final=False):
             "auto_rule": c["auto_rule"], "today": today.isoformat() if current and not final else None, "final": bool(final)}
 
 
-def month_report(sales, ym, final=False):
+def _month_report(sales, ym, final=False):
     """% tháng từng phần của từng sale. Trước RULES_FROM (v1): mỗi phần chia cho số ngày phần đó có số của sale đó (k_days, xem
     _daily_v1); từ todo_from() (TODO_CRM_FROM) hàng có thêm wait / auto / off_days như từ RULES_FROM; tổng = Σ trọng số × % phần."""
     if kpi_close.rules(ym) == "v2":
@@ -793,6 +800,178 @@ def month_report(sales, ym, final=False):
             "since": st.isoformat() if st and st > date(y, m, 1) else None, "rules": "v1", "rules_from": kpi_close.RULES_FROM,
             "todo_from": tf, "lead_auto_from": todo.LEAD_AUTO_FROM, "auto_hours": c["auto_hours"], "auto_rule": c["auto_rule"],
             "today": today.isoformat() if current and not final and tf else None, "final": bool(final)}
+
+
+def month_report(sales, ym, final=False):
+    """% tháng từng phần của từng sale (_month_report) rồi áp số kế toán sửa tay % cả tháng (kpi_month_manual, _apply_manual) — mọi chỗ
+    dùng % tháng (trang KPI theo sale, cửa sổ từng sale, KPI tổng hợp, bản chốt, trợ lý) đều đi qua hàm này."""
+    return _apply_manual(_month_report(sales, ym, final), ym)
+
+
+# ---------------------------------------------------------------------------
+# Kế toán sửa % cả tháng (kpi_month_manual): % Công nợ đạt của từng sale — chép từ file kế toán tự chấm
+# ---------------------------------------------------------------------------
+def manual_rows(ym):
+    """{(sale, phần): {pct, note, by, by_user, at}} — số kế toán sửa tay % cả tháng ym (bảng kpi_month_manual)."""
+    return {(r["sale"], r["part"]): {"pct": r["pct"], "note": r["note"] or "", "by": r["by_name"] or r["by_user"] or "",
+                                     "by_user": r["by_user"], "at": r["at"]}
+            for r in db.rows("SELECT sale, part, pct, note, by_user, by_name, at FROM kpi_month_manual WHERE ym=? AND pct IS NOT NULL",
+                             (str(ym)[:7],))}
+
+
+def manual_mark(ym, con=None):
+    """Dấu số sửa tay của tháng ym = id lớn nhất trong nhật ký kpi_month_manual_log (mỗi lần sửa / bỏ sửa ghi một dòng, cùng giao dịch
+    với kpi_month_manual; id tự tăng không dùng lại). Chốt tháng (kpi_total.close_month) đọc dấu trước khi tính bản chụp rồi đọc lại trong
+    giao dịch ghi: khác nhau = có người sửa trong lúc tính, bản chụp thiếu số đó. con = kết nối đang giữ giao dịch ghi."""
+    q, a = "SELECT COALESCE(MAX(id), 0) m FROM kpi_month_manual_log WHERE ym=?", (str(ym)[:7],)
+    return (con.execute(q, a).fetchone() if con is not None else db.one(q, a))["m"]
+
+
+def score_total(r, rules, c=None):
+    """Tổng KPI chấm điểm của một dòng month_report từ % các phần — đúng công thức của _month_report: v1 = Σ trọng số × % phần / 100
+    (phần chưa có số tính 0); v2 = trung bình có trọng số các phần có số (phần không chấm chia lại trọng số)."""
+    w = (c or cfg())["weights"]
+    if rules == "v2":
+        ws = [(w[k], r[k]) for k, _ in PARTS if r.get(k) is not None and w[k] > 0]
+        return round(sum(a * v for a, v in ws) / sum(a for a, _ in ws), 1) if ws else None
+    return round(sum(w[k] * (r.get(k) or 0) / 100 for k, _ in PARTS), 1) if any(r.get(k) is not None for k, _ in PARTS) else None
+
+
+def _apply_manual(rep, ym):
+    """Số kế toán sửa (kpi_month_manual) thay số CRM của phần đó trong từng dòng month_report: k = số sửa, k_auto = số CRM tính (None =
+    CRM chưa có số), k_manual = {pct, note, by, by_user, at}; tổng KPI chấm điểm (total) tính lại. Phần không chấm (na) giữ nguyên."""
+    M = manual_rows(ym) if rep.get("rows") else {}
+    if not M:
+        return rep
+    c = cfg()
+    for r in rep["rows"]:
+        hit = False
+        for k in MANUAL_PARTS:
+            m = M.get((r["sale"], k))
+            if m and k not in (r.get("na") or ()):
+                r[k + "_auto"], r[k], r[k + "_manual"] = r.get(k), m["pct"], dict(m)
+                hit = True
+        if hit:
+            r["total"] = score_total(r, rep.get("rules"), c)
+    return rep
+
+
+def _manual_pct(v):
+    """% sửa tay gửi lên: None / "" = bỏ sửa (về số CRM); số 0–100, tối đa 1 chữ số thập phân, nhận dấu phẩy hoặc chấm (dấu % ở cuối bỏ qua)."""
+    import re
+    from decimal import Decimal
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    s = "" if isinstance(v, bool) else str(v).strip().removesuffix("%").strip().replace(",", ".", 1)
+    if len(s) > 12 or not re.fullmatch(r"-?[0-9]+(\.[0-9]+)?", s):          # chữ, "1e2", "nan", "8,5,1"…: không nhận
+        raise HTTPException(400, "% Công nợ đạt phải là số — VD 85 hoặc 85,5")
+    x = Decimal(s)
+    if not 0 <= x <= 100:
+        raise HTTPException(400, "% Công nợ đạt phải từ 0 đến 100")
+    if x != x.quantize(Decimal("0.1")):
+        raise HTTPException(400, "% Công nợ đạt ghi tối đa 1 chữ số thập phân — VD 85,5")
+    return float(x.quantize(Decimal("0.1"))) + 0.0
+
+
+def _ym_arg(ym, what="Tháng"):
+    ym = str(ym or "").strip()[:7]
+    try:
+        date.fromisoformat(ym + "-01")
+    except ValueError:
+        raise HTTPException(400, f"{what} không hợp lệ (YYYY-MM)")
+    return ym
+
+
+def _kpi_sales():
+    """{sale: team} được chấm KPI: sale ở Xếp team (trang KPI theo sale) và người được chấm KPI tổng hợp — bỏ sale không chấm KPI (⚙ Quy tắc)."""
+    from . import kpi_total                              # tránh vòng import (kpi_total nạp kpi_score)
+    ex = set(cfg()["exclude"])
+    out = {s["sale"]: s["team"] for s in todo._sales(None) if s["sale"] not in ex}
+    for p in kpi_total.scored():
+        out.setdefault(p["sale"], p["team"])
+    return out
+
+
+def _manual_last(ym, sale, part="debt"):
+    """Lần sửa / bỏ sửa gần nhất và số lần trong nhật ký của (tháng, sale, phần) — dòng "Sửa lần cuối" ở cửa sổ từng sale."""
+    L = db.rows("""SELECT old_pct, new_pct, auto_pct, note, by_user, by_name, at FROM kpi_month_manual_log
+                   WHERE ym=? AND sale=? AND part=? ORDER BY id DESC""", (ym, sale, part))
+    last = dict(L[0], by=L[0]["by_name"] or L[0]["by_user"] or "") if L else None
+    return last, len(L)
+
+
+@router.post("/manual")
+async def manual_save(request: Request, user=Depends(current_user)):
+    """Kế toán / BGĐ / quản trị (quyền như ⚙ Quy tắc) sửa % cả tháng một phần của một sale: {ym, sale, part: 'debt', pct, note}.
+    pct null / "" = bỏ sửa (về số CRM). Số 0–100, tối đa 1 chữ số thập phân; đặt số thì bắt buộc lý do. Tháng tương lai 400, tháng đã
+    chốt KPI 409. Ghi nhật ký kpi_month_manual_log (số cũ → mới, số CRM lúc đó, lý do, ai, lúc nào)."""
+    if not todo.full(user):
+        raise HTTPException(403, "Chỉ kế toán / BGĐ / quản trị sửa % Công nợ đạt")
+    b = await request.json()
+    if not isinstance(b, dict):
+        raise HTTPException(400, "Thiếu tháng / sale")
+    ym = _ym_arg(b.get("ym"))
+    mm = kpi_close.mm(ym)
+    if ym > _now().strftime("%Y-%m"):
+        raise HTTPException(400, f"Tháng {mm} chưa tới — chưa sửa được % Công nợ đạt")
+    part = str(b.get("part") or "debt")
+    if part not in MANUAL_PARTS:
+        raise HTTPException(400, "Chỉ sửa được % Công nợ đạt")
+    sale = str(b.get("sale") or "").strip()
+    pct, note = _manual_pct(b.get("pct")), str(b.get("note") or "").strip()[:500]
+    if pct is not None and not note:
+        raise HTTPException(400, "Ghi lý do sửa — VD: theo file kế toán tự chấm tháng " + mm)
+    closed_msg = f"KPI tháng {mm} đã chốt — mở chốt KPI (tab KPI tổng hợp › Mở lại tháng) rồi mới sửa được % Công nợ đạt"
+    if kpi_close.closed(ym):
+        raise HTTPException(409, closed_msg)
+    team = _kpi_sales().get(sale)
+    had = db.one("SELECT pct FROM kpi_month_manual WHERE ym=? AND sale=? AND part=?", (ym, sale, part))
+    if team is None and (pct is not None or not had):
+        raise HTTPException(400, "Không thấy sale này trong danh sách chấm KPI tháng " + mm)
+    from starlette.concurrency import run_in_threadpool
+    auto = None
+    if team is not None:                                 # số CRM tự tính lúc sửa (ghi nhật ký, trả về để hiện "CRM tính X%")
+        rep = await run_in_threadpool(_month_report, [{"sale": sale, "team": team}], ym)
+        auto = (rep["rows"] or [{}])[0].get(part)
+    by, name, at = user["username"], user.get("display_name") or user["username"], work._iso(_now())
+    with db.cursor() as con:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("SELECT 1 FROM kpi_close WHERE ym=?", (ym,)).fetchone():
+            raise HTTPException(409, closed_msg)          # vừa chốt trong lúc tính: không ghi (thoát khối = huỷ giao dịch)
+        old = con.execute("SELECT pct, note FROM kpi_month_manual WHERE ym=? AND sale=? AND part=?", (ym, sale, part)).fetchone()
+        old_pct = old["pct"] if old else None
+        changed = old_pct != pct or (pct is not None and (old["note"] or "") != note)
+        if changed:
+            if pct is None:
+                con.execute("DELETE FROM kpi_month_manual WHERE ym=? AND sale=? AND part=?", (ym, sale, part))
+            else:
+                con.execute("""INSERT INTO kpi_month_manual(ym,sale,part,pct,note,by_user,by_name,at) VALUES(?,?,?,?,?,?,?,?)
+                               ON CONFLICT(ym,sale,part) DO UPDATE SET pct=excluded.pct, note=excluded.note, by_user=excluded.by_user,
+                               by_name=excluded.by_name, at=excluded.at""", (ym, sale, part, pct, note, by, name, at))
+            con.execute("""INSERT INTO kpi_month_manual_log(ym,sale,part,old_pct,new_pct,auto_pct,note,by_user,by_name,at)
+                           VALUES(?,?,?,?,?,?,?,?,?,?)""", (ym, sale, part, old_pct, pct, auto, note, by, name, at))
+    if changed:
+        request.state.live = {"text": f"{name} {'sửa' if pct is not None else 'bỏ sửa'} % Công nợ đạt KPI tháng {mm}"}
+    cur = manual_rows(ym).get((sale, part))
+    return {"ok": True, "ym": ym, "sale": sale, "part": part, "pct": pct, "auto": auto, "manual": cur, "changed": changed}
+
+
+@router.get("/manual/log")
+def manual_log(ym: str = None, sale: str = None, user=Depends(current_user)):
+    """Nhật ký kế toán sửa / bỏ sửa % cả tháng (tháng ym, một sale hoặc mọi sale người xem được — như trang KPI theo sale)."""
+    ym = _ym_arg(ym or _now().strftime("%Y-%m"))
+    see = _see(user)
+    sale = (sale or "").strip()
+    if sale and see is not None and sale not in see:
+        raise HTTPException(404, "Không thấy sale")
+    q, a = "SELECT * FROM kpi_month_manual_log WHERE ym=?", [ym]
+    if sale:
+        q, a = q + " AND sale=?", a + [sale]
+    vis = None if see is None else set(see)
+    rows = [{"id": r["id"], "ym": r["ym"], "sale": r["sale"], "part": r["part"], "old": r["old_pct"], "new": r["new_pct"],
+             "auto": r["auto_pct"], "note": r["note"] or "", "by": r["by_name"] or r["by_user"] or "", "by_user": r["by_user"], "at": r["at"]}
+            for r in db.rows(q + " ORDER BY id DESC", tuple(a)) if vis is None or r["sale"] in vis]
+    return {"ym": ym, "sale": sale or None, "rows": rows}
 
 
 def todo_waiting(sales, ym):
@@ -929,7 +1108,21 @@ def sale_detail(sale: str, ym: str = None, user=Depends(current_user)):
     if closed:
         out["note"] = ("Đã chốt KPI tháng — % tháng lấy theo bản chốt" if rep else "Sale này không có trong bản chốt — % tháng là số hiện tại") + \
             "; chi tiết từng ngày là số hiện tại (có thể khác bản chốt nếu dữ liệu đổi sau khi chốt)."
+    out["manual"] = _manual_box(user, ym, sale, closed)
     return out
+
+
+def _manual_box(user, ym, sale, closed):
+    """Mục "Sửa % Công nợ đạt" của cửa sổ từng sale: can (được sửa: quyền như ⚙ Quy tắc, tháng chưa chốt, không phải tháng tương lai),
+    why (người có quyền nhưng chưa sửa được: vì sao), last (lần sửa / bỏ sửa gần nhất), n (số dòng nhật ký)."""
+    full = todo.full(user)
+    why = None
+    if full and closed:
+        why = f"KPI tháng {kpi_close.mm(ym)} đã chốt — mở chốt KPI (tab KPI tổng hợp › Mở lại tháng) rồi mới sửa được % Công nợ đạt."
+    elif full and ym > _now().strftime("%Y-%m"):
+        why = f"Tháng {kpi_close.mm(ym)} chưa tới — chưa sửa được % Công nợ đạt."
+    last, n = _manual_last(ym, sale)
+    return {"can": bool(full and not why), "why": why, "last": last, "n": n}
 
 
 @router.post("/settings")
