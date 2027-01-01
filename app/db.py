@@ -457,6 +457,14 @@ CREATE TABLE IF NOT EXISTS kpi_plan (ym TEXT, item TEXT, sale TEXT DEFAULT '', w
 CREATE TABLE IF NOT EXISTS kpi_close (ym TEXT PRIMARY KEY, data TEXT, closed_by TEXT, closed_by_name TEXT, closed_at TEXT, note TEXT);
 -- nhật ký chốt / mở lại (mở lại thì giữ bản chụp cũ ở cột data để đối chiếu khi có khiếu nại thưởng)
 CREATE TABLE IF NOT EXISTS kpi_close_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, action TEXT, by_user TEXT, by_name TEXT, at TEXT, note TEXT, data TEXT);
+-- KPI chấm điểm: kế toán sửa % cả tháng một phần của một sale (part = 'debt': "% Công nợ đạt", chép từ file kế toán tự chấm) — có dòng thì số
+-- này thay số CRM tính ở mọi chỗ dùng % tháng (kpi_score.month_report), số CRM vẫn trả kèm (debt_auto); lý do bắt buộc (app/kpi_score.py)
+CREATE TABLE IF NOT EXISTS kpi_month_manual (ym TEXT, sale TEXT, part TEXT, pct REAL, note TEXT, by_user TEXT, by_name TEXT, at TEXT,
+  PRIMARY KEY(ym, sale, part));
+-- nhật ký mỗi lần sửa / bỏ sửa: số cũ → số mới (NULL = dùng số CRM), số CRM tính lúc đó, lý do, ai, lúc nào
+CREATE TABLE IF NOT EXISTS kpi_month_manual_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ym TEXT, sale TEXT, part TEXT, old_pct REAL, new_pct REAL,
+  auto_pct REAL, note TEXT, by_user TEXT, by_name TEXT, at TEXT);
+CREATE INDEX IF NOT EXISTS ix_kpi_month_manual_log ON kpi_month_manual_log(ym, sale);
 
 -- Bảng công & lịch làm việc (app/timesheet.py)
 CREATE TABLE IF NOT EXISTS cust_profiles (
@@ -781,6 +789,48 @@ CREATE TABLE IF NOT EXISTS zl_owner_alias (short TEXT PRIMARY KEY, name TEXT DEF
 -- theo tên nhóm (trả lời khách), nhóm tư liệu (to-do Nhóm tư liệu ảnh), Chọn nhóm khi máy Zalo không trả lời
 CREATE TABLE IF NOT EXISTS zl_groups (account_id TEXT, group_id TEXT, name TEXT DEFAULT '', members INTEGER DEFAULT 0, at TEXT,
   PRIMARY KEY(account_id, group_id));
+-- Ra mắt sản phẩm (app/launch.py): mỗi lần ra mắt có ngày D; việc lưu hạn TƯƠNG ĐỐI (số ngày so với D) nên đổi D thì mọi hạn dời theo.
+-- Bảng riêng, không dùng chung với Sự kiện lớn. Khung mẫu ở meta launch_frame, cài đặt vai ở meta launch_roles. Nhập tay — có sao lưu
+CREATE TABLE IF NOT EXISTS launches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, d TEXT,      -- d = ngày ra mắt YYYY-MM-DD
+  status TEXT DEFAULT 'run',       -- run Đang chạy | done Đã ra mắt | stop Dừng (hai trạng thái sau thôi nhắc việc)
+  lead_user TEXT,                  -- người điều phối (mặc định tài khoản vai KD)
+  roles TEXT,                      -- JSON {mã vai: tài khoản} của lần này (TM, KD, QT, BGD, MKT…)
+  note TEXT, rev INTEGER DEFAULT 0, -- rev: số lần sửa đầu lần ra mắt, chống ghi đè
+  created TEXT, created_by TEXT, updated TEXT, updated_by TEXT
+);
+CREATE TABLE IF NOT EXISTS launch_products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, launch_id INTEGER, name TEXT, code TEXT, note TEXT, position INTEGER DEFAULT 0,
+  removed INTEGER DEFAULT 0, created TEXT, created_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_launch_products ON launch_products(launch_id);
+CREATE TABLE IF NOT EXISTS launch_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, launch_id INTEGER,
+  code TEXT,                       -- mã việc trong khung mẫu (t60a…); việc thêm riêng: x + số
+  kind TEXT DEFAULT 'task',        -- task việc | remind mốc nhắc (chỉ nhắc) | ms mốc (vd ngày ra mắt)
+  ms INTEGER, start INTEGER, off INTEGER,   -- nhánh mốc, ngày bắt đầu (trống = chưa đặt), hạn: số ngày so với ngày D
+  role TEXT, owner_user TEXT, text TEXT, note TEXT,
+  deps TEXT,                       -- JSON id các việc phải xong trước (chờ việc)
+  need TEXT,                       -- JSON loại tệp mỗi sản phẩm phải có (launch.FILE_KINDS)
+  status TEXT DEFAULT 'todo',      -- todo | done | skip
+  done_at TEXT, done_by TEXT,
+  told TEXT,                       -- dấu đã nhắc gần nhất: soon:ngày hạn | today:ngày hạn | late:ngày hạn:hôm nay | remind:ngày
+  position INTEGER DEFAULT 0, removed INTEGER DEFAULT 0, updated TEXT, updated_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_launch_tasks ON launch_tasks(launch_id);
+CREATE INDEX IF NOT EXISTS ix_launch_tasks_owner ON launch_tasks(owner_user);
+-- Tệp theo sản phẩm (product_id trống = chung cả lần) và loại; file_id = tệp trong kho files.DIR (mã lc.…), hoặc url = link https dán vào
+CREATE TABLE IF NOT EXISTS launch_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, launch_id INTEGER, product_id INTEGER, task_id INTEGER, kind TEXT,
+  file_id TEXT, url TEXT, name TEXT, mime TEXT, bytes INTEGER, by_user TEXT, by_name TEXT, at TEXT,
+  removed INTEGER DEFAULT 0, removed_by TEXT, removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_launch_files ON launch_files(launch_id);
+-- Nhật ký + trao đổi (kind = comment) của lần ra mắt
+CREATE TABLE IF NOT EXISTS launch_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, launch_id INTEGER, task_id INTEGER, kind TEXT, content TEXT, username TEXT, author TEXT, at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_launch_log ON launch_log(launch_id);
 """
 
 
@@ -874,6 +924,9 @@ def init():
                         ("ls_proposals", ("status TEXT", "owner TEXT", "back TEXT", "reply TEXT", "result TEXT", "rtpl TEXT", "rver INTEGER", "rstep_id TEXT",
                                           "rstep_name TEXT", "applied INTEGER", "got_at TEXT", "start_at TEXT", "end_at TEXT", "applied_at TEXT")),
                         ("care_members", ("src TEXT",)),
+                        # nguồn số công nợ KPI theo ngày: '' = CRM tự chốt (snapshot), 'rebuild' = CRM tính bù từ lịch sử KiotViet,
+                        # 'sheet' = nhập từ sheet KPI cũ (/api/kpiscore/import; dòng nhập trước khi có cột để '') — app/kpi_score.py
+                        ("kpi_debt_daily", ("src TEXT",)),
                         # auto_src = 'zalo': số của việc ⚡ do CRM tự điền từ Zalo (người nhập số thì về '') — app/zalo.py
                         ("todo_checks", ("auto_src TEXT DEFAULT ''",)),
                         # first_reviewed_at: lần chấm đầu tiên (chấm lại / bỏ chấm không đổi) — To-do leader tính "chấm trong 48 giờ" theo lần này

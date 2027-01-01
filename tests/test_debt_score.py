@@ -354,15 +354,15 @@ def test_vong_nen_tu_tao_nhap_dot_lo_va_chuong(client, day, monkeypatch):
         con.execute("DELETE FROM debt_score_rounds")
         con.execute("DELETE FROM debt_score_rows")
     monkeypatch.setattr(config, "TEST_MODE", False)
-    n0 = len(live._events)
+    n0 = live._seq[0]                     # hàng đợi tin tối đa 300: chạy chung nhiều tệp kiểm tra thì đã đầy — so theo số thứ tự, không theo độ dài
     r = ds.tick()
     assert r["created"] == [R1]
-    ev = [e for e in list(live._events)[n0:] if e["area"] == "debts"]
+    ev = [e for e in list(live._events) if e["seq"] > n0 and e["area"] == "debts"]
     assert ev and "NHÁP" in ev[-1]["text"] and "kt.chamno" in ev[-1]["notify"] and ev[-1]["data"]["link"] == "#debts?tab=cham&rid=2027-01-1"
     assert db.one("SELECT 1 x FROM notifications WHERE username='kt.chamno' AND area='debts'")
     assert not db.one("SELECT 1 x FROM notifications WHERE username='sc.sale.a'")
-    n1 = len(live._events)
-    assert ds.tick() == {"created": [], "changed": [], "skipped": None} and len(live._events) == n1   # không đổi: không báo
+    n1 = live._seq[0]
+    assert ds.tick() == {"created": [], "changed": [], "skipped": None} and live._seq[0] == n1   # không đổi: không báo
     with db.cursor() as con:                                                    # có số mới sau đồng bộ: nháp tự tính lại
         _pay(con, 10, 3, "2027-01-16 10:00:00", 3_000_000)
         con.execute("UPDATE customers SET debt=0 WHERE id=3")
@@ -630,14 +630,14 @@ def test_tong_thang_khong_cong_dot_thu(client, day):
 def test_sua_tay_khong_lam_tinh_lai_ngam_bao_doi_gia_va_chuong_mo_dung_dot(client, day):
     _seed()
     kt = login(client, "kt.chamno")
-    n0 = len(live._events)
+    n0 = live._seq[0]                     # so theo số thứ tự tin (hàng đợi tối đa 300 có thể đã đầy)
     kt.post("/api/debts/score/compute", json={"rid": R1})
-    ev = [e for e in list(live._events)[n0:] if e["area"] == "debts" and e.get("text")]
+    ev = [e for e in list(live._events) if e["seq"] > n0 and e["area"] == "debts" and e.get("text")]
     assert ev and ev[-1]["data"] == {"link": "#debts?tab=cham&rid=2027-01-1"} and "admin" in ev[-1]["notify"]   # chuông bấm mở đúng đợt
     kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 7, "note": "hẹn trả cuối tháng"})
     kt.post("/api/debts/score/edit", json={"rid": R1, "customer_id": 1, "exempt": "promise", "exempt_note": "hẹn 25/01"})
-    n1 = len(live._events)
-    assert ds.tick() == {"created": [], "changed": [], "skipped": None} and len(live._events) == n1   # cùng dấu số: không ghi, không báo
+    n1 = live._seq[0]
+    assert ds.tick() == {"created": [], "changed": [], "skipped": None} and live._seq[0] == n1   # cùng dấu số: không ghi, không báo
 
 
 # ---------------------------------------------------------------------------
@@ -780,10 +780,10 @@ def test_vong_nen_qua_24_thang_van_tao_dot_moi_nhat(client, day):
     _seed()
     day(date(2029, 1, 23))
     assert len(ds.due_rounds()) == 49 and ds.due_rounds()[-1] == "2029-01-1"
-    n0 = len(live._events)
+    n0 = live._seq[0]                     # so theo số thứ tự tin (hàng đợi tối đa 300 có thể đã đầy)
     r = ds.tick()
     assert "2029-01-1" in r["created"] and len(r["created"]) == ds.MAX_CATCHUP
-    ev = [e for e in list(live._events)[n0:] if e["area"] == "debts" and e.get("text")]
+    ev = [e for e in list(live._events) if e["seq"] > n0 and e["area"] == "debts" and e.get("text")]
     assert len(ev) == 1 and ev[0]["data"]["link"].endswith("rid=2029-01-1") and "làm bù" in ev[0]["text"]
     r2 = ds.tick()
     assert len(r2["created"]) == ds.MAX_CATCHUP and max(r2["created"]) < "2029-01-1"

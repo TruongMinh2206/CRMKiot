@@ -1114,6 +1114,12 @@ body:has(#okrDrw.open) .okhelpfab{display:none}
 .tdlgo{border:0;cursor:pointer;font:inherit;font-size:12px}.tdlgo:hover{text-decoration:underline}td.tdlgocell{text-align:left}
 @media(max-width:640px){.tdlrow{flex-wrap:wrap;padding-left:8px}.tdlact{flex-basis:100%;justify-content:flex-start}.tdlst{min-width:0}}
 tr.kpiteam td{background:var(--brand-2);font-size:13.5px}tr.kpiteam td b{color:var(--text)}.kpsex{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.kpsex label{font-weight:400;display:flex;gap:5px;align-items:center}.kpsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.bnhd{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}.bnhd h3{margin:0}.bnsales{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px}.bnsp{display:inline-flex;gap:10px;align-items:center;padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);font-size:13.5px}.bnsp-t{background:var(--brand-2);border-color:transparent}.bnsp b{font-size:14.5px}.bngood{color:var(--good)}.xtmix{display:flex;height:14px;border-radius:4px;overflow:hidden;background:var(--surface-2);min-width:140px}.xtmix i{display:block;height:100%}
+/* KPI theo sale: kế toán sửa % Công nợ đạt cả tháng (kpsMan…) — nền phẳng nhạt + viền trái, không tô sọc. Hàng ô nhập canh TRÊN: dòng lỗi
+   (evErr chèn dưới ô nhập, trong nhãn) chỉ làm cao cột của nó, không kéo lệch ô khác; .kpsmanbt có dòng trống cao bằng chữ nhãn để nút ngang ô nhập;
+   dòng lỗi không làm rộng nhãn (contain) — ô không xô ngang. Màn ≤ 640px: ô Lý do cả dòng, nút xuống dòng riêng nên bỏ dòng trống đó.
+   ✎ (.kpsmark) tắt font-feature-settings của trang ("cv11","ss01","ss03" ở html,body): Chrome trên Windows lấy ✎ từ Segoe UI Symbol, có các
+   tính năng đó thì vẽ thành hình con nhện thay cho cây bút */
+.kpsman{border-left:3px solid var(--brand);background:var(--brand-2);border-radius:var(--r-sm);padding:8px 12px;margin:0 0 10px;font-size:14px}.kpsman h3{margin:0 0 4px;font-size:14.5px;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}.kpsman h3 .x{margin-left:0}.kpsmanf{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:flex-start}.kpsmanf label.lb{margin:0 0 4px}.kpsmanf label.lb .kpsmanp{width:120px}.kpsmanpl{max-width:260px}.kpsmanf .kpsmann{flex:1;min-width:min(240px,100%)}.kpsmanbt{display:flex;flex-direction:column;gap:4px;font-size:13.5px;margin:0 0 4px}.kpsmanbt>div{display:flex;flex-wrap:wrap;gap:6px;font-size:14px}.kpsmanf .ferr{contain:inline-size}.kpsmanl{margin:4px 0 0 18px;padding:0}.kpsmark{color:var(--brand-d);cursor:help;font-feature-settings:normal}@media(max-width:640px){.kpsmanf .kpsmann{flex-basis:100%}.kpsmanbt>span{display:none}}
 /* KPI sale: dải chốt tháng (đã chốt: xanh · chưa chốt / nhắc chốt: vàng · quá hạn: đỏ) và danh sách kiểm tra trước khi chốt (ktClose) */
 .kpcb{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:9px 14px;margin:0 0 12px;border:1px solid var(--good);background:var(--good-2);color:var(--good-ink);border-radius:var(--r-md);font-size:14.5px;line-height:1.5}.kpcb.warn{border-color:var(--warn);background:var(--warn-2);color:var(--warn-ink)}.kpcb.bad{border-color:var(--bad);background:var(--bad-2);color:var(--bad-ink)}.kpcbt{flex:1;min-width:min(240px,100%)}.kpcb .btn{flex:none}
 .kpck{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}.kpck>li{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--border);border-radius:var(--r-md);font-size:14.5px}.kpck>li.warn{border-color:var(--warn);background:var(--warn-2)}.kpck>li.bad{border-color:var(--bad);background:var(--bad-2)}.kpcki{flex:none;width:18px;text-align:center;font-weight:700}.kpck>li.ok .kpcki{color:var(--good)}.kpck>li.warn .kpcki{color:var(--warn-ink)}.kpck>li.bad .kpcki{color:var(--bad-ink)}.kpckb{flex:1;min-width:0;overflow-wrap:anywhere}.kpckb ul{margin:4px 0 0 18px;padding:0}.kpckb summary{cursor:pointer;color:var(--muted);margin-top:2px}
@@ -1670,6 +1676,178 @@ details.cnv-fold .cnv-in{padding:0 16px 14px}
 @container cnvm (max-width:640px){.cnv-big{grid-template-columns:1fr 1fr}.cnv-big .cnv-kpi:last-child{grid-column:1/-1}.cnv-big .cnv-kpi .v{font-size:22px}.cnv-leg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container cnvm (max-width:480px){.cnv-flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container cnvm (max-width:330px){.cnv-big{grid-template-columns:1fr}.cnv-big .cnv-kpi:last-child{grid-column:auto}}
+/* Ra mắt sản phẩm (trang 'launch', hàm lch…): màu vai, thẻ danh sách, mindmap (máy tính: cây trái → phải, tính sẵn toạ độ; ≤ 760px: cây dọc mở / gập),
+   lộ trình, bảng tệp, cửa sổ việc. Trạng thái = tô phẳng nhạt + viền trái màu vai, không tô sọc */
+:root{--lch-tm:#1e8a46;--lch-kd:#c0306a;--lch-qt:#b86e00;--lch-bgd:#55657d;--lch-mkt:#2a6fc4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--lch-tm:#4cbd70;--lch-kd:#ec7aa6;--lch-qt:#e0a53a;--lch-bgd:#a3b1c6;--lch-mkt:#6c9cfa}}
+:root[data-theme="dark"]{--lch-tm:#4cbd70;--lch-kd:#ec7aa6;--lch-qt:#e0a53a;--lch-bgd:#a3b1c6;--lch-mkt:#6c9cfa}
+.lchflt{margin:0 0 12px}
+.lchgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.lchcard{display:flex;flex-direction:column;gap:7px;color:inherit;text-decoration:none;cursor:pointer}
+.lchcard:hover,.lchcard:focus-visible{border-color:var(--brand)}
+.lchcard.off{background:var(--surface-2)}
+.lchch{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}.lchch b{font-size:16px;overflow-wrap:anywhere}
+.lchwhen{display:flex;gap:6px;align-items:center;font-weight:600;color:var(--text-2);flex-wrap:wrap}.lchwhen.bad{color:var(--bad)}.lchwhen .ic{width:16px;height:16px}
+.lchpg{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;font-size:13.5px}.lchpg .prog{flex:1;min-width:120px}.lchpg .prog i{background:var(--good)}
+.lchtags{display:flex;gap:6px;flex-wrap:wrap}.lchtags:empty{display:none}
+.lchmine{margin:0 0 14px}.lchmr{box-shadow:inset 4px 0 0 var(--rc)}.lchmr .tkr .tag{white-space:nowrap}
+.lchcd{color:var(--brand)}
+/* đầu trang một lần ra mắt */
+.lchhd{margin:0 0 12px;display:flex;flex-direction:column;gap:10px}
+.lchhd1{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.lchhdt{min-width:0;flex:1 1 280px;display:flex;flex-direction:column;gap:4px}
+.lchhdt h2{margin:0;font-size:20px;overflow-wrap:anywhere;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lchact{gap:6px}
+.lchnote{margin:0;color:var(--text-2)}
+.lchpre{white-space:pre-wrap;overflow-wrap:anywhere}
+/* chú thích màu (một dòng, xuống dòng khi hẹp) */
+.lchleg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:13px;color:var(--text-2);margin:0 0 10px}
+.lchleg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.lchleg i{width:12px;height:12px;border-radius:3px;border:1px solid var(--border);display:inline-block}
+.lchleg .ic{width:14px;height:14px}.lchlegt{font-weight:600;color:var(--muted)}
+.lchleg i.lchst-done{border-color:var(--good)}.lchleg i.lchst-soon{border-color:var(--warn)}.lchleg i.lchst-late{border-color:var(--bad)}.lchleg i.lchst-wait{border-color:var(--muted);border-style:dashed}
+.lchleg .chip{min-height:28px;font-size:12.5px}.lchlegb{display:none}
+@media (max-width:760px){.lchlegb{display:inline-flex}.lchleg:not(.open)>span{display:none}}
+/* mindmap máy tính: ô đặt tuyệt đối theo toạ độ tính sẵn, đường nối SVG nằm dưới; cuộn ngang khi rộng hơn màn hình */
+.lchmm{overflow-x:auto;overflow-y:hidden;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--bg)}
+.lchmm-in{position:relative}
+.lchmm-in>svg{position:absolute;left:0;top:0;pointer-events:none}
+.lchmm-in>svg path{fill:none;stroke:color-mix(in srgb,var(--muted) 45%,transparent);stroke-width:2}
+.lchmm-in>svg path.on{stroke:var(--brand);stroke-width:2.5}.lchmm-in>svg path.ok{stroke:color-mix(in srgb,var(--good) 60%,transparent)}.lchmm-in>svg path.bad{stroke:color-mix(in srgb,var(--bad) 65%,transparent)}
+.lchn{position:absolute;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);padding:7px 10px;display:flex;flex-direction:column;gap:2px;overflow:hidden;font-size:13px;line-height:1.3;text-align:left;color:var(--text)}
+.lchn .ic{width:14px;height:14px}
+.lchroot{background:var(--brand);border-color:var(--brand);color:#fff;justify-content:center;padding:10px 14px;gap:3px}
+.lchroot b{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.lchroot .lchcd{color:#fff;font-weight:700}
+.lchms{justify-content:center;background:var(--surface-2)}
+.lchms>b{display:flex;align-items:center;gap:5px;font-size:14px}
+.lchms span{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.lchms>b{min-width:0}
+.lchms em,.lchtmh em,.lchrm em{font-style:normal;font-size:11.5px;font-weight:700;background:var(--brand);color:#fff;border-radius:999px;padding:0 7px;line-height:18px;white-space:nowrap}
+.lchms em{margin-left:auto}
+.lchms.cur,.lchrm.cur{border:2px solid var(--brand);background:var(--brand-2)}
+.lchms.go{cursor:pointer}.lchms.go:hover{border-color:var(--brand)}.lchms.go:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.lchms.past>b,.lchrm.past>b{color:var(--text-2)}
+.lchbad{color:var(--bad);font-weight:600}
+.lchlf{cursor:pointer;font:inherit;font-size:13px;line-height:1.3;padding:6px 10px 6px 13px;box-shadow:inset 4px 0 0 var(--rc);justify-content:space-between}
+.lchlf .t{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.lchlf .t .ic{vertical-align:-2px;margin-right:3px}
+.lchlf .m{display:flex;gap:6px;align-items:center;color:var(--text-2);font-size:12.5px;white-space:nowrap;overflow:hidden;min-width:0}
+.lchlf .m>span:last-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lchlf .tag,.lchcd2 .tag{font-size:11.5px;padding:0 6px;line-height:17px;flex:none}
+.lchlf:hover{border-color:var(--brand)}
+.lchlf:focus-visible,.lchcd2:focus-visible,.lchtmh:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.lchst-done{background:var(--good-2)}.lchst-skip{background:var(--surface-2);color:var(--muted)}.lchst-late{background:var(--bad-2)}.lchst-soon{background:var(--warn-2)}
+.lchst-wait{background:color-mix(in srgb,var(--muted) 13%,var(--surface));border-style:dashed;border-color:color-mix(in srgb,var(--muted) 70%,transparent)}
+.lchst-wait.lchod{border-color:var(--bad)}.lchst-remind{background:var(--brand-2)}.lchst-remind.lchold{background:var(--surface-2);color:var(--text-2)}.lchst-todo{background:var(--surface)}
+.lchlf .m .r{display:none}.lchtree .lchlf .m .r{display:inline}.lchlf .m .off,.lchcd2 .off{color:var(--bad);font-weight:600}
+.lchst-done .t,.lchst-skip .t{color:var(--text-2)}
+/* ≤ 760px: cây dọc — mỗi mốc là một dòng bấm mở / gập, việc thụt vào dưới */
+.lchtree{display:none}
+.lchtroot{background:var(--brand);color:#fff;border-radius:var(--r-md);padding:10px 12px;display:flex;flex-direction:column;gap:2px}.lchtroot b{overflow-wrap:anywhere}
+.lchtl{list-style:none;margin:0 0 0 14px;padding:8px 0 0 12px;border-left:2px solid var(--border)}
+.lchtm{margin:0 0 8px;position:relative}
+.lchtm::before{content:'';position:absolute;left:-12px;top:21px;width:12px;border-top:2px solid var(--border)}
+.lchtmh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;width:100%;text-align:left;font:inherit;font-size:14px;line-height:1.35;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);padding:8px 10px;cursor:pointer}
+.lchtmh span{color:var(--text-2);font-size:13px}.lchtmh .ic{width:16px;height:16px}
+.lchtm.cur>.lchtmh{border:2px solid var(--brand);background:var(--brand-2)}
+.lchtm.open>.lchtmh>.ic:first-child{transform:rotate(90deg)}
+.lchtmc{margin-left:auto}
+.lchtlv{list-style:none;margin:6px 0 0 12px;padding:0 0 0 12px;border-left:2px solid var(--border);display:none;flex-direction:column;gap:6px}
+.lchtm.open>.lchtlv{display:flex}
+.lchtlv li{position:relative}.lchtlv li::before{content:'';position:absolute;left:-12px;top:24px;width:12px;border-top:2px solid var(--border)}
+.lchtree .lchlf{position:static;width:100%;min-height:56px;gap:4px}
+.lchtree .lchlf .t{-webkit-line-clamp:4}.lchtree .lchlf .m{white-space:normal;flex-wrap:wrap}
+@media (max-width:760px){.lchmm{display:none}.lchtree{display:block}.lchmr .tkr{padding-left:0}}
+/* Lộ trình: hàng theo mốc, cột theo vai (≤ 760px: theo mốc, thẻ xếp dọc) */
+.lchroadw{overflow-x:auto}
+.lchroad{display:grid;grid-template-columns:140px repeat(var(--n),minmax(190px,1fr));gap:6px;min-width:calc(146px + var(--n) * 196px)}
+.lchrh{font-weight:600;font-size:13.5px;color:var(--text-2);padding:6px 8px;border-bottom:3px solid var(--rc,var(--border))}
+.lchrm{padding:8px 10px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:2px;font-size:13px;align-items:flex-start}
+.lchrm>b{display:flex;align-items:center;gap:5px;font-size:14px}.lchrm .ic{width:14px;height:14px}.lchrm span{color:var(--text-2)}
+.lchrc{display:flex;flex-direction:column;gap:6px;min-width:0}
+.lchcd2{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;font:inherit;font-size:13px;line-height:1.35;color:var(--text);border:1px solid var(--border);border-radius:var(--r-md);padding:7px 10px 7px 13px;box-shadow:inset 4px 0 0 var(--rc);cursor:pointer;width:100%}
+.lchcd2:hover{border-color:var(--brand)}
+.lchcd2 .t{font-weight:600;overflow-wrap:anywhere}.lchcd2 .t .ic{width:14px;height:14px;vertical-align:-2px;margin-right:3px}.lchcd2 .m{color:var(--text-2);font-size:12.5px}
+.lchcd2 .r{display:none;font-size:12px;font-weight:600;color:var(--text-2)}
+@media (max-width:760px){.lchroad{display:block;min-width:0}.lchrh{display:none}.lchrm{margin:14px 0 6px}.lchrc{margin:0 0 6px}.lchrc:empty{display:none}.lchcd2 .r{display:block}}
+/* Sản phẩm & tệp */
+.lchfh{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px}.lchfh p{margin:0;flex:1 1 260px}
+.lchftw,.lchneedw,.lchfrw{max-height:none}
+.lchft td,.lchft th,.lchneed td,.lchneed th,.lchfrt td,.lchrlt td{white-space:normal}
+.lchft td{min-width:150px}.lchft td.name{min-width:180px}
+.lchft td.miss,.lchneed td.miss{background:var(--bad-2)}.lchneed td.ok{background:var(--good-2)}
+/* bảng tệp cần nộp trong cửa sổ việc (máy tính): cột chia đều, tên tệp co lại "…" (rê chuột xem tên đủ) — 3 loại tệp không phải cuộn ngang;
+   mỗi cột tối thiểu 170px (nhiều loại tệp thì cuộn); ≤ 760px giữ cách xếp dọc */
+@media (min-width:761px){.lchneed{table-layout:fixed;min-width:calc(150px + var(--n,3) * 170px)}.lchneed th:first-child{width:150px}
+  .lchneed td.name{overflow-wrap:anywhere}.lchneed .lchfile a:not(.lchx){max-width:none;flex:0 1 auto;min-width:0}}
+.lchcommon td{background:var(--surface-2)}
+.lchft th:first-child,.lchft td.name{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--border)}.lchft .lchcommon td.name{background:var(--surface-2)}
+.lchft th small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;white-space:normal}.lchneedk{color:var(--text-2);font-size:12.5px}
+.lchfile{display:flex;align-items:center;gap:4px;font-size:13px;margin:0 0 4px;min-width:0}.lchfile .ic{width:15px;height:15px}
+.lchfile a:not(.lchx){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.lchx{border:0;background:none;padding:2px;cursor:pointer;color:var(--muted);display:inline-flex;border-radius:4px;flex:none}
+.lchx:hover{color:var(--text);background:var(--surface-2)}button.lchx:hover{color:var(--bad)}.lchx .ic{width:15px;height:15px}
+.lchup{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.lchup .btn{display:inline-flex;align-items:center;gap:4px}.lchup .ic{width:15px;height:15px}
+.lchok{color:var(--good-ink);font-weight:700;margin-right:4px}
+/* cửa sổ một việc + hộp tạo / sửa */
+.lchmx{float:right;position:sticky;top:6px;z-index:3;margin:-8px -8px 6px 10px;width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font:inherit;font-size:16px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.lchmx:hover{color:var(--text);border-color:var(--text-2)}.lchmx:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.lchbk{margin:0 0 2px;align-self:flex-start}
+.lchtsr{gap:8px;align-items:center;margin:-2px 0 8px}
+.lchrole{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:1px 9px 1px 8px;border-radius:999px;background:var(--surface-2);white-space:nowrap}
+.lchrole::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--rc);flex:none}
+.lchkv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:7px 12px;margin:8px 0 12px;font-size:14px}
+.lchkv dt{color:var(--muted);font-weight:500}.lchkv dd{margin:0;min-width:0;overflow-wrap:anywhere}.lchkv select{max-width:100%}
+.lchdep{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 4px}
+.lchtlink{border:0;background:none;padding:0;font:inherit;color:var(--brand);cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:2px}
+.lchh3{font-size:14.5px;margin:14px 0 6px;display:flex;align-items:center;gap:6px}
+.lchask{border-left:4px solid var(--warn);background:var(--warn-2);color:var(--text);border-radius:var(--r-md);padding:10px 12px;margin:10px 0}
+.lchask p{margin:0 0 8px}.lchask ul{margin:0 0 8px;padding-left:20px;font-size:13.5px}.lchask .f{margin-bottom:8px}
+.lchhint{border-left:4px solid var(--muted);background:var(--surface-2);border-radius:var(--r-md);padding:8px 12px;font-size:13.5px;margin:6px 0 10px}
+.lchtbtn{gap:8px;margin:12px 0 6px}
+.lchcm{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:8px}
+.lchcm li{background:var(--surface-2);border-radius:var(--r-md);padding:8px 10px}
+.lchcm .lchnone,.lchlog .lchnone{color:var(--muted);font-size:13.5px;background:none;padding:0}
+.lchcmf{display:flex;gap:8px;align-items:flex-end}.lchcmf textarea{flex:1;min-width:0}
+.lchnotef{margin:12px 0 6px}
+.lchpv{margin:-4px 0 10px}
+.lchpvm{display:flex;flex-wrap:wrap;gap:4px 6px;font-size:12.5px}
+.lchpvm span{background:var(--surface-2);border-radius:999px;padding:2px 8px;white-space:nowrap}.lchpvm span.past{background:var(--bad-2);color:var(--bad-ink)}
+.lchfs{border:1px solid var(--border);border-radius:var(--r-md);padding:8px 12px 2px;margin:0 0 12px;min-width:0}
+.lchfs legend{font-size:13.5px;font-weight:600;color:var(--text-2);padding:0 4px}.lchfs>p{margin:0 0 8px}
+.lchgrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 12px}
+.lchchk{display:flex;flex-direction:column;gap:5px;max-height:210px;overflow:auto;padding:2px 0 8px;font-size:13.5px}
+.lchchk label{display:flex;gap:6px;align-items:flex-start}.lchchk2{flex-direction:row;flex-wrap:wrap;gap:5px 14px;max-height:none}
+.lchday{display:flex;align-items:center;gap:6px;font-weight:600;flex-wrap:wrap}.lchday input.f{width:96px;min-width:0;flex:none;font-weight:400}.lchday input.lchdd{width:150px}
+.lchhide{display:none!important}
+.lchor{text-align:center;margin:0 0 8px}
+.lchcode{width:96px;text-transform:uppercase}
+/* Nhật ký */
+.lchlog{list-style:none;margin:12px 0 0;padding:0}
+.lchlog li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}.lchlog li:last-child{border-bottom:0}.lchlog li>div{min-width:0;flex:1}
+.lchlogi{flex:none;width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:inline-flex;align-items:center;justify-content:center;color:var(--text-2)}.lchlogi .ic{width:15px;height:15px}
+.lchlog li.k-comment .lchlogi{background:var(--brand-2);color:var(--brand)}.lchlog li.k-done .lchlogi,.lchlog li.k-handoff .lchlogi{background:var(--good-2);color:var(--good-ink)}
+/* Khung mẫu */
+.lchfr{margin:4px 0 4px;font-size:18px}
+.lchfrc{margin:12px 0 76px}.lchfrr{margin-top:10px;gap:8px}
+.lchfrt tr.go{cursor:pointer}.lchfrt tr.go:hover td{background:var(--surface-2)}.lchfrt tr.go:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.lchrl{display:flex;flex-direction:column;gap:6px}
+.lchrlt input.f,.lchrlt select.f{width:100%;min-width:120px}
+/* Cài đặt vai (máy tính): cột cố định — mọi ô chọn tài khoản cùng bề rộng, không co giãn theo tên người / ghi chú / dòng "đã khoá";
+   màn hẹp thì bảng cuộn ngang (min-width), ≤ 760px xếp dọc như cũ */
+@media (min-width:761px){.lchrlt{table-layout:fixed;width:100%;min-width:640px}.lchrlt th:nth-child(1){width:124px}.lchrlt th:nth-child(2){width:22%}
+  .lchrlt th:nth-child(3){width:30%}.lchrlt th:nth-child(5){width:60px}.lchrlt input.f,.lchrlt select.f{min-width:0}}
+.lchfrt td .ic{width:14px;height:14px;vertical-align:-2px;margin-right:3px}.lchfrt td[data-h="Mốc"],.lchfrt td[data-h="Bắt đầu → hạn"],.lchfrt td.ed{white-space:nowrap}.lchfrt td[data-h="Việc"]{min-width:220px}
+/* thẻ màn: điện thoại dùng nhãn ngắn */
+#lchTabs .s{display:none}
+@media (max-width:760px){
+  .lchkv{grid-template-columns:1fr;gap:2px}.lchkv dd{margin-bottom:8px}
+  .lchft thead,.lchfrt thead,.lchrlt thead,.lchneed thead{display:none}
+  .lchft,.lchft tbody,.lchft tr,.lchft td,.lchfrt,.lchfrt tbody,.lchfrt tr,.lchfrt td,.lchrlt,.lchrlt tbody,.lchrlt tr,.lchrlt td,.lchneed,.lchneed tbody,.lchneed tr,.lchneed td{display:block;width:100%;min-width:0}
+  .lchft tr,.lchfrt tr,.lchrlt tr,.lchneed tr{border-bottom:1px solid var(--border);padding:6px 0}
+  .lchft td,.lchfrt td,.lchrlt td,.lchneed td{border:0;padding:4px 10px;min-width:0}
+  .lchft td[data-h]::before,.lchfrt td[data-h]::before,.lchrlt td[data-h]::before,.lchneed td[data-h]::before{content:attr(data-h);display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .lchcmf{flex-direction:column;align-items:stretch}.lchfile a:not(.lchx){max-width:62vw}
+  .lchft th:first-child,.lchft td.name{position:static;box-shadow:none}#lchTabs .l{display:none}#lchTabs .s{display:inline}#lchTabs button{padding:9px 11px}}
 </style>
 </head>
 <body>
@@ -1758,10 +1936,11 @@ heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-
  copy:'<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
- megaphone:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'};
+ megaphone:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+ mindmap:'<rect x="2" y="9" width="7" height="6" rx="1.5"/><rect x="15" y="3" width="7" height="5" rx="1.5"/><rect x="15" y="16" width="7" height="5" rx="1.5"/><path d="M9 12h2.5M11.5 5.5V18.5M11.5 5.5H15M11.5 18.5H15"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]||''}</svg>`;
 // Nhớ tạm kết quả báo cáo 3 phút: quay lại trang vừa xem thì hiện ngay, không tải lại. Lưu / sửa / đồng bộ bất kỳ thứ gì thì xoá bộ nhớ tạm.
-const API_CACHE=new Map(),API_TTL=180000,API_LIVE=/^\/(me|status|login|logout|work|wf|tasks|events|rooms|leads|files|sync|users|roles|notes|dangbai|zalo|todolead|leaddata)(\/|\?|$)/;
+const API_CACHE=new Map(),API_TTL=180000,API_LIVE=/^\/(me|status|login|logout|work|wf|tasks|events|rooms|leads|files|sync|users|roles|notes|dangbai|zalo|todolead|launch|leaddata)(\/|\?|$)/;
 async function api(path,opt={}){
   const nav=state._nav;
   if(opt.method){API_CACHE.clear();WKT.clear();if(/^\/work\/(depts|sync|names)/.test(path))state.wkMeta=null}
@@ -1826,11 +2005,11 @@ const gfGo=()=>{state.prodTab='gift';location.replace('#products')};
 const vtGo=()=>{state.prodTab='vat';location.replace('#products')};   // Đối chiếu VAT: tab trong trang Hàng hoá (quyền riêng 'vat'), link #vat   // Hàng tặng: tab trong trang Hàng hoá (quyền riêng 'gifts', link #gifts từ thông báo)
 const wfFull=()=>(state.user.pages||[]).includes('workflow');   // vào được Quy trình; không thì chỉ dùng Bài Học (ai cũng có)
 const canPage=k=>(k==='leads'&&hasPg('newdata'))||(k==='tasks'&&hasPg('kpi')&&(isAdmin()||state.user.role==='lead'||(state.user.perms||[]).some(p=>p==='manage'||p==='task_all')))||(k==='events'&&(hasPg('banner')||hasPg('pos')))||(k==='products'&&(hasPg('gifts')||hasPg('vat')))||k==='tools'||k==='work'||(k==='okr'&&isAdmin())||k==='workflow'||k==='request'||k==='timesheet'||(k==='hrm'?canHR():(state.user.pages||[]).includes(k));   // Nhân sự: chỉ phòng HCNS   // Công cụ ngoại vi, Giao việc: mọi tài khoản đều dùng; Công việc (việc với khách) theo phân quyền; Sự kiện: cả người chỉ có Hỗ trợ khách / Chiến dịch banner (tab Lặp lại)
-const PAGES=[['overview','Tổng quan','overview'],['top10','Khách mục tiêu','trophy'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['workflow','Quy trình','flow'],['request','Đề xuất','stamp'],['training','Đào tạo','book'],['dangbai','Đăng bài','megaphone'],['zalo','Zalo sale','message'],['leads','Khách tiềm năng','lead'],['newdata','Data khách mới','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['prices','Giá riêng','tag'],['debts','Công nợ','card'],['products','Hàng hoá','box'],['gifts','Hàng tặng','gift'],['vat','Đối chiếu VAT','card'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
-const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers prices trend leads birthdays debts campaign'],['Công việc','tasks work timesheet hrm training events workflow request'],['Mạng xã hội','zalo dangbai'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
-const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',prices:'#0e7490',trend:'#12a594',leads:'#12a594',newdata:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',training:'#ca8a04',dangbai:'#1877f2',zalo:'#0068ff',events:'#f76b15',workflow:'#2563eb',request:'#7c3aed',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',gifts:'#d6409f',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
+const PAGES=[['overview','Tổng quan','overview'],['top10','Khách mục tiêu','trophy'],['board','Bảng doanh số','board'],['tasks','Công việc','tasks'],['work','Giao việc & KPI','briefcase'],['okr','Mục tiêu OKR','target'],['timesheet','Bảng công','clock'],['hrm','Nhân sự','user'],['kpi','KPI sale','target'],['campaign','Thưởng chiến dịch','gift'],['banner','Chiến dịch banner','image'],['pos','Hỗ trợ khách','gift'],['events','Sự kiện','calendar'],['launch','Ra mắt sản phẩm','flag'],['workflow','Quy trình','flow'],['request','Đề xuất','stamp'],['training','Đào tạo','book'],['dangbai','Đăng bài','megaphone'],['zalo','Zalo sale','message'],['leads','Khách tiềm năng','lead'],['newdata','Data khách mới','lead'],['sales','Khách theo sale','users'],['trend','Biến động KH','trend'],['customers','Doanh số KH','money'],['prices','Giá riêng','tag'],['debts','Công nợ','card'],['products','Hàng hoá','box'],['gifts','Hàng tặng','gift'],['vat','Đối chiếu VAT','card'],['pack','Kho','box'],['journey','Hành trình đơn','truck'],['birthdays','Sinh nhật KH','cake'],['tools','Công cụ ngoại vi','tools'],['settings','Cài đặt','settings']];
+const NAV_GROUPS=[['','overview top10 okr board kpi'],['Khách hàng','sales customers prices trend leads birthdays debts campaign'],['Công việc','tasks work timesheet hrm training events launch workflow request'],['Mạng xã hội','zalo dangbai'],['Kho & hàng hoá','pack products journey'],['Hệ thống','tools settings']];
+const PAGE_COLOR={overview:'#1f63e0',top10:'#ca8a04',board:'#0f9d58',kpi:'#e5484d',sales:'#1f63e0',customers:'#0f9d58',prices:'#0e7490',trend:'#12a594',leads:'#12a594',newdata:'#12a594',birthdays:'#d6409f',debts:'#e5484d',tasks:'#f76b15',work:'#12a594',timesheet:'#8e4ec6',hrm:'#0e7490',training:'#ca8a04',dangbai:'#1877f2',zalo:'#0068ff',events:'#f76b15',launch:'#c2255c',workflow:'#2563eb',request:'#7c3aed',campaign:'#d6409f',banner:'#8e4ec6',pos:'#f76b15',products:'#ca8a04',gifts:'#d6409f',journey:'#12a594',tools:'#6b6d72',settings:'#6b6d72'};
 const pgIco=(k,big)=>{const p=PAGES.find(x=>x[0]===k)||[k,k,'overview'];return `<span class="pgi${big?' big':''}" style="--ico:${PAGE_COLOR[k]||'#6b6d72'}" aria-hidden="true">${ic(p[2])}</span>`};
-const navLink=k=>{if(k==='workflow')return wfNavHTML();if(k==='sales')return slNavHTML();const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='request'?'<b class="navn" id="navRq" hidden></b>':''}</a>`};
+const navLink=k=>{if(k==='workflow')return wfNavHTML();if(k==='sales')return slNavHTML();const p=PAGES.find(x=>x[0]===k);return `<a class="item ${state.page===k?'active':''}" href="#${k}" ${state.page===k?'aria-current="page"':''} title="${p[1]}">${pgIco(k)}<span class="lbl">${p[1]}</span>${k==='request'?'<b class="navn" id="navRq" hidden></b>':k==='launch'?'<b class="navn" id="navLch" hidden></b>':''}</a>`};
 function navItems(pages){const have=new Set(pages.map(p=>p[0])),done=new Set();
   const out=NAV_GROUPS.map(([g,ks])=>{const L=ks.split(' ').filter(k=>have.has(k));L.forEach(k=>done.add(k));return L.length?(g?`<div class="navsec">${g}</div>`:'')+L.map(navLink).join(''):''}).join('');
   return out+pages.filter(p=>!done.has(p[0])&&p[0]!=='banner'&&p[0]!=='pos'&&p[0]!=='gifts'&&p[0]!=='newdata'&&p[0]!=='vat').map(p=>navLink(p[0])).join('')}   // banner, Hỗ trợ khách: tab trong Sự kiện → Lặp lại; Hàng tặng, Đối chiếu VAT: tab trong Hàng hoá; Data khách mới: tab trong Khách tiềm năng — không có mục riêng
@@ -1864,7 +2043,7 @@ function render(){
   const cp=$('#chpw');if(cp)cp.onclick=e=>{e.preventDefault();navSet(false,false);pwForm()};
   $('#navBtn').onclick=()=>navSet(true);$('#navClose').onclick=()=>navSet(false);$('#navScrim').onclick=()=>navSet(false);
   document.querySelectorAll('#nav a.item').forEach(a=>a.addEventListener('click',()=>navSet(false,false)));navSet(false,false);
-  if(state.page==='workflow')wfRoute();loadPage();refreshSync();aiMount();liveStart();wfBadge();if(state.page==='workflow')wfNavSee();wfCount();rqCount();uxMount();
+  if(state.page==='workflow')wfRoute();loadPage();refreshSync();aiMount();liveStart();wfBadge();if(state.page==='workflow')wfNavSee();wfCount();rqCount();lchCount();uxMount();
 }
 // Menu hamburger chỉ dùng trên điện thoại. Khi đóng, menu "trơ" (không tab tới được); khi mở, focus vào mục đang xem
 const navMob=matchMedia('(max-width:760px)');
@@ -1909,7 +2088,7 @@ const hashPage=()=>(location.hash.slice(1)||'overview').split(/[?/]/)[0]||'overv
 window.addEventListener('hashchange',()=>{if(LIVE.newVer&&hashPage()!==state.page&&appCanReload(true))return appReload();state._keepY=0;pkStopCam();const p=hashPage(),in_=p==='workflow'&&state.page===p&&state.user&&state.wf&&$('#main');state.page=p;in_?wfHashGo():render()});
 // Đổi người dùng thì bỏ mọi thứ đang giữ của Quy trình (bộ lọc, bản nháp duyệt…) và Data khách mới (bộ lọc, dòng đã chọn, bản nháp dán Excel
 // có dữ liệu khách, kết quả xem trước), Chấm công nợ (tiền phạt từng khách) để không lẫn sang người sau
-async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.debtSc=null;state.cnv=state.cnvD=state.cnvSer=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;state.ndPopA=state.ndEd=state.nd=state.ndD=state.ndR=state.ndImp=null;state.ldTab=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),state.user&&wfFull()?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
+async function boot(){pushRebind();state.page=hashPage();state.wf=null;state.wfN=null;state.debtSc=null;state.cnv=state.cnvD=state.cnvSer=null;state.lsTd=[];state.ov=state.ovkD=state.ovpD=null;state.ndPopA=state.ndEd=state.nd=state.ndD=state.ndR=state.ndImp=null;state.ldTab=null;state.lch=null;API_CACHE.clear();await Promise.all([api('/sales').then(d=>{state.sales=d}).catch(()=>{}),state.user&&wfFull()?api('/wf/count?_='+Date.now(),{mute:true}).then(d=>{state.wfN=d}).catch(()=>{}):null]);render()}
 
 // ============================================================================
 // Pages
@@ -1920,7 +2099,7 @@ function warm(){const key=state.from+state.to+state.sale;if(_warmed===key||!stat
   const L=[['sales','/report/sales?'+qs()],['customers','/report/customers?'+qs()],['products','/report/products?'+qs()],['journey','/report/journey?'+qs()]].filter(([pg])=>canPage(pg)&&hasPg(pg));   // chỉ có Hàng tặng: không tải sẵn báo cáo hàng
   (async()=>{for(const [,u] of L){if(API_CACHE.has(u))continue;await new Promise(r=>setTimeout(r,400));try{const r=await fetch('/api'+u);if(r.ok)API_CACHE.set(u,{t:Date.now(),d:await r.json()})}catch(e){}}})()}
 async function loadPage(){setTimeout(warm,1500);if(!state._soft){liveChip(false);LIVE.typed=0}const m=$('#main');if(!m)return;state._nav=(state._nav||0)+1;if(!state._soft)m.innerHTML='<div class="empty">Đang tải…</div>';
-  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,gifts:gfGo,newdata:ndGo,vat:vtGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,training,dangbai,zalo,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
+  try{await ({overview,top10,prices,sales,trend,customers,products,journey,birthdays,settings,tasks,kpi,leads,board,debts,campaign,pos:posGo,gifts:gfGo,newdata:ndGo,vat:vtGo,events,tools,work,timesheet,hrm,workflow,pack,request,okr,training,launch,dangbai,zalo,banner:bnGo}[state.page]||overview)()}catch(e){if(e.message==='stale')return;console.error(e);if(e.message!=='401')m.innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}
   if(state._keepY&&!state._soft){const y=state._keepY;state._keepY=0;requestAnimationFrame(()=>scrollTo(0,y))}}
 
 // ---- Tổng quan: 2 tab con — Kinh doanh (ai có trang Tổng quan; máy chủ lọc theo phạm vi) · Con người (BGĐ / quản trị) ----
@@ -3175,6 +3354,425 @@ function evDnD(kind){let dragId=null;
     col.addEventListener('drop',x=>{x.preventDefault();col.classList.remove('over');const id=dragId||+x.dataTransfer.getData('text/plain');if(!id)return;
       if(kind==='task'){const t=state.ev.tasks.find(y=>y.id===id);if(t&&(t.status||'todo')!==col.dataset.key)evTaskSet(id,col.dataset.key)}else evMove(id,col.dataset.key)})})}
 
+// ============================================================================
+// Ra mắt sản phẩm (app/launch.py, API /api/launch, trang 'launch'; hàm lch…, state.lch). Mỗi lần ra mắt: ngày D, nhiều sản phẩm, việc theo VAI
+// với hạn tương đối (D-60 = 60 ngày trước ngày ra mắt), chờ việc trước, tệp cần nộp theo từng sản phẩm.
+// #launch = các lần ra mắt (Việc của tôi ở đầu) · #launch?id=L = một lần: Mindmap (mặc định) · Lộ trình (&v=lo-trinh) · Sản phẩm & tệp
+// (&v=san-pham) · Nhật ký (&v=nhat-ky) · #launch?id=L&task=T mở thẳng một việc (chuông, Việc cần làm) · #launch?v=khung = khung mẫu + cài đặt vai.
+// Từ danh sách mở một lần / khung mẫu bằng history.pushState (nút Quay lại của trình duyệt về danh sách); đổi màn bằng replaceState, chỉ vẽ lại #lchBody.
+// Mindmap máy tính: bố cục tính sẵn (ô kích thước cố định, chữ cắt 2 dòng — không đo DOM), đường nối cong SVG tự vẽ; ≤ 760px: cây dọc mở / gập
+// từng mốc (cùng dữ liệu, CSS chọn cách hiện). Người khác sửa: chỉ nút nhỏ "Có cập nhật mới" (lchLive), không tự vẽ lại. Quyền kiểm ở máy chủ,
+// nút sửa chỉ hiện theo can… máy chủ trả. Máy chủ hỏi lại ({ok:false, confirm:true, message}) → hộp hỏi ngay trong cửa sổ (lchAsk) rồi gửi force.
+// ============================================================================
+const LCH_V=[['map','Mindmap','mindmap','','Sơ đồ'],['road','Lộ trình','gantt','lo-trinh','Lộ trình'],['sp','Sản phẩm & tệp','box','san-pham','Tệp'],['log','Nhật ký','note','nhat-ky','Nhật ký']];   // [khoá, nhãn, biểu tượng, &v=, nhãn ngắn ≤ 760px]
+const LCH_ST=[['run','Đang chạy'],['done','Đã ra mắt'],['stop','Dừng'],['all','Tất cả']];
+const LCH_RC={TM:'--lch-tm',KD:'--lch-kd',QT:'--lch-qt',BGD:'--lch-bgd',MKT:'--lch-mkt'};       // màu viền trái theo vai; vai tự thêm lấy một màu --s1…--s8
+const LCH_TAG={done:'good',late:'bad',soon:'warn',remind:'info',ms:'info'};
+const LCH_FK=['anh','mau','tp','tk','cb','banner','tt','ct','khac'];                              // thứ tự loại tệp (khớp launch.FILE_KINDS)
+const LCH_EXT=['jpg','jpeg','png','webp','pdf','xlsx','docx'],LCH_ACCEPT='.jpg,.jpeg,.png,.webp,.pdf,.xlsx,.docx',LCH_MAX=10*1024*1024;   // khớp launch.MIME, MAX_BYTES
+const LCH_LOGI={create:'flag',date:'calendar',edit:'pencil',status:'flag',product:'box',task:'tasks',done:'check',reopen:'repeat',skip:'arrow',note:'note',file:'upload',handoff:'handoff',comment:'message',uncomment:'x'};
+const LCH_MM={pad:14,rw:200,rh:96,mw:180,mh:74,lw:290,lh:68,gap:8,cg:44,bg:16};   // mindmap: kích thước (px) của gốc / mốc / lá và khoảng cách (lw: theo bề rộng khung, lchK)
+let LCH_ASK=null;
+const lchRC=r=>{if(LCH_RC[r])return `var(${LCH_RC[r]})`;let h=0;for(const c of String(r||''))h=(h*31+c.charCodeAt(0))%997;return `var(--s${h%8+1})`};
+const lchLeft=n=>n>0?`còn ${n} ngày`:n===0?'hôm nay':`đã qua ${-n} ngày`;
+const lchDue=t=>t.days_left>0?`còn ${t.days_left} ngày`:t.days_left===0?'hôm nay hạn':`trễ ${-t.days_left} ngày`;
+const lchOff=n=>n==null||n===''?'':+n===0?'D':'D'+(+n>0?'+':'')+(+n);     // -60 → "D-60"
+const lchAdd=(s,n)=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(Date.UTC(y,m-1,d+(+n||0))).toISOString().slice(0,10)};
+const lchAt=s=>s?`${String(s).slice(11,16)} · ${dmy(s)}`:'';
+const lchShort=(s,n)=>{s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s};
+const lchT=id=>(((state.lch||{}).d||{}).tasks||[]).find(t=>t.id===id);
+const lchOn=(P,u)=>!!u&&(P||[]).some(p=>p.on&&p.username===u);
+const lchEff=(P,u)=>lchOn(P,u)?u:'';
+function lchTagT(t,sm){const k=t.state;return k==='soon'&&t.today?'Hôm nay hạn':k==='wait'?(t.overdue?(sm?'Quá hạn':'Đang chờ · quá hạn'):t.state_vn||'Đang chờ'):k==='remind'&&t.days_left<0?(t.reminded?'Đã nhắc':'Đã qua ngày nhắc'):t.state_vn||k}
+function lchTag(t,sm){const k=t.state,od=k==='wait'&&t.overdue,old=k==='remind'&&t.days_left<0;   // sm: nhãn gọn cho lá mindmap (chỗ hẹp, còn tên người + hạn)
+  return `<span class="tag ${od?'bad':old?'':LCH_TAG[k]||''}"${t.quiet?' title="CRM không nhắc trễ việc này"':''}>${k==='wait'?'⏳ ':''}${esc(lchTagT(t,sm))}${t.quiet?(sm?' · không nhắc':' · CRM không nhắc'):''}</span>`}
+const lchX=t=>(t.state==='wait'&&t.overdue?' lchod':'')+(t.kind==='remind'&&t.days_left<0?' lchold':'');   // lớp thêm: quá hạn mà đang chờ · mốc nhắc đã qua
+const lchMineT=t=>!(state.lch||{}).only||t.owner_user===((state.lch||{}).d||{}).me;                       // "Chỉ việc của tôi" (mindmap, lộ trình)
+function lchPplOpts(P,cur,empty){const c=lchEff(P,cur);return `<option value="">${esc(empty)}</option>`+(P||[]).filter(p=>p.on).map(p=>`<option value="${esc(p.username)}"${p.username===c?' selected':''}>${esc(p.name)}${p.dept?' · '+esc(p.dept):''}</option>`).join('')}
+const lchOffNote=(P,u,nm)=>u&&!lchOn(P,u)?`<span class="ferr">Đang gán ${esc(nm||u)} — tài khoản này không mở được trang Ra mắt sản phẩm, chọn người khác</span>`:'';
+function lchBadge(n){const b=$('#navLch');if(!b)return;b.hidden=!n;b.textContent=n?String(n):'';b.title=n?n+' việc ra mắt sản phẩm trễ / sắp tới hạn của bạn':''}
+async function lchCount(){const u=state.user;if(!u||!(u.pages||[]).includes('launch'))return;try{const r=await api('/launch/mine?_='+Date.now(),{quiet:true,mute:true});lchBadge(r.count)}catch(e){}}
+async function lchPpl(fresh){const S=state.lch;if(S&&(fresh||!S.ppl)){try{S.ppl=await api('/launch/people',{mute:true})}catch(e){return (S&&S.ppl)||[]}}return (S&&S.ppl)||[]}
+function lchState(){const me=state.user.username;let S=state.lch;
+  if(!S||S.who!==me)S=state.lch={who:me,st:'run',id:0,v:'map',khung:false,task:0,open:{},_h:null,d:null,L:null,F:null,FR:null,ppl:null,pv:null,mineAll:0};
+  if(S._h!==location.hash){S._h=location.hash;const p=new URLSearchParams(location.hash.split('?')[1]||''),v=p.get('v')||'',id=+p.get('id')||0,V=LCH_V.find(x=>x[3]&&x[3]===v);
+    if(id!==S.id){S.open={};S.d=null}S.id=id;S.khung=!id&&v==='khung';S.task=id?+p.get('task')||0:0;S.v=V?V[0]:'map'}
+  return S}
+function lchHash(S){if(S.khung)return '#launch?v=khung';if(!S.id)return '#launch';const V=LCH_V.find(x=>x[0]===S.v);return '#launch?id='+S.id+(V&&V[3]?'&v='+V[3]:'')}
+function lchUrl(push){const S=state.lch,h=lchHash(S);if(state.page==='launch'&&location.hash!==h){if(push)history.pushState({lch:1},'',h);else history.replaceState(history.state,'',h)}S._h=location.hash}
+// danh sách → một lần ra mắt / khung mẫu: thêm mục lịch sử (Quay lại về danh sách); bấm giữ Ctrl / Shift thì để trình duyệt mở thẻ mới
+function lchOpen(e,id,tid){if(e&&(e.ctrlKey||e.metaKey||e.shiftKey))return true;if(e&&e.preventDefault)e.preventDefault();Object.assign(state.lch,{id,v:'map',khung:false,task:tid||0,d:null,open:{}});lchUrl(true);loadPage();return false}
+function lchFrameOpen(){Object.assign(state.lch,{id:0,khung:true,d:null,task:0});lchUrl(true);loadPage()}
+function lchBack(){Object.assign(state.lch,{id:0,khung:false,d:null,task:0});if(history.state&&history.state.lch)history.back();else{lchUrl(false);loadPage()}}
+function lchGo(id,tid){const h='#launch?id='+id+(tid?'&task='+tid:'');if(location.hash!==h)location.hash=h;else if(state.page==='launch'){state.lch._h=null;loadPage()}}   // từ trang khác (Việc cần làm): đổi trang qua hashchange
+function lchMt(){const h=$('#lchTH');return h&&$('#modal').classList.contains('open')?+h.dataset.tid||0:0}   // việc đang mở trong cửa sổ (0 = không)
+// Người khác sửa: chỉ báo (nút nhỏ) khi đúng thứ đang xem — danh sách: mọi lần · một lần: đúng lần đó · khung mẫu: sửa khung / vai (không gắn lần nào)
+function lchLive(ev){const S=state.lch;if(!S)return true;const d=(ev&&ev.data)||{},id=+d.id||+((String(d.link||'').match(/[?&]id=(\d+)/)||[])[1]||0);
+  return S.khung?!id:S.id?id===S.id:true}
+async function lchRun(btn,fn){if(btn){if(btn.disabled)return;btn.disabled=true;btn.setAttribute('aria-busy','true')}
+  try{await fn()}catch(e){if(e&&!['stale','401'].includes(e.message))console.warn(e)}finally{if(btn&&btn.isConnected){btn.disabled=false;btn.removeAttribute('aria-busy')}}}
+function lchErr(id,msg){const i=$('#'+id);if(!i){toast(msg,'err');return false}let e=$('#'+id+'-err');if(!e){e=document.createElement('span');e.id=id+'-err';e.className='ferr';e.setAttribute('role','alert');i.after(e)}
+  e.textContent=msg;i.setAttribute('aria-invalid','true');i.setAttribute('aria-describedby',e.id);i.focus();i.addEventListener('input',()=>{e.remove();i.removeAttribute('aria-invalid')},{once:true});return false}
+function lchModal(html,focus,wide){const m=$('#modal'),mb=$('#modalBody');if(!m.classList.contains('open'))state._opener=document.activeElement;   // wide: cửa sổ việc có bảng tệp cần nộp
+  mb.style.width=wide?'min(960px,100%)':'min(760px,100%)';mb.innerHTML='<button type="button" class="lchmx" onclick="closeModal()" aria-label="Đóng" title="Đóng (Esc)">✕</button>'+html;const h=mb.querySelector('h2');if(h){h.id=h.id||'lchMT';mb.setAttribute('aria-labelledby',h.id)}m.classList.add('open');
+  if(focus===null)return;const f=(focus&&mb.querySelector(focus))||mb.querySelector('input:not([type=checkbox]):not([type=file]),textarea,select')||mb.querySelector('button.primary,button');if(f)f.focus()}
+// Hỏi lại ngay trong cửa sổ (không hộp thoại của trình duyệt): còn thiếu tệp / việc trước chưa xong, việc có hạn đã qua, xoá…
+function lchBtns(on){const m=$('#modalBody'),r=m&&m.querySelector&&m.querySelector('.lchtbtn');if(r)r.classList.toggle('lchhide',!on)}   // hàng nút cửa sổ việc
+function lchAsk(id,msg,yes,go,danger,inp){const b=$('#'+id);if(!b){if(confirm(msg))lchRun(null,go);return}LCH_ASK=go;lchBtns(false);
+  b.innerHTML=`<div class="lchask" role="alert"><p>${esc(msg)}</p>${inp?`<input class="f" id="lcAskIn" maxlength="300" placeholder="${esc(inp)}" aria-label="${esc(inp)}">`:''}<div class="row"><button type="button" class="btn small ${danger?'danger':'primary'}" onclick="lchAskGo(this)">${esc(yes)}</button><button type="button" class="btn small" onclick="lchAskNo(this)">Thôi</button></div></div>`;
+  const f=b.querySelector('input')||b.querySelector('button');if(f)f.focus();if(b.scrollIntoView)b.scrollIntoView({block:'nearest'})}
+async function lchAskGo(btn){const f=LCH_ASK;LCH_ASK=null;if(!f)return;await lchRun(btn,f);const a=btn&&btn.closest&&btn.closest('.lchask');if(a&&a.isConnected){a.remove();lchBtns(true)}}
+function lchAskNo(btn){LCH_ASK=null;const a=btn.closest('.lchask');if(a)a.remove();lchBtns(true)}
+
+async function launch(){const S=lchState();if(S.khung)return lchFrame();if(S.id)return lchDetail();return lchList()}
+
+// ---- danh sách các lần ra mắt (G1) ----
+async function lchList(){const S=state.lch;S.L=await api('/launch?status='+S.st);lchListDraw()}
+async function lchSt(k){const S=state.lch;S.st=k;S.L=await api('/launch?status='+k);liveChip(false);lchListDraw()}
+function lchListDraw(){const S=state.lch,d=S.L,m=$('#main');if(!d||!m)return;lchBadge((d.mine||{}).count);
+  m.innerHTML=topbar('Ra mắt sản phẩm',{dates:false,sale:false,extra:(d.can_frame?`<button class="btn" onclick="lchFrameOpen()">${ic('settings')} Khung mẫu</button>`:'')+(d.can_create?`<button class="btn primary" onclick="lchRun(this,lchNew)">${ic('plus')} Tạo lần ra mắt</button>`:'')})+
+    lchMineHTML(d.mine||{})+
+    `<div class="chips lchflt" role="group" aria-label="Lọc theo trạng thái">${LCH_ST.map(([k,l])=>`<button type="button" class="chip${S.st===k?' on':''}" aria-pressed="${S.st===k}" onclick="lchRun(this,()=>lchSt('${k}'))">${l}${(d.counts||{})[k]?` <span class="tkn">${d.counts[k]}</span>`:''}</button>`).join('')}</div>`+
+    (d.rows.length?`<div class="lchgrid">${d.rows.map(lchCard).join('')}</div>`
+      :`<div class="card empty"><h3 style="justify-content:center">${S.st==='run'?'Chưa có lần ra mắt nào đang chạy':'Không có lần ra mắt nào ở mục này'}</h3><p>${d.can_create?'Bấm <b>＋ Tạo lần ra mắt</b>, chọn ngày ra mắt — CRM chép khung mẫu, chia việc theo vai với hạn D-90 … D.':'Lần ra mắt bạn được giao việc sẽ hiện ở đây.'}</p></div>`)}
+function lchCard(r){const run=r.status==='run',nx=r.next;
+  return `<a class="card lchcard${run?'':' off'}" href="#launch?id=${r.id}" onclick="return lchOpen(event,${r.id})">
+    <div class="lchch"><b>${esc(r.name)}</b>${run?'':`<span class="tag">${esc(r.status_vn)}</span>`}</div>
+    <div class="lchwhen${run&&r.days_left<0?' bad':''}">${ic('calendar')}<span>${run?`Ra mắt ${esc(r.d_dmy)} · ${lchLeft(r.days_left)}`:`Ngày ra mắt ${esc(r.d_dmy)}`}</span></div>
+    <div class="small muted">${r.products} sản phẩm${r.product_names.length?': '+r.product_names.map(esc).join(', ')+(r.products>r.product_names.length?'…':''):''}</div>
+    <div class="lchpg"><div class="prog"><i style="width:${Math.min(100,r.pct||0)}%"></i></div><span><b>${r.done}/${r.total}</b> việc xong</span></div>
+    <div class="lchtags">${r.late?`<span class="tag bad">${r.late} trễ hạn</span>`:''}${r.soon?`<span class="tag warn">${r.soon} sắp tới hạn</span>`:''}${r.wait_late?`<span class="tag bad" title="Đã qua hạn nhưng còn chờ việc trước">⏳ ${r.wait_late} quá hạn đang chờ</span>`:''}${r.wait-(r.wait_late||0)>0?`<span class="tag">⏳ ${r.wait-(r.wait_late||0)} đang chờ</span>`:''}${r.mine?`<span class="tag info"${r.mine_due?' title="Trễ hạn / còn ≤ 3 ngày — cùng số ở Việc của tôi"':''}>${r.mine} việc của bạn${r.mine_due?` · ${r.mine_due} trễ / sắp tới hạn`:''}</span>`:''}</div>
+    ${run&&nx&&nx.days_left>=0?`<div class="small">Mốc tới: <b>${esc(nx.label)}</b> · ${esc(nx.dm)} (${lchLeft(nx.days_left)})</div>`:''}${r.lead_name?`<div class="small muted">Điều phối: ${esc(r.lead_name)}</div>`:''}</a>`}
+// Việc của tôi (đầu trang Ra mắt sản phẩm; cùng dòng ở Công việc › Việc cần làm): việc chưa xong ở các lần đang chạy, trễ / sắp tới hạn lên đầu
+function lchMineHTML(M){const L=M.rows||[];if(!L.length)return '';const lim=state.lch.mineAll?L.length:lchNarrow()?3:5;   // điện thoại: 3 việc đầu để thẻ các lần ra mắt không bị đẩy quá xa
+  return `<div class="card tkbox lchmine"><h3>${ic('tasks')} Việc của tôi${M.count?` <span class="tkn bad" title="Trễ hạn / còn ≤ 3 ngày">${M.count}</span>`:''}<span class="x">${L.length} việc chưa xong</span></h3>${L.slice(0,lim).map(r=>lchMineRow(r,1)).join('')}${L.length>lim?`<button type="button" class="tkmore" onclick="state.lch.mineAll=1;lchListDraw()">Xem thêm ${L.length-lim} việc</button>`:''}</div>`}
+function lchMineRow(r,here){const go=here?`lchOpen(event,${+r.launch_id},${+r.id})`:`lchGo(${+r.launch_id},${+r.id})`,w=r.state==='wait'&&(r.wait_on||[])[0];
+  return `<div class="tk lchmr" style="--rc:${lchRC(r.role)}" role="link" tabindex="0" onclick="${go}" onkeydown="if(event.key==='Enter')${go}" title="Bấm mở việc">
+    <div class="tkb"><div class="tkt">${esc(r.text)}</div><div class="tkm">${esc(r.launch)} · ra mắt ${esc(r.d_dmy)} · ${esc(r.role_name||r.role)}${w?` · chờ “${esc(lchShort(w.text,50))}” của ${esc(w.owner_name||'chưa giao ai')}`:''}</div></div>
+    <div class="tkr"><span class="tkdue${r.state==='late'||r.overdue?' bad':r.state==='soon'?' warn':''}">${esc(r.off_label)} · ${esc(r.due_dm)}</span>${lchTag(r)}</div></div>`}
+
+// ---- tạo lần ra mắt: xem trước ngày từng mốc + cảnh báo việc có hạn đã qua (hiện trễ, CRM không nhắc) ----
+const lchSpParse=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{let [n,...c]=x.split(/[|\t]/);let code=c.join(' ').trim();
+  const m=!code&&n.match(/^(.*\S)\s+[-–]\s+([A-Za-z0-9_.\/-]*\d[A-Za-z0-9_.\/-]*)$/);if(m){n=m[1];code=m[2]}return {name:n.trim(),code}}).filter(p=>p.name);
+async function lchNew(){const S=state.lch,[F,P]=await Promise.all([api('/launch/frame'),lchPpl(1)]);S.F=F;S.pv=null;
+  const kd=(F.roles.find(r=>r.code==='KD')||{}).name||'Kinh doanh',d0=lchAdd(iso(new Date()),90);
+  lchModal(`<h2>Tạo lần ra mắt</h2><p class="small muted" style="margin-top:0">CRM chép khung mẫu: việc theo vai, hạn tính theo ngày ra mắt (D-90 … D). Tạo xong vẫn đổi được ngày, người, việc.</p>
+    <label class="lb"><span>Tên lần ra mắt <span class="req" aria-hidden="true">*</span></span><input class="f" id="lcName" maxlength="120" placeholder="VD: Ra mắt dòng sản phẩm mùa xuân"></label>
+    <label class="lb"><span>Ngày ra mắt (ngày D) <span class="req" aria-hidden="true">*</span></span><input class="f" id="lcD" type="date" value="${d0}" onchange="lchPv('lcD','lcPv')"></label><div id="lcPv" class="lchpv" aria-live="polite"></div>
+    <label class="lb"><span>Sản phẩm — mỗi dòng một sản phẩm <span class="muted">(có mã thì ghi: Tên | mã, hoặc Tên - mã; dán 2 cột từ Excel cũng được)</span></span><textarea class="f" id="lcSp" rows="3" placeholder="Sản phẩm A&#10;Sản phẩm B | SPB01"></textarea></label>
+    <fieldset class="lchfs"><legend>Người phụ trách theo vai</legend><p class="small muted">Lấy sẵn từ cài đặt vai ở Khung mẫu; đổi riêng cho lần này nếu cần.</p><div class="lchgrid2">${F.roles.map(r=>`<label class="lb"><span>${esc(r.name)}</span><select class="f" data-role="${esc(r.code)}">${lchPplOpts(P,r.user,'Chưa gán')}</select>${lchOffNote(P,r.user,r.user_name)}</label>`).join('')}</div></fieldset>
+    <label class="lb">Người điều phối<select class="f" id="lcLead"><option value="__role">Theo vai ${esc(kd)}</option>${lchPplOpts(P,'','Chưa có').replace(/^<option value="">[^<]*<\/option>/,'')}</select></label>
+    <label class="lb">Ghi chú<textarea class="f" id="lcNote" rows="2" maxlength="2000"></textarea></label>
+    <div id="lcAsk"></div><div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchNewGo())">Tạo lần ra mắt</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);
+  lchPv('lcD','lcPv')}
+async function lchPv(inp,box,lid){const S=state.lch,i=$('#'+inp),b=$('#'+box);if(!i||!b)return;const v=i.value;S.pv=null;
+  if(!v||lid&&S.d&&v===S.d.launch.d){b.innerHTML='';return}
+  let p;try{p=await api('/launch/preview?d='+encodeURIComponent(v)+(lid?'&id='+lid:''),{mute:true})}catch(e){if($('#'+inp)&&$('#'+inp).value===v)b.innerHTML=`<p class="ferr">${esc(e.message)}</p>`;return}
+  if(!$('#'+inp)||$('#'+inp).value!==v)return;S.pv=p;b.innerHTML=lchPvHTML(p)}
+function lchPvHTML(p){return `<div class="lchpvm">${p.milestones.map(m=>`<span class="${m.past?'past':''}"><b>${esc(m.label)}</b> ${esc(m.dm)}${m.past?' · đã qua':''}</span>`).join('')}</div>`+
+  (p.late?`<div class="lchask"><p>${esc(p.message)}</p>${p.late_tasks.length?`<ul>${p.late_tasks.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`:'')}
+function lchRolesPick(base){const S=state.lch,P=S.ppl||[],out={};document.querySelectorAll('#modalBody select[data-role]').forEach(s=>{const r=!s.disabled&&base.find(x=>x.code===s.dataset.role);if(r&&s.value!==lchEff(P,r.user))out[r.code]=s.value});return out}   // chỉ gửi vai có đổi
+async function lchNewGo(force){const S=state.lch,name=$('#lcName').value.trim(),d=$('#lcD').value;if(!name)return lchErr('lcName','Nhập tên lần ra mắt');if(!d)return lchErr('lcD','Chọn ngày ra mắt');
+  const b={name,d,products:lchSpParse($('#lcSp').value),roles:lchRolesPick(S.F.roles),note:$('#lcNote').value},lead=$('#lcLead').value;if(lead!=='__role')b.lead_user=lead;
+  if(force||S.pv&&S.pv.d===d&&S.pv.late)b.force=true;   // đã thấy cảnh báo việc có hạn đã qua ngay trên nút
+  let r;try{r=await api('/launch',{method:'POST',body:b})}catch(e){if(/sản phẩm/i.test(e.message||''))lchErr('lcSp',e.message);return}
+  if(r&&r.confirm)return lchAsk('lcAsk',r.message,'Vẫn tạo',()=>lchNewGo(1));
+  closeModal();toast('Đã tạo lần ra mắt — CRM đã báo người được giao việc','ok');state.lch.st='run';lchOpen(null,r.id)}
+
+// ---- một lần ra mắt (G2): đầu trang + 4 màn ----
+async function lchDetail(){const S=state.lch,mm=$('#lchMM'),sx=mm&&S.d?mm.scrollLeft:null;let d;
+  try{d=await api('/launch/'+S.id)}catch(e){if(e.message==='stale'||e.message==='401')throw e;S.d=null;
+    $('#main').innerHTML=topbar('Ra mắt sản phẩm',{dates:false,sale:false})+`<div class="card empty"><h3 style="justify-content:center">${esc(e.message||'Không tải được')}</h3><p><button class="btn" onclick="lchBack()">${ic('back')} Về các lần ra mắt</button></p></div>`;return}
+  if(state.page!=='launch'||state.lch!==S)return;S.d=d;lchDraw(sx);if(d.can.manage)lchPpl();if(sx==null&&S.v==='map'&&!S.task)lchToCur();
+  if(S.task){const t=S.task;S.task=0;lchUrl(false);if(lchT(t))await lchTask(t);else toast('Việc này không còn trong lần ra mắt (có thể đã bị bỏ)','err')}}
+async function lchReload(tid){const S=state.lch;if(!S||!S.id)return;const mm=$('#lchMM'),sx=mm?mm.scrollLeft:0,y=scrollY,d=await api('/launch/'+S.id);   // giữ vị trí cuộn (mindmap, bảng tệp: lchDraw)
+  if(state.page!=='launch'||state.lch!==S||!S.id)return;S.d=d;lchDraw(sx);scrollTo(0,y);if(tid&&$('#modal').classList.contains('open'))await lchTask(tid,1)}
+function lchDraw(sx){const S=state.lch,d=S.d,L=d.launch,sm=d.summary,mg=d.can.manage,run=L.status==='run',fx=$('.lchftw'),fsx=fx?fx.scrollLeft:0;
+  $('#main').innerHTML=topbar('Ra mắt sản phẩm',{dates:false,sale:false})+
+   `<div class="card lchhd"><button class="btn small lchbk" onclick="lchBack()">${ic('back')} Các lần ra mắt</button><div class="lchhd1"><div class="lchhdt"><h2>${esc(L.name)}${run?'':` <span class="tag">${esc(L.status_vn)}</span>`}</h2>
+      <div class="lchwhen${run&&L.days_left<0?' bad':''}">${ic('calendar')}<span>Ra mắt <b>${esc(L.d_dmy)}</b>${run?` · <b class="lchcd">${lchLeft(L.days_left)}</b>`:''}</span></div>
+      <div class="small muted">Điều phối: ${esc(L.lead_name||'chưa có')}${L.lead_role&&L.lead_name?' (theo vai Kinh doanh)':''} · ${d.products.length} sản phẩm${d.products.length?': '+d.products.slice(0,6).map(p=>esc(p.name)).join(', ')+(d.products.length>6?'…':''):''}</div></div>
+    ${mg?`<div class="row lchact"><button class="btn" onclick="lchRun(this,lchEdit)">${ic('pencil')} Sửa</button><button class="btn" onclick="lchRun(this,()=>lchTaskForm(0))">${ic('plus')} Thêm việc</button>${run?`<button class="btn" onclick="lchRun(this,()=>lchStatus('done'))">${ic('check')} Đã ra mắt</button><button class="btn" onclick="lchRun(this,()=>lchStatus('stop'))">Dừng</button>`:`<button class="btn" onclick="lchRun(this,()=>lchStatus('run'))">${ic('repeat')} Chạy lại</button>`}</div>`:''}</div>
+    <div class="lchpg"><div class="prog"><i style="width:${Math.min(100,sm.pct||0)}%"></i></div><span><b>${sm.done}/${sm.total}</b> việc xong (${sm.pct}%)</span>${sm.late?`<span class="tag bad">${sm.late} trễ hạn</span>`:''}${sm.soon?`<span class="tag warn">${sm.soon} sắp tới hạn</span>`:''}${sm.wait_late?`<span class="tag bad" title="Đã qua hạn nhưng còn chờ việc trước">⏳ ${sm.wait_late} quá hạn đang chờ</span>`:''}${sm.wait-(sm.wait_late||0)>0?`<span class="tag">⏳ ${sm.wait-(sm.wait_late||0)} đang chờ</span>`:''}</div>
+    ${L.note?`<p class="small lchpre lchnote">${esc(L.note)}</p>`:''}</div>
+   <div class="tktabs" id="lchTabs" role="tablist" aria-label="Cách xem lần ra mắt">${LCH_V.map(([k,l,i,,s])=>`<button type="button" role="tab" data-v="${k}" aria-selected="${S.v===k}" class="${S.v===k?'on':''}" onclick="lchView('${k}')" aria-label="${l}">${ic(i)}<span class="l">${l}</span><span class="s" aria-hidden="true">${s||l}</span></button>`).join('')}</div><div id="lchBody">${lchBodyHTML()}</div>`;
+  const mm=$('#lchMM');if(mm&&sx)mm.scrollLeft=sx;const f2=$('.lchftw');if(f2&&fsx)f2.scrollLeft=fsx}
+// lần đầu mở một lần ra mắt ở Mindmap: mốc hiện tại nằm dưới màn hình thì cuộn tới (không cuộn khi vẽ lại)
+function lchToCur(){const n=document.querySelector(lchNarrow()?'.lchtm.cur':'.lchms.cur');if(!n||!n.getBoundingClientRect)return;const r=n.getBoundingClientRect();
+  if(r.top>innerHeight-60||r.bottom<0)n.scrollIntoView({block:'center'})}
+function lchBodyHTML(){const v=state.lch.v;return v==='road'?lchRoad():v==='sp'?lchFiles():v==='log'?lchLog():lchMap()}
+function lchView(v){const S=state.lch;if(!S.d)return;S.v=v;lchUrl(false);document.querySelectorAll('#lchTabs button').forEach(b=>{const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on))});const B=$('#lchBody');if(B)B.innerHTML=lchBodyHTML()}
+function lchOnly(on){const S=state.lch;S.only=!!on;const B=$('#lchBody');if(B)B.innerHTML=lchBodyHTML()}   // "Chỉ việc của tôi" (mindmap, lộ trình)
+async function lchStatus(st){const S=state.lch;await api(`/launch/${S.id}/status`,{method:'POST',body:{status:st},done:st==='run'?'Đã chạy lại — CRM nhắc việc như cũ':st==='done'?'Đã chuyển sang Đã ra mắt — CRM thôi nhắc việc':'Đã dừng — CRM thôi nhắc việc'});await lchReload()}
+
+// ---- MINDMAP (G3): gốc = lần ra mắt → nhánh = mốc → lá = việc. Máy tính: toạ độ tính sẵn từ kích thước cố định (LCH_MM), không đo từng ô;
+// chỉ đọc bề rộng #main một lần mỗi lần vẽ (lchK): khung hẹp thì thu cột gốc / mốc, lá giãn theo phần còn lại (220 … 400px) ----
+const lchNarrow=()=>!!(window.matchMedia&&matchMedia('(max-width:760px)').matches);
+function lchK(){const m=$('#main'),K={...LCH_MM};if(!m||!m.clientWidth)return K;const cs=getComputedStyle(m),w=m.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0)-18;   // 18: viền + chỗ thanh cuộn hiện ra sau khi vẽ
+  if(w<780)Object.assign(K,{rw:170,mw:160,cg:32});K.lw=Math.max(220,Math.min(400,Math.floor(w-2*K.pad-K.rw-K.mw-2*K.cg)));return K}
+function lchMapLayout(d,K=LCH_MM){const T=d.tasks.filter(t=>t.kind!=='ms'&&lchMineT(t)),xr=K.pad,xm=xr+K.rw+K.cg,xl=xm+K.mw+K.cg;let y=K.pad;
+  const M=d.milestones.map(m=>{const L=T.filter(t=>t.ms===m.ms).sort((a,b)=>(a.kind==='remind'?0:1)-(b.kind==='remind'?0:1)||a.off-b.off||(a.position||0)-(b.position||0)||a.id-b.id),
+      n=L.length,lh=n?n*K.lh+(n-1)*K.gap:0,h=Math.max(K.mh,lh);let ly=y+(h-lh)/2;
+    const o={...m,y:Math.round(y+(h-K.mh)/2),cy:Math.round(y+h/2),leaves:L.map(t=>{const r={t,y:Math.round(ly),cy:Math.round(ly+K.lh/2)};ly+=K.lh+K.gap;return r})};y+=h+K.bg;return o});
+  const H=Math.max(Math.round(y-K.bg+K.pad),K.rh+2*K.pad),ry=M.length?Math.round((M[0].cy+M[M.length-1].cy)/2-K.rh/2):K.pad;   // gốc ở giữa mốc đầu và mốc cuối
+  return {M,W:xl+K.lw+K.pad,H,xr,xm,xl,ry:Math.max(K.pad,Math.min(ry,H-K.rh-K.pad))}}
+const lchCurve=(x1,y1,x2,y2)=>{const c=Math.round((x2-x1)*.55);return `M${x1} ${y1}C${x1+c} ${y1} ${x2-c} ${y2} ${x2} ${y2}`};
+function lchMap(){const d=state.lch.d,K=lchK(),L=d.launch;if(!d.tasks.length)return '<div class="card empty">Lần ra mắt này chưa có việc nào.</div>';
+  const G=lchMapLayout(d,K),rcy=G.ry+Math.round(K.rh/2),P=[],N=[];
+  for(const m of G.M){P.push(`<path class="${m.current?'on':''}" d="${lchCurve(G.xr+K.rw,rcy,G.xm,m.cy)}"/>`);
+    N.push(lchMsNode(m,`left:${G.xm}px;top:${m.y}px;width:${K.mw}px;height:${K.mh}px;`));
+    for(const o of m.leaves){P.push(`<path class="${o.t.state==='done'||o.t.state==='skip'?'ok':o.t.state==='late'?'bad':''}" d="${lchCurve(G.xm+K.mw,m.cy,G.xl,o.cy)}"/>`);N.push(lchLeaf(o.t,`left:${G.xl}px;top:${o.y}px;width:${K.lw}px;height:${K.lh}px;`))}}
+  const root=`<div class="lchn lchroot" style="left:${G.xr}px;top:${G.ry}px;width:${K.rw}px;height:${K.rh}px"><b>${esc(L.name)}</b><span>Ra mắt ${esc(L.d_dmy)}</span><span class="lchcd">${L.status==='run'?lchLeft(L.days_left):esc(L.status_vn)}</span></div>`;
+  return lchLegend(d)+`<div class="lchmm" id="lchMM"><div class="lchmm-in" style="width:${G.W}px;height:${G.H}px"><svg width="${G.W}" height="${G.H}" viewBox="0 0 ${G.W} ${G.H}" aria-hidden="true" focusable="false">${P.join('')}</svg>${root}${N.join('')}</div></div>`+lchTree(d,G)}
+function lchMsNode(m,pos){const d=state.lch.d,t0=d.tasks.find(t=>t.kind==='ms'&&t.ms===m.ms),go=t0?` role="button" tabindex="0" title="Bấm xem mốc" onclick="lchTask(${+t0.id})" onkeydown="if(event.key==='Enter')lchTask(${+t0.id})"`:'';
+  const od=lchMsLate(m),tl=`${m.label} · ${m.dmy}${m.total?` · ${m.done}/${m.total} việc xong`:''}${od?` · ${od} việc quá hạn`:''}`;
+  return `<div class="lchn lchms${m.current?' cur':''}${m.past?' past':''}${t0?' go':''}" style="${pos}" title="${esc(tl)}"${m.current?' aria-current="step"':''}${go}><b>${esc(m.label)}${m.reminds.length?ic('bell'):''}${m.current?'<em>Mốc hiện tại</em>':''}</b><span>${esc(m.dmy)}${m.days_left===0?' · hôm nay':''}</span>
+    <span>${od?`<b class="lchbad">${od} trễ</b> · `:''}${m.total?`${m.done}/${m.total} việc xong`:m.reminds.length?'Mốc nhắc':esc(t0?t0.text:'Mốc')}</span></div>`}
+const lchMsLate=m=>(m.late||0)+(m.wait_late||0);   // việc quá hạn của mốc: trễ + quá hạn mà đang chờ việc trước
+function lchLeaf(t,pos){const who=t.owner_name||'Chưa giao ai',rem=t.kind==='remind',off=t.owner_off?' (đã khoá)':'';   // tên người trước ngày (chỗ hẹp bị cắt phần cuối); vai = màu viền trái
+  return `<button type="button" class="lchn lchlf lchst-${esc(t.state)}${lchX(t)}" style="${pos}--rc:${lchRC(t.role)}" onclick="lchTask(${+t.id})" aria-label="${esc(t.text)} — ${esc(t.role_name||t.role)}, ${esc(who+off)}, ${rem?'nhắc':'hạn'} ${esc(t.due_dm)}, ${esc(lchTagT(t))}">
+    <span class="t">${rem?ic('bell'):''}${esc(t.text)}</span><span class="m">${lchTag(t,1)}<span>${esc(who)}${off?`<b class="off">${off}</b>`:''} · ${rem?'nhắc':'hạn'} ${esc(t.due_dm)}<span class="r"> · ${esc(t.role_name||t.role)}</span></span></span></button>`}
+// ≤ 760px: cây dọc thụt lề — mốc hiện tại và mốc có việc trễ mở sẵn, bấm tiêu đề mốc để mở / gập (giữ khi vẽ lại)
+function lchTree(d,G){const S=state.lch,L=d.launch;
+  return `<div class="lchtree"><div class="lchtroot"><b>${esc(L.name)}</b><span>Ra mắt ${esc(L.d_dmy)} · ${L.status==='run'?lchLeft(L.days_left):esc(L.status_vn)}</span></div><ul class="lchtl">${G.M.map(m=>{const od=lchMsLate(m),open=S.open[m.ms]??(m.current||od>0);
+    return `<li class="lchtm${m.current?' cur':''}${open?' open':''}" data-ms="${m.ms}"><button type="button" class="lchtmh" aria-expanded="${open}" onclick="lchTog(${m.ms})">${ic('chevron')}<b>${esc(m.label)}</b><span>${esc(m.dmy)}</span>${m.reminds.length?ic('bell'):''}${m.current?'<em>Mốc hiện tại</em>':''}<span class="lchtmc">${od?`<b class="lchbad">${od} trễ</b> `:''}${m.total?`${m.done}/${m.total} xong`:''}</span></button>${m.leaves.length?`<ul class="lchtlv">${m.leaves.map(o=>`<li>${lchLeaf(o.t,'')}</li>`).join('')}</ul>`:''}</li>`}).join('')}</ul></div>`}
+function lchLegT(b){const g=b.closest('.lchleg');if(!g)return;const on=g.classList.toggle('open');b.setAttribute('aria-expanded',String(on))}
+function lchTog(ms){const S=state.lch,li=document.querySelector(`.lchtm[data-ms="${ms}"]`);if(!li)return;const open=!li.classList.contains('open');S.open[ms]=open;li.classList.toggle('open',open);const b=li.querySelector('.lchtmh');if(b)b.setAttribute('aria-expanded',String(open))}
+function lchLegend(d){const R=[...new Map(d.tasks.filter(t=>t.role&&t.kind!=='ms').map(t=>[t.role,t.role_name||t.role])).entries()],S=state.lch,my=d.tasks.some(t=>t.kind!=='ms'&&t.owner_user===d.me);
+  return `<div class="lchleg" role="note" aria-label="Chú thích màu">${my?`<button type="button" class="chip${S.only?' on':''}" aria-pressed="${!!S.only}" onclick="lchOnly(${S.only?0:1})">${ic('user')} Chỉ việc của tôi</button>`:''}<button type="button" class="chip lchlegb" aria-expanded="false" onclick="lchLegT(this)">Chú thích màu ▾</button><span class="lchlegt">Vai:</span>${R.map(([c,n])=>`<span><i style="background:${lchRC(c)};border-color:${lchRC(c)}"></i>${esc(n)}</span>`).join('')}<span class="lchlegt">Trạng thái:</span>${[['done','Xong'],['soon','Sắp tới hạn'],['late','Trễ hạn'],['wait','⏳ Đang chờ'],['todo','Chưa làm']].map(([k,l])=>`<span><i class="lchst-${k}"></i>${l}</span>`).join('')}<span>${ic('bell')}Mốc nhắc</span></div>`}
+
+// ---- chi tiết một việc (cửa sổ): vai + người, hạn, chờ việc nào, tệp cần nộp theo sản phẩm, ghi chú, trao đổi, xong / mở lại ----
+function lchTLink(x){return `<div class="lchdep"><button type="button" class="lchtlink" onclick="lchTask(${+x.id})">${esc(lchShort(x.text,80))}</button> <span class="small muted">${esc(x.owner_name||'chưa giao ai')}</span> ${lchTag(x)}</div>`}
+async function lchTask(tid,keep){const S=state.lch;if(!S||!S.d)return;let t=lchT(tid);if(!t)return;if(t.can&&t.can.edit)await lchPpl();t=lchT(tid);if(!t||state.page!=='launch')return;
+  const d=S.d,c=t.can||{},isT=t.kind==='task',rem=t.kind==='remind',P=S.ppl||[],after=d.tasks.filter(x=>x.kind==='task'&&x.deps.includes(t.id)),cms=d.log.filter(g=>g.kind==='comment'&&g.task_id===t.id).reverse();
+  const own=c.edit&&P.length?`<select class="f" id="lcOwner" aria-label="Người phụ trách" onchange="lchRun(null,()=>lchOwner(${t.id},this.value))">${lchPplOpts(P,t.owner_user,'Chưa giao ai')}</select>${lchOffNote(P,t.owner_user,t.owner_name)}`:esc(t.owner_name||'Chưa giao ai');
+  const html=`<h2 id="lchTH" tabindex="-1" data-tid="${t.id}">${rem?ic('bell')+' ':''}${esc(t.text)}</h2>
+    <div class="row lchtsr">${lchTag(t)}${t.role?`<span class="lchrole" style="--rc:${lchRC(t.role)}">${esc(t.role_name||t.role)}</span>`:''}${t.status!=='todo'&&isT?`<span class="small muted">${esc(t.status_vn)} lúc ${lchAt(t.done_at)}${t.done_name?' · '+esc(t.done_name):''}</span>`:''}</div>
+    ${t.quiet?`<p class="lchhint">Hạn đã qua ngay lúc tạo / đổi ngày ra mắt — CRM không nhắc trễ việc này. Đánh xong / bỏ qua${c.edit?', hoặc đặt hạn mới (Sửa việc) để CRM nhắc':''}.</p>`:''}
+    ${rem?`<p class="small muted">${lchRemTxt(t)}</p>`:''}
+    ${t.owner_off&&!(c.edit&&P.length)?`<p class="lchhint">Tài khoản ${esc(t.owner_name||t.owner_user)} đã khoá / không mở được trang Ra mắt sản phẩm — CRM nhắc người điều phối thay. ${c.edit?'Chọn người khác ở Người phụ trách.':'Báo người điều phối giao người khác.'}</p>`:''}
+    <dl class="lchkv"><dt>${rem?'Ngày nhắc':isT?'Hạn':'Ngày'}</dt><dd><b>${esc(t.off_label)}</b> · ${esc(dmy(t.due))}${isT&&t.status==='todo'?` · ${lchDue(t)}`:''}</dd>
+      ${t.start_date?`<dt>Bắt đầu</dt><dd>${lchOff(t.start)} · ${esc(dmy(t.start_date))}</dd>`:''}
+      ${t.ms!==t.off?`<dt>Mốc</dt><dd>${esc(t.ms_label)} · ${esc(dmy(lchAdd(d.launch.d,t.ms)))}</dd>`:''}
+      ${t.kind==='ms'?'':`<dt>${rem?'Người nhận nhắc':'Người phụ trách'}</dt><dd>${own}</dd>`}
+      ${isT?`<dt>Chờ việc</dt><dd>${t.deps.length?t.deps.map(lchT).filter(Boolean).map(lchTLink).join(''):'<span class="muted">Không chờ việc nào</span>'}</dd>`:''}
+      ${after.length?`<dt>Việc sau chờ việc này</dt><dd>${after.map(lchTLink).join('')}</dd>`:''}</dl>
+    ${lchNeedHTML(t)}${lchNoteHTML(t)}
+    <div id="lcAsk"></div>
+    <div class="row lchtbtn">${c.done?`<button class="btn primary" onclick="lchRun(this,()=>lchDone(${t.id}))">${ic('check')} Đánh dấu xong</button>`:''}${c.reopen?`<button class="btn" onclick="lchRun(this,()=>lchReopen(${t.id}))">${ic('repeat')} Mở lại</button>`:''}${c.skip?`<button class="btn" onclick="lchSkip(${t.id})">Bỏ qua</button>`:''}${c.edit?`<button class="btn" onclick="lchRun(this,()=>lchTaskForm(${t.id}))">${ic('pencil')} Sửa việc</button>`:''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Đóng</button></div>
+    ${lchCmtHTML(t,cms)}`;
+  const m=$('#modal'),sc=keep?m.scrollTop:0,dc=keep&&$('#lcCmt')?$('#lcCmt').value:'',dn=keep&&$('#lcNote')?$('#lcNote').value:null;
+  lchModal(html,keep?null:'#lchTH',isT&&t.need.length>0);if(!keep)return;if(dc&&$('#lcCmt'))$('#lcCmt').value=dc;if(dn!=null&&$('#lcNote'))$('#lcNote').value=dn;m.scrollTop=sc;
+  const a=document.activeElement,h=$('#lchTH');if(h&&h.focus&&(!a||a===document.body))h.focus({preventScroll:true})}
+function lchRemTxt(t){const who=esc(t.owner_name||'người vai '+(t.role_name||t.role)),n=t.days_left;   // mốc nhắc: CRM nhắc đúng ngày (8h–20h), không có nút xong
+  return n>0?`Mốc nhắc: ngày ${esc(dmy(t.due))} (${lchLeft(n)}) CRM nhắc ${who}. Mốc nhắc không có nút xong.`:t.reminded?`CRM đã nhắc ${who}${n===0?' hôm nay':' ngày '+esc(dmy(t.due))}.`
+    :n===0?`Hôm nay CRM nhắc ${who}.`:`Đã qua ngày nhắc (${esc(dmy(t.due))}) — CRM không nhắc lại.`}
+// bảng tệp cần nộp của một việc: máy tính chia đều cột (tên tệp co lại "…", rê chuột xem tên đủ), cửa sổ nới tới 960px (lchTask) — 3 loại tệp
+// không phải cuộn ngang; nhiều loại hơn thì cuộn (min-width theo số cột --n); ≤ 760px xếp dọc. Ô thiếu tệp theo lchLack (như tab Sản phẩm & tệp)
+function lchNeedHTML(t){const d=state.lch.d;if(t.kind!=='task'||!t.need.length)return '';const P=d.products.length?d.products:[{id:null,name:'Chung cả lần ra mắt'}],up=t.can&&t.can.upload,[mc,mk]=lchLack([t]);
+  const has=(pid,k)=>d.files.filter(f=>f.kind===k&&(f.product_id===pid||f.product_id===null));
+  return `<h3 class="lchh3">${ic('upload')} Tệp cần nộp${d.products.length?' theo từng sản phẩm':''}</h3><div class="tablewrap lchneedw"><table class="lchneed" style="--n:${t.need.length}"><thead><tr><th>Sản phẩm</th>${t.need.map((k,i)=>`<th>${esc(t.need_vn[i]||k)}</th>`).join('')}</tr></thead><tbody>${P.map(p=>`<tr><td class="name">${esc(p.name)}</td>${t.need.map((k,i)=>{const F=has(p.id,k);
+      return `<td data-h="${esc(t.need_vn[i]||k)}" class="${F.length?'ok':mc}">${F.length?`<span class="lchok">✓</span>${F.map(lchFileChip).join('')}`:mk}${up?lchUpBtns(p.id,k,t.id):''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}
+function lchNoteHTML(t){if(!(t.can&&t.can.note))return t.note?`<h3 class="lchh3">${ic('note')} Ghi chú</h3><p class="lchpre">${esc(t.note)}</p>`:'';
+  return `<label class="lb lchnotef"><span>Ghi chú / mô tả thêm</span><textarea class="f" id="lcNote" rows="2" maxlength="2000">${esc(t.note)}</textarea></label><button class="btn small" onclick="lchRun(this,()=>lchNoteGo(${t.id}))">Lưu ghi chú</button>`}
+function lchCmtHTML(t,cms){const d=state.lch.d;return `<h3 class="lchh3">${ic('message')} Trao đổi${cms.length?` <span class="tkn">${cms.length}</span>`:''}</h3><ul class="lchcm">${cms.map(lchCmtLi).join('')||'<li class="lchnone">Chưa có trao đổi nào.</li>'}</ul>
+  ${d.can.comment?`<div class="lchcmf"><textarea class="f" id="lcCmt" rows="2" maxlength="2000" placeholder="Viết trao đổi — CRM báo người phụ trách và người điều phối" aria-label="Viết trao đổi"></textarea><button class="btn" onclick="lchRun(this,()=>lchCmtGo(${t.id}))">Gửi</button></div>`:''}`}
+function lchCmtLi(g){return `<li><div class="small"><b>${esc(g.author||g.username)}</b> <span class="muted">${lchAt(g.at)}</span>${g.can_delete?` <button type="button" class="lchx" aria-label="Xoá lời trao đổi" title="Xoá" onclick="lchRun(this,()=>lchCmtDel(${+g.id},${+g.task_id||0}))">${ic('x')}</button>`:''}</div><div class="lchpre">${esc(g.content)}</div></li>`}
+async function lchOwner(tid,u){const S=state.lch;await api(`/launch/${S.id}/task`,{method:'POST',body:{id:tid,owner_user:u},done:u?'Đã đổi người phụ trách — CRM đã báo người mới':'Đã bỏ người phụ trách'});await lchReload(tid)}
+function lchDoneQ(t){const M=t.missing||[],W=t.wait_on||[],cm=M.length>3?2:3,cw=W.length>3?2:3;   // quá 3 dòng thì ghi 2 dòng đầu + số còn lại
+  const m=M.slice(0,cm).map(x=>(x.product?x.product+': ':'')+x.kinds_vn.join(', ').toLowerCase()),w=W.slice(0,cw).map(x=>`“${lchShort(x.text,60)}” của ${x.owner_name||'chưa giao ai'}`);
+  if(M.length>cm)m.push(`${M.length-cm} sản phẩm khác (xem bảng tệp)`);if(W.length>cw)w.push(`${W.length-cw} việc khác`);
+  return [m.length?'Còn thiếu: '+m.join('; '):'',w.length?'Việc trước chưa xong: '+w.join('; '):''].filter(Boolean).join('. ')+' — vẫn đánh xong?'}
+async function lchDone(tid,force){const S=state.lch,t=lchT(tid);if(!t)return;
+  if(!force&&((t.missing||[]).length||(t.wait_on||[]).length))return lchAsk('lcAsk',lchDoneQ(t),'Vẫn đánh xong',()=>lchDone(tid,1));   // thiếu tệp / việc trước chưa xong: hỏi trước
+  const r=await api(`/launch/${S.id}/task/${tid}/done`,{method:'POST',body:force?{force:true}:{}});
+  if(r&&r.confirm)return lchAsk('lcAsk',r.message,'Vẫn đánh xong',()=>lchDone(tid,1));
+  const free=S.d.tasks.filter(x=>x.kind==='task'&&x.status==='todo'&&x.deps.includes(tid)&&x.deps.every(i=>i===tid||(lchT(i)||{}).status!=='todo')).length;
+  toast(free?`Đã đánh xong — CRM báo bàn giao ${free} việc tiếp theo`:'Đã đánh xong việc','ok');await lchReload(tid)}
+async function lchReopen(tid){await api(`/launch/${state.lch.id}/task/${tid}/reopen`,{method:'POST',body:{},done:'Đã mở lại việc'});await lchReload(tid)}
+function lchSkip(tid){lchAsk('lcAsk','Bỏ qua việc này ở lần ra mắt này? Việc đang chờ nó được bàn giao như khi xong.','Bỏ qua việc',()=>lchSkipGo(tid),0,'Lý do (không bắt buộc)')}
+async function lchSkipGo(tid){const r=(($('#lcAskIn')||{}).value||'').trim();await api(`/launch/${state.lch.id}/task/${tid}/skip`,{method:'POST',body:r?{reason:r}:{},done:'Đã bỏ qua việc'});await lchReload(tid)}
+async function lchNoteGo(tid){await api(`/launch/${state.lch.id}/task/${tid}/note`,{method:'POST',body:{note:$('#lcNote').value},done:'Đã lưu ghi chú'});await lchReload(tid)}
+async function lchCmtGo(tid){const id=tid?'lcCmt':'lcCmtAll',el=$('#'+id),text=el?el.value.trim():'';if(!text)return lchErr(id,'Nhập nội dung trao đổi');
+  await api(`/launch/${state.lch.id}/comment`,{method:'POST',body:tid?{text,task_id:tid}:{text},done:'Đã gửi trao đổi'});el.value='';await lchReload(tid||0)}
+async function lchCmtDel(cid,tid){if(!confirm('Xoá lời trao đổi này? Nhật ký ghi lại là đã xoá một lời trao đổi.'))return;await api(`/launch/${state.lch.id}/comment/${cid}/delete`,{method:'POST',body:{},done:'Đã xoá'});await lchReload(tid||lchMt())}
+
+// ---- tệp: tải lên (≤ 10 MB, ảnh / PDF / Excel / Word) hoặc dán link https; đang tải thì không tự nạp bản mới (state.lchUp) ----
+function lchFileChip(f){return `<div class="lchfile">${ic(f.link?'link':'note')}<a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name)} — ${esc(f.by_name||'')} · ${lchAt(f.at)}">${esc(f.name||'tệp')}</a>${f.link?'':`<a class="lchx" href="${esc(f.url)}?dl=1" title="Tải về" aria-label="Tải về ${esc(f.name)}">${ic('download')}</a>`}${f.can_remove?`<button type="button" class="lchx" title="Xoá" aria-label="Xoá ${esc(f.name)}" onclick="lchFileDel(${+f.id})">${ic('x')}</button>`:''}</div>`}
+function lchUpBtns(pid,k,tid){const P=pid==null?'null':+pid,T=+tid||0;
+  return `<span class="lchup"><label class="btn small" tabindex="0" title="Tải tệp lên: ảnh, PDF, Excel, Word ≤ 10 MB" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('upload')} Tải lên<input type="file" accept="${LCH_ACCEPT}" hidden onchange="lchUp(this,${P},'${esc(k)}',${T})"></label><button type="button" class="btn small" title="Tệp lớn / file thiết kế: dán link Drive" onclick="lchAddForm(${P},'${esc(k)}',${T},1)">${ic('link')} Link</button></span>`}
+const lchB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(new Error('Không đọc được tệp'));r.readAsDataURL(f)});
+function lchFileOk(f){const ext=(String(f.name).split('.').pop()||'').toLowerCase();
+  if(!LCH_EXT.includes(ext))return 'Chỉ nhận ảnh (JPG, PNG, WEBP), PDF, Excel (.xlsx), Word (.docx). Tệp khác hoặc file thiết kế: tải lên Drive rồi dán link';
+  return f.size>LCH_MAX?'Tệp lớn hơn 10 MB — tải lên Drive rồi dán link':''}
+async function lchSend(b,file){const S=state.lch,lid=S.id;state.lchUp=(state.lchUp||0)+1;
+  try{if(file)b={...b,name:file.name,mime:file.type||'',data:await lchB64(file)};
+    return await api(`/launch/${lid}/file`,{method:'POST',body:b,busy:file?'Đang tải lên '+file.name+'…':'Đang lưu link…',done:file?'Đã tải lên '+file.name:'Đã lưu link'})}
+  catch(e){if(e&&e.message==='Không đọc được tệp')toast(e.message,'err');throw e}finally{state.lchUp=Math.max(0,(state.lchUp||1)-1)}}
+async function lchUp(inp,pid,kind,tid){const f=inp.files&&inp.files[0];inp.value='';if(!f)return;const bad=lchFileOk(f);if(bad)return toast(bad,'err');const S=state.lch,lid=S.id,mt=lchMt();
+  try{await lchSend({kind,product_id:pid,task_id:tid||null},f)}catch(e){return}if(state.lch===S&&S.id===lid)await lchReload(mt).catch(()=>{})}
+function lchAddForm(pid,kind,tid,link){const S=state.lch,d=S.d,mg=d.can.manage,me=d.me,t=tid?lchT(tid):null;
+  const K=LCH_FK.filter(k=>mg||(t&&t.owner_user===me)||d.tasks.some(x=>x.kind==='task'&&x.owner_user===me&&x.need.includes(k)));if(!K.length)return toast('Bạn chưa được nộp tệp ở lần ra mắt này','err');
+  const k0=K.includes(kind)?kind:K[0];
+  lchModal(`<h2>${link?'Dán link tệp':'Thêm tệp / link'}</h2>${t?`<p class="small muted" style="margin-top:0">Cho việc: ${esc(t.text)}</p>`:''}
+    <div class="lchgrid2"><label class="lb">Loại tệp<select class="f" id="lcAddK">${K.map(k=>`<option value="${k}"${k===k0?' selected':''}>${esc(d.file_kinds[k]||k)}</option>`).join('')}</select></label>
+    <label class="lb">Sản phẩm<select class="f" id="lcAddP"><option value="">Chung cả lần ra mắt</option>${d.products.map(p=>`<option value="${p.id}"${p.id===pid?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label></div>
+    ${link?'':`<label class="lb">Chọn tệp (ảnh, PDF, Excel, Word ≤ 10 MB)<input class="f" id="lcAddF" type="file" accept="${LCH_ACCEPT}"></label><p class="small muted lchor">— hoặc dán link —</p>`}
+    <label class="lb"><span>Link (https://…)${link?' <span class="req" aria-hidden="true">*</span>':''}</span><input class="f" id="lcAddU" type="url" placeholder="https://drive.google.com/…"></label>
+    <label class="lb">Tên hiển thị của link<input class="f" id="lcAddN" maxlength="150" placeholder="VD: Bảng thiết kế bản cuối"></label>
+    <p class="small muted">Tệp lớn hơn 10 MB hoặc file thiết kế gốc (.ai, .psd…): tải lên Google Drive, chia sẻ cho người cần xem rồi dán link.</p>
+    <div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchAddGo(${+tid||0}))">Lưu</button><button class="btn" onclick="${tid?`lchTask(${+tid})`:'closeModal()'}">Huỷ</button></div>`,link?'#lcAddU':'#lcAddK')}
+async function lchAddGo(tid){const fi=$('#lcAddF'),f=fi&&fi.files&&fi.files[0],u=$('#lcAddU').value.trim(),pv=$('#lcAddP').value,b={kind:$('#lcAddK').value,product_id:pv?+pv:null,task_id:tid||null};
+  if(!f&&!u)return lchErr(fi?'lcAddF':'lcAddU',fi?'Chọn tệp hoặc dán link':'Dán link https://…');
+  if(f){const bad=lchFileOk(f);if(bad)return lchErr('lcAddF',bad)}else if(!/^https:\/\/[^\s<>"']+$/i.test(u))return lchErr('lcAddU','Link phải bắt đầu bằng https:// (vd link Google Drive)');
+  await lchSend(f?b:{...b,url:u,name:$('#lcAddN').value.trim()},f);if(!tid)closeModal();await lchReload(tid)}
+async function lchFileDel(fid){const S=state.lch,f=((S.d||{}).files||[]).find(x=>x.id===fid);if(!f||!confirm(`Xoá ${f.link?'link':'tệp'} “${f.name}”?`))return;const mt=lchMt();
+  await lchRun(null,async()=>{await api(`/launch/${S.id}/file/${fid}/remove`,{method:'POST',body:{},done:'Đã xoá'});await lchReload(mt)})}
+
+// ---- Lộ trình (G4): hàng theo mốc (ngày thật), cột theo vai; thẻ việc tô theo trạng thái, viền trái màu vai ----
+function lchRoad(){const d=state.lch.d,T=d.tasks.filter(t=>t.kind!=='ms'&&lchMineT(t)),R=d.launch.roles.filter(r=>T.some(t=>t.role===r.code));
+  T.forEach(t=>{if(t.role&&!R.some(r=>r.code===t.role))R.push({code:t.role,name:t.role_name||t.role})});
+  if(!T.length)return '<div class="card empty">Lần ra mắt này chưa có việc nào.</div>';
+  return lchLegend(d)+`<div class="lchroadw"><div class="lchroad" style="--n:${R.length}"><div class="lchrh">Mốc</div>${R.map(r=>`<div class="lchrh" style="--rc:${lchRC(r.code)}">${esc(r.name)}</div>`).join('')}${d.milestones.map(m=>{const t0=d.tasks.find(t=>t.kind==='ms'&&t.ms===m.ms);
+    return `<div class="lchrm${m.current?' cur':''}${m.past?' past':''}"><b>${esc(m.label)}${m.reminds.length?ic('bell'):''}</b><span>${esc(m.dmy)}</span>${m.total?`<span>${lchMsLate(m)?`<b class="lchbad">${lchMsLate(m)} trễ</b> · `:''}${m.done}/${m.total} việc xong</span>`:t0?`<span>${esc(t0.text)}</span>`:''}${m.current?'<em>Mốc hiện tại</em>':''}</div>${R.map(r=>`<div class="lchrc">${T.filter(t=>t.ms===m.ms&&t.role===r.code).map(lchCardT).join('')}</div>`).join('')}`}).join('')}</div></div>`}
+function lchCardT(t){const rem=t.kind==='remind';return `<button type="button" class="lchcd2 lchst-${esc(t.state)}${lchX(t)}" style="--rc:${lchRC(t.role)}" onclick="lchTask(${+t.id})"><span class="r">${esc(t.role_name||t.role)}</span><span class="t">${rem?ic('bell'):''}${esc(t.text)}</span><span class="m">${esc(t.owner_name||'Chưa giao ai')}${t.owner_off?' <b class="off">(đã khoá)</b>':''} · ${rem?'nhắc':'hạn'} ${esc(t.off_label)} (${esc(t.due_dm)})</span>${lchTag(t)}</button>`}
+
+// ---- Sản phẩm & tệp (G5): bảng sản phẩm × loại tệp (loại việc cần + loại đã có tệp); ô thiếu tệp theo lchLack (như cửa sổ việc) ----
+// Ô thiếu tệp — MỘT quy tắc cho cửa sổ việc (T = [việc đó]) và tab Sản phẩm & tệp (T = mọi việc cần loại tệp đó): đỏ "Còn thiếu" chỉ khi có việc
+// chưa làm còn ≤ 3 ngày / đã trễ (kể cả đang chờ); còn lại trung tính "Cần nộp · hạn dd/mm" (việc chưa làm sớm nhất); chỉ còn việc đã xong →
+// "Chưa có tệp (việc cần đã xong)"; việc đã bỏ qua không đánh dấu. Trả [lớp của ô, chữ trong ô]
+function lchLack(T){const todo=T.filter(t=>t.status==='todo').sort((a,b)=>a.off-b.off||a.id-b.id);
+  return todo.some(t=>t.days_left<=3)?['miss','<div class="lchbad small">Còn thiếu</div>']:todo.length?['need',`<div class="lchneedk">Cần nộp · hạn ${esc(todo[0].due_dm)}</div>`]
+    :T.some(t=>t.status==='done')?['need','<div class="lchneedk">Chưa có tệp (việc cần đã xong)</div>']:['','']}
+function lchNeedBy(d,k){const T=d.tasks.filter(t=>t.kind==='task'&&t.need.includes(k)),todo=T.filter(t=>t.status==='todo').sort((a,b)=>a.off-b.off||a.id-b.id);
+  return {first:todo[0]||null,lack:lchLack(T)}}   // việc cần loại tệp k: việc chưa làm sớm nhất (đầu cột) + ô thiếu tệp (lchLack)
+function lchFiles(){const d=state.lch.d,mg=d.can.manage,me=d.me,TK=d.tasks.filter(t=>t.kind==='task'),req=new Set(TK.flatMap(t=>t.need));
+  const K=LCH_FK.filter(k=>req.has(k)||d.files.some(f=>f.kind===k)),canUp=k=>mg||TK.some(t=>t.owner_user===me&&t.need.includes(k)),anyUp=mg||TK.some(t=>t.owner_user===me&&t.need.length);
+  const NB=Object.fromEntries(K.map(k=>[k,lchNeedBy(d,k)]));
+  const rows=d.products.map(p=>({...p,common:0})).concat([{id:null,name:'Chung cả lần ra mắt',code:'',note:'Tệp dùng chung cho mọi sản phẩm (vd một chương trình bán hàng)',common:1}]);
+  const cell=(r,k)=>{const F=d.files.filter(f=>f.kind===k&&f.product_id===r.id),lack=!r.common&&!F.length&&!d.files.some(f=>f.kind===k&&f.product_id===null),[mc,mk]=lack?NB[k].lack:['',''];
+    return `<td data-h="${esc(d.file_kinds[k]||k)}" class="lchfc${mc?' '+mc:F.length?' ok':''}">${F.map(lchFileChip).join('')}${mk}${canUp(k)?lchUpBtns(r.id,k,0):''}</td>`};
+  const th=k=>{const f=NB[k].first;return `<th>${esc(d.file_kinds[k]||k)}${req.has(k)?' <span class="req" title="Có việc cần loại tệp này">*</span>':''}${f?`<small>hạn ${esc(f.due_dm)} · ${esc(f.owner_name||'chưa giao ai')}</small>`:''}</th>`};
+  return `<div class="lchfh"><p class="small muted">Ảnh (JPG, PNG, WEBP), PDF, Excel, Word — tối đa 10 MB mỗi tệp; tệp lớn hơn hoặc file thiết kế gốc (.ai, .psd): tải lên Drive rồi dán link. Ô đỏ “Còn thiếu”: việc cần tệp còn ≤ 3 ngày hoặc đã trễ; “Cần nộp · hạn”: việc cần còn xa hơn; việc đã bỏ qua không đánh dấu.</p><div class="row">${mg?`<button class="btn primary" onclick="lchSpForm(0)">${ic('plus')} Thêm sản phẩm</button>`:''}${anyUp?`<button class="btn" onclick="lchAddForm(null,'',0)">${ic('plus')} Thêm tệp / link</button>`:''}</div></div>
+    <div class="tablewrap lchftw"><table class="lchft"><thead><tr><th>Sản phẩm</th>${K.map(th).join('')}</tr></thead><tbody>${rows.map(r=>`<tr${r.common?' class="lchcommon"':''}><td class="name"><b>${esc(r.name)}</b>${r.code?` <span class="small muted">${esc(r.code)}</span>`:''}${r.note?`<div class="small muted lchpre">${esc(r.note)}</div>`:''}${mg&&!r.common?`<div><button class="btn small" onclick="lchSpForm(${+r.id})">${ic('pencil')} Sửa</button></div>`:''}</td>${K.map(k=>cell(r,k)).join('')}</tr>`).join('')}</tbody></table></div>
+    ${!d.products.length?'<p class="small muted">Chưa có sản phẩm — bấm <b>＋ Thêm sản phẩm</b> để nộp tệp theo từng sản phẩm.</p>':''}`}
+function lchSpForm(pid){const p=state.lch.d.products.find(x=>x.id===pid)||{name:'',code:'',note:''};
+  lchModal(`<h2>${pid?'Sửa sản phẩm':'Thêm sản phẩm'}</h2><label class="lb"><span>Tên sản phẩm <span class="req" aria-hidden="true">*</span></span><input class="f" id="lcSpN" maxlength="120" value="${esc(p.name)}"></label>
+    <label class="lb">Mã sản phẩm<input class="f" id="lcSpC" maxlength="40" value="${esc(p.code||'')}"></label><label class="lb">Ghi chú<textarea class="f" id="lcSpT" rows="2" maxlength="1000">${esc(p.note||'')}</textarea></label><div id="lcSpAsk"></div>
+    <div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchSpGo(${+pid||0}))">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button>${pid?`<span style="flex:1"></span><button class="btn danger" onclick="lchAsk('lcSpAsk','Bỏ sản phẩm này khỏi lần ra mắt? Tệp của sản phẩm thôi hiện.','Bỏ sản phẩm',()=>lchSpDel(${+pid}),1)">Bỏ sản phẩm</button>`:''}</div>`)}
+async function lchSpGo(pid){const name=$('#lcSpN').value.trim();if(!name)return lchErr('lcSpN','Nhập tên sản phẩm');const b={name,code:$('#lcSpC').value.trim(),note:$('#lcSpT').value};if(pid)b.id=pid;
+  await api(`/launch/${state.lch.id}/product`,{method:'POST',body:b,done:pid?'Đã lưu sản phẩm':'Đã thêm sản phẩm'});closeModal();await lchReload()}
+async function lchSpDel(pid){await api(`/launch/${state.lch.id}/product/${pid}/delete`,{method:'POST',body:{},done:'Đã bỏ sản phẩm'});closeModal();await lchReload()}
+
+// ---- Nhật ký: mọi thay đổi + trao đổi chung (mới trước, 300 dòng) ----
+function lchLog(){const d=state.lch.d;
+  return `<div class="card">${d.can.comment?`<div class="lchcmf"><textarea class="f" id="lcCmtAll" rows="2" maxlength="2000" placeholder="Trao đổi chung cho cả lần ra mắt — CRM báo người điều phối" aria-label="Trao đổi chung"></textarea><button class="btn" onclick="lchRun(this,()=>lchCmtGo(0))">Gửi</button></div>`:''}
+    <ul class="lchlog">${d.log.map(g=>{const t=g.task_id&&lchT(g.task_id);return `<li class="k-${esc(g.kind)}"><span class="lchlogi">${ic(LCH_LOGI[g.kind]||'note')}</span><div><div class="small muted">${lchAt(g.at)} · ${esc(g.author||g.username||'CRM')}${t?` · <button type="button" class="lchtlink" onclick="lchTask(${+t.id})">${esc(lchShort(t.text,60))}</button>`:''}${g.can_delete?` <button type="button" class="lchx" aria-label="Xoá lời trao đổi" title="Xoá" onclick="lchRun(this,()=>lchCmtDel(${+g.id},0))">${ic('x')}</button>`:''}</div><div class="lchpre">${esc(g.content)}</div></div></li>`}).join('')||'<li class="lchnone">Chưa có nhật ký.</li>'}</ul>${d.log.length>=300?'<p class="small muted">Hiện 300 dòng mới nhất.</p>':''}</div>`}
+
+// ---- sửa đầu lần ra mắt: tên, ngày D (xem trước việc có hạn đã qua), người điều phối, người theo vai; chỉ gửi trường có đổi ----
+async function lchEdit(){const S=state.lch,L=S.d.launch,P=await lchPpl(1),kd=(L.roles.find(r=>r.code==='KD')||{}).name||'Kinh doanh',fr=S.d.can.frame;S.pv=null;
+  lchModal(`<h2>Sửa lần ra mắt</h2><label class="lb"><span>Tên lần ra mắt <span class="req" aria-hidden="true">*</span></span><input class="f" id="leName" maxlength="120" value="${esc(L.name)}"></label>
+    <label class="lb"><span>Ngày ra mắt (ngày D) <span class="req" aria-hidden="true">*</span></span><input class="f" id="leD" type="date" value="${esc(L.d)}" onchange="lchPv('leD','lePv',${+L.id})"></label><div id="lePv" class="lchpv" aria-live="polite"></div>
+    <label class="lb">Người điều phối<select class="f" id="leLead">${lchPplOpts(P,L.lead_role?'':L.lead_user,'Theo vai '+kd)}</select>${L.lead_role?'':lchOffNote(P,L.lead_user,L.lead_name)}</label>
+    <fieldset class="lchfs"><legend>Người phụ trách theo vai</legend><p class="small muted">Đổi người của một vai: việc chưa xong của vai đó (đang là người cũ hoặc chưa giao ai) chuyển sang người mới, CRM báo người mới.</p><div class="lchgrid2">${L.roles.map(r=>{const lk=r.code==='BGD'&&!fr;return `<label class="lb"><span>${esc(r.name)}</span><select class="f" data-role="${esc(r.code)}"${lk?' disabled title="Vai này nhận cảnh báo việc trễ: chỉ người có quyền “Ra mắt sản phẩm: tạo / sửa” đổi được"':''}>${lchPplOpts(P,r.user,'Chưa gán')}</select>${lk?'<span class="small muted">Chỉ người có quyền tạo / sửa đổi được</span>':lchOffNote(P,r.user,r.user_name)}</label>`}).join('')}</div></fieldset>
+    <label class="lb">Ghi chú<textarea class="f" id="leNote" rows="2" maxlength="2000">${esc(L.note)}</textarea></label><div id="leAsk"></div>
+    <div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchEditGo())">Lưu</button><button class="btn" onclick="closeModal()">Huỷ</button>${S.d.can.delete?`<span style="flex:1"></span><button class="btn danger" title="Chỉ quản trị: xoá mọi việc, sản phẩm, tệp, nhật ký — muốn thôi làm thì bấm Dừng" onclick="lchAsk('leAsk','Xoá hẳn lần ra mắt này (mọi việc, sản phẩm, nhật ký)? Không khôi phục được — muốn thôi làm thì bấm Dừng.','Xoá hẳn',lchDelGo,1)">Xoá hẳn</button>`:''}</div>
+    ${S.d.can.delete?'':`<p class="small muted lchdelh">${L.status==='run'?'Muốn thôi làm lần ra mắt này: đóng cửa sổ rồi bấm <b>Dừng</b> ở đầu trang — CRM thôi nhắc việc, chạy lại được khi cần.':`Lần ra mắt này ${L.status==='stop'?'đang dừng':'đã ra mắt'} — CRM không nhắc việc.`} Chỉ quản trị xoá hẳn được (vd tạo nhầm).</p>`}`)}
+async function lchEditGo(force){const S=state.lch,L=S.d.launch,P=S.ppl||[],b={rev:L.rev},name=$('#leName').value.trim(),d=$('#leD').value,lead=$('#leLead').value,note=$('#leNote').value;
+  if(!name)return lchErr('leName','Nhập tên lần ra mắt');if(!d)return lchErr('leD','Chọn ngày ra mắt');
+  if(name!==L.name)b.name=name;if(d!==L.d)b.d=d;if(lead!==(L.lead_role?'':lchEff(P,L.lead_user)))b.lead_user=lead;   // lead '' = theo vai Kinh doanh
+  if(note.trim()!==(L.note||'').trim())b.note=note;
+  const roles=lchRolesPick(L.roles);if(Object.keys(roles).length)b.roles=roles;
+  if(Object.keys(b).length===1){closeModal();return toast('Không có gì thay đổi')}
+  if(b.d&&(force||S.pv&&S.pv.d===d&&S.pv.late))b.force=true;
+  let r;try{r=await api('/launch/'+S.id,{method:'POST',body:b})}catch(e){if(/vừa có người khác sửa/.test(e.message||''))lchStale('leAsk','Lần ra mắt vừa có người khác sửa — tải lại rồi sửa tiếp.',async()=>{await lchReload();await lchEdit()});return}
+  if(r&&r.confirm)return lchAsk('leAsk',r.message,'Vẫn đổi ngày',()=>lchEditGo(1));
+  closeModal();toast(b.d?'Đã lưu — hạn mọi việc dời theo ngày ra mắt mới':'Đã lưu','ok');await lchReload()}
+async function lchDelGo(){await api(`/launch/${state.lch.id}/delete`,{method:'POST',body:{},done:'Đã xoá lần ra mắt'});closeModal();lchBack()}
+function lchStale(id,msg,again){const b=$('#'+id);if(!b)return;LCH_ASK=again;b.innerHTML=`<div class="lchask" role="alert"><p>${esc(msg)}</p><div class="row"><button type="button" class="btn small primary" onclick="lchAskGo(this)">${ic('repeat')} Tải lại</button></div></div>`}
+
+// ---- thêm / sửa một việc của lần ra mắt (người sửa được lần đó) ----
+function lchDayIn(id,v,dd){const S=state.lch,D=dd&&S.d?S.d.launch.d:'';
+  return `<span class="lchday"><span aria-hidden="true">D</span><input class="f" id="${id}" type="number" step="1" min="-365" max="60" value="${v??''}" placeholder="-30"${D?` oninput="lchDayHint(this,'${esc(D)}')"`:''}>${D?`<input class="f lchdd" id="${id}D" type="date" value="${v!=null&&v!==''?lchAdd(D,v):''}" aria-label="Hoặc chọn ngày" title="Hoặc chọn ngày — CRM đổi ra số ngày so với ngày ra mắt" onchange="lchDayDate(this,'${id}','${esc(D)}')">`:''}</span>`}
+function lchDayHint(i,D){const s=$('#'+i.id+'D');if(s)s.value=i.value.trim()!==''&&!isNaN(+i.value)?lchAdd(D,Math.round(+i.value)):''}
+function lchDayDate(e,id,D){const i=$('#'+id);if(!i||!e.value)return;i.value=String(Math.round((Date.parse(e.value)-Date.parse(D))/864e5));if(i.dispatchEvent)i.dispatchEvent(new Event('input'))}
+const lchHide=(sel,on)=>document.querySelectorAll('#modalBody '+sel).forEach(e=>e.classList.toggle('lchhide',on));
+async function lchTaskForm(tid){const S=state.lch,d=S.d,P=await lchPpl(),cur=d.current??-30;const t=tid?lchT(tid):{id:0,kind:'task',text:'',ms:cur,start:null,off:cur,role:'',owner_user:null,deps:[],need:[],note:''};if(!t)return;
+  const k=t.kind,T=d.tasks.filter(x=>x.kind==='task'&&x.id!==t.id);
+  lchModal(`<h2>${tid?'Sửa việc':'Thêm việc'}</h2><label class="lb"><span>Nội dung việc <span class="req" aria-hidden="true">*</span></span><textarea class="f" id="lcTfText" rows="2" maxlength="300">${esc(t.text)}</textarea></label>
+    <div class="lchgrid2">${tid?'':`<label class="lb">Loại<select class="f" id="lcTfKind" onchange="lchTfKind()">${Object.entries(d.kinds).map(([x,l])=>`<option value="${x}"${x===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`}
+    <label class="lb lctf-r${k==='ms'?' lchhide':''}">Vai<select class="f" id="lcTfRole" onchange="lchTfRole()"><option value="">Chọn vai</option>${d.launch.roles.map(r=>`<option value="${esc(r.code)}"${r.code===t.role?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="lb lctf-r${k==='ms'?' lchhide':''}">Người phụ trách<select class="f" id="lcTfOwner">${tid?lchPplOpts(P,t.owner_user,'Chưa giao ai'):lchPplOpts(P,'','Theo vai (mặc định)')}</select></label>
+    <label class="lb"><span>Hạn — số ngày so với ngày ra mắt <span class="req" aria-hidden="true">*</span></span>${lchDayIn('lcTfOff',t.off,1)}</label>
+    <label class="lb"><span>Mốc (nhánh trên mindmap)</span>${lchDayIn('lcTfMs',t.ms,1)}</label>
+    <label class="lb lctf-t${k!=='task'?' lchhide':''}"><span>Bắt đầu (không bắt buộc)</span>${lchDayIn('lcTfStart',t.start,1)}</label></div>
+    <p class="small muted" style="margin:-4px 0 10px">D-30 = 30 ngày trước ngày ra mắt; D = đúng ngày ra mắt.</p>
+    <fieldset class="lchfs lctf-t${k!=='task'?' lchhide':''}"><legend>Chờ việc nào xong trước</legend><div class="lchchk" id="lcTfDeps">${T.map(x=>`<label><input type="checkbox" value="${x.id}"${t.deps.includes(x.id)?' checked':''}> <span>${esc(x.off_label)} · ${esc(lchShort(x.text,80))}</span></label>`).join('')||'<span class="small muted">Chưa có việc khác</span>'}</div></fieldset>
+    <fieldset class="lchfs lctf-t${k!=='task'?' lchhide':''}"><legend>Tệp cần nộp (mỗi sản phẩm)</legend><div class="lchchk lchchk2" id="lcTfNeed">${LCH_FK.map(x=>`<label><input type="checkbox" value="${x}"${t.need.includes(x)?' checked':''}> <span>${esc(d.file_kinds[x]||x)}</span></label>`).join('')}</div></fieldset>
+    <label class="lb">Ghi chú<textarea class="f" id="lcTfNote" rows="2" maxlength="2000">${esc(t.note||'')}</textarea></label><div id="lcTfAsk"></div>
+    <div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchTfGo(${+t.id||0}))">Lưu</button><button class="btn" onclick="${tid?`lchTask(${+tid})`:'closeModal()'}">Huỷ</button>${tid?`<span style="flex:1"></span><button class="btn danger" onclick="lchAsk('lcTfAsk','Bỏ việc này khỏi lần ra mắt? Việc đang chờ nó thôi phải chờ.','Bỏ việc',()=>lchTfDel(${+tid}),1)">Bỏ việc</button>`:''}</div>`)}
+function lchTfKind(){const k=$('#lcTfKind').value;lchHide('.lctf-t',k!=='task');lchHide('.lctf-r',k==='ms')}
+function lchTfRole(){const S=state.lch,r=S.d.launch.roles.find(x=>x.code===$('#lcTfRole').value),o=$('#lcTfOwner');if(r&&o&&lchOn(S.ppl,r.user))o.value=r.user}   // đổi vai: người phụ trách theo người của vai đó
+async function lchTfGo(tid){const S=state.lch,t=tid?lchT(tid):null,text=$('#lcTfText').value.trim();if(!text)return lchErr('lcTfText','Nhập nội dung việc');
+  const kind=t?t.kind:$('#lcTfKind').value,n=id=>{const e=$('#'+id),v=e?e.value.trim():'';return v===''?null:Math.round(+v)};
+  const off=n('lcTfOff');if(off==null||isNaN(off))return lchErr('lcTfOff','Nhập hạn: số ngày so với ngày ra mắt (vd -30)');if(off<-365||off>60)return lchErr('lcTfOff','Hạn từ D-365 tới D+60');
+  const ms=n('lcTfMs');if(ms!=null&&(isNaN(ms)||ms<-365||ms>60))return lchErr('lcTfMs','Mốc từ D-365 tới D+60');
+  const b={text,off,ms:ms??off,note:$('#lcTfNote').value};if(t)b.id=t.id;else b.kind=kind;
+  if(kind!=='ms'){const role=$('#lcTfRole').value,o=$('#lcTfOwner').value;if(!role)return lchErr('lcTfRole','Chọn vai phụ trách');if(!t||role!==t.role)b.role=role;if(t?o!==lchEff(S.ppl,t.owner_user):o)b.owner_user=o}
+  if(kind==='task'){const st=n('lcTfStart');if(st!=null&&(isNaN(st)||st>off))return lchErr('lcTfStart','Ngày bắt đầu phải trước hoặc trùng hạn');b.start=st;
+    b.deps=[...document.querySelectorAll('#lcTfDeps input:checked')].map(x=>+x.value);b.need=[...document.querySelectorAll('#lcTfNeed input:checked')].map(x=>x.value)}
+  const r=await api(`/launch/${S.id}/task`,{method:'POST',body:b,done:t?'Đã lưu việc':'Đã thêm việc'});await lchReload(r.id)}
+async function lchTfDel(tid){await api(`/launch/${state.lch.id}/task/${tid}/delete`,{method:'POST',body:{},done:'Đã bỏ việc'});closeModal();await lchReload()}
+
+// ---- Khung mẫu (G6, #launch?v=khung): cài đặt vai + việc mẫu; lưu kèm rev — người khác vừa sửa (409) thì báo, bấm tải lại khung ----
+async function lchFrame(){const S=state.lch,[F,P]=await Promise.all([api('/launch/frame'),lchPpl(1)]);if(state.page!=='launch'||!S.khung)return;S.F=F;S.FR=F.roles.map(r=>({...r,user:lchEff(P,r.user),_was:r.user||''}));lchFrameDraw()}
+function lchFrameDraw(){const S=state.lch,F=S.F,ed=F.can_edit,RN=Object.fromEntries(F.roles.map(r=>[r.code,r.name])),byC=Object.fromEntries(F.tasks.map(t=>[t.code,t]));
+  const T=F.tasks.map((t,i)=>({...t,i})).sort((a,b)=>(a.ms??a.off)-(b.ms??b.off)||a.i-b.i);
+  $('#main').innerHTML=topbar('Ra mắt sản phẩm',{dates:false,sale:false})+
+   `<button class="btn small lchbk" onclick="lchBack()">${ic('back')} Các lần ra mắt</button><h2 class="lchfr">Khung mẫu ra mắt sản phẩm</h2><p class="small muted">Lần ra mắt mới chép khung này: việc theo vai, hạn tính theo ngày ra mắt D (D-60 = 60 ngày trước ngày ra mắt). Sửa khung chỉ ảnh hưởng lần tạo sau. ${F.custom?`Sửa lần cuối ${lchAt(F.updated)}${F.by?' · '+esc(F.by):''}.`:'Đang dùng khung mặc định.'}</p>
+   <div id="lcFrAsk"></div>
+   <div class="card"><h3>${ic('users')} Cài đặt vai<span class="x">${ed?'Tài khoản mặc định cho lần ra mắt tạo sau':'Chỉ người có quyền “Ra mắt sản phẩm: tạo / sửa” sửa được'}</span></h3><div id="lcRoles">${lchRolesHTML()}</div></div>
+   <div class="card lchfrc"><h3>${ic('tasks')} Việc mẫu <span class="tkn">${F.tasks.length}</span>${ed?`<span class="x"><button class="btn small" onclick="lchFtForm(-1)">${ic('plus')} Thêm việc mẫu</button></span>`:''}</h3>
+    <div class="tablewrap lchfrw"><table class="lchfrt"><thead><tr>${ed?'<th aria-label="Sửa"></th>':''}<th>Mốc</th><th>Việc</th><th>Vai</th><th>Bắt đầu → hạn</th><th>Chờ việc</th><th>Tệp cần nộp</th></tr></thead><tbody>${T.map(t=>`<tr${ed?` class="go" title="Bấm để sửa việc mẫu" onclick="lchFtForm(${t.i})"`:''}>${ed?`<td class="ed"><button type="button" class="btn small" aria-label="Sửa việc mẫu: ${esc(lchShort(t.text,60))}">${ic('pencil')} Sửa</button></td>`:''}<td data-h="Mốc"><b>${lchOff(t.ms??t.off)}</b></td><td data-h="Việc" class="name">${t.kind==='remind'?ic('bell'):''}${esc(t.text)}${t.kind!=='task'?` <span class="tag info">${esc(F.kinds[t.kind]||t.kind)}</span>`:''}</td><td data-h="Vai">${t.role?`<span class="lchrole" style="--rc:${lchRC(t.role)}">${esc(RN[t.role]||t.role)}</span>`:'—'}</td><td data-h="Bắt đầu → hạn">${t.start!=null?lchOff(t.start)+' → ':''}${lchOff(t.off)}</td><td data-h="Chờ việc" class="name">${(t.deps||[]).map(c=>esc(lchShort((byC[c]||{}).text||c,50))).join('; ')||'—'}</td><td data-h="Tệp cần nộp" class="name">${(t.need||[]).map(k=>esc(F.file_kinds[k]||k)).join(', ')||'—'}</td></tr>`).join('')}</tbody></table></div>
+    ${ed&&F.custom?`<div class="row lchfrr"><button class="btn" onclick="lchAsk('lcFrRst','Về khung mặc định? Mọi việc mẫu đã sửa / thêm được thay bằng khung mặc định (lần ra mắt đã tạo không đổi).','Về khung mặc định',()=>lchFrSave({reset:true},'Đã về khung mặc định'),1)">Về khung mặc định</button></div><div id="lcFrRst"></div>`:''}</div>`}
+function lchRolesHTML(){const S=state.lch,F=S.F,P=S.ppl||[],B=['TM','KD','QT','BGD','MKT'];
+  if(!F.can_edit)return `<div class="lchrl">${F.roles.map(r=>`<div><span class="lchrole" style="--rc:${lchRC(r.code)}">${esc(r.name)}</span> ${esc(r.user_name||'chưa gán')}${r.note?` <span class="small muted">· ${esc(r.note)}</span>`:''}</div>`).join('')}</div>`;
+  return `<div class="tablewrap lchfrw"><table class="lchrlt"><thead><tr><th>Mã</th><th>Tên vai</th><th>Tài khoản mặc định</th><th>Ghi chú</th><th></th></tr></thead><tbody>${S.FR.map((r,i)=>`<tr><td data-h="Mã">${r._new?`<input class="f lchcode" maxlength="8" value="${esc(r.code)}" placeholder="VD: KHO" aria-label="Mã vai" oninput="lchFrRole(${i},'code',this.value.toUpperCase())">`:`<span class="lchrole" style="--rc:${lchRC(r.code)}">${esc(r.code)}</span>`}</td>
+    <td data-h="Tên vai"><input class="f" maxlength="40" value="${esc(r.name)}" aria-label="Tên vai" oninput="lchFrRole(${i},'name',this.value)"></td><td data-h="Tài khoản mặc định"><select class="f" aria-label="Tài khoản mặc định của vai" onchange="lchFrRole(${i},'user',this.value)">${lchPplOpts(P,r.user,'Chưa gán')}</select>${r._was&&!r.user?lchOffNote(P,r._was,r.user_name):''}</td>
+    <td data-h="Ghi chú"><input class="f" maxlength="160" value="${esc(r.note||'')}" aria-label="Ghi chú của vai" oninput="lchFrRole(${i},'note',this.value)"></td><td>${B.includes(r.code)&&!r._new?'':`<button type="button" class="btn small" onclick="lchFrRoleDel(${i})" aria-label="Bỏ vai" title="Bỏ vai">${ic('x')}</button>`}</td></tr>`).join('')}</tbody></table></div>
+    <div class="row lchfrr">${S.FR.length<12?`<button type="button" class="btn small" onclick="lchFrRoleAdd()">${ic('plus')} Thêm vai</button>`:''}<span style="flex:1"></span><button class="btn primary" onclick="lchRun(this,lchRolesGo)">Lưu cài đặt vai</button></div>`}
+function lchFrRole(i,k,v){const r=state.lch.FR[i];if(r)r[k]=v}
+function lchFrRoleAdd(){const S=state.lch;if(S.FR.length>=12)return;S.FR.push({code:'',name:'',note:'',user:'',_new:1});const b=$('#lcRoles');if(b)b.innerHTML=lchRolesHTML()}
+function lchFrRoleDel(i){state.lch.FR.splice(i,1);const b=$('#lcRoles');if(b)b.innerHTML=lchRolesHTML()}
+async function lchRolesGo(){const S=state.lch,roles=S.FR.map(r=>({code:String(r.code||'').trim().toUpperCase(),name:String(r.name||'').trim(),note:String(r.note||'').trim(),user:r.user||''}));
+  for(const r of roles){if(!/^[A-Z0-9_]{1,8}$/.test(r.code))return toast('Mã vai chỉ gồm chữ không dấu / số, tối đa 8 ký tự','err');if(!r.name)return toast(`Nhập tên cho vai ${r.code}`,'err')}
+  try{await api('/launch/roles',{method:'POST',body:{rev:S.F.roles_rev,roles},done:'Đã lưu cài đặt vai'})}catch(e){if(/vừa có người khác sửa/.test(e.message||''))lchStale('lcFrAsk','Có người vừa sửa khung mẫu / cài đặt vai — tải lại khung rồi sửa tiếp.',lchFrame);return}
+  await lchFrame()}
+function lchFtForm(i){const S=state.lch,F=S.F,t=i>=0?F.tasks[i]:{code:'',kind:'task',ms:-30,start:null,off:-30,role:'',text:'',deps:[],need:[]},k=t.kind,T=F.tasks.filter((x,j)=>j!==i&&x.kind==='task');
+  lchModal(`<h2>${i<0?'Thêm việc mẫu':'Sửa việc mẫu'}</h2><label class="lb"><span>Nội dung việc <span class="req" aria-hidden="true">*</span></span><textarea class="f" id="lcFtText" rows="2" maxlength="300">${esc(t.text)}</textarea></label>
+    <div class="lchgrid2"><label class="lb">Loại<select class="f" id="lcFtKind" onchange="lchFtKind()">${Object.entries(F.kinds).map(([x,l])=>`<option value="${x}"${x===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <label class="lb lcft-r${k==='ms'?' lchhide':''}">Vai phụ trách<select class="f" id="lcFtRole"><option value="">Chọn vai</option>${F.roles.map(r=>`<option value="${esc(r.code)}"${r.code===t.role?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="lb"><span>Hạn — số ngày so với ngày ra mắt <span class="req" aria-hidden="true">*</span></span>${lchDayIn('lcFtOff',t.off)}</label>
+    <label class="lb"><span>Mốc (nhánh trên mindmap)</span>${lchDayIn('lcFtMs',t.ms??t.off)}</label>
+    <label class="lb lcft-t${k!=='task'?' lchhide':''}"><span>Bắt đầu (không bắt buộc)</span>${lchDayIn('lcFtStart',t.start)}</label></div>
+    <p class="small muted" style="margin:-4px 0 10px">D-30 = 30 ngày trước ngày ra mắt; D = đúng ngày ra mắt. Mốc nhắc: CRM chỉ nhắc đúng ngày, không có nút xong.</p>
+    <fieldset class="lchfs lcft-t${k!=='task'?' lchhide':''}"><legend>Chờ việc nào xong trước</legend><div class="lchchk" id="lcFtDeps">${T.map(x=>`<label><input type="checkbox" value="${esc(x.code)}"${(t.deps||[]).includes(x.code)?' checked':''}> <span>${lchOff(x.off)} · ${esc(lchShort(x.text,80))}</span></label>`).join('')||'<span class="small muted">Chưa có việc khác</span>'}</div></fieldset>
+    <fieldset class="lchfs lcft-t${k!=='task'?' lchhide':''}"><legend>Tệp cần nộp (mỗi sản phẩm)</legend><div class="lchchk lchchk2" id="lcFtNeed">${LCH_FK.map(x=>`<label><input type="checkbox" value="${x}"${(t.need||[]).includes(x)?' checked':''}> <span>${esc(F.file_kinds[x]||x)}</span></label>`).join('')}</div></fieldset>
+    <div id="lcFtAsk"></div><div class="row"><button class="btn primary" onclick="lchRun(this,()=>lchFtGo(${i}))">Lưu khung mẫu</button><button class="btn" onclick="closeModal()">Huỷ</button>${i>=0?`<span style="flex:1"></span><button class="btn danger" onclick="lchAsk('lcFtAsk','Bỏ việc mẫu này? Việc chờ nó thôi phải chờ (lần ra mắt đã tạo không đổi).','Bỏ việc mẫu',()=>lchFtGo(${i},1),1)">Bỏ việc mẫu</button>`:''}</div>`)}
+function lchFtKind(){const k=$('#lcFtKind').value;lchHide('.lcft-t',k!=='task');lchHide('.lcft-r',k==='ms')}
+async function lchFtGo(i,del){const S=state.lch,F=S.F,T=structuredClone(F.tasks),[lo,hi]=F.range||[-365,60];
+  if(del){const c=T[i].code;T.splice(i,1);T.forEach(t=>{t.deps=(t.deps||[]).filter(x=>x!==c)})}
+  else{const text=$('#lcFtText').value.trim();if(!text)return lchErr('lcFtText','Nhập nội dung việc');const kind=$('#lcFtKind').value,n=id=>{const v=$('#'+id).value.trim();return v===''?null:Math.round(+v)};
+    const off=n('lcFtOff');if(off==null||isNaN(off))return lchErr('lcFtOff','Nhập hạn: số ngày so với ngày ra mắt (vd -30)');if(off<lo||off>hi)return lchErr('lcFtOff',`Hạn từ D${lo} tới D+${hi}`);
+    const ms=n('lcFtMs');if(ms!=null&&(isNaN(ms)||ms<lo||ms>hi))return lchErr('lcFtMs',`Mốc từ D${lo} tới D+${hi}`);
+    const start=kind==='task'?n('lcFtStart'):null;if(start!=null&&(isNaN(start)||start>off))return lchErr('lcFtStart','Ngày bắt đầu phải trước hoặc trùng hạn');
+    const role=kind==='ms'?'':$('#lcFtRole').value;if(kind!=='ms'&&!role)return lchErr('lcFtRole','Chọn vai phụ trách');
+    const x={...(i>=0?T[i]:{code:''}),text,kind,ms:ms??off,start,off,role,deps:kind==='task'?[...document.querySelectorAll('#lcFtDeps input:checked')].map(e=>e.value):[],need:kind==='task'?[...document.querySelectorAll('#lcFtNeed input:checked')].map(e=>e.value):[]};
+    if(i>=0)T[i]=x;else T.push(x)}
+  await lchFrSave({tasks:T},del?'Đã bỏ việc mẫu':'Đã lưu khung mẫu')}
+async function lchFrSave(b,msg){const S=state.lch;
+  try{await api('/launch/frame',{method:'POST',body:{rev:S.F.rev,...b},done:msg||'Đã lưu khung mẫu'})}catch(e){if(/vừa có người khác sửa/.test(e.message||'')){closeModal();lchStale('lcFrAsk','Có người vừa sửa khung mẫu — tải lại khung rồi sửa tiếp.',lchFrame)}return}
+  closeModal();await lchFrame()}
 // Rê chuột vào số doanh số (phần tử .catv) ở mọi bảng: sau 0,05 giây hiện ô doanh số từng nhóm hàng, các ô trồi lên lần lượt.
 // data-c = tỷ trọng 4 nhóm hàng, data-v = số doanh số đang hiện (chia theo tỷ trọng); data-p / data-pv = kỳ trước (nếu có).
 const catAttr=(v,c,pv,p)=>c&&c.some(x=>x>0)?` class="catv" data-v="${v||0}" data-c="${c.join(',')}"${p&&p.some(x=>x>0)?` data-pv="${pv||0}" data-p="${p.join(',')}"`:''}`:'';
@@ -8192,7 +8790,7 @@ async function debtScCfg(){const g=await api('/debts/score/cfg?_='+Date.now()),c
   evModal(`<div class="row"><h2 style="margin:0;flex:1">Quy tắc chấm công nợ</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
    <p class="small muted">Đổi quy tắc thì các đợt NHÁP tính lại ngay; đợt đã chốt giữ quy tắc lúc chốt. Ô tiền gõ được 5.000.000, 5TR, 200K, 1T2. Mọi lần đổi có nhật ký (ai, lúc nào, cũ → mới).</p>
    <label class="lb">Ân hạn sau mốc (ngày) — phiếu thu, trả hàng trong những ngày này được trừ<input class="f" id="dcG" type="number" min="0" max="60" value="${c.grace_days}" style="width:90px"></label>
-   <label class="lb">Nợ lẻ — nợ thực tế dưới số này không chấm (tiền lẻ, phí ship sót; 0 = chấm mọi khoản nợ)<input class="f" id="dcMin" value="${fmt(c.min_debt||0)}" style="width:140px"></label>
+   <label class="lb">Nợ lẻ — nợ thực tế dưới số này không chấm (tiền lẻ, phí ship sót; 0 = chấm mọi khoản nợ; từ 01/2027 KPI công nợ cũng không đếm khách nợ dưới số này)<input class="f" id="dcMin" value="${fmt(c.min_debt||0)}" style="width:140px"></label>
    <h3>Bậc % theo số ngày quá hạn</h3>${tiers}<p class="small muted">Quá bậc cuối → mục 6.2.</p>
    <h3>Mục 6.2 — cố định mỗi đợt theo nợ thực tế</h3>${fx('62',c.f62,['Nợ thực tế tới','Tới'])}
    <h3>Mục 6.1 — kế toán áp tay, cố định theo số tiền quá hạn</h3>${fx('61',c.f61,['Số tiền quá hạn dưới','Tới'])}
@@ -8239,7 +8837,7 @@ function debtScPrev(p){const dd=v=>v==null?'<span class="muted">–</span>':v+' 
 const debtScWarnN=p=>(p.big||[]).length+(p.small||[]).length+(p.n_errors||0);
 function debtScImport(text){const st={data:null,p:null};
   evModal(`<div class="row"><h2 style="margin:0;flex:1">Nhập hạn chấm phạt (file đăng ký)</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
-   <p class="small muted">File <b>Đăng ký thời hạn thu công nợ khách hàng</b> (.xlsx): cột <b>Mã kh</b> · Tên khách hàng · Người phụ trách · <b>NGÀY NỢ SẾP DUYỆT</b> (3 / 7 / 15 / 30 hoặc N3 / N7 / N15 / NT = 30 ngày) · <b>GIỚI HẠN TIỀN ĐƯỢC NỢ</b> (số nghìn đồng như file: 50000 = 50 triệu; hoặc chữ 50TR / 1T / 1T2 / 900TR). <b>Khớp theo Mã KH</b>: tên khách và sale phụ trách lấy từ CRM (tên / người phụ trách trong file chỉ để đối chiếu). Ô trống giữ nguyên số đang có. Số ngày ở đây chỉ dùng để chấm phạt — không đổi hạn nợ của tab Công nợ / nhắc công nợ; hạn mức dùng chung với KPI công nợ. Xem trước rồi mới lưu, mọi thay đổi có nhật ký.</p>
+   <p class="small muted">File <b>Đăng ký thời hạn thu công nợ khách hàng</b> (.xlsx): cột <b>Mã kh</b> · Tên khách hàng · Người phụ trách · <b>NGÀY NỢ SẾP DUYỆT</b> (3 / 7 / 15 / 30 hoặc N3 / N7 / N15 / NT = 30 ngày) · <b>GIỚI HẠN TIỀN ĐƯỢC NỢ</b> (số nghìn đồng như file: 50000 = 50 triệu; hoặc chữ 50TR / 1T / 1T2 / 900TR). <b>Khớp theo Mã KH</b>: tên khách và sale phụ trách lấy từ CRM (tên / người phụ trách trong file chỉ để đối chiếu). Ô trống giữ nguyên số đang có. Số ngày ở đây dùng để chấm phạt và (từ 01/2027) đếm khách quá hạn của KPI công nợ — không đổi hạn nợ của tab Công nợ / nhắc công nợ; hạn mức dùng chung với KPI công nợ. Xem trước rồi mới lưu, mọi thay đổi có nhật ký.</p>
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="btn">${ic('upload')} Chọn file .xlsx<input type="file" id="diF" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label><span id="diFN" class="small muted">chưa chọn file</span>
     <select class="f" id="diU" title="Số trơn ở cột hạn mức"><option value="1000">Số hạn mức là nghìn đồng (như file công ty)</option><option value="1">Số hạn mức là đồng</option></select></div>
    <label class="lb" style="margin-top:8px">Hoặc dán từ Excel (copy cả dòng tiêu đề)<textarea class="f" id="diT" rows="5" placeholder="Mã kh	Tên khách hàng	Người phụ trách	NGÀY NỢ SẾP DUYỆT	GIỚI HẠN TIỀN ĐƯỢC NỢ"></textarea></label>
@@ -8279,7 +8877,7 @@ function debtScRegDraw(){const S=state.debtSc,d=S.reg,b=$('#dscBody');if(!b||!d)
   const K=[['','Tất cả đã đăng ký',d.total]].concat(Object.entries(d.kinds).map(([k,l])=>[k,l,st[k]||0]));
   const sum=[st.no_days?fmt(st.no_days)+' chưa có số ngày':'',st.no_limit?fmt(st.no_limit)+' chưa có hạn mức':'',st.small?fmt(st.small)+' hạn mức dưới 1 triệu':'',st.big?fmt(st.big)+' hạn mức trên 10 tỷ':'',st.unreg?fmt(st.unreg)+' khách đang nợ chưa đăng ký':''].filter(Boolean).join(' · ');
   b.innerHTML=`<div class="card"><h3>Hạn nợ đã đăng ký <span class="x">${fmt(d.total)} khách${sum?' · '+sum:''}</span></h3>
-   <p class="small muted" style="margin:0 0 8px">Số ngày được nợ và hạn mức tiền dùng để chấm công nợ — nhập từ file “Đăng ký thời hạn thu công nợ” (khớp theo <b>Mã KH</b>; tên khách và sale phụ trách lấy từ CRM). Số ngày ở đây khác hạn nợ của tab Công nợ; hạn mức dùng chung với KPI công nợ. Khách chưa có số ngày tính 0 ngày, chưa có hạn mức tính hạn mức 0. ${d.can_edit?'Bấm Sửa ở một dòng để đổi — các đợt NHÁP tính lại ngay, đợt đã chốt giữ số cũ.':state.user.scope==='own'?'Bạn thấy các khách của mình.':'Bạn thấy khách trong phạm vi được xem.'}</p>
+   <p class="small muted" style="margin:0 0 8px">Số ngày được nợ và hạn mức tiền dùng để chấm công nợ — nhập từ file “Đăng ký thời hạn thu công nợ” (khớp theo <b>Mã KH</b>; tên khách và sale phụ trách lấy từ CRM). Số ngày ở đây khác hạn nợ của tab Công nợ (từ 01/2027 KPI công nợ cũng đếm quá hạn theo số ngày này); hạn mức dùng chung với KPI công nợ. Khách chưa có số ngày tính 0 ngày, chưa có hạn mức tính hạn mức 0. ${d.can_edit?'Bấm Sửa ở một dòng để đổi — các đợt NHÁP tính lại ngay, đợt đã chốt giữ số cũ.':state.user.scope==='own'?'Bạn thấy các khách của mình.':'Bạn thấy khách trong phạm vi được xem.'}</p>
    ${d.can_edit?`<p class="small dsc-imp" style="margin:0 0 8px">${ic('upload')} <span><b>Nhập hạn chấm phạt (file đăng ký)</b>: chỉ dùng khi hạn nợ / hạn mức thay đổi — mỗi đợt CRM tự tính, không cần nhập file. Đổi một vài khách thì bấm Sửa ở dòng đó.</span></p>`:''}
    <p class="small muted" style="margin:0 0 8px">Số đếm ở đây theo hạn đang đăng ký; danh sách kiểm của một đợt chỉ đếm khách còn có thể bị phạt ở đợt đó, nên có thể khác. Nhóm “Đang nợ ở đợt gần nhất, chưa đăng ký”${d.unreg_round?' ('+esc(d.unreg_round)+')':''} là đúng các khách cần nhập hạn.</p>
    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input class="f" id="dsrQ" placeholder="Tìm mã / tên khách" value="${esc(F.q)}" aria-label="Tìm mã / tên khách">
@@ -8303,7 +8901,7 @@ function debtScRegEdit(cid,code){const d=state.debtSc.reg,r=cid?(d.rows.find(x=>
   evModal(`<div class="row"><h2 style="margin:0;flex:1">${r?esc(r.name)+' <span class="tag">'+esc(r.code)+'</span>':'Thêm khách vào hạn nợ đã đăng ký'}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
    ${r?`<p class="small muted">Sale (CRM): ${esc(r.sale)} · ${esc(r.team)}${r.at?' · cập nhật '+dmy(r.at)+' '+String(r.at).slice(11,16)+(r.by?' · '+esc(r.by):''):''}</p>`:`<label class="lb">Mã KH (như trên KiotViet — tên khách, sale lấy từ CRM)<input class="f" id="dsrC" placeholder="vd KH000123" autocomplete="off" value="${esc(code||'')}"></label>`}
    <div class="dsc-ed"><label class="lb">Số ngày được nợ<input class="f" id="dsrD" value="${r&&!r.no_days?r.pen_days:''}" placeholder="3 / 7 / 15 / 30 hoặc N3 / N7 / N15 / NT"></label><label class="lb">Hạn mức tiền (đồng)<input class="f" id="dsrL" value="${r&&!r.no_limit?fmt(r.limit_amount):''}" placeholder="vd 50.000.000 hoặc 50TR / 1T2"></label></div>
-   <p class="small muted">Để trống = chưa có (chấm phạt tính 0 ngày / hạn mức 0, vào danh sách kiểm). Số ngày chỉ dùng để chấm phạt (không đổi hạn nợ tab Công nợ); hạn mức dùng chung với KPI công nợ và tab Công nợ. Các đợt NHÁP tính lại ngay, đợt đã chốt giữ số cũ; mọi thay đổi có nhật ký.</p>
+   <p class="small muted">Để trống = chưa có (chấm phạt tính 0 ngày / hạn mức 0, vào danh sách kiểm). Số ngày dùng để chấm phạt và (từ 01/2027) KPI công nợ (không đổi hạn nợ tab Công nợ); hạn mức dùng chung với KPI công nợ và tab Công nợ. Các đợt NHÁP tính lại ngay, đợt đã chốt giữ số cũ; mọi thay đổi có nhật ký.</p>
    <div class="row" style="gap:8px">${r?'<button class="btn" id="dsrDel">Bỏ đăng ký</button>':''}<span style="flex:1"></span><button class="btn" onclick="closeModal()">Huỷ</button><button class="btn primary" id="dsrOk">Lưu</button></div>`);
   debtScMHint('#dsrL',1);if(code&&$('#dsrD'))$('#dsrD').focus();
   const save=async(body,msg)=>{const x=await api('/debts/score/term',{method:'POST',body,busy:'Đang lưu…',quiet:true});
@@ -9055,8 +9653,8 @@ function uxMute(){try{localStorage.setItem('crm-mute',uxMuted()?'0':'1')}catch(e
 function uxBeep(){if(uxMuted())return;try{const C=UXA.ctx||(UXA.ctx=new (window.AudioContext||window.webkitAudioContext)());if(C.state==='suspended')C.resume();const t=C.currentTime;
   [[880,0],[1318.5,.13]].forEach(([f,d])=>{const o=C.createOscillator(),g=C.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.22,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.38);o.connect(g);g.connect(C.destination);o.start(t+d);o.stop(t+d+.42)})}catch(e){}}
 document.addEventListener('pointerdown',()=>{try{if(!UXA.ctx)UXA.ctx=new (window.AudioContext||window.webkitAudioContext)();if(UXA.ctx.state==='suspended')UXA.ctx.resume()}catch(e){}},{once:true});
-const UX_LINK={todolead:'#tasks?tab=tdl',dangbai:'#dangbai',zalo:'#zalo',work:'#work',wkgoal:'#work',rooms:'#tools',tasks:'#tasks',wf:'#workflow',ts:'#timesheet',events:'#events?tab=su-kien-lon',leads:'#leads',debts:'#debts',campaign:'#campaign',okr:'#okr',banner:'#banner',todo:'#tasks',camnghi:'#tasks',kpi:'#kpi',brief:'#tasks',pos:'#pos',postrack:'#tasks',rq:'#request',newdata:'#newdata?f=',debtspv:'#debts?tab=cham&v=xem'};   // khớp notify.AREA_LINK; #pos, #banner → Sự kiện → Lặp lại (posGo / bnGo); #newdata?f= → Khách tiềm năng › Data khách mới, bỏ bộ lọc cũ (ndGo); sự kiện có data.link thì mở link đó
-const UX_ICO={todolead:'tasks',work:'briefcase',wkgoal:'target',rooms:'calendar',tasks:'tasks',wf:'flow',ts:'clock',events:'calendar',leads:'lead',debts:'card',okr:'target',kpi:'target',campaign:'gift',brief:'tasks',pos:'gift',postrack:'gift',banner:'image',rq:'stamp',newdata:'lead',debtspv:'card'};
+const UX_LINK={todolead:'#tasks?tab=tdl',dangbai:'#dangbai',zalo:'#zalo',work:'#work',wkgoal:'#work',rooms:'#tools',tasks:'#tasks',wf:'#workflow',ts:'#timesheet',events:'#events?tab=su-kien-lon',leads:'#leads',debts:'#debts',campaign:'#campaign',okr:'#okr',banner:'#banner',todo:'#tasks',camnghi:'#tasks',kpi:'#kpi',brief:'#tasks',pos:'#pos',postrack:'#tasks',rq:'#request',newdata:'#newdata?f=',debtspv:'#debts?tab=cham&v=xem',launch:'#launch'};   // khớp notify.AREA_LINK; #pos, #banner → Sự kiện → Lặp lại (posGo / bnGo); #newdata?f= → Khách tiềm năng › Data khách mới, bỏ bộ lọc cũ (ndGo); sự kiện có data.link thì mở link đó
+const UX_ICO={todolead:'tasks',work:'briefcase',wkgoal:'target',rooms:'calendar',tasks:'tasks',wf:'flow',ts:'clock',events:'calendar',leads:'lead',debts:'card',okr:'target',kpi:'target',campaign:'gift',brief:'tasks',pos:'gift',postrack:'gift',banner:'image',rq:'stamp',newdata:'lead',debtspv:'card',launch:'flag'};
 // ---- Thông báo đẩy ra máy tính / điện thoại (Web Push, app/push.py): bật trong menu ảnh đại diện → "Thông báo trên máy này" ----
 const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -11100,6 +11698,9 @@ function tkInbox(){const K=window._tk,I=K.inb||{tasks:[],sent:[],birthdays:[],po
     (N.unassigned?`<div class="tk" onclick="location.hash='#newdata?f=chua-chia'"><div class="tkb"><div class="tkt"><b>${N.unassigned}</b> data khách mới chưa chia team${N.unassigned_late?` <span class="tag bad">${N.unassigned_late} quá 4 giờ</span>`:''}</div><div class="tkm">bấm để chia cho team (tích nhiều dòng để chia một lúc)</div></div></div>`:'')+
     (N.team_wait?`<div class="tk" onclick="location.hash='${esc(ndLnk('cho-giao',{t:N.team}))}'"><div class="tkb"><div class="tkt"><b>${N.team_wait}</b> data của team ${esc(N.team||'')} chưa giao sale${N.team_late?` <span class="tag bad">${N.team_late} quá 4 giờ</span>`:''}</div><div class="tkm">bấm để giao cho sale trong team</div></div></div>`:'')+
     (N.mine_open?`<div class="tkh${N.mine_late?' bad':''}">Data giao cho bạn chưa liên hệ <span class="tkn">${N.mine_open}</span>${N.mine_late?` · ${N.mine_late} quá 24 giờ`:''}</div>${(N.mine_rows||[]).map(x=>ndTkRow(x,N.mine_sale)).join('')}${N.mine_open>(N.mine_rows||[]).length?`<button class="tkmore" onclick="location.hash='${esc(ndLnk('open',{s:N.mine_sale}))}'">Xem cả ${N.mine_open} data chưa liên hệ</button>`:''}`:''));
+  const LN=I.launch||{},LR=LN.rows||[];   // Ra mắt sản phẩm: việc của tôi chưa xong (trễ / còn ≤ 3 ngày lên đầu, được đếm) — bấm mở thẳng việc
+  if(LR.length){const lim=S.more.lch?LR.length:Math.max(5,LN.count||0);h+=sec('flag',`Ra mắt sản phẩm <span class="tkn">${LR.length}</span>${LN.count?` <span class="tkn bad" style="white-space:nowrap">${LN.count} trễ / sắp tới hạn</span>`:''}`,0,
+    LR.slice(0,lim).map(r=>lchMineRow(r,0)).join('')+(LR.length>lim?`<button class="tkmore" onclick="tkMore('lch')">Xem thêm ${LR.length-lim} việc</button>`:''))}
   if(I.todo)h+=sec('check','To-do list hôm nay',I.todo.left,I.todo.left?`<p style="margin:4px 0 10px">Còn <b>${I.todo.left}/${I.todo.total}</b> việc chưa báo: ${I.todo.names.map(esc).join(', ')}${I.todo.left>I.todo.names.length?'…':''}</p><button class="btn primary small" onclick="tkTab('td')">Báo to-do list</button>`:'<p class="small muted" style="margin:4px 0">Đã báo đủ to-do list hôm nay ✓</p>');
   if(I.birthdays.length)h+=sec('cake','Sinh nhật khách',I.birthdays.length,I.birthdays.map(b=>`<div class="tk"><div class="tkb"><div class="tkt"><a href="#" onclick="openCustomer(${b.id});return false">${esc(b.name)}</a> <span class="muted small">${esc(tkPhone(b.phone)||'')}</span></div><div class="tkm">${b.days===0?'<span class="tag warn">Hôm nay</span>':b.days===1?'Ngày mai':'Ngày kia'} · tròn ${b.age} tuổi${b.last?' · mua gần nhất '+dmy(b.last):''}</div></div><button class="btn small" onclick="tkWish('${b.key}',${esc(JSON.stringify(b.name))})">Đã chúc</button></div>`).join(''));
   const PT=I.pos_track||[],ptId=new Set(PT.map(p=>p.id)),pT=I.pos_today.filter(p=>!ptId.has(p.id)),pS=I.pos_soon.filter(p=>!ptId.has(p.id)),pN=PT.filter(p=>p.soon).length;   // lần đang theo dõi chỉ hiện ở khối dưới
@@ -11110,7 +11711,7 @@ function tkInbox(){const K=window._tk,I=K.inb||{tasks:[],sent:[],birthdays:[],po
     (I.rq_wait?`<div class="tk" onclick="location.hash='#request'"><div class="tkb"><div class="tkt"><b>${I.rq_wait}</b> đề xuất đang chờ bạn duyệt</div><div class="tkm">bấm để mở trang Đề xuất</div></div></div>`:'')+
     I.rq_back.map(r=>`<div class="tk" onclick="${r.pos_id?`posOpen(${r.pos_id})`:`location.hash='#request?r=${r.id}'`}"><div class="tkb"><div class="tkt">${esc(r.code||'')} · ${esc(r.title||'')}</div><div class="tkm"><span class="tag warn">Bị trả lại</span> ${r.pos_id?'sửa lần hỗ trợ rồi bấm Lưu là gửi lại':'sửa rồi gửi lại'}</div></div></div>`).join(''));
   if(I.sent.length)h+=sec('handoff','Việc bạn đã nhắc / giao, chưa xong',I.sent.length,I.sent.map(t=>`<div class="tk"><div class="tkb"><div class="tkt">${esc(t.title)}${t.customer_name?` <span class="muted small">· ${esc(t.customer_name)}</span>`:''}</div><div class="tkm">${esc(t.assigned_to)} · hạn ${dmy(t.due_date)}${t.overdue?' <span class="tag bad">quá hạn</span>':''}</div></div></div>`).join(''));
-  if(!I.count&&!open.length&&!I.sent.length)h+=`<div class="card empty"><h3 style="justify-content:center">Hôm nay chưa có việc gì cần làm 🎉</h3>${PT.length?`<p>Còn ${PT.length} lần hỗ trợ khách đang theo dõi doanh số ở dưới — không tính vào số việc.</p>`:''}</div>`;
+  if(!I.count&&!open.length&&!I.sent.length&&!LR.length)h+=`<div class="card empty"><h3 style="justify-content:center">Hôm nay chưa có việc gì cần làm 🎉</h3>${PT.length?`<p>Còn ${PT.length} lần hỗ trợ khách đang theo dõi doanh số ở dưới — không tính vào số việc.</p>`:''}</div>`;
   // Hỗ trợ khách đang theo dõi: chỉ để theo dõi nên đứng sau các việc phải làm (Đề xuất, Việc đã nhắc); hiện 5 dòng (đủ các lần đang
   // được đếm — hôm nay / sắp hết hạn, máy chủ xếp lên đầu), còn lại bấm "Xem thêm"
   if(PT.length){const lim=S.more.pt?PT.length:Math.max(5,PT.filter(p=>p.today||p.soon).length);
@@ -11228,53 +11829,145 @@ function kpiSkip(S,ok,none){S=S||[];if(!S.length)return toast(ok);
 async function kpsLoad(){const ym=state.kpiYm||iso(new Date()).slice(0,7),d=await api('/kpiscore?ym='+ym);state.kpsD=d;const m=$('#main'),P=d.parts,c=d.cfg_closed||d.cfg||{},v2=kpiV2(d.rules);
   const TM=state.kpiTeam&&d.teams.includes(state.kpiTeam)?state.kpiTeam:'',R=d.rows.filter(r=>!TM||r.team===TM);
   const avg=k=>{const v=R.map(r=>r[k]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null};
-  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
+  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
   const groups=TM?[[TM,R]]:d.teams.map(t=>[t,R.filter(r=>r.team===t)]).filter(g=>g[1].length);
   // từ 01/2027: dưới mỗi ô là số ngày đã tính; trưởng nhóm sale / sale chưa xếp team "không chấm" to-do; việc chờ soát chưa tính, quá hạn thì tự tính
   const ah=d.auto_hours??c.auto_hours??48,ar=(d.auto_rule??c.auto_rule)==='all',hol=(d.holidays||[]).map(x=>dmy(x).slice(0,5));
-  const pc=(r,k)=>{if(v2&&kpiNa(r.na,k))return `<span class="muted" title="${kpiNaT(r)}">không chấm</span>`;
+  const pc=(r,k)=>{if(k==='debt'&&r.debt_manual)return kpsManCell(r);if(v2&&kpiNa(r.na,k))return `<span class="muted" title="${kpiNaT(r)}">không chấm</span>`;
     if(r.lead_todo&&k!=='debt')return kpsPct(r[k])+`<div class="small muted" title="Trưởng nhóm sale: ba phần to-do = % ĐẠT của To-do leader cả tháng (Công việc › To-do leader)"><a href="#tasks?tab=tdl">To-do leader</a> ${r.lead_todo.pass}/${r.lead_todo.n} việc</div>`+
       (k==='list'&&r.lead_todo.wait?`<div class="small" style="color:var(--warn-ink)" title="Mẫu chờ BGĐ duyệt, to-do team còn trong hạn chấm: chưa tính">⏳ ${r.lead_todo.wait} chờ duyệt</div>`:'');
-    return kpsPct(r[k])+(v2&&r[k+'_days']!=null?`<div class="small muted" title="Số ngày đã tính vào % tháng của phần này">${r[k+'_days']} ngày</div>`:'')+
-      (v2&&k==='list'&&r.wait?`<div class="small" style="color:var(--warn-ink)" title="Việc đã báo chưa chấm, chưa đủ ${ah} giờ: chưa tính (không tính 0)">⏳ ${r.wait} chờ soát</div>`:'')+
-      (v2&&k==='list'&&r.auto?`<div class="small muted" title="Việc đã báo quá ${ah} giờ mà chưa ai chấm: đã tự tính">${r.auto} việc tự tính</div>`:'')+
+    return kpsPct(r[k])+(r[k+'_days']!=null?`<div class="small muted" title="Số ngày đã tính vào % tháng của phần này">${r[k+'_days']} ngày</div>`:'')+
+      (k==='list'&&r.wait?`<div class="small" style="color:var(--warn-ink)" title="Việc đã báo chưa chấm, chưa đủ ${ah} giờ: chưa tính (không tính 0)">⏳ ${r.wait} chờ soát</div>`:'')+
+      (k==='list'&&r.auto?`<div class="small muted" title="Việc đã báo quá ${ah} giờ mà chưa ai chấm: đã tự tính">${r.auto} việc tự tính</div>`:'')+
       (k==='reply'&&r.reply_src==='zalo'?`<div class="small muted" title="Lượt khách nhắn Zalo được trả lời trong 30 phút làm việc / tổng lượt (trang Zalo sale)">Zalo ${r.reply_ok}/${r.reply_n} lượt</div>`+
         (r.reply_nodata||r.reply_off?`<div class="small" style="color:var(--warn-ink)" title="Lúc nick Zalo mất kết nối CRM không đo được trả lời: lượt đó không vào %">⚠ ${r.reply_nodata||0} lượt thiếu dữ liệu${r.reply_off?` · mất kết nối ${r.reply_off}′`:''}</div>`:''):'')};
   m.innerHTML=topbar('KPI theo sale',{dates:false,sale:false,extra:`<select class="f" onchange="state.kpiYm=this.value;kpi()" aria-label="Tháng">${[...new Set(months)].sort().map(x=>`<option value="${x}" ${x===ym?'selected':''}>${kpiMM(x)}</option>`).join('')}</select>${d.full?`<button class="btn" onclick="kpsCfg()">⚙ Quy tắc</button><button class="btn" onclick="evRun(this,async()=>{await api('/kpiscore/snapshot',{method:'POST',body:{},done:'Đã chốt lại công nợ hôm nay'});kpsLoad()})">↻ Chốt công nợ hôm nay</button>`:''}`})+
    kpsTabs('score')+kpiClosedBar(d.closed,ym)+(d.teams.length?`<div class="bntools" style="margin:0 0 12px"><span class="bnlbl">Team:</span><div class="chips">${['',...d.teams].map(t=>`<button class="chip ${TM===t?'on':''}" data-t="${esc(t)}" onclick="state.kpiTeam=this.dataset.t;kpsLoad()">${t?esc(t):'Tất cả'}</button>`).join('')}</div></div>`:'')+
    `<div class="kpsgrid"><div class="card tile"><h3>Điểm KPI tổng</h3><div class="v" style="font-size:16px"><a href="#kpi" onclick="state.kpiTab='total';kpi();return false">Xem tab KPI tổng hợp ›</a></div><div class="d">tab này để xem chi tiết công nợ và to-do theo ngày · ${R.length} sale</div></div>
-     ${P.map(p=>`<div class="card tile"><h3>${esc(p.name)}</h3><div class="v">${kpsPct(avg(p.k))}</div><div class="d">${p.k==='debt'?'1 − khách quá hạn / khách đang nợ':v2?'việc ĐẠT / việc đã tính (chưa tính việc chờ soát)':'việc ĐẠT / việc của nhóm trong to-do list'}</div></div>`).join('')}</div>
-   <p class="small muted" style="margin:10px 0">Tháng ${kpiMM(ym)} có ${d.workdays} ngày làm việc (thứ Hai – thứ Bảy${v2?', trừ ngày lễ':''})${d.since?' tính từ ngày bắt đầu dùng KPI chấm điểm '+dmy(d.since):''}${d.current?`; đã qua ${d.elapsed} ngày`:''}${v2?`${hol.length?` — ngày lễ (Bảng công) không tính: ${hol.join(', ')}`:''}. <b>% tháng = trung bình các ngày đã tính</b> (số nhỏ dưới mỗi ô): Công nợ — các ngày có số chốt công nợ; to-do — không tính hôm nay, ngày lễ, ngày nghỉ của sale (Bảng công), việc đã báo chưa đủ ${ah} giờ (⏳ chờ soát); quá ${ah} giờ chưa ai chấm thì tự tính (${ar?'mọi việc đã báo = ĐẠT':'đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT'}), người chấm vẫn chấm lại được; ngày đã qua mà không báo việc nào thì tính 0. ${ym>=(d.lead_from||'2027-01')?'<b>Trưởng nhóm sale</b>: ba phần to-do = % ĐẠT của To-do leader cả tháng (Công việc › To-do leader).':'Trưởng nhóm sale không chấm to-do.'}`:`. % tháng = tổng % các ngày / <b>${d.base} ngày có số liệu</b>${d.no_data&&d.no_data.length?` (bỏ ${d.no_data.length} ngày không có số nào: ${d.no_data.slice(0,12).map(x=>dmy(x).slice(0,5)).join(', ')}${d.no_data.length>12?'…':''})`:''}.`}
-     Khách quá hạn: nợ quá hạn (như trang Công nợ) ${c.rule==='and'?'<b>và</b> vượt giới hạn tiền được nợ đã đăng ký (khách chưa đăng ký giới hạn không tính)':'<b>hoặc</b> vượt giới hạn tiền được nợ'}. ${d.snap_at?'Công nợ chốt lần cuối '+dmy(d.snap_at)+' '+d.snap_at.slice(11,16)+'.':'Chưa chốt công nợ ngày nào.'} Bấm tên sale để xem từng ngày.${d.excluded&&d.excluded.length?' <b>Không chấm KPI:</b> '+d.excluded.map(esc).join(', ')+' (đổi ở ⚙ Quy tắc).':''}</p>
-   <div class="card"><div class="tablewrap"><table><thead><tr><th>#</th><th>Sale</th>${P.map(p=>`<th class="r">${esc(p.name)} đạt</th>`).join('')}</tr></thead><tbody>
+     ${P.map(p=>`<div class="card tile"><h3>${esc(p.name)}</h3><div class="v">${kpsPct(avg(p.k))}</div><div class="d">${p.k==='debt'?'1 − khách quá hạn / khách đang nợ':v2||d.todo_from?'việc ĐẠT / việc đã tính (chưa tính việc chờ soát)':'việc ĐẠT / việc của nhóm trong to-do list'}</div></div>`).join('')}</div>
+   <p class="small muted" style="margin:10px 0">Tháng ${kpiMM(ym)} có ${d.workdays} ngày làm việc (thứ Hai – thứ Bảy${v2?', trừ ngày lễ':''})${d.since?' tính từ ngày bắt đầu dùng KPI chấm điểm '+dmy(d.since):''}${d.current?`; đã qua ${d.elapsed} ngày`:''}${v2?`${hol.length?` — ngày lễ (Bảng công) không tính: ${hol.join(', ')}`:''}. <b>% tháng = trung bình các ngày đã tính</b> (số nhỏ dưới mỗi ô): Công nợ — các ngày có số chốt công nợ; to-do — không tính hôm nay, ngày lễ, ngày nghỉ của sale (Bảng công), việc đã báo chưa đủ ${ah} giờ (⏳ chờ soát); quá ${ah} giờ chưa ai chấm thì tự tính (${ar?'mọi việc đã báo = ĐẠT':'đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT'}), người chấm vẫn chấm lại được; ngày đã qua mà không báo việc nào thì tính 0. ${ym>=(d.lead_from||'2027-01')?'<b>Trưởng nhóm sale</b>: ba phần to-do = % ĐẠT của To-do leader cả tháng (Công việc › To-do leader).':'Trưởng nhóm sale không chấm to-do.'}`:kpsV1Note(d,ah,ar)}
+     ${kpsDebtRule(d,ym,c.rule)} ${d.snap_at?'Công nợ chốt lần cuối '+dmy(d.snap_at)+' '+d.snap_at.slice(11,16)+'.':'Chưa chốt công nợ ngày nào.'} Bấm tên sale để xem từng ngày.${d.excluded&&d.excluded.length?' <b>Không chấm KPI:</b> '+d.excluded.map(esc).join(', ')+' (đổi ở ⚙ Quy tắc).':''}</p>
+   ${kpsManNote(R)}<div class="card"><div class="tablewrap"><table><thead><tr><th>#</th><th>Sale</th>${P.map(p=>`<th class="r">${esc(p.name)} đạt</th>`).join('')}</tr></thead><tbody>
    ${groups.map(([t,L])=>{const av=k=>{const v=L.map(r=>r[k]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null};
      return `<tr class="kpiteam"><td></td><td><b>TEAM ${esc(String(t).toUpperCase())}</b> <span class="small muted">trung bình</span></td>${P.map(p=>`<td class="r">${kpsPct(av(p.k))}</td>`).join('')}</tr>`+
-       L.slice().sort((a,b)=>a.sale.localeCompare(b.sale,'vi')).map((r,i)=>`<tr class="ovclick" data-s="${esc(r.sale)}" onclick="kpsSale(this.dataset.s)"><td>${i+1}</td><td><b>${esc(r.sale)}</b>${v2&&r.lead?' <span class="tag info">leader</span>':''}${v2&&r.off_days?`<div class="small muted" title="Ngày sale nghỉ cả ngày theo Bảng công: không tính to-do (Công nợ vẫn tính)">nghỉ ${r.off_days} ngày</div>`:''}</td>${P.map(p=>`<td class="r">${pc(r,p.k)}</td>`).join('')}</tr>`).join('')}).join('')
+       L.slice().sort((a,b)=>a.sale.localeCompare(b.sale,'vi')).map((r,i)=>`<tr class="ovclick" data-s="${esc(r.sale)}" onclick="kpsSale(this.dataset.s)"><td>${i+1}</td><td><b>${esc(r.sale)}</b>${v2&&r.lead?' <span class="tag info">leader</span>':''}${r.off_days?`<div class="small muted" title="Ngày sale nghỉ cả ngày theo Bảng công: không tính to-do (Công nợ vẫn tính)">nghỉ ${r.off_days} ngày</div>`:''}</td>${P.map(p=>`<td class="r">${pc(r,p.k)}</td>`).join('')}</tr>`).join('')}).join('')
      ||'<tr><td colspan="6" class="empty">Chưa có sale nào trong bảng Xếp team</td></tr>'}</tbody></table></div></div>`;bindTopbar()}
+// tháng trước 01/2027 (rules v1): mỗi phần một mẫu số = số ngày phần đó có số của sale; to-do từ todo_from (21/12/2026) tính như từ 01/2027.
+// Ngày Công nợ "số kế toán" (debt_sheet / debt_sheet_some) chỉ liệt kê ở MỘT chỗ: kpsDebtRule (ngay sau câu này trên trang)
+function kpsV1Note(d,ah,ar){const dd=x=>dmy(x).slice(0,5),L=a=>a.slice(0,12).map(dd).join(', ')+(a.length>12?'…':''),tf=d.todo_from,nd=d.debt_no_data||[],rb=d.debt_rebuild||[];
+  const old='việc ĐẠT / việc của nhóm (số sheet KPI cũ ghi đè), việc chưa chấm = không đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không có số được bỏ qua (không tính 0)';
+  return `. <b>% tháng mỗi phần = trung bình các ngày phần đó có số</b> của sale (số nhỏ dưới mỗi ô) — ngày không có số liệu không tính vào % tháng (không phải 0%)${nd.length?`; Công nợ không có số: ${L(nd)}`:''}${rb.length?`; Công nợ ${L(rb)} do CRM <b>tính bù</b> từ lịch sử KiotViet (gần đúng)`:''}. `+
+    (tf?`To-do trước ${dd(tf)}: ${old}; <b>từ ${dd(tf)}</b> tính như từ 01/2027 — không tính hôm nay, ngày nghỉ của sale (Bảng công), việc đã báo chưa đủ ${ah} giờ (⏳ chờ soát); quá ${ah} giờ chưa ai chấm thì tự tính (${ar?'mọi việc đã báo = ĐẠT':'đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT'}), người chấm vẫn chấm lại được; ngày đã qua mà không báo việc nào thì tính 0.`:`To-do: ${old}.`)+
+    (d.lead_auto_from&&String(d.ym||'')>=String(d.lead_auto_from).slice(0,7)?` Trưởng nhóm sale tự ĐẠT to-do từ ${dd(d.lead_auto_from)}.`:'')}
+// cách đếm công nợ KPI: từ debt_from (kpi_score.DEBT_RULE_FROM, 01/01/2027) như Chấm công nợ / file KPI của kế toán, tháng trước giữ chữ cũ; kèm ngày có số kế toán
+const kpsDebtNew=(d,ym)=>!!(d&&d.debt_from)&&String(ym||'')>=String(d.debt_from).slice(0,7);
+// ngày ISO → "01/12 – 19/12, 21/12": ngày liền nhau (bỏ qua Chủ nhật) gộp thành khoảng
+function kpsDayRanges(a){const t=x=>new Date(x+'T00:00:00'),dd=x=>dmy(x).slice(0,5),R=[];
+  for(const x of [...a].sort()){const p=R[R.length-1],g=p?Math.round((t(x)-t(p[1]))/864e5):0;
+    if(p&&(g===1||(g===2&&t(p[1]).getDay()===6)))p[1]=x;else R.push([x,x])}
+  return R.map(([x,y])=>x===y?dd(x):dd(x)+' – '+dd(y)).join(', ')}
+function kpsDebtRule(d,ym,rule){const or=rule==='or',sh=d.debt_sheet||[],sm=d.debt_sheet_some||[];
+  const shT=(sh.length?` Công nợ ${kpsDayRanges(sh)}: <b>số kế toán</b> (nhập từ file KPI của kế toán) — sale không có trong file thì ngày đó không có số liệu.`:'')+
+    (sm.length?` Công nợ ${kpsDayRanges(sm)}: <b>số kế toán</b> cho sale có trong file, sale khác là số CRM.`:'');
+  if(!kpsDebtNew(d,ym))return `Khách quá hạn: nợ quá hạn (như trang Công nợ) ${or?'<b>hoặc</b> vượt giới hạn tiền được nợ':'<b>và</b> vượt giới hạn tiền được nợ đã đăng ký (khách chưa đăng ký giới hạn không tính)'}.`+shT;
+  const f=String(d.debt_from),md=+(d.min_debt??100000),T=`Hạn = số ngày được nợ chấm phạt đã đăng ký (Công nợ › Chấm công nợ › Hạn nợ đã đăng ký); chưa đăng ký thì dùng hạn nợ của khách / hạn chung. Hoá đơn 0đ không làm mới hạn. Không ân hạn: số là tình trạng cuối ngày. Khách chưa đặt hạn mức: ${or?'chỉ xét quá hạn':'không tính quá hạn'} (Chấm công nợ tính hạn mức 0). Mức nợ lẻ đổi ở ⚙ Quy tắc của Chấm công nợ.`;
+  return `<span title="${esc(T)}"><b>Công nợ</b>${String(ym)===f.slice(0,7)&&f.slice(8,10)!=='01'?` từ ${dmy(f).slice(0,5)}`:''}: KH đang nợ = ${md>0?`khách nợ từ ${fmt(md)}đ`:'mọi khách còn nợ'}; KH quá hạn = quá hạn chấm phạt như Chấm công nợ (từ hoá đơn gần nhất + hạn đã đăng ký) ${or?'<b>hoặc</b> vượt hạn mức (khách chưa đặt hạn mức chỉ xét quá hạn)':'<b>và</b> vượt hạn mức (khách chưa đặt hạn mức không tính)'}.</span>`+shT}
+// khách quá hạn của lần CRM tự chốt gần nhất (cửa sổ sale): dòng chốt từ debt_from (có "term") có số ngày quá hạn chấm phạt, ngày HĐ gần nhất, hạn đã dùng —
+// chọn cột theo dạng dòng, không theo ngày (dòng chốt kiểu cũ ở ngày sau mốc vẫn giữ cột cũ); tên khách xuống dòng (td.name) để đủ 7 cột trong cửa sổ 900px
+function kpsOdList(d){const L=d.overdue_list||[];if(!L.length)return '<div class="small muted">Không có khách quá hạn.</div>';
+  const nw=L.some(c=>'term' in c);
+  return `<div class="tablewrap" style="max-height:28vh"><table class="small"><thead><tr><th>Mã KH</th><th>Khách</th><th class="r">Đang nợ</th>${nw?'<th class="r" title="Ngày chốt − (ngày hoá đơn gần nhất + hạn), như Chấm công nợ">Quá hạn chấm phạt</th><th class="r">HĐ gần nhất</th><th class="r">Hạn</th>':'<th class="r">Quá hạn</th>'}<th class="r">Hạn mức</th></tr></thead><tbody>
+    ${L.map(c=>`<tr><td>${esc(c.code)}</td><td class="name">${esc(c.name)}</td><td class="r">${fmt(c.debt)}</td>${nw?`<td class="r">${c.days>0?c.days+' ngày':'<span class="muted">chưa quá hạn</span>'}</td><td class="r">${c.last_inv?dmy(c.last_inv):'<span class="muted" title="Không có hoá đơn nào trong dữ liệu CRM: tính từ ngày đầu lịch sử">không có HĐ</span>'}</td><td class="r" title="${c.term_src==='pen'?'Số ngày được nợ chấm phạt đã đăng ký':'Chưa đăng ký hạn chấm phạt: dùng hạn nợ của khách / hạn chung'}">${c.term??'–'} ngày${c.term_src==='pen'?'':' <span class="muted">(chưa đăng ký)</span>'}</td>`:`<td class="r">${c.days} ngày</td>`}<td class="r">${c.limit?fmt(c.limit):'–'}</td></tr>`).join('')}</tbody></table></div>`}
 async function kpsSale(sale){const ym=state.kpiYm||iso(new Date()).slice(0,7),d=await api(`/kpiscore/sale?sale=${encodeURIComponent(sale)}&ym=${ym}`),P=d.parts,T=['CN','T2','T3','T4','T5','T6','T7'];
-  const v2=kpiV2(d.rules)||d.rows.some(r=>r.off!==undefined||r.today!==undefined),S=state.kpsD||{},ah=S.auto_hours??(S.cfg||{}).auto_hours??48,R0=d.report||{};
-  const hw=v2&&d.rows.some(r=>r.wait||r.auto),nc=2+P.length+(hw?1:0),naT=kpiNaT(R0);
-  // một ngày (từ 01/2027): ngày lễ không tính phần nào; trưởng nhóm / ngày nghỉ của sale / hôm nay không tính to-do (Công nợ vẫn tính)
-  const dc=(r,k)=>{if(v2&&k!=='debt'){if(R0.lead_todo&&kpiNa(r.na,k))return '<td class="r muted" title="Trưởng nhóm sale: to-do tính cả tháng theo To-do leader, không tính theo ngày">To-do leader</td>';if(kpiNa(r.na,k))return `<td class="r muted" title="${naT}">không chấm</td>`;
+  const v2=kpiV2(d.rules)||(!d.rules&&d.rows.some(r=>r.off!==undefined||r.today!==undefined)),S=state.kpsD||{},ah=d.auto_hours??S.auto_hours??(S.cfg||{}).auto_hours??48,R0=d.report||{};
+  const tf=v2?null:d.todo_from||null,nw=r=>v2||!!(tf&&r.d>=tf);   // ngày chấm to-do theo luật mới (từ 01/2027; tháng 12/2026 từ 21/12)
+  const hw=d.rows.some(r=>nw(r)&&(r.wait||r.auto)),nc=2+P.length+(hw?1:0),naT=kpiNaT(R0),TD=P.filter(p=>p.k!=='debt');
+  const nd=(r,k)=>(r.nodata||[]).includes(k),anyNd=d.rows.some(r=>(r.nodata||[]).some(k=>k!=='debt'||r.debt_src!=='sheet')),anyRb=d.rows.some(r=>r.debt_src==='rebuild');   // anyNd: trừ ô Công nợ của ngày chỉ có số kế toán (anyShN)
+  const NDT='ngày này chưa có số — sheet cũ chưa ghi / CRM chưa chạy — không tính vào % tháng',ndc=(n,t)=>`<td colspan="${n}" class="muted" title="${t||NDT}">không có số liệu</td>`;
+  const RBT='số công nợ CRM tính bù từ lịch sử KiotViet (hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ) — gần đúng, không phải số chốt trong ngày';
+  const SHT='số công nợ nhập từ file KPI của kế toán (kế toán tự đếm) — không phải số CRM tự chốt',SHN='ngày này chỉ có số công nợ nhập từ file KPI của kế toán, sale này không có trong file — không tính vào % tháng',anySh=d.rows.some(r=>r.debt_src==='sheet'&&!nd(r,'debt')),anyShN=d.rows.some(r=>r.debt_src==='sheet'&&nd(r,'debt'));
+  // một ngày: ngày lễ (từ 01/2027) không tính phần nào; trưởng nhóm / ngày nghỉ của sale / hôm nay không tính to-do (Công nợ vẫn tính); ô không có số: "không có số liệu"
+  const dc=(r,k)=>{if(nw(r)&&k!=='debt'){if(R0.lead_todo&&kpiNa(r.na,k))return '<td class="r muted" title="Trưởng nhóm sale: to-do tính cả tháng theo To-do leader, không tính theo ngày">To-do leader</td>';if(kpiNa(r.na,k))return `<td class="r muted" title="${naT}">không chấm</td>`;
       if(r.off==='leave')return '<td class="r muted" title="Ngày nghỉ của sale trong Bảng công: không tính to-do (Công nợ vẫn tính)">Nghỉ</td>';
       if(r.today)return '<td class="r muted" title="To-do hôm nay chưa tính vào % tháng (sale còn báo, người chấm còn chấm)">chưa tính</td>'}
+    if(nd(r,k))return `<td class="r muted" title="${NDT}">không có số liệu</td>`;
     return `<td class="r">${kpsPct(r[k])}</td>`};
-  evModal(`<h2>${esc(sale)} · KPI tháng ${kpiMM(ym)}</h2>${d.closed?`<p class="small" style="margin:0 0 6px;color:var(--good-ink)">✓ ${esc(d.note||'Đã chốt KPI tháng — % tháng lấy theo bản chốt; chi tiết từng ngày là số hiện tại (có thể khác bản chốt nếu dữ liệu đổi sau khi chốt).')}</p>`:''}${R0.lead_todo?`<p class="small" style="margin:0 0 6px">Trưởng nhóm sale: ba phần to-do = % To-do leader cả tháng — <b>${R0.lead_todo.pass}/${R0.lead_todo.n}</b> việc ĐẠT${R0.lead_todo.wait?`, ${R0.lead_todo.wait} việc đang chờ`:''}. <a href="#tasks?tab=tdl" onclick="closeModal()">Mở To-do leader</a></p>`:''}<div class="row" style="gap:14px;flex-wrap:wrap;margin-bottom:8px">${P.map(p=>`<span>${esc(p.name)}: ${v2&&kpiNa(R0.na,p.k)?'<span class="muted">không chấm</span>':kpsPct(R0[p.k])}</span>`).join('')}</div>
+  const rbTag=r=>r.debt_src==='rebuild'?`<span class="tag" style="font-size:11px;padding:0 6px" title="${RBT}">tính bù</span> `:r.debt_src==='sheet'?`<span class="tag" style="font-size:11px;padding:0 6px" title="${SHT}">số kế toán</span> `:'';
+  const debtTd=r=>nd(r,'debt')?ndc(3,r.debt_src==='sheet'?SHN:''):`<td class="r">${rbTag(r)}${r.owing??'–'}</td><td class="r" style="color:${r.overdue?'var(--bad)':'inherit'}">${r.overdue??'–'}</td>${dc(r,'debt')}`;
+  const todoTd=r=>TD.length&&TD.every(p=>nd(r,p.k))?ndc(TD.length):TD.map(p=>dc(r,p.k)).join('');
+  const foot=v2?`Ngày lễ không tính phần nào; ngày nghỉ của sale (Bảng công) và hôm nay không tính to-do (Công nợ vẫn tính); việc đã báo chưa đủ ${ah} giờ (⏳) chưa tính, quá hạn mà chưa ai chấm thì tự tính.`
+    :tf?`To-do trước ${dmy(tf).slice(0,5)}: việc ĐẠT / việc của nhóm (số sheet KPI cũ ghi đè), chưa chấm = không đạt. Từ ${dmy(tf).slice(0,5)} tính như từ 01/2027: hôm nay và ngày nghỉ của sale (Bảng công) không tính to-do (Công nợ vẫn tính); việc đã báo chưa đủ ${ah} giờ (⏳) chưa tính, quá hạn mà chưa ai chấm thì tự tính, người chấm vẫn chấm lại được${d.lead_auto_from?`; trưởng nhóm sale tự ĐẠT to-do từ ${dmy(d.lead_auto_from).slice(0,5)}`:''}.`
+    :'';
+  const foot2=(anyNd?' "Không có số liệu": ngày đó chưa có số — không tính vào % tháng (không phải 0%).':'')+(anyRb?' "Tính bù": số công nợ CRM tính lại từ lịch sử KiotViet — gần đúng, không phải số chốt trong ngày.':'')+
+    (anySh?' "Số kế toán": số công nợ nhập từ file KPI của kế toán.':'')+
+    (anyShN?' "Không có số liệu" ở ngày chỉ có số kế toán: file KPI của kế toán không có sale này — không tính vào % tháng (không phải 100%).':'');
+  evModal(`<h2>${esc(sale)} · KPI tháng ${kpiMM(ym)}</h2>${d.closed?`<p class="small" style="margin:0 0 6px;color:var(--good-ink)">✓ ${esc(d.note||'Đã chốt KPI tháng — % tháng lấy theo bản chốt; chi tiết từng ngày là số hiện tại (có thể khác bản chốt nếu dữ liệu đổi sau khi chốt).')}</p>`:''}${R0.lead_todo?`<p class="small" style="margin:0 0 6px">Trưởng nhóm sale: ba phần to-do = % To-do leader cả tháng — <b>${R0.lead_todo.pass}/${R0.lead_todo.n}</b> việc ĐẠT${R0.lead_todo.wait?`, ${R0.lead_todo.wait} việc đang chờ`:''}. <a href="#tasks?tab=tdl" onclick="closeModal()">Mở To-do leader</a></p>`:''}<div class="row" style="gap:14px;flex-wrap:wrap;margin-bottom:8px">${P.map(p=>`<span>${esc(p.name)}: ${p.k==='debt'&&R0.debt_manual?kpsManTag(R0):v2&&kpiNa(R0.na,p.k)?'<span class="muted">không chấm</span>':kpsPct(R0[p.k])+(R0[p.k+'_days']!=null&&!R0.lead_todo?` <span class="muted">(${R0[p.k+'_days']} ngày)</span>`:'')}</span>`).join('')}</div><div id="kpsMan"></div>
    <div class="tablewrap" style="max-height:48vh"><table class="small"><thead><tr><th>Ngày</th><th class="r">KH đang nợ</th><th class="r">KH quá hạn</th>${P.map(p=>`<th class="r">% ${esc(p.name)}</th>`).join('')}${hw?`<th class="r" title="Việc đã báo chưa chấm: chưa đủ ${ah} giờ thì chờ soát (chưa tính), quá hạn thì tự tính">Chờ soát</th>`:''}</tr></thead><tbody>
-   ${d.rows.map(r=>{const dd=`<td>${T[new Date(r.d+'T00:00:00').getDay()]} ${dmy(r.d).slice(0,5)}${v2&&r.today?' <span class="tag">hôm nay</span>':''}</td>`;
+   ${d.rows.map(r=>{const dd=`<td>${T[new Date(r.d+'T00:00:00').getDay()]} ${dmy(r.d).slice(0,5)}${nw(r)&&r.today?' <span class="tag">hôm nay</span>':''}</td>`;
      if(v2&&r.off==='holiday')return `<tr>${dd}<td colspan="${nc}" class="muted">Nghỉ lễ — không tính</td></tr>`;
-     return `<tr>${dd}<td class="r">${r.owing??'–'}</td><td class="r" style="color:${r.overdue?'var(--bad)':'inherit'}">${r.overdue??'–'}</td>${P.map(p=>dc(r,p.k)).join('')}${hw?`<td class="r">${r.wait?'⏳ '+r.wait:''}${r.auto?`<div class="muted">${r.auto} tự tính</div>`:''}</td>`:''}</tr>`}).join('')||`<tr><td colspan="${nc+1}" class="empty">Chưa có ngày làm việc nào</td></tr>`}</tbody></table></div>
-   ${v2?`<p class="small muted" style="margin:6px 0 0">Ngày lễ không tính phần nào; ngày nghỉ của sale (Bảng công) và hôm nay không tính to-do (Công nợ vẫn tính); việc đã báo chưa đủ ${ah} giờ (⏳) chưa tính, quá hạn mà chưa ai chấm thì tự tính.</p>`:''}
-   <h3>Khách quá hạn${d.overdue_d?' (chốt ngày '+dmy(d.overdue_d)+')':''}</h3>${d.overdue_list.length?`<div class="tablewrap" style="max-height:28vh"><table class="small"><thead><tr><th>Mã KH</th><th>Khách</th><th class="r">Đang nợ</th><th class="r">Quá hạn</th><th class="r">Hạn mức</th></tr></thead><tbody>
-     ${d.overdue_list.map(c=>`<tr><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td class="r">${fmt(c.debt)}</td><td class="r">${c.days} ngày</td><td class="r">${c.limit?fmt(c.limit):'–'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="small muted">Không có khách quá hạn.</div>'}`);$('#modalBody').style.width='min(900px,100%)'}
+     if(nd(r,'debt')&&TD.every(p=>nd(r,p.k)))return `<tr>${dd}${ndc(nc,r.debt_src==='sheet'?SHN:'')}</tr>`;
+     return `<tr>${dd}${debtTd(r)}${todoTd(r)}${hw?`<td class="r">${r.wait?'⏳ '+r.wait:''}${r.auto?`<div class="muted">${r.auto} tự tính</div>`:''}</td>`:''}</tr>`}).join('')||`<tr><td colspan="${nc+1}" class="empty">Chưa có ngày làm việc nào</td></tr>`}</tbody></table></div>
+   ${foot||foot2?`<p class="small muted" style="margin:6px 0 0">${foot}${foot2}</p>`:''}
+   ${kpsDebtNew(d,ym)?`<p class="small muted" style="margin:6px 0 0">${kpsDebtRule(d,ym,(d.cfg||{}).rule)}</p>`:''}
+   <h3>Khách quá hạn${d.overdue_d?' (chốt ngày '+dmy(d.overdue_d)+')':''}</h3>${kpsOdList(d)}`);$('#modalBody').style.width='min(900px,100%)';kpsManFill(d,sale,ym)}
+// ----- Kế toán sửa % Công nợ đạt cả tháng của từng sale (POST /kpiscore/manual — quyền như ⚙ Quy tắc, bắt buộc lý do, tháng đã chốt phải mở
+// chốt trước): số sửa thay số CRM ở bảng KPI theo sale, trung bình team, KPI tổng hợp, bản chốt; bảng từng ngày vẫn là số CRM -----
+const kpsManP=v=>v==null?'':String(Math.round(v*10)/10).replace('.',',');      // 85.5 → "85,5" (ô nhập)
+const kpsManA=v=>v==null?'chưa có số':okrNum(v)+'%';
+const kpsManC=v=>v==null?'CRM chưa có số':'CRM tính '+okrNum(v)+'%';         // số CRM tính kèm bên số kế toán sửa
+// "85" · "85,5" · "85.5%" · "85,50" → 85.5; chữ, ngoài 0–100, từ 2 chữ số thập phân → null
+const kpsManNum=s=>{s=String(s??'').trim().replace(/%$/,'').trim().replace(',','.');if(!/^\d{1,3}(\.\d0*)?$/.test(s))return null;const v=+s;return v<=100?Math.round(v*10)/10:null};
+// chú thích ✎: người sửa có thể là kế toán, BGĐ hay quản trị — ghi "sửa tay" + tên người sửa, không ghi chung là "kế toán"
+function kpsManT(m,au){m=m||{};return `Sửa tay % Công nợ đạt cả tháng${m.by?' — '+m.by:''}${m.at?' lúc '+kpiAt(m.at):''}${m.note?'. Lý do: '+m.note:''}. ${kpsManC(au)}`}
+// ô "Công nợ đạt" (bảng KPI theo sale) đã sửa: số đang dùng + ✎, dòng nhỏ "CRM tính X%" (di chuột / giữ: lý do, người sửa, lúc sửa)
+function kpsManCell(r){const t=esc(kpsManT(r.debt_manual,r.debt_auto));
+  return `${kpsPct(r.debt)} <span class="kpsmark" title="${t}" aria-label="Đã sửa tay">✎</span><div class="small muted" title="${t}">${kpsManC(r.debt_auto)}${r.debt_days!=null?' · '+r.debt_days+' ngày':''}</div>`}
+// dòng tóm tắt đầu cửa sổ từng sale: "Công nợ: 90% ✎ CRM tính 85,3% (20 ngày)"
+function kpsManTag(r){return `${kpsPct(r.debt)} <span class="small muted" title="${esc(kpsManT(r.debt_manual,r.debt_auto))}"><span class="kpsmark">✎</span> ${kpsManC(r.debt_auto)}${r.debt_days!=null?' ('+r.debt_days+' ngày)':''}</span>`}
+// KPI tổng hợp: mục Công nợ đã sửa (máy chủ gửi kèm manual / auto)
+const kpsManMark=it=>it&&it.manual?` <span class="kpsmark" title="${esc(kpsManT(it.manual,it.auto))}" aria-label="Đã sửa tay">✎</span>`:'';
+function kpsManNote(R){const n=(R||[]).filter(r=>r.debt_manual).length;
+  return n?`<p class="small muted" style="margin:-4px 0 10px"><span class="kpsmark">✎</span> ở cột Công nợ đạt: kế toán sửa % cả tháng của ${n} sale — số sửa dùng cho trung bình team, KPI tổng hợp và bản chốt; dòng nhỏ là số CRM tính.</p>`:''}
+// mục "Sửa % Công nợ đạt tháng MM/YYYY" của cửa sổ từng sale — vẽ sau evModal để ô nhập không tự nhận con trỏ khi chỉ mở xem
+function kpsManFill(d,sale,ym){const b=$('#kpsMan');if(b)b.innerHTML=kpsManBox(d,sale,ym)}
+// người sửa (kế toán / BGĐ / quản trị) ghi ở dòng "Sửa lần cuối" — dòng số ghi "sửa tay", không ghi chung là "kế toán"
+function kpsManBox(d,sale,ym){const M=d.manual||{},R0=d.report||{},m=R0.debt_manual,au=m?R0.debt_auto:R0.debt,L=M.last,s=esc(sale);
+  const lastL=L?`${L.new_pct==null?'Lần cuối bỏ sửa':'Sửa lần cuối'}: ${esc(L.by||'')}${L.at?' · '+esc(kpiAt(L.at)):''}`:'';
+  const logB=M.n?` <button type="button" class="btn small" data-s="${s}" data-ym="${ym}" onclick="kpsManLog(this)" aria-controls="kpsManHist">Nhật ký sửa (${M.n})</button>`:'';
+  const cur=m?`<span class="kpsmark">✎</span> % Công nợ đạt cả tháng: <b>${kpsManA(m.pct)}</b> sửa tay · ${kpsManC(au)}${m.note?' · lý do: '+esc(m.note):''}`
+    :`% Công nợ đạt cả tháng: ${au==null?'CRM chưa có số':`đang dùng số CRM tính <b>${kpsManA(au)}</b>`}`;
+  // người chỉ xem (sale, trưởng nhóm) / tháng đã chốt / tháng chưa tới: dòng số đang dùng (kể cả khi đã bỏ sửa: số CRM), vì sao không sửa được, lần sửa cuối
+  if(!M.can){if(!m&&!M.why&&!M.n)return '';
+    return `<div class="kpsman"><div>${cur}</div>${M.why?`<div class="small muted">${esc(M.why)}</div>`:''}${lastL||logB?`<div class="small muted">${lastL}${logB}</div>`:''}<div id="kpsManHist"></div></div>`}
+  return `<div class="kpsman"><h3>Sửa % Công nợ đạt tháng ${kpiMM(ym)} <span class="x">thay số CRM ở bảng KPI theo sale, KPI tổng hợp và bản chốt — bảng từng ngày vẫn là số CRM</span></h3>
+   <div class="kpsmanf"><label class="lb kpsmanpl">% Công nợ đạt (0–100)<input class="f kpsmanp" id="kpsManPct" title="Số 0–100, tối đa 1 chữ số thập phân (dấu phẩy hoặc chấm); xoá trống rồi Lưu = bỏ sửa" inputmode="decimal" autocomplete="off" maxlength="8" value="${m?kpsManP(m.pct):''}" placeholder="${au==null?'CRM chưa có số':'CRM '+kpsManP(au)}"></label>
+    <label class="lb kpsmann">Lý do *<input class="f" id="kpsManWhy" maxlength="500" value="${m?esc(m.note||''):''}" placeholder="VD: theo file kế toán tự chấm tháng ${+ym.slice(5,7)}"></label>
+    <div class="kpsmanbt"><span aria-hidden="true">&nbsp;</span><div><button class="btn primary" data-s="${s}" data-ym="${ym}" data-had="${m?1:0}" onclick="kpsManSave(this)">Lưu</button>${m?`<button class="btn" data-s="${s}" data-ym="${ym}" data-clear="1" onclick="kpsManSave(this)" title="Bỏ số sửa — dùng lại số CRM (${kpsManC(au)}). Muốn ghi lý do bỏ sửa thì gõ vào ô Lý do trước khi bấm (không bắt buộc)">Bỏ sửa</button>`:''}</div></div></div>
+   <div class="small muted">${m?`Đang dùng <b>${kpsManA(m.pct)}</b> sửa tay · ${kpsManC(au)}`:au==null?'CRM chưa có số công nợ tháng này':`Đang dùng số CRM tính: <b>${kpsManA(au)}</b>`}${lastL?' · '+lastL:''}${logB}</div><div id="kpsManHist"></div></div>`}
+async function kpsManSave(btn){const s=btn.dataset.s,ym=btn.dataset.ym,clr=btn.dataset.clear==='1',pi=$('#kpsManPct'),ni=$('#kpsManWhy');if(!pi||!ni)return;
+  const raw=clr?'':String(pi.value||'').trim();let note=String(ni.value||'').trim(),pct=null;
+  if(raw){pct=kpsManNum(raw);if(pct==null)return evErr('kpsManPct','Nhập số 0–100, tối đa 1 chữ số thập phân — VD 85,5');if(!note)return evErr('kpsManWhy','Ghi lý do sửa — VD: theo file kế toán tự chấm')}
+  else if(!clr&&btn.dataset.had!=='1')return evErr('kpsManPct','Nhập % Công nợ đạt (0–100) — VD 85,5');
+  // bỏ sửa (nút Bỏ sửa / xoá trống ô % rồi Lưu): ô Lý do còn nguyên lý do điền sẵn của lần sửa trước thì không gửi — nhật ký không ghi
+  // lý do đặt số thành lý do bỏ sửa; người dùng gõ lý do khác thì gửi lý do đó
+  else if(ni.value===ni.defaultValue)note='';
+  const op=state._opener;
+  await evRun(btn,async()=>{await api('/kpiscore/manual',{method:'POST',body:{ym,sale:s,part:'debt',pct,note},done:pct==null?'Đã bỏ sửa — dùng lại số CRM tính':'Đã lưu % Công nợ đạt '+kpsManP(pct)+'%'});
+    if(state.page==='kpi'&&state.kpiTab==='score')kpsLoad().catch(()=>{});      // bảng trang KPI theo sale vẽ lại tại chỗ, không tải lại trang
+    await kpsSale(s);state._opener=op})}
+async function kpsManLog(btn){const b=$('#kpsManHist');if(!b)return;if(b.dataset.open==='1'){b.innerHTML='';b.dataset.open='';return}
+  let d;try{d=await api(`/kpiscore/manual/log?ym=${btn.dataset.ym}&sale=${encodeURIComponent(btn.dataset.s)}&_=${Date.now()}`)}catch(e){return}
+  const L=d.rows||[],was=v=>v==null?'số CRM':kpsManA(v);b.dataset.open='1';
+  b.innerHTML=L.length?`<ul class="small kpsmanl">${L.map(x=>`<li>${esc(kpiAt(x.at))} · <b>${esc(x.by||'')}</b>: ${was(x.old)} → ${x.new==null?'bỏ sửa (về số CRM)':'<b>'+kpsManA(x.new)+'</b>'} <span class="muted">(${kpsManC(x.auto)})</span>${x.note?' — '+esc(x.note):''}</li>`).join('')}</ul>`:'<p class="small muted">Chưa có lần sửa nào.</p>'}
 function kpsCfg(){const D=state.kpsD,c=D.cfg,P=D.parts,ah=c.auto_hours??D.auto_hours,ar=c.auto_rule??D.auto_rule;
   evModal(`<h2>Quy tắc KPI chấm điểm</h2>${P.map(p=>`<input type="hidden" class="kpsw" data-k="${p.k}" value="${c.weights[p.k]}">`).join('')}
-   <label class="lb">Khách bị tính quá hạn khi<select class="f" id="kpsRule" data-nosearch><option value="and" ${c.rule==='and'?'selected':''}>Nợ quá hạn (như trang Công nợ) VÀ vượt giới hạn tiền được nợ (theo kế toán)</option><option value="or" ${c.rule==='or'?'selected':''}>Nợ quá hạn HOẶC vượt giới hạn tiền được nợ</option></select></label>
+   <label class="lb">Khách bị tính quá hạn khi<select class="f" id="kpsRule" data-nosearch><option value="and" ${c.rule==='and'?'selected':''}>Quá hạn VÀ vượt giới hạn tiền được nợ (theo kế toán)</option><option value="or" ${c.rule==='or'?'selected':''}>Quá hạn HOẶC vượt giới hạn tiền được nợ</option></select></label>
+   ${D.debt_from?`<p class="small muted" style="margin:-4px 0 10px">Quá hạn: từ ${dmy(D.debt_from)} là quá hạn chấm phạt như Chấm công nợ (ngày hoá đơn gần nhất + số ngày được nợ đã đăng ký ở Chấm công nợ › Hạn nợ đã đăng ký; chưa đăng ký thì hạn nợ của khách / hạn chung), chỉ đếm khách nợ từ ${fmt(D.min_debt??100000)}đ (mức nợ lẻ ở ⚙ Quy tắc của Chấm công nợ); trước đó là nợ quá hạn như trang Công nợ.</p>`:''}
    ${ah!=null?`<div class="evgrid"><label class="lb">Đã báo mà chưa chấm sau bao nhiêu giờ thì tự tính (12–168)<input class="f" id="kpsAh" type="number" min="12" max="168" step="1" inputmode="numeric" value="${esc(ah)}"></label>
     <label class="lb">Khi tự tính<select class="f" id="kpsAr" data-nosearch><option value="kpi" ${ar!=='all'?'selected':''}>Đủ KPI của việc thì ĐẠT, thiếu thì CHƯA ĐẠT</option><option value="all" ${ar==='all'?'selected':''}>Mọi việc đã báo đều ĐẠT</option></select></label></div>
-    <p class="small muted" style="margin:-4px 0 10px">To-do từ tháng 01/2027: việc đã báo mà chưa chấm là "chờ soát" — chưa tính (không tính 0) cho tới khi đủ số giờ trên, đếm liên tục kể cả Chủ nhật từ lần báo / sửa cuối; quá giờ mà chưa ai chấm thì tự tính như ô "Khi tự tính", người chấm vẫn chấm lại được.</p>`:''}
+    <p class="small muted" style="margin:-4px 0 10px">To-do ${D.todo_crm_from?`từ ${dmy(D.todo_crm_from)} (ngày CRM bắt đầu nhận báo to-do)`:'từ tháng 01/2027'}: việc đã báo mà chưa chấm là "chờ soát" — chưa tính (không tính 0) cho tới khi đủ số giờ trên, đếm liên tục kể cả Chủ nhật từ lần báo / sửa cuối; quá giờ mà chưa ai chấm thì tự tính như ô "Khi tự tính", người chấm vẫn chấm lại được.</p>`:''}
    <div class="lb">Sale không chấm KPI (chưa lên chính thức…)<div class="kpsex">${[...new Set([...(D.all_sales||[]),...(c.exclude||[])])].sort().map(s=>`<label><input type="checkbox" class="kpsx" value="${esc(s)}" ${(c.exclude||[]).includes(s)?'checked':''}> ${esc(s)}</label>`).join('')}</div></div>
-   <p class="small muted">Trọng số tính điểm đặt ở tab KPI tổng hợp (nút ⚙). Số ngày được nợ và hạn mức tiền của từng khách đặt ở trang Công nợ (bấm vào khách, hoặc "Nhập hạn nợ từ sheet"). ${ah!=null?'Đổi quy tắc quá hạn có hiệu lực từ lần chốt công nợ tiếp theo; quy tắc tự tính to-do áp ngay cho các tháng chưa chốt; tháng đã chốt KPI giữ nguyên số.':'Đổi quy tắc có hiệu lực từ lần chốt công nợ tiếp theo.'}</p>
+   <p class="small muted">Trọng số tính điểm đặt ở tab KPI tổng hợp (nút ⚙). Số ngày được nợ và hạn mức tiền của từng khách đặt ở trang Công nợ (bấm vào khách, hoặc "Nhập hạn nợ từ sheet") và Chấm công nợ › Hạn nợ đã đăng ký (số ngày được nợ chấm phạt — KPI dùng từ 01/2027). ${ah!=null?'Đổi quy tắc quá hạn có hiệu lực từ lần chốt công nợ tiếp theo; quy tắc tự tính to-do áp ngay cho các tháng chưa chốt; tháng đã chốt KPI giữ nguyên số.':'Đổi quy tắc có hiệu lực từ lần chốt công nợ tiếp theo.'}</p>
    <div class="row"><button class="btn primary" onclick="kpsCfgSave(this)">Lưu</button></div>`)}
 async function kpsCfgSave(btn){const w={},h=$('#kpsAh');document.querySelectorAll('.kpsw').forEach(e=>w[e.dataset.k]=e.value);
   const b={weights:w,rule:$('#kpsRule').value,exclude:[...document.querySelectorAll('.kpsx:checked')].map(e=>e.value)};
@@ -11282,7 +11975,7 @@ async function kpsCfgSave(btn){const w={},h=$('#kpsAh');document.querySelectorAl
   await evRun(btn,async()=>{await api('/kpiscore/settings',{method:'POST',body:b});closeModal();kpsLoad()})}
 // ô hạn mức tiền được nợ: đỏ ⚠ khi số đang nợ vượt hạn mức
 const debtLimCell=(r,cur)=>!r.limit?'<td class="r muted">–</td>':cur>r.limit+0.5?`<td class="r" style="color:var(--bad)" title="Đang nợ vượt hạn mức ${fmt(cur-r.limit)} đ"><b>${fmt(r.limit)}</b> ⚠</td>`:`<td class="r">${fmt(r.limit)}</td>`;
-function debtTermsImport(){evModal(`<h2>Nhập hạn nợ & hạn mức từ sheet <span class="small muted">(hạn nợ tab Công nợ)</span></h2><p class="small muted">Dán các dòng từ sheet công nợ, mỗi dòng: <b>Mã KH</b> · <b>hạn nợ (ngày)</b> (30, hoặc mã N3 / N7 / N15 / NT = 30) · <b>hạn mức tiền (đồng)</b> (số đồng như 50.000.000, hoặc chữ 50TR / 1T2 / 900TR) — cách nhau bằng Tab như khi copy từ Google Sheet, hoặc dấu | ;. Thiếu cột nào thì giữ nguyên giá trị cũ. Hạn nợ (ngày) ở đây là cột “Hạn nợ” của tab Công nợ (tuổi nợ, nhắc công nợ, KPI); hạn mức dùng chung cho KPI công nợ và chấm công nợ. File <b>Đăng ký thời hạn thu công nợ</b> (số ngày được nợ chấm phạt, hạn mức nghìn đồng) nhập ở tab <a href="#" onclick="closeModal();debtScImport();return false">Chấm công nợ → Nhập hạn chấm phạt (file đăng ký)</a>.</p>
+function debtTermsImport(){evModal(`<h2>Nhập hạn nợ & hạn mức từ sheet <span class="small muted">(hạn nợ tab Công nợ)</span></h2><p class="small muted">Dán các dòng từ sheet công nợ, mỗi dòng: <b>Mã KH</b> · <b>hạn nợ (ngày)</b> (30, hoặc mã N3 / N7 / N15 / NT = 30) · <b>hạn mức tiền (đồng)</b> (số đồng như 50.000.000, hoặc chữ 50TR / 1T2 / 900TR) — cách nhau bằng Tab như khi copy từ Google Sheet, hoặc dấu | ;. Thiếu cột nào thì giữ nguyên giá trị cũ. Hạn nợ (ngày) ở đây là cột “Hạn nợ” của tab Công nợ (tuổi nợ, nhắc công nợ, KPI — từ 01/2027 KPI công nợ chỉ dùng khi khách chưa đăng ký hạn chấm phạt); hạn mức dùng chung cho KPI công nợ và chấm công nợ. File <b>Đăng ký thời hạn thu công nợ</b> (số ngày được nợ chấm phạt, hạn mức nghìn đồng) nhập ở tab <a href="#" onclick="closeModal();debtScImport();return false">Chấm công nợ → Nhập hạn chấm phạt (file đăng ký)</a>.</p>
   <textarea class="f" id="dtiT" rows="10" style="width:100%" placeholder="KH002346	30	3000000"></textarea><div class="row"><button class="btn primary" id="dtiOk">Nhập</button></div>`);
   $('#dtiOk').onclick=()=>{const t=$('#dtiT').value;if(debtScIsReg(t)){toast('Đây là file Đăng ký thời hạn thu công nợ — chuyển sang Nhập hạn chấm phạt (hạn mức nghìn đồng)');debtScImport(t);return}
     evRun($('#dtiOk'),async()=>{const r=await api('/debts/terms/import',{method:'POST',body:{text:t},quiet:true});toast('Đã cập nhật '+r.updated+' khách'+(r.missing.length?' · không thấy mã: '+r.missing.slice(0,6).join(', '):''),r.missing.length?'':'ok');if(!r.missing.length)closeModal();loadPage()})}}
@@ -11294,7 +11987,7 @@ function kpiTeamRow(t,L,bar){const s=k=>L.reduce((a,r)=>a+(r[k]||0),0),tg=s('rev
 function ktVal(it,i){if(it.actual==null)return '–';if(i.kind==='pct')return okrNum(it.actual)+'%';const f=i.unit==='đ'?fmtK:fmt;return f(it.actual)+(it.target?' / '+f(it.target):'')+(i.unit==='đ'?'':' '+i.unit)}
 async function ktLoad(){const ym=state.kpiYm||iso(new Date()).slice(0,7),d=await api('/kpitotal?ym='+ym);
   if(state.page!=='kpi'||(state.kpiTab||'total')!=='total')return;state.ktD=d;
-  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
+  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
   // tháng đã chốt: ẩn ⚙ / ✎ · trưởng nhóm hết hạn đặt chỉ tiêu (tháng đã qua / quá ngày hạn ở ⚙): nút 🔒 chỉ mở xem, ghi lý do
   const ed=d.edit||{},cl=!!d.closed,canT=ed.targets===null||!!(ed.targets||[]).length,lk=!cl&&!canT&&!!ed.lock&&state.user.scope==='team';
   $('#main').innerHTML=topbar('KPI theo sale',{dates:false,sale:false,extra:`<select class="f" onchange="state.kpiYm=this.value;kpi()" aria-label="Tháng">${[...new Set(months)].sort().map(x=>`<option value="${x}" ${x===ym?'selected':''}>${kpiMM(x)}</option>`).join('')}</select>${ed.plan&&!cl?'<button class="btn" onclick="ktPlan()">⚙ Trọng số & chỉ tiêu tháng</button>':''}${!cl&&(canT||lk)?`<button class="btn" onclick="ktTargets()"${ed.lock?` title="${esc(ed.lock)}"`:''}${lk?' aria-label="Xem chỉ tiêu tháng (đang khoá đặt chỉ tiêu)"':''}>${lk?'🔒':'✎'} Đặt chỉ tiêu tháng</button>`:''}`})+kpsTabs('total')+'<div id="ktBody"></div>';
@@ -11324,7 +12017,7 @@ function ktRender(){const d=state.ktD,box=$('#ktBody');if(!d||!box)return;const 
     if(na&&na===C.length)return `<td class="r muted" title="${naT(r)}">không chấm</td>`;
     return `<td class="r">${v==null?(gcnt(L,g)||kpsPct(null)):kpsPct(v)}${na?`<div class="small muted" title="${naT(r)}">to-do không chấm</div>`:''}${r?ktPnd(C.reduce((a,i)=>a+(+(r.items[i.k]||{}).pending||0),0)):''}</td>`};
   const cell=(r,i)=>{const it=r.items[i.k]||{};if(it.na)return `<td class="r muted" title="${naT(r)}">không chấm</td>`;
-    return `<td class="r"${i.weight>0?'':' style="opacity:.55"'}>${kpsPct(it.pct)}${i.kind==='pct'||it.actual==null?'':`<div class="small muted">${ktVal(it,i)}</div>`}${ktPnd(it.pending)}</td>`};
+    return `<td class="r"${i.weight>0?'':' style="opacity:.55"'}>${kpsPct(it.pct)}${kpsManMark(it)}${i.kind==='pct'||it.actual==null?'':`<div class="small muted">${ktVal(it,i)}</div>`}${ktPnd(it.pending)}</td>`};
   const head=det?`<tr><th rowspan="2">#</th><th rowspan="2">Sale</th><th rowspan="2" class="r">KPI tổng</th>${GR.map(g=>`<th colspan="${I.filter(i=>i.group===g).length}" style="text-align:center">${esc(g)}</th>`).join('')}</tr><tr>${I.map(i=>`<th class="r">${esc(i.name)}<div class="small muted">${i.weight?okrNum(i.weight)+'%':'theo dõi'}</div></th>`).join('')}</tr>`
     :`<tr><th>#</th><th>Sale</th><th class="r">KPI tổng</th>${GR.map(g=>{const w=I.filter(i=>i.group===g).reduce((a,i)=>a+i.weight,0);return `<th class="r">${esc(g)}<div class="small muted">${w?okrNum(w)+'%':'theo dõi'}</div></th>`}).join('')}</tr>`;
   const ncol=3+(det?I.length:GR.length);
@@ -11356,7 +12049,7 @@ function ktSale(s){const d=state.ktD;if(!d)return;const r=d.rows.find(x=>x.sale=
    <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Nhóm</th><th>Mục</th><th class="r">Thực tế</th><th class="r">Chỉ tiêu</th><th class="r">% đạt</th><th class="r">Trọng số</th><th class="r" title="Điểm mục này góp vào KPI cá nhân">Điểm góp</th><th></th></tr></thead><tbody>
    ${I.map(i=>{const it=r.items[i.k],pts=it.score!=null&&i.weight>0&&tw?it.score*i.weight/tw:null,go=`<td><a href="#${i.page}" class="small" onclick="closeModal()">Xem</a></td>`;
      if(it.na)return `<tr style="opacity:.6"><td class="small">${esc(i.group)}</td><td><b>${esc(i.name)}</b></td><td class="r">–</td><td class="r">–</td><td class="r muted" title="${naT} — trọng số chia cho các mục còn lại">không chấm</td><td class="r">${i.weight?okrNum(i.weight)+'%':'<span class="muted">theo dõi</span>'}</td><td class="r">–</td>${go}</tr>`;
-     return `<tr${i.weight>0?'':' style="opacity:.6"'}><td class="small">${esc(i.group)}</td><td><b>${esc(i.name)}</b></td><td class="r">${it.actual==null?'–':i.kind==='pct'?okrNum(it.actual)+'%':q(it.actual,i)}${ktPnd(it.pending)}</td><td class="r">${i.kind==='pct'?'100%':it.target?q(it.target,i)+(it.own_target?' <span class="tag">riêng</span>':''):'<span class="muted">chưa đặt</span>'}</td><td class="r">${kpsPct(it.pct)}</td><td class="r">${i.weight?okrNum(i.weight)+'%':'<span class="muted">theo dõi</span>'}</td><td class="r">${pts==null?'–':okrNum(Math.round(pts*10)/10)}</td>${go}</tr>`}).join('')}</tbody></table></div>`;
+     return `<tr${i.weight>0?'':' style="opacity:.6"'}><td class="small">${esc(i.group)}</td><td><b>${esc(i.name)}</b></td><td class="r">${it.actual==null?'–':i.kind==='pct'?okrNum(it.actual)+'%':q(it.actual,i)}${kpsManMark(it)}${it.manual?`<div class="small muted">${kpsManC(it.auto)}</div>`:''}${ktPnd(it.pending)}</td><td class="r">${i.kind==='pct'?'100%':it.target?q(it.target,i)+(it.own_target?' <span class="tag">riêng</span>':''):'<span class="muted">chưa đặt</span>'}</td><td class="r">${kpsPct(it.pct)}</td><td class="r">${i.weight?okrNum(i.weight)+'%':'<span class="muted">theo dõi</span>'}</td><td class="r">${pts==null?'–':okrNum(Math.round(pts*10)/10)}</td>${go}</tr>`}).join('')}</tbody></table></div>`;
   $('#modal').classList.add('open')}
 function ktPlan(){const d=state.ktD;if(!d)return;const I=d.items,mb=$('#modalBody'),cf=d.cfg||{},nb='lead_day' in cf,pm=nb?' — tháng này và các tháng sau chưa đặt riêng':'';mb.style.width='min(760px,100%)';
   mb.innerHTML=`<div class="row"><h2 style="margin:0;flex:1">Trọng số & chỉ tiêu · tháng ${kpiMM(d.ym)}</h2><button class="btn" onclick="closeModal()">✕ Đóng</button></div>
@@ -11423,7 +12116,7 @@ async function ktReopen(ym){const mm=kpiMM(ym),c=state.ktD&&state.ktD.ym===ym?st
    <div class="row"><button class="btn primary" onclick="ktReopenRun(this,'${ym}')">Mở lại tháng ${mm}</button><button class="btn" onclick="closeModal()">Huỷ</button></div>`);
   let L;try{L=await api(`/kpitotal/close/log?ym=${ym}&_=${Date.now()}`,{mute:true})}catch(e){return}
   const A=Array.isArray(L)?L:[],b=$('#ktRoLog');
-  if(b&&A.length)b.innerHTML=`<details class="small" style="margin:0 0 10px"><summary>Nhật ký chốt / mở lại tháng ${mm} (${A.length})</summary><ul style="margin:4px 0 0 18px;padding:0">${A.map(x=>`<li>${x.action==='reopen'?'Mở lại':'Chốt'} ${esc(kpiAt(x.at))}${x.by_name||x.by_user?' · '+esc(x.by_name||x.by_user):''}${x.note?' — '+esc(x.note):''}</li>`).join('')}</ul></details>`}
+  if(b&&A.length)b.innerHTML=`<details class="small" style="margin:0 0 10px"><summary>Nhật ký chốt / mở lại tháng ${mm} (${A.length})</summary><ul style="margin:4px 0 0 18px;padding:0">${A.map(x=>`<li>${x.action==='reopen'?'Mở lại':x.action==='rebuild_debt'?'Tính bù công nợ':x.action==='rebuild_debt_undo'?'Gỡ tính bù công nợ':'Chốt'} ${esc(kpiAt(x.at))}${x.by_name||x.by_user?' · '+esc(x.by_name||x.by_user):''}${x.note?' — '+esc(x.note):''}</li>`).join('')}</ul></details>`}
 async function ktReopenRun(btn,ym){const t=$('#ktRoNote'),note=(t&&t.value||'').trim();if(!note)return evErr('ktRoNote','Ghi lý do mở lại tháng');
   await evRun(btn,async()=>{await api('/kpitotal/reopen',{method:'POST',body:{ym,note},done:'Đã mở lại KPI tháng '+kpiMM(ym)+' — số tính lại theo dữ liệu hiện tại'});closeModal();ktLoad()})}
 async function kpi(){
@@ -11434,7 +12127,7 @@ async function kpi(){
   const bar=(p)=>p==null?'<span class="muted small">chưa đặt</span>':`<div class="row" style="gap:6px"><div class="prog" style="flex:1"><i class="${p<60?'low':p<90?'mid':''}" style="width:${Math.min(100,p)}%"></i></div><b style="width:52px;text-align:right">${p}%</b></div>`;
   const TM=state.kpiTeam&&d.teams.includes(state.kpiTeam)?state.kpiTeam:'',R=d.rows.filter(r=>!TM||r.team===TM);   // thẻ số liệu + bảng theo team đang chọn
   const tot=k=>R.reduce((a,r)=>a+(r[k]||0),0);const totPct=tot('revenue_target')?Math.round(tot('revenue')/tot('revenue_target')*100):null;
-  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
+  const months=[];for(let i=-1;i<4;i++){const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-i);months.push(iso(x).slice(0,7))}
   // từ 01/2027 (def v2): doanh số = cột TỔNG Bảng doanh số, KH mới = mua lần đầu (hoá đơn > 0đ), KH có mua = có hoá đơn > 0đ — tính cho người được tính doanh số
   const v2=kpiV2(d.def),v1=d.def==='v1',df=kpiMM(d.def_from||'2027-01'),tt=t=>t?` title="${esc(t)}"`:'';
   const hRev=v2?'Bằng cột TỔNG của Bảng doanh số (cùng cách tính doanh số): khách sếp đã trừ hàng trả, khách sale tính gộp':'';
@@ -13048,7 +13741,7 @@ function hmCfg(){const M=state.hmMeta,b=$('#hmBody');state.hmFl=M.fields.filter(
     $('#cfSave').onclick=()=>evRun($('#cfSave'),async()=>{const r=await api('/hr/fields',{method:'POST',body:{fields:state.hmFl}});state.hmMeta.fields=r.fields;toast('Đã lưu trường hồ sơ');hmCfg()})};draw()}
 const LIVE_PAGES={rooms:['tools'],dangbai:['dangbai'],zalo:['zalo'],work:['work','overview'],wf:['workflow'],ls:['workflow'],lsr:['workflow'],rq:['request'],ts:['timesheet','overview'],tools:['tools'],tasks:['tasks','overview','debts','leads','customers'],camnghi:['tasks'],leads:['leads'],newdata:['leads','tasks'],training:['training'],
   events:['events'],campaign:['campaign'],customers:['customers','sales','debts','birthdays','board','overview','trend','journey'],debts:['debts','overview'],kpi:['kpi','board','overview'],
-  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['events','overview'],todo:['tasks','overview'],todolead:['tasks','kpi'],wkgoal:['overview'],pos:['events','overview'],postrack:['tasks'],gifts:['products'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
+  birthdays:['birthdays'],settings:['settings'],okr:['okr'],banner:['events','overview'],todo:['tasks','overview'],todolead:['tasks','kpi'],wkgoal:['overview'],pos:['events','overview'],postrack:['tasks'],gifts:['products'],launch:['launch','tasks'],kiot:['overview','top10','board','kpi','sales','trend','customers','debts','products','journey','birthdays','campaign']};
 function liveStop(){if(LIVE.es){LIVE.es.close();LIVE.es=null}clearInterval(LIVE.poll);LIVE.poll=null;LIVE.who=''}
 function liveStart(){if(!state.user||LIVE.who===state.user.username&&(LIVE.es||LIVE.poll))return;liveStop();LIVE.who=state.user.username;
   if(!window.EventSource)return livePoll();
@@ -13070,6 +13763,7 @@ function liveEvent(ev){if(!ev||!ev.seq)return;if(ev.seq<=LIVE.seq&&LIVE.seq)retu
 function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC.clear()}catch(e){}
   if(ev.area==='kiot'){if(typeof refreshSync==='function')refreshSync();if(ev.data)kvFresh(ev.data);return}   // đồng bộ KiotViet: không vẽ lại trang (kvFresh)
   if(ev.area==='rq'&&state.page!=='request')rqCount();
+  if(ev.area==='launch')lchCount();
   if(['wf','ls','lsr'].includes(ev.area))wfCount();
   // Không tự vẽ lại trang khi người khác thao tác: chỉ hiện nút nhỏ "Có cập nhật mới", người dùng bấm khi muốn xem
   if(!refresh||!(LIVE_PAGES[ev.area]||[]).includes(state.page))return;
@@ -13080,6 +13774,7 @@ function liveApply(ev,refresh){API_CACHE.clear();try{WKT.clear();if(!refresh)WKC
   if(state.page==='overview'&&!ovLive(ev.area))return;   // Tổng quan: chỉ báo khi khu vực đó có số trên tab đang xem
   if(state.page==='events'&&!evkLive(ev.area))return;   // Sự kiện: chỉ báo khi khu vực đó là tab đang xem (Sự Kiện Lớn · Hỗ trợ khách · Chiến dịch banner)
   if(state.page==='leads'&&!ndLive(ev.area))return;   // Khách tiềm năng: tab Data khách mới chỉ báo khi data đổi, 3 tab chăm sóc như cũ
+  if(state.page==='launch'&&!lchLive(ev))return;   // Ra mắt sản phẩm: chỉ báo khi đúng lần ra mắt đang xem (danh sách: mọi lần; khung mẫu: sửa khung / vai)
   liveChip(true)}
 async function rmLive(){if(state.page!=='tools'||state._rmOn!==state._nav)return;if(liveBusy()){clearTimeout(LIVE.t);LIVE.t=setTimeout(rmLive,2500);return}
   const D=rmWeekOf(state.rm.day),d=await api(`/rooms?from_d=${D[0]}&to_d=${D[6]}`).catch(()=>null);if(!d)return;
@@ -13098,7 +13793,7 @@ function appReload(keepY){try{sessionStorage.setItem('crm-keep',JSON.stringify({
 function liveSafe(nav){const a=document.activeElement;if(document.querySelector('#modal.open,#okrDrw.open,.dragging')||state.pkCam)return false;if(nav)return true;
   return !(a&&a.matches&&a.matches('input,textarea,select,[contenteditable],iframe')&&!a.closest('#aiP'))&&!LIVE.typed}
 // Tải lại cả trang: thêm điều kiện không đang hỏi trợ lý, không còn ghi chú phiếu chưa gửi / ảnh đang tải lên (Quy trình), không đang dùng công cụ nhúng
-function appCanReload(nav){const ai=document.getElementById('aiP'),W=state.wf;if(!liveSafe(nav)||(ai&&!ai.hidden)||state.dtUp>0)return false;   // dtUp: tệp Đào tạo đang tải lên
+function appCanReload(nav){const ai=document.getElementById('aiP'),W=state.wf;if(!liveSafe(nav)||(ai&&!ai.hidden)||state.lchUp>0||state.dtUp>0)return false;   // dtUp / lchUp: tệp Đào tạo / Ra mắt sản phẩm đang tải lên
   if(W&&((W.upN||0)>0||wfFlDirty()||Object.keys(W.tkDr||{}).some(id=>wfTkTxt(id))))return false;
   return nav||!document.querySelector('#main iframe')}
 function liveChip(on,txt){let c=document.getElementById('liveChip');if(!on){if(c&&!c.dataset.ver)c.remove();return}

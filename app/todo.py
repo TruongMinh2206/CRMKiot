@@ -22,7 +22,7 @@ from .main_auth import can, current_user, is_admin, team_names
 router = APIRouter(prefix="/api/todo")
 FILE_RE = re.compile(r"/api/files/[A-Za-z0-9_-]{20,40}\.(jpg|png|webp|pdf)")
 EDIT_DAYS = 3                        # sale sửa báo cáo của mình trong 3 ngày gần nhất
-LEAD_AUTO_FROM = "2026-12-22"        # trưởng nhóm sale lo đào tạo team: to-do list của trưởng nhóm tự ĐẠT từ ngày này (ngày trước giữ nguyên)
+LEAD_AUTO_FROM = "2026-12-21"        # trưởng nhóm sale lo đào tạo team: to-do list của trưởng nhóm tự ĐẠT từ ngày này (ngày trước giữ nguyên)
 SKIP_TEAMS = {"Kế toán", "Khác"}
 DEFAULT_ITEMS = [   # theo sheet "TO DO LIST CÔNG VIỆC HẰNG NGÀY CỦA SALE"
     {"k": "zl_greet", "cat": "Chào hàng", "name": "Zalo cá nhân", "req": "Chào 50 người/lần – 1 lần/ngày", "kpi": 50, "unit": "KH", "auto": "zalo"},

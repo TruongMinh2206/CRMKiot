@@ -187,7 +187,8 @@ def test_truong_nhom_khong_cham_todo_chia_lai_trong_so(client, clock, monkeypatc
 
 
 def test_thang_12_giu_cach_cu(client):
-    """12/2026 (trước RULES_FROM): việc đã báo chưa chấm vẫn tính 0, mẫu số chung là số ngày có số liệu (như trước)."""
+    """12/2026 (trước RULES_FROM), ngày trước kpi_score.TODO_CRM_FROM: việc đã báo chưa chấm vẫn tính 0 (như sheet cũ); mỗi phần một
+    mẫu số = số ngày phần đó có số của sale — sale không có số to-do ngày nào thì bỏ qua ngày đó (không tính 0)."""
     _team()
     _debt(["2026-12-07", "2026-12-08"])
     _bao("Sale VA", "2026-12-07", "2026-12-07T17:00")                      # đã báo, chưa chấm (quá 48 giờ)
@@ -195,9 +196,9 @@ def test_thang_12_giu_cach_cu(client):
     admin = login(client, "admin", "admin-test")
     d = admin.get("/api/kpiscore?ym=2026-12").json()
     a = {r["sale"]: r for r in d["rows"]}["Sale VA"]
-    assert d["rules"] == "v1" and d["base"] == 2 and "list_days" not in a and "na" not in a
+    assert d["rules"] == "v1" and d["base"] == 2 and a["list_days"] == 2 and "na" not in a
     assert (a["list"], a["reply"], a["debt"]) == (50.0, 50.0, 90.0)
     ld = {r["sale"]: r for r in d["rows"]}["Leader V"]
-    assert ld["list"] is not None and "na" not in ld                      # tháng cũ: to-do trưởng nhóm vẫn tính như trước
+    assert (ld["list"], ld["list_days"], ld["debt"]) == (None, 0, 90.0) and "na" not in ld   # không có số to-do (trước 22/12): bỏ qua
     t = admin.get("/api/kpitotal?ym=2026-12").json()
     assert t["rules"] == "v1" and "na" not in {r["sale"]: r for r in t["rows"]}["Leader V"]

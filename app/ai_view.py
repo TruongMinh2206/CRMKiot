@@ -161,13 +161,27 @@ VIEWS = {
                      "KPI chấm điểm (công nợ, trả lời KH, làm việc nhóm, list công việc), Hỗ trợ khách (số lần đi điểm bán / tặng quà trải nghiệm / "
                      "khách lên VP ký HĐ), Chiến dịch banner (khách đã đăng); từng mục thực tế / chỉ tiêu / % đạt / trọng số; trưởng nhóm gồm KPI cá nhân "
                      "và trung bình team. Từ 01/2027: mục na = không chấm (to-do của trưởng nhóm sale, trọng số chia cho mục còn lại), Hỗ trợ khách "
-                     "có chi phí chỉ tính lần đã duyệt (pending = chờ duyệt, chưa tính). closed = tháng đã chốt: số chốt, không tính lại", ["ym"]),
+                     "có chi phí chỉ tính lần đã duyệt (pending = chờ duyệt, chưa tính). Mục Công nợ có manual = kế toán sửa % cả tháng "
+                     "(actual = số sửa, auto = số CRM tính). closed = tháng đã chốt: số chốt, không tính lại", ["ym"]),
     "kpi_cham_diem": ("/api/kpiscore", "KPI chấm điểm tháng của từng sale (ym = YYYY-MM): % Công nợ (1 − khách quá hạn / khách đang nợ), "
                       "% Trả lời KH, % Làm việc nhóm, % List công việc (từ to-do list) — chi tiết; điểm KPI tổng của sale xem kpi_tong_hop. "
+                      "Mỗi phần chia cho số ngày phần đó có số của sale (*_days); ngày không có số liệu không tính (không phải 0%): debt_no_data = "
+                      "ngày chưa có số chốt công nợ, debt_rebuild = ngày công nợ CRM tính bù từ lịch sử KiotViet (gần đúng), debt_sheet = "
+                      "ngày chỉ có số công nợ nhập từ sheet KPI cũ / file KPI của kế toán (sale không có trong sheet / file = không có số "
+                      "liệu), debt_sheet_some = ngày có số kế toán cho sale trong file, sale khác số CRM. Từ debt_from "
+                      "(01/01/2027) công nợ đếm như Chấm công nợ: khách đang nợ = nợ từ min_debt (100.000đ), quá hạn = quá hạn chấm phạt "
+                      "(HĐ gần nhất + hạn đã đăng ký) và vượt hạn mức (cfg.rule and: khách chưa đặt hạn mức không tính; or = một trong hai). "
+                      "Tháng 12/2026 (rules = v1): to-do trước todo_from (21/12) tính như sheet cũ (chưa chấm = không đạt; sale không có việc "
+                      "nào đã báo / đã chấm ngày đó thì phần nào sheet cũ không có số được bỏ qua), từ todo_from như từ 01/2027; trưởng nhóm "
+                      "sale tự ĐẠT to-do từ lead_auto_from. "
                       "Từ 01/2027 (rules = v2): việc đã báo chưa chấm là chờ soát (wait, chưa tính), quá 48 giờ (auto_hours) chưa ai chấm thì "
-                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na); *_days = số ngày "
-                      "được tính của từng phần. Từ lead_from (01/2027): ba phần to-do của trưởng nhóm sale = % To-do leader cả tháng "
-                      "(lead_todo: pass / fail / wait / n / pct; *_days = số việc đã chấm). closed = tháng đã chốt", ["ym"]),
+                      "tự tính; không tính hôm nay, ngày lễ, ngày nghỉ của sale; trưởng nhóm sale không chấm to-do (na). "
+                      "Từ lead_from (01/2027): ba phần to-do của trưởng nhóm sale = % To-do leader cả tháng "
+                      "(lead_todo: pass / fail / wait / n / pct; *_days = số việc đã chấm). debt_manual = kế toán sửa % Công nợ đạt cả tháng "
+                      "của sale đó (debt = số sửa, debt_auto = số CRM tính, note = lý do); nhật ký sửa xem kpi_cong_no_sua. closed = tháng đã chốt", ["ym"]),
+    "kpi_cong_no_sua": ("/api/kpiscore/manual/log", "Nhật ký kế toán sửa / bỏ sửa % Công nợ đạt cả tháng của sale (KPI theo sale): ym = YYYY-MM, "
+                        "sale = tên sale (bỏ trống = mọi sale được xem); mỗi dòng old → new (null = dùng số CRM), auto = số CRM tính lúc sửa, "
+                        "note = lý do, by, at", ["ym", "sale"]),
     "todo_list_sale": ("/api/todo", "To-do list hằng ngày của sale (d = ngày): từng việc (chào hàng Zalo / Facebook, đăng bài, gọi điện, kết bạn) "
                        "— số sale tự báo, ảnh minh chứng, trạng thái ĐẠT / CHƯA ĐẠT do kế toán / trưởng nhóm chấm (trưởng nhóm sale chấm thành viên team; "
                        "to-do của trưởng nhóm sale tự ĐẠT vì lo đào tạo team — auto = danh sách đó). KPI từ 01/2027 tính khác trang này: "
@@ -227,7 +241,10 @@ VIEWS = {
                              "doanh số; pos_track = lần mình phụ trách đã duyệt chi phí đang theo dõi: target cần bán, revenue đã bán, missing còn "
                              "thiếu, pct %, deadline / days_left hạn theo dõi — trống = theo dõi đến khi đạt; pos_track không cộng vào count), "
                              "đề xuất chờ duyệt / bị trả lại, việc mình đã nhắc người khác chưa xong, Data khách mới (newdata: unassigned = data chưa "
-                             "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn)", []),
+                             "chia team, team_wait = data của team chờ giao sale, mine_open = data giao cho mình chưa liên hệ, *_late = quá hạn), "
+                             "Ra mắt sản phẩm (launch.rows = việc ra mắt của mình chưa xong: hạn, state late / soon / wait / todo, quiet = trễ nhưng "
+                             "CRM không nhắc; launch.count = việc còn ≤ 3 ngày hoặc trễ, không đang chờ, KỂ CẢ việc quiet — cộng vào count; "
+                             "launch.quiet = số việc quiet trong launch.count: bản tin 8h không kể)", []),
     "viec_cham_soc_khach": ("/api/tasks", "Việc chăm sóc khách của sale (trang Công việc): status = open | done | all", ["status", "sale", "days"]),
     "goi_y_cham_soc": ("/api/tasks/suggest", "Gợi ý chăm sóc: khách sắp sinh nhật, đến kỳ mua lại, khách giá trị đang ngừng mua", ["sale"]),
     # --- Nội bộ
@@ -283,6 +300,14 @@ VIEWS = {
     "de_xuat_chi_tiet": ("/api/rq/{id}", "Một đề xuất (id lấy từ de_xuat): các ô nhập, chuỗi duyệt từng bước và ý kiến từng người, nhật ký, thảo luận", []),
     "su_kien": ("/api/events", "Sự kiện liên phòng ban (trang Sự kiện → tab Sự Kiện Lớn, vd sự kiện Hàn Quốc): bước đang làm, tiến độ, ngân sách", []),
     "su_kien_chi_tiet": ("/api/events/{id}", "Một sự kiện: việc từng phòng, ngân sách, khách sau sự kiện, bài đăng", []),
+    "ra_mat_san_pham": ("/api/launch", "Ra mắt sản phẩm (trang riêng): các lần ra mắt người hỏi xem được — ngày ra mắt D, còn bao nhiêu ngày, số sản "
+                        "phẩm, việc xong / tổng, số việc trễ (late), sắp tới hạn ≤ 3 ngày (soon), đang chờ việc trước (wait), mốc tới (next); "
+                        "mine = việc ra mắt của chính người hỏi. status = run (đang chạy, mặc định) | done (đã ra mắt) | stop (dừng) | all", ["status"]),
+    "ra_mat_san_pham_chi_tiet": ("/api/launch/{id}", "Một lần ra mắt (id lấy từ ra_mat_san_pham): sản phẩm, các mốc D-90 … D (ngày thật, việc xong / tổng, "
+                                 "mốc hiện tại current), từng việc (vai, người phụ trách, hạn due_dm / off_label D-x, state: done | skip | late | "
+                                 "soon | wait — wait_on = việc trước chưa xong của ai, overdue = đã qua hạn | todo; quiet = trễ nhưng CRM không nhắc; "
+                                 "owner_off = người phụ trách đã khoá / không mở được trang; missing = tệp bắt buộc còn thiếu theo sản phẩm), tệp đã nộp, "
+                                 "nhật ký; launch.lead_role = người điều phối đang theo vai Kinh doanh", []),
     "phong_hop": ("/api/rooms", "Lịch phòng họp", ["from_d", "to_d"]),
     "cong_cu": ("/api/tools", "Danh sách công cụ ngoại vi (link các công cụ công ty dùng)", []),
     "cam_nghi": ("/api/camnghi", "Cảm nghĩ video hằng tuần của nhân viên (week = YYYY-Www)", ["week"]),
@@ -293,7 +318,8 @@ VIEWS = {
 INTERNAL = {"giao_viec", "okr", "todo_list_sale", "todo_list_thang", "okr_review_tuan", "okr_checkin_tuan_cua_toi", "tong_quan_cong_viec", "kpi_nang_suat", "kpi_nang_suat_ca_nhan", "kpi_chi_tieu", "nhat_ky_kpi", "diem_danh_dang_bai", "phan_cong",
             "bang_cong_ca_nhan", "bang_cong_cong_ty", "lich_lam", "don_tu", "bao_cao_nhan_su_ngay", "nhan_su_tong_quan", "ho_so_nhan_su", "dao_tao",
             "hop_dong", "tuyen_dung", "ung_vien", "danh_gia", "danh_gia_chi_tiet", "quy_trinh", "de_xuat", "de_xuat_chi_tiet", "su_kien", "su_kien_chi_tiet", "phong_hop", "cong_cu", "cam_nghi", "lich_dang_bai", "thong_ke_dang_bai",
-            "data_khach_moi", "data_khach_moi_bao_cao"}       # Data khách mới: MKT, HCNS… xem data mình nhập (máy chủ tự lọc phạm vi)
+            "data_khach_moi", "data_khach_moi_bao_cao",       # Data khách mới: MKT, HCNS… xem data mình nhập (máy chủ tự lọc phạm vi)
+            "ra_mat_san_pham", "ra_mat_san_pham_chi_tiet"}    # Ra mắt sản phẩm: Thu mua, MKT… xem lần mình tham gia (máy chủ tự lọc phạm vi)
 
 
 def tool_def(internal=False):
@@ -427,7 +453,7 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   Con người (tong_quan_con_nguoi, chi tiết một người tong_quan_con_nguoi_ca_nhan; chỉ BGĐ / quản trị): theo tháng so tháng trước — Kinh doanh
   chấm bằng KPI tổng hợp theo team (chỉ số chính: doanh số so chỉ tiêu; tháng đang chạy từ ngày 5 so tiến độ thời gian, ≥ 100% tốt, dưới 90% xấu,
   không so điểm tạm tính với tháng đã chốt; nhóm KPI chấm điểm lệch từ 5 điểm, trưởng nhóm không so phần này tới hết 01/2027 vì to-do tự ĐẠT
-  từ 22/12/2026 và từ 01/2027 tính theo To-do leader),
+  từ 21/12/2026 và từ 01/2027 tính theo To-do leader),
   phòng nội bộ bằng KPI năng suất (lệch từ 5 điểm; + KPI tháng nếu phòng có chỉ tiêu tuần), việc quá hạn (từ 2 việc và nhiều hơn cuối tháng trước
   là xấu), % đúng hạn (lệch từ 10 điểm), chuyên cần nếu xem được bảng công (nghỉ không phép từ 1 ngày, đi muộn từ 3 lần và nhiều hơn cùng kỳ).
   Mỗi tín hiệu +1 / −1 (▲ tốt lên, ▼ xấu đi, • ghi chú không chấm); từ +2 Phát triển, từ −2 Cần chú ý (chỉ số chính ngược chiều thì không),
@@ -455,11 +481,24 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   số lần đi điểm bán / tặng quà trải nghiệm / khách lên VP ký HĐ (Hỗ trợ khách, theo ô Người phụ trách), số khách đã đăng banner (có link bài).
   Trọng số + chỉ tiêu đặt theo tháng (tháng chưa đặt dùng tháng gần nhất trước đó), trưởng nhóm đặt chỉ tiêu riêng cho thành viên team; KPI
   trưởng nhóm = 50% cá nhân + 50% trung bình các thành viên khác trong team; KPI team = trung bình KPI cá nhân.
-  Từ 01/2027: KPI chấm điểm mỗi phần chia cho số ngày được tính của phần đó — to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
-  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày lễ, ngày nghỉ cả ngày của sale
-  (Bảng công); ngày đã qua không báo = 0%. Trưởng nhóm sale: tháng 12/2026 không chấm 3 phần to-do (trọng số chia cho các mục còn lại), từ
+  KPI chấm điểm: mỗi phần chia cho số ngày phần đó có số của sale — ngày không có số liệu (sheet cũ chưa ghi, CRM chưa chạy) không tính, không
+  phải 0%; ngày công nợ do CRM tính bù từ lịch sử KiotViet (hoá đơn, trả hàng, phiếu thu; khách đổi sale sau đó tính cho sale cũ) ghi "tính bù",
+  là số gần đúng; ngày công nợ ghi "số kế toán" là số nhập từ sheet KPI cũ / file KPI của kế toán — ngày chỉ có số từ sheet / file thì sale
+  không có trong đó là không có số liệu (không phải 100%); ngày lẫn số kế toán và số CRM thì sale không có dòng = không nợ ai (100%).
+  Công nợ từ 01/01/2027 đếm như Chấm công nợ (như file của kế toán): KH đang nợ = nợ từ mức nợ lẻ
+  của Chấm công nợ (mặc định 100.000đ); KH quá hạn = quá hạn chấm phạt (ngày − (hoá đơn có tiền gần nhất + số ngày được nợ chấm phạt đã
+  đăng ký; chưa đăng ký thì hạn nợ của khách / hạn chung) > 0, hoá đơn 0đ không làm mới hạn, không ân hạn) VÀ nợ vượt hạn mức đã đăng ký
+  (chưa đặt hạn mức → không tính quá hạn; quy tắc "hoặc" = một trong hai); trước 01/2027: nợ quá hạn như trang Công nợ và vượt hạn mức.
+  Từ 01/2027 (tháng 12/2026: từ 21/12): to-do đã báo chưa chấm là chờ soát (chưa tính), quá 48 giờ chưa ai
+  chấm thì tự tính (đủ KPI của việc = ĐẠT, thiếu = CHƯA ĐẠT; người chấm vẫn đổi được); không tính hôm nay, ngày nghỉ cả ngày của sale
+  (Bảng công), từ 01/2027 không tính cả ngày lễ; ngày đã qua không báo = 0%. Tháng 12/2026 trước 21/12: to-do theo sheet cũ (chưa chấm = không
+  đạt; ngày sale không có việc nào đã báo / đã chấm thì phần nào sheet cũ không có số được bỏ qua — VD sheet chỉ ghi List công việc thì
+  Trả lời KH / Làm việc nhóm ngày đó không có số liệu). Trưởng nhóm sale: tháng 12/2026 tự ĐẠT to-do từ 22/12, từ
   01/2027 ba phần này = % To-do leader cả tháng (xem dòng To-do leader); Hỗ trợ khách có chi phí
-  chỉ tính khi đã duyệt. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
+  chỉ tính khi đã duyệt. Kế toán sửa "% Công nợ đạt" cả tháng của từng sale (KPI theo sale → bấm tên sale → mục "Sửa % Công nợ đạt tháng …";
+  kế toán / BGĐ / quản trị, số 0–100, tối đa 1 chữ số thập phân, bắt buộc ghi lý do, để trống / "Bỏ sửa" = về số CRM; tháng đã chốt phải mở
+  chốt trước): số sửa thay số CRM ở bảng KPI theo sale, trung bình team, KPI tổng hợp, bản chốt; ô có ✎ và "CRM tính X%" — bảng từng ngày
+  vẫn là số CRM; nhật ký sửa ở kpi_cong_no_sua. Chốt tháng: kế toán / BGĐ / quản trị chốt từ ngày 3 tháng sau → các tab KPI hiện số chốt, không tính lại (đổi khách,
   chấm muộn, KiotViet sửa đơn sau khi chốt đều không đổi số), đặt chỉ tiêu / trọng số tháng đó bị chặn (to-do, Hỗ trợ khách vẫn sửa được nhưng
   không làm đổi số đã chốt); mở lại phải ghi lý do.
 - Công nợ → Nợ/doanh số (ty_le_no_doanh_so): nợ cuối tháng (phần khách còn nợ, không trừ khách trả trước) ÷ doanh số hoá đơn hoàn thành trong tháng, chia theo sale phụ trách khách và team; càng thấp càng tốt, so với tháng trước theo điểm %.
@@ -656,4 +695,18 @@ SO_TAY = """SỔ TAY CRM (dùng khi được hỏi trang nào làm gì, chỉ s�
   hạn nào; lưu ý Quan trọng của việc phải tích Đã làm mới bấm Xong được; ai xem được sự kiện cũng góp ý ở từng bước được, người điều phối chốt góp ý
   thành lưu ý ở Chờ chốt; bước cuối chọn lưu ý nào mang sang sự kiện sau; ngân sách, khách sau sự kiện, bài đăng). Chiến dịch banner: mỗi
   chiến dịch một tab, chia theo team; sale ghi khách đã được gửi content (kèm ảnh minh chứng) và link bài khách đăng; số khách đã đăng (có link bài)
-  trong tháng tính vào KPI tổng hợp theo sale của khách. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng."""
+  trong tháng tính vào KPI tổng hợp theo sale của khách. Phòng họp. Công cụ ngoại vi: link các công cụ công ty dùng.
+- Ra mắt sản phẩm (trang riêng, menu Ra mắt sản phẩm): mỗi lần ra mắt có NGÀY RA MẮT D, một hay nhiều sản phẩm, việc theo VAI — Thu mua (đầu
+  mối: nộp hồ sơ công bố, bảng thiết kế, bảng thành phần trước D-60) → Kinh doanh (người điều phối: nhận thông tin, đặt hình ảnh, chuyển Quà tặng,
+  đặt Sếp chương trình bán hàng, thông báo các phòng, giới thiệu sản phẩm cho sale D-15) → Quà tặng (chốt quà D-45, quà về đủ D-30) / Sếp (xong
+  chương trình bán hàng D-45) → Marketing (banner + tư liệu D-30, chiến dịch D-30 tới D-1). Hạn ghi "D-x" = x ngày trước ngày ra mắt; đổi ngày D
+  thì mọi hạn dời theo. D-90 và D-75 chỉ là MỐC NHẮC Thu mua chuẩn bị hồ sơ. Trạng thái việc: Xong / Bỏ qua / Trễ hạn / Sắp tới hạn (còn ≤ 3
+  ngày) / Đang chờ (việc trước chưa xong — không bị nhắc, việc chặn nó bị báo "đang làm chậm N việc sau") / Chưa làm. CRM nhắc người làm trước
+  hạn 3 ngày và đúng ngày hạn; trễ thì mỗi sáng nhắc lại, báo thêm người điều phối và Sếp của lần đó. Việc có hạn đã qua ngay lúc tạo / đổi
+  ngày D thì "CRM không nhắc": vẫn là việc trễ — hiện đỏ, vẫn đếm vào Việc cần làm / Việc của tôi / số trên menu như việc trễ khác, chỉ không có
+  tin nhắc trễ hằng ngày và bản tin 8h không kể; việc đã trễ từ trước khi đổi ngày D vẫn nhắc trễ. Người phụ trách đã
+  khoá tài khoản: CRM nhắc người điều phối giao người khác. Người điều phối = tài khoản vai Kinh doanh nếu không đặt riêng. Vai Sếp / BGĐ chỉ
+  người có quyền tạo / sửa đổi được. Xong / bỏ qua / bỏ việc thì người làm việc sau nhận chuông bàn giao; mở lại việc thì họ được báo phải chờ
+  lại. Tệp cần nộp còn thiếu: ô đỏ "Còn thiếu" chỉ khi việc cần tệp còn ≤ 3 ngày hoặc đã trễ, còn xa thì "Cần nộp · hạn dd/mm", việc đã bỏ qua
+  không đánh dấu (cửa sổ việc và tab Sản phẩm & tệp cùng một cách). Thôi làm một lần ra mắt: người điều phối bấm Dừng (CRM thôi nhắc); xoá
+  hẳn (tạo nhầm) chỉ quản trị. Mỗi người chỉ xem lần ra mắt mình tham gia (BGĐ / quản trị / người có quyền tạo xem hết)."""

@@ -319,7 +319,7 @@ def test_sale_eval():
     assert not any("KPI tổng hợp" in w for w in why if w[0] in "▲▼")
     assert (st, sc) == ("grow", 2) and why[0].startswith("▲ Doanh số đạt 40,4% chỉ tiêu khi đã qua 35,5% tháng")
     st, why, sc = dash.sale_eval(dict(r, lead=True), dict(p, lead=True), ctx)     # trưởng nhóm: to-do tự ĐẠT, không so
-    assert sc == 1 and st == "stable" and any(w.startswith("• KPI chấm điểm: trưởng nhóm tự ĐẠT to-do từ 22/12/2026") for w in why)
+    assert sc == 1 and st == "stable" and any(w.startswith("• KPI chấm điểm: trưởng nhóm tự ĐẠT to-do từ 21/12/2026") for w in why)
     st, why, sc = dash.sale_eval(dict(r, lead=True), dict(p, lead=True), dict(ctx, lead_auto=False))
     assert sc == 2
     past = dict(ctx, current=False)

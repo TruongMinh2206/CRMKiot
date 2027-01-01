@@ -6,12 +6,13 @@ phép, công nợ, doanh số = cột TỔNG Bảng doanh số, KH mới / KH c�
 to-do (trọng số chia lại), KPI trưởng nhóm / KPI team; danh sách kiểm tra trước khi chốt; chốt tháng → dữ liệu đổi sau khi chốt
 (khách sếp chuyển sale, KiotViet huỷ đơn, chấm to-do muộn, trần tháng sau, sửa chỉ tiêu) không làm đổi số; mở lại phải ghi lý do
 và tính lại theo dữ liệu hiện tại.
-Bài 2 tính cùng dữ liệu theo cách cũ (cột "Cách cũ" của ví dụ). Bài 3: tháng đầu tiên chốt (12/2026) vẫn theo cách cũ.
+Bài 2 tính cùng dữ liệu theo cách cũ (cột "Cách cũ" của ví dụ). Bài 3: tháng đầu tiên chốt (12/2026) theo cách cũ — to-do từ
+21/12/2026 (kpi_score.TODO_CRM_FROM) tự tính như 01/2027.
 Tên giả, dữ liệu giả."""
 import json
 from datetime import date, datetime, timedelta
 
-from app import db, kpi_close, kpi_total, reports, todo
+from app import db, kpi_close, kpi_score, kpi_total, reports, todo
 from conftest import add_person, add_user, login
 
 K = {i["k"]: i.get("kpi") for i in todo.DEFAULT_ITEMS}              # 15 việc mỗi ngày: 13 "List", Trả lời KH, Làm việc nhóm
@@ -368,17 +369,21 @@ def test_vi_du_thang_01_2027_team_nam(client, clock, monkeypatch):
 
 
 def test_cung_du_lieu_tinh_theo_cach_cu(client, clock, monkeypatch):
-    """Cột "Cách cũ" của ví dụ: cùng dữ liệu, tính như các tháng trước 01/2027 — việc chờ soát tính 0, ngày lễ / ngày nghỉ tính 0, một
-    mẫu số chung = số ngày có số liệu, trưởng nhóm tự ĐẠT to-do; doanh số theo sale phụ trách khách (không trừ hàng trả), KH mới = thẻ
-    tạo trong tháng, KH có mua tính cả hoá đơn 0đ; Hỗ trợ khách đếm mọi lần (kể cả bị từ chối chi phí)."""
+    """Cột "Cách cũ" của ví dụ: cùng dữ liệu, tính như các tháng trước 01/2027 thời sheet KPI cũ (trước kpi_score.TODO_CRM_FROM) — việc
+    chờ soát tính 0, ngày lễ / ngày nghỉ có số liệu tính như ngày thường; mỗi phần một mẫu số = số ngày phần đó có số của sale (ngày sale
+    không có số to-do nào — 01/01, 14/01 nghỉ phép, 23/01 — bỏ qua, không tính 0); trưởng nhóm tự ĐẠT to-do; doanh số theo sale phụ trách
+    khách (không trừ hàng trả), KH mới = thẻ tạo trong tháng, KH có mua tính cả hoá đơn 0đ; Hỗ trợ khách đếm mọi lần (kể cả bị từ chối
+    chi phí)."""
     monkeypatch.setattr(kpi_close, "RULES_FROM", "2027-02")
     monkeypatch.setattr(kpi_close, "DEF_FROM", "2027-02")
+    monkeypatch.setattr(kpi_score, "TODO_CRM_FROM", "2027-02-01")       # cả tháng 01 tính to-do như sheet cũ
     clock.set(datetime(2026, 12, 28, 9, 0))
     _seed()
     _chi_tieu(client, clock)
 
-    def at19(kt):                       # 10:00 19/01 cách cũ: 0% cho 01/01, 14/01, 18/01, 19/01, chia cho 16 ngày
-        assert _rows(kt.get("/api/kpiscore?ym=2027-01").json())["Sale B"]["list"] == 67.3
+    def at19(kt):                       # 10:00 19/01 cách cũ: 18/01 chưa chấm = 0%; 01/01, 14/01, 19/01 chưa có số — chia cho 13 ngày
+        r = _rows(kt.get("/api/kpiscore?ym=2027-01").json())["Sale B"]
+        assert (r["list"], r["list_days"]) == (82.8, 13)
     _todo_thang(client, clock, at19)
     clock.set(datetime(2027, 2, 3, 10, 0))
     with db.cursor() as con:
@@ -390,21 +395,22 @@ def test_cung_du_lieu_tinh_theo_cach_cu(client, clock, monkeypatch):
     it = b["items"]
     assert {k: (it[k]["actual"], it[k]["pct"], it[k]["score"]) for k in it} == {
         "rev": (193e6, 96.5, 96.5), "new": (4, 100.0, 100.0), "buy": (26, 104.0, 100.0), "debt": (95.2, 95.2, 95.2),
-        "reply": (73.1, 73.1, 73.1), "teamwork": (76.9, 76.9, 76.9), "list": (70.1, 70.1, 70.1),
+        "reply": (82.6, 82.6, 82.6), "teamwork": (87.0, 87.0, 87.0), "list": (79.3, 79.3, 79.3),   # 19 / 20 / 18,2 trên 23 ngày có số
         "pos_store": (5, 125.0, 100.0), "pos_gift": (2, 100.0, 100.0), "pos_office": (0, 0.0, 0.0), "banner": (2, 66.7, 66.7)}
-    assert b["own"] == 84.7                                             # 8.473 / 100
+    assert b["own"] == 87.1                                             # 8.710,5 / 100
     assert abs(_rows(d)["Leader A"]["own"] - 95.0) <= 0.1               # cách cũ: to-do trưởng nhóm tự 100%
 
 
 def test_chot_thang_12_2026_theo_cach_cu(client, clock):
-    """Tháng đầu tiên chốt là 12/2026 (trước RULES_FROM / DEF_FROM), vẫn tính cách cũ: nhắc chốt từ 01/01/2027; danh sách kiểm tra báo
-    việc to-do chưa chấm sẽ tính 0% (✗ — chấm trước khi chốt) nhưng vẫn chốt được; chốt xong số giữ nguyên dù chấm muộn / đổi khách;
-    sale xem tháng đã chốt không nhận lý do khoá chỉ tiêu (chỉ người đặt chỉ tiêu mới cần)."""
+    """Tháng đầu tiên chốt là 12/2026 (trước RULES_FROM / DEF_FROM), tính cách cũ: nhắc chốt từ 01/01/2027; danh sách kiểm tra báo
+    việc to-do chưa chấm trước 21/12 (kpi_score.TODO_CRM_FROM) sẽ tính 0% (✗ — chấm trước khi chốt), việc từ 21/12 chưa chấm khi chốt tự
+    tính theo quy tắc (như 01/2027), vẫn chốt được; chốt xong số giữ nguyên dù chấm muộn / đổi khách; sale xem tháng đã chốt không nhận lý
+    do khoá chỉ tiêu (chỉ người đặt chỉ tiêu mới cần)."""
     clock.set(datetime(2026, 12, 20, 9, 0))
     add_user("kt.a", role="accountant", dept="KT", display_name="Kế toán A")
     add_user("lead.ka", role="lead", dept="SALE", sale_name="Leader A", display_name="Leader A")
     add_user("sale.kb", role="sale", dept="SALE", sale_name="Sale B", display_name="Sale B")
-    days = ("2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31")
+    days = ("2026-12-19", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31")
     with db.cursor() as con:
         con.execute("INSERT INTO teams(sale,team,position) VALUES('Leader A','Nam',1),('Sale B','Nam',1)")
         con.execute("INSERT INTO customers(id,code,name,is_active,sale_name,created_date) VALUES(1,'KH1','Khách 1',1,'Sale B','2026-12-02 09:00:00')")
@@ -413,7 +419,7 @@ def test_chot_thang_12_2026_theo_cach_cu(client, clock):
         for d in days:
             for s in ("Leader A", "Sale B"):
                 con.execute("INSERT INTO kpi_debt_daily(d,sale,owing,overdue,detail,at) VALUES(?,?,10,1,'[]',?)", (d, s, d + "T20:00"))
-            _bao(con, "Sale B", d, d + "T17:00", (lambda k: "sent") if d == "2026-12-31" else (lambda k: "pass"))   # 31/12 chưa ai chấm
+            _bao(con, "Sale B", d, d + "T17:00", (lambda k: "sent") if d in ("2026-12-19", "2026-12-31") else (lambda k: "pass"))   # chưa ai chấm
     items = {k: {"weight": 50 if k in ("rev", "list") else 0, "target": 0} for k in kpi_total.KEYS}
     assert _as(client, "kt.a").post("/api/kpitotal/plan", json={"ym": "2026-12", "items": items}).status_code == 200
     clock.set(datetime(2027, 1, 1, 8, 0))
@@ -425,13 +431,15 @@ def test_chot_thang_12_2026_theo_cach_cu(client, clock):
     chk = kt.get("/api/kpitotal/close/check?ym=2026-12").json()
     I = {i["k"]: i for i in chk["items"]}
     assert chk["can_close"] and chk["rules"] == "v1" and "pos_pending" not in I                 # cách cũ: Hỗ trợ khách không cần duyệt
-    assert (I["todo_wait"]["level"], I["todo_wait"]["n"]) == ("bad", 15) and "tính 0%" in I["todo_wait"]["text"]
+    tw = I["todo_wait"]
+    assert (tw["level"], tw["n"]) == ("bad", 30) and "15 việc trước 21/12" in tw["text"] and "tính 0%" in tw["text"]
+    assert "15 việc từ 21/12 khi chốt tự tính theo quy tắc" in tw["text"] and tw["detail"] == ["Sale B: 30 việc (15 việc trước 21/12 tính 0%)"]
     live = kt.get("/api/kpitotal?ym=2026-12").json()
     b = _rows(live)["Sale B"]
-    assert (b["items"]["rev"]["pct"], b["items"]["list"]["actual"], b["own"]) == (50.0, 75.0, 62.5)   # 31/12 chưa chấm: tính 0
+    assert (b["items"]["rev"]["pct"], b["items"]["list"]["actual"], b["own"]) == (50.0, 80.0, 65.0)   # 19/12 chưa chấm: 0; 31/12 tự tính
     assert kt.post("/api/kpitotal/close", json={"ym": "2026-12"}).status_code == 200
     lead = _as(client, "lead.ka")                                       # chấm muộn sau khi chốt (trang To-do vẫn cho chấm)
-    assert lead.post("/api/todo/review", json={"d": "2026-12-31", "sale": "Sale B", "items": list(K), "status": "pass"}).status_code == 200
+    assert lead.post("/api/todo/review", json={"d": "2026-12-19", "sale": "Sale B", "items": list(K), "status": "pass"}).status_code == 200
     with db.cursor() as con:
         con.execute("UPDATE customers SET sale_name='Leader A' WHERE id=1")
     assert _rows(kpi_total.report("2026-12", live=True))["Sale B"]["own"] == 50.0                      # tính lại thì đã khác
@@ -439,7 +447,7 @@ def test_chot_thang_12_2026_theo_cach_cu(client, clock):
     A = kt.get("/api/kpitotal?ym=2026-12").json()
     assert A["closed"] and A["rows"] == live["rows"] and A["close"]["state"] == "closed" and "đã chốt" in A["edit"]["lock"]
     S = kt.get("/api/kpiscore?ym=2026-12").json()
-    assert S["closed"] and S["rules"] == "v1" and _rows(S)["Sale B"]["list"] == 75.0
+    assert S["closed"] and S["rules"] == "v1" and _rows(S)["Sale B"]["list"] == 80.0
     assert _rows(kt.get("/api/kpi?ym=2026-12").json())["Sale B"]["revenue"] == 50e6
     e = _as(client, "sale.kb").get("/api/kpitotal?ym=2026-12").json()["edit"]
     assert e == {"plan": False, "targets": []}                          # sale: không có lý do khoá chỉ tiêu (dải "Đã chốt" đã đủ)
